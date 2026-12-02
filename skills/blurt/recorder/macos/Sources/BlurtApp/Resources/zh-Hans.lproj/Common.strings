@@ -30,8 +30,8 @@
 /* 每个状态下能做的：动词，和一句说明 */
 "action.keep" = "标为要做";
 "action.keep.hint" = "移出待处理并标为要做";
-"action.hand_off" = "复制指令给 Agent";
-"action.hand_off.hint" = "复制指令，粘贴到 Claude Code、Codex 或任何 Agent";
+"action.hand_off" = "拷贝指令给 Agent";
+"action.hand_off.hint" = "拷贝指令，粘贴到 Claude Code、Codex 或任何 Agent";
 "action.done" = "标为完成";
 "action.done.hint" = "已处理";
 "action.done.hint_verify" = "确认已修复";
@@ -42,7 +42,7 @@
 "action.reopen" = "重新打开";
 "action.reopen.hint" = "回到要做";
 "action.wontfix" = "不做";
-"action.wontfix.hint" = "关闭，仍可在「全部事项」中找到";
+"action.wontfix.hint" = "关闭，仍可在“全部事项”中找到";
 "action.discard" = "丢弃";
 "action.discard.hint" = "可恢复";
 "action.restore" = "恢复";
@@ -56,8 +56,8 @@
 "project.open_folder" = "打开文件夹…";
 
 /* 交给外部 agent */
-"handoff.copy_instruction" = "复制指令";
-"handoff.copy_full" = "复制全文";
+"handoff.copy_instruction" = "拷贝指令";
+"handoff.copy_full" = "拷贝全文";
 
 /* 任务类型 */
 "job.type.record" = "录屏";
@@ -99,4 +99,4 @@
 "action.undo" = "撤销";
 "action.open" = "打开";
 "action.reveal_in_finder" = "在访达中显示";
-"action.copy_path" = "复制路径";
+"action.copy_path" = "拷贝路径";

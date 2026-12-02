@@ -154,7 +154,7 @@ final class ChatAppDragTests: XCTestCase {
     }
 
     /// Without Accessibility (or smart paste off) the words stay on the drag (a drop on the box itself still works)
-    /// and go on the clipboard too: "已复制，在 飞书 里按 ⌘V 粘贴" — never nothing at all.
+    /// and go on the clipboard too: "已拷贝，在 飞书 里按 ⌘V 粘贴" — never nothing at all.
     func testFeishuWithoutAccessibilityCopiesTheWords() {
         let l = landing("com.electron.lark", voice: true, canPaste: false)
         XCTAssertFalse(l.wordsWithheld)

@@ -7,7 +7,7 @@ sf:space	-	空格
 esc	-	停止
 sf:delete.left	-	删除
 sf:return	-	发送
-sf:doc.on.doc	⌘C	复制
+sf:doc.on.doc	⌘C	拷贝
 sf:clipboard	⌘V	粘贴
 sf:scissors	⌘X	剪切
 sf:arrow.uturn.backward	⌘Z	撤销
@@ -124,7 +124,7 @@ sf:record.circle	录屏	录屏
 sf:waveform	语音备注	语音备注
 sf:scope	查找指针	查找指针
 常用	-	常用
-sf:doc.on.doc	⌘C	复制
+sf:doc.on.doc	⌘C	拷贝
 sf:clipboard	⌘V	粘贴
 sf:scissors	⌘X	剪切
 sf:arrow.uturn.backward	⌘Z	撤销

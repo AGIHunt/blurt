@@ -581,7 +581,7 @@
 "dictation.words.accepted" = "Added %@";
 "dictation.words.ignored" = "Ignored %@";
 "dictation.words.rename" = "Edit Spelling";
-"dictation.words.duplicate" = "%@ is already in Words";
+"dictation.words.duplicate" = "“%@” is already in Words";
 
 /* the speech model through the download manager, the key with another Blurt (shell) */
 "dictation.mode.send_suffix" = "double-tap to send";

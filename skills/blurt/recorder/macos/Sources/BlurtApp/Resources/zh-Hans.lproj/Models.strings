@@ -81,7 +81,7 @@
 "models.token.invalid" = "Access Token 含有无效字符，请重新粘贴。";
 "models.key.spaces" = "API Key 不能包含空格。";
 "models.key.characters" = "API Key 含有无效字符，请重新粘贴。";
-"models.key.custom" = "此 Key 属于已添加的 %@。若要更换 %@ 的 Key，请点「编辑…」。";
+"models.key.custom" = "此 Key 属于已添加的 %@。若要更换 %@ 的 Key，请点“编辑…”。";
 
 "models.job.translate" = "翻译";
 "models.job.translate.detail" = "听写翻译（⌘）和截图翻译（⌥T）。";
@@ -114,9 +114,9 @@
 "models.agent.note" = "Agent 首次更改设置时需要你允许。它能看到自己添加的 API Key，这些 Key 保存在钥匙串中。";
 "models.agent.sheet.title" = "通过 Agent 设置模型";
 "models.agent.prompt" = "设置模型（口喷鸡）\n\n帮我设置口喷鸡的语音和 AI 模型，参照 %1$@，命令用 `uv run %2$@ …` 运行。改动之前先问我里面列出的问题，帮我找到或创建各服务的 API Key，不要把任何 Key 写回对话里。口喷鸡第一次收到改动时会请我允许。";
-"models.agent.sheet.copied" = "已复制";
-"models.agent.sheet.copy" = "复制指令";
-"models.agent.sheet.detail" = "复制指令，粘贴到本机上的 Claude Code、Codex 或其他 Agent 中，即可设置模型。";
+"models.agent.sheet.copied" = "已拷贝";
+"models.agent.sheet.copy" = "拷贝指令";
+"models.agent.sheet.detail" = "拷贝指令，粘贴到本机上的 Claude Code、Codex 或其他 Agent 中，即可设置模型。";
 "models.agent.ask.title" = "允许 %@ 设置模型？";
 "models.agent.ask.unknown" = "允许本机上的 App 设置模型？";
 "models.agent.ask.detail" = "30 分钟内可连接服务、选择模型和运行测试。API Key 保存在钥匙串中。";
@@ -143,7 +143,7 @@
 "models.service.unused" = "未使用";
 "models.service.use_dictation" = "用于听写";
 "models.speech.ask.title" = "将 %@ 用于听写？";
-"models.speech.ask.message" = "录音会发送给%@。之后可在「模型」中更改。";
+"models.speech.ask.message" = "录音会发送给%@。之后可在“模型”中更改。";
 "models.speech.ask.use" = "改用";
 "models.speech.ask.later" = "暂不";
 "models.sheet.use_for" = "用于";

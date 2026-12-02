@@ -2089,7 +2089,8 @@ After a paste, `DictationWatch` follows the same AX element (the one focused jus
 - `DictationVocabulary.learn` learns words, never replacements: a known word gains the sounds-like (a relevance hint,
   §Custom words); a new one is a suggestion, accepted the second time
   the same fix is seen, or at once when it is only case or spacing. The first time a word becomes active, the
-  island says *Added "pull request" to Words* with **Undo** (已将「pull request」加入词库 · 撤销). Never from secure
+  island says *Added “pull request” to Words* with **Undo** (已把“pull request”加入词库 · 撤销; one wording with History and Blurt Keyboard
+  since 2026-12-03, copy.md). Never from secure
   fields; nothing of the surrounding text is kept; `record.dictation.learn` turns it off.
 - **A new word is offered at once** (2026-11-26): every edit that leaves suggestions has the island say 「可加入词库：Claude」
   / "Add to Words: Claude" (the main window's wording for the same offer) with **Add to Words** (8 s; several words in one line, one button; `Dictation.toastSuggested`,

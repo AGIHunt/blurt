@@ -15,8 +15,8 @@
 "speech.error.timeout" = "加载语音模型超时。";
 "speech.error.build" = "无法安装语音组件 %@。";
 "speech.error.build_missing" = "无法安装语音组件 %@。请安装 %@ 后重试。";
-"speech.error.copy" = "复制错误信息";
-"speech.error.copied" = "已复制";
+"speech.error.copy" = "拷贝错误信息";
+"speech.error.copied" = "已拷贝";
 "speech.cancel" = "取消";
 
 /* The machine (the page's subtitle) and its tier */
@@ -65,7 +65,7 @@
 "speech.lib.note" = "%@的准确率，在 Apple M5 Max 上测试。";
 "speech.lib.note.measured" = "表示在本机实测的数值。";
 "speech.lib.dash" = "暂无你所用语言的数据。";
-"speech.lib.dash.installed" = "暂无你所用语言的数据。可在该行菜单中选择「实测」。";
+"speech.lib.dash.installed" = "暂无你所用语言的数据。可在该行菜单中选择“实测”。";
 "speech.lib.missing" = "不支持%@";
 "speech.lib.actions" = "%@ 的更多操作";
 "speech.lib.use_polish" = "用于听写润色";
@@ -99,7 +99,7 @@
 "speech.download.progress" = "%@ / %@";
 "speech.download.stop" = "停止";
 "speech.download.queued" = "排队中";
-"speech.download.failed" = "下载未完成，请重试，或在「高级」中打开镜像。";
+"speech.download.failed" = "下载未完成，请重试，或在“高级”中打开镜像。";
 "speech.download.failed.short" = "下载未完成";
 "speech.download.no_space" = "空间不足";
 "speech.bench.button" = "实测";
@@ -143,7 +143,7 @@
 
 /* Cloud */
 "speech.cloud.title" = "云端识别";
-"speech.cloud.off" = "已在「隐私」里关闭";
+"speech.cloud.off" = "已在“隐私”里关闭";
 "speech.cloud.sheet.note" = "使用你的 API Key 在云端识别。Key 保存在钥匙串中，录音会上传到该服务。";
 "speech.cloud.speed" = "音频速度";
 "speech.cloud.speed.1" = "原速（推荐）";
@@ -166,7 +166,7 @@
 "speech.cloud.options.speed.15" = "音频按 1.5 倍速发送";
 "speech.cloud.options.speed.2" = "音频按 2 倍速发送";
 "speech.cloud.options.button" = "选项…";
-"speech.cloud.options.note" = "云端识别的模型和音频速度。API Key 在「云端服务」中设置。";
+"speech.cloud.options.note" = "云端识别的模型和音频速度。API Key 在“云端服务”中设置。";
 "speech.section.mac" = "本机";
 "speech.section.jobs" = "各功能使用的模型";
 "speech.machine.short" = "%1$@，%2$@";
@@ -180,7 +180,7 @@
 "speech.auto.choice" = "自动（%@）";
 "speech.lib.use" = "使用";
 "speech.lib.use.help" = "听写、语音备注、实时字幕和录屏都改用这个模型。";
-"speech.auto.footer" = "「自动」会根据你的 Mac（%@）、语言和已连接的服务选择模型。";
+"speech.auto.footer" = "“自动”会根据你的 Mac（%@）、语言和已连接的服务选择模型。";
 
 /* Model library: what each model is for (v1.0.6) */
 "speech.lib.note2" = "推荐模型根据本机内存选择。";
@@ -213,11 +213,11 @@
 "speech.cloud.check.no_key" = "请输入 API Key";
 "speech.cloud.check.network" = "无法连接服务，请检查网络和接口地址";
 "speech.cloud.check.quota" = "请求过多或额度已用完，请稍后再试";
-"speech.cloud.check.privacy" = "云端识别已在「隐私」中关闭";
+"speech.cloud.check.privacy" = "云端识别已在“隐私”中关闭";
 "speech.cloud.check.model" = "此模型无法用于识别。请检查模型名，或从列表中选择";
 "speech.cloud.check.other" = "服务返回错误，请检查接口地址和模型名称";
 
-/* 听写方案对比（设置 → 模型：页首一行和「对比…」；DictationCompare.swift）。数字来自 BlurtCore DictationChoices
+/* 听写方案对比（设置 → 模型：页首一行和“对比…”；DictationCompare.swift）。数字来自 BlurtCore DictationChoices
    （docs/design/dictation-eval-2026-10-31.md §7），不写在这些文案里。 */
 "speech.compare.lead" = "听写推荐：%1$@";
 "speech.compare.lead.in_use" = "听写推荐：%1$@ · 使用中";

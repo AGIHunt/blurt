@@ -12,7 +12,7 @@ object DeckText {
         "Apps" to "切换 App", "Arrows" to "方向键", "Back a Field" to "上一个输入框", "Previous Field" to "上一个输入框", "Back" to "后退", "Background" to "转入后台", "Cards" to "卡片",
         "Clear Screen" to "清屏", "Close Tab" to "关闭标签页", "Close Window" to "关闭窗口", "Command Palette" to "命令面板",
         "Command Shift" to "Command Shift", "Command" to "Command", "Complete" to "补全", "Autocomplete" to "补全", "Composer" to "Composer", "Control Shift" to "Control Shift",
-        "Control" to "Control", "Copy in Terminal" to "在终端中复制", "Copy Text" to "截图取字", "Copy" to "复制", "Cut" to "剪切",
+        "Control" to "Control", "Copy in Terminal" to "在终端中拷贝", "Copy Text" to "截图取字", "Copy" to "拷贝", "Cut" to "剪切",
         "Delete Line" to "删除到行首", "Delete to Line Start" to "删除到行首", "Delete Word" to "删除单词", "Delete" to "删除", "Desktop Left" to "左侧桌面", "Desktop Right" to "右侧桌面",
         "Desktop" to "显示桌面", "Files" to "文件", "Find Pointer" to "查找指针", "Find" to "查找", "Forward Delete" to "向后删除",
         "Forward" to "前进", "History" to "历史", "Inline Edit" to "内联编辑", "Input Source" to "切换输入法", "Interrupt" to "中断",

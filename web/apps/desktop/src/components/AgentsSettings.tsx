@@ -762,7 +762,7 @@ function AskNote() {
   const [pos, setPos] = useState<{ left: number; top: number; arrow: number; up: boolean } | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   const pop = useRef<HTMLDivElement>(null);
-  const quoted = (s: string) => (lang() === 'zh-Hans' ? `「${s}」` : `“${s}”`);
+  const quoted = (s: string) => `“${s}”`;
   useLayoutEffect(() => {
     if (!open) return setPos(null);
     const link = wrap.current?.querySelector<HTMLElement>('.st-link');

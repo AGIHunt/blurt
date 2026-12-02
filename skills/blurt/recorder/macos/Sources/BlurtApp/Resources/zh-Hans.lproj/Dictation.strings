@@ -26,13 +26,13 @@
 "dictation.toast.nothing.silent" = "%@ 没有声音";
 "dictation.toast.nothing.change" = "换麦克风…";
 "dictation.toast.nothing" = "未检测到语音";
-"dictation.toast.copied" = "已复制 · 按 ⌘V 粘贴";
-"dictation.toast.copied.ax" = "已复制 · 开启辅助功能后可自动粘贴";
+"dictation.toast.copied" = "已拷贝 · 按 ⌘V 粘贴";
+"dictation.toast.copied.ax" = "已拷贝 · 开启辅助功能后可自动粘贴";
 "dictation.toast.pasted_unsure" = "已粘贴";
 /* ⇧ asked for a list and the structuring pass fell back (its guard, a timeout): the text went in unlisted */
 "dictation.toast.no_list" = "无法整理成列表，已保留原文";
-"dictation.toast.copy_again" = "再复制一次";
-"dictation.toast.copy" = "复制";
+"dictation.toast.copy_again" = "再拷贝一次";
+"dictation.toast.copy" = "拷贝";
 "dictation.toast.no_field" = "未找到输入框，文字如下";
 "dictation.toast.close" = "关闭";
 "dictation.toast.secure_held" = "光标在密码框中，未输入文字";
@@ -65,10 +65,10 @@
 /* 菜单 */
 "dictation.menu.history" = "听写历史…";
 "dictation.menu.history.tip" = "在任意 App 里按一下%@开始听写";
-"dictation.menu.copy_last" = "复制上一条听写";
-"dictation.menu.copied_last" = "已复制上一条听写";
+"dictation.menu.copy_last" = "拷贝上一条听写";
+"dictation.menu.copied_last" = "已拷贝上一条听写";
 "dictation.menu.turn_on" = "开启听写…";
-"dictation.menu.turn_on.tip" = "使用%@听写需要「辅助功能」或「输入监控」权限。";
+"dictation.menu.turn_on.tip" = "使用%@听写需要“辅助功能”或“输入监控”权限。";
 "dictation.menu.turn_on.subtitle" = "设置权限后可使用%@";
 
 /* 设置 → 听写 */
@@ -129,7 +129,7 @@
 "dictation.history.empty.title" = "还没有听写";
 "dictation.history.empty.body" = "在任意 App 中按一下%@开始听写，再按一下结束。文字输入到光标处，并保存在这里。";
 "dictation.history.empty.off_title" = "历史已关闭";
-"dictation.history.empty.off_body" = "听写的文字不会保存。若要保存，请前往「设置 > 听写」更改。";
+"dictation.history.empty.off_body" = "听写的文字不会保存。若要保存，请前往“设置 > 听写”更改。";
 "dictation.history.no_match" = "没有包含“%@”的听写";
 "dictation.history.today" = "今天";
 "dictation.history.yesterday" = "昨天";
@@ -137,11 +137,11 @@
 "dictation.history.badge.polished" = "已润色";
 "dictation.history.badge.original" = "原文";
 "dictation.history.badge.fell_back" = "未润色";
-"dictation.history.badge.copied" = "已复制";
+"dictation.history.badge.copied" = "已拷贝";
 "dictation.history.show_raw" = "显示原文";
 "dictation.history.show_polished" = "显示润色后的文字";
-"dictation.history.copy" = "复制";
-"dictation.history.copy_raw" = "复制原文";
+"dictation.history.copy" = "拷贝";
+"dictation.history.copy_raw" = "拷贝原文";
 "dictation.history.make_item" = "转为事项";
 "dictation.history.item_exists" = "事项 %@";
 "dictation.history.item_made" = "已转为 %@";
@@ -164,7 +164,7 @@
 "dictation.history.reason.error" = "润色出错";
 
 /* Words, speech model */
-"dictation.toast.learned" = "已将「%@」加入词库";
+"dictation.toast.learned" = "已把“%@”加入词库";
 "dictation.toast.suggested" = "可加入词库：%@";
 "dictation.toast.undo" = "撤销";
 "dictation.vocab.section" = "词库";
@@ -185,17 +185,17 @@
 "dictation.mode.hold.detail" = "按住%@说话，松开结束。";
 "dictation.toast.on.auto" = "听写已开启：按一下%@ 开始说话，或按住说话";
 "dictation.listener.filter" = "所有 App 中可用。";
-"dictation.perm.input_monitoring.why_fn" = "使用 Fn 时不需要（通过「辅助功能」检测）。使用其他键时需要。";
+"dictation.perm.input_monitoring.why_fn" = "使用 Fn 时不需要（通过“辅助功能”检测）。使用其他键时需要。";
 "dictation.perm.microphone.why" = "用于录制你的语音。";
 "dictation.fn.capture" = "Fn 仅用于听写";
 "dictation.fn.capture.detail" = "按 Fn 时不会打开表情或切换输入法。";
-"dictation.fn.usage" = "macOS「按下地球仪键时」：%@";
+"dictation.fn.usage" = "macOS“按下地球仪键时”：%@";
 "dictation.fn_usage.0" = "不执行任何操作";
 "dictation.fn_usage.1" = "更改输入法";
 "dictation.fn_usage.2" = "显示表情与符号";
 "dictation.fn_usage.3" = "开始听写";
 "dictation.fn_usage.default" = "系统默认";
-"dictation.fn.usage.clash" = "按 Fn 时可能同时触发此操作。建议在系统设置中设为「不执行任何操作」。";
+"dictation.fn.usage.clash" = "按 Fn 时可能同时触发此操作。建议在系统设置中设为“不执行任何操作”。";
 "dictation.fn.usage.fix" = "去设置…";
 "dictation.settings.fn_clash" = "%@ 也在使用 Fn，按下时两者会同时响应。";
 
@@ -442,11 +442,11 @@
 "dictation.style.reformat.same" = "各风格结果相同";
 "dictation.style.needs_polish" = "切换风格需要润色模型";
 "dictation.style.reformatted" = "已改为%@";
-"dictation.style.copied" = "已复制%@版本，App 中的文字未更改";
-"dictation.style.copied.edited" = "已复制%@版本，App 中的文字未更改";
+"dictation.style.copied" = "已拷贝%@版本，App 中的文字未更改";
+"dictation.style.copied.edited" = "已拷贝%@版本，App 中的文字未更改";
 "dictation.style.edited.failed" = "无法改为%@，文字未更改";
 "dictation.style.edited.same" = "改为%@后，文字没有变化";
-"dictation.style.copied.original" = "已复制%@版本，不含之后的修改";
+"dictation.style.copied.original" = "已拷贝%@版本，不含之后的修改";
 "dictation.style.undone" = "已还原为%@";
 "dictation.style.learn.auto" = "在%@中自动将要点整理成列表？";
 "dictation.style.learn.structured" = "在%@中自动将要点整理成列表？";
@@ -454,12 +454,12 @@
 "dictation.style.learn.verbatim" = "在%@中始终输入原话？";
 "dictation.style.learn.yes" = "好";
 "dictation.style.learn.no" = "不用";
-"dictation.style.learn.done" = "已保存。可在「设置 > 听写」中更改。";
+"dictation.style.learn.done" = "已保存。可在“设置 > 听写”中更改。";
 "dictation.style.section" = "风格";
 "dictation.style.keys" = "说话时双击 ⇧ 切换为结构化。按 %@ 更改上一条听写的风格。";
 "dictation.style.keys.no_hotkey" = "说话时双击 ⇧ 切换为结构化。";
 "dictation.style.cat.chat" = "聊天";
-"dictation.style.cat.chat.detail" = "保留「吧、呢、啊」等语气词，只有一句话时不加句号";
+"dictation.style.cat.chat.detail" = "保留“吧、呢、啊”等语气词，只有一句话时不加句号";
 "dictation.style.cat.code" = "代码和终端";
 "dictation.style.cat.code.detail" = "不换行";
 "dictation.style.cat.mail" = "邮件";
@@ -482,14 +482,14 @@
 /* dictation styles (docs/design/dictation-styles.md) */
 "dictation.lab.compare.style" = "风格：%@";
 
-/* 设置 → 听写的风格、模型、词库摘要；听写页的「词库」标签（MainWindow/DictationWords.swift） */
+/* 设置 → 听写的风格、模型、词库摘要；听写页的“词库”标签（MainWindow/DictationWords.swift） */
 "dictation.style.light.detail" = "去掉口头禅和重复的字词，并添加标点。";
 "dictation.style.structured.detail" = "以说话时更正后的内容为准，并将要点整理成列表。";
 "dictation.style.auto.detail" = "通常使用轻度润色，说到多个要点时整理成列表。";
 "dictation.style.by_app" = "按 App 类型";
 "dictation.style.follow" = "默认（%@）";
 "dictation.models.section" = "模型";
-"dictation.models.change" = "在「模型」里更换…";
+"dictation.models.change" = "在“模型”里更换…";
 "dictation.vocab.summary.title" = "词库";
 "dictation.vocab.summary.mine" = "已添加 %ld 个";
 "dictation.vocab.summary.suggested" = "%ld 个待确认";
@@ -558,8 +558,8 @@
 "dictation.toast.not_sent" = "未发送";
 "dictation.toast.not_sent.ax" = "未发送：需要辅助功能权限";
 "dictation.toast.not_sent.secure" = "未发送：光标在密码框中";
-"dictation.toast.not_sent.copied" = "文字已复制，未发送";
-"dictation.toast.copied.not_sent" = "已复制，未发送 · ⌘V 粘贴";
+"dictation.toast.not_sent.copied" = "文字已拷贝，未发送";
+"dictation.toast.copied.not_sent" = "已拷贝，未发送 · ⌘V 粘贴";
 "dictation.toast.hold_mode" = "按住%@ 说话（可在设置中改为按一下）";
 "dictation.toast.tap_mode" = "松开后按一下%@ 开始说话（可在设置中改为按住）";
 "dictation.toast.no_polish" = "本次未润色 · 未下载润色模型";
@@ -581,7 +581,7 @@
 "dictation.words.accepted" = "已加入 %@";
 "dictation.words.ignored" = "已忽略 %@";
 "dictation.words.rename" = "修改拼写";
-"dictation.words.duplicate" = "%@ 已在词库里";
+"dictation.words.duplicate" = "“%@”已在词库里";
 
 /* the speech model through the download manager, the key with another Blurt (shell) */
 "dictation.mode.send_suffix" = "双击发送";
@@ -626,7 +626,7 @@
 "dictation.data.section" = "历史和模型";
 "dictation.models.asr_missing" = "语音模型未下载";
 "dictation.models.polish_missing" = "润色模型未下载";
-"dictation.models.get_in_speech" = "前往「模型」下载…";
+"dictation.models.get_in_speech" = "前往“模型”下载…";
 "dictation.status.other_instance_key" = "另一个口喷鸡正在使用%@";
 "dictation.models.small_missing" = "需下载一个小文件";
 "dictation.models.n_missing" = "%ld 个待下载";
@@ -649,7 +649,7 @@
 "dictation.lab.save.tip" = "把这段录音、你想说的和标注存成用例（⌘S）";
 "dictation.lab.save.needs_take" = "先录一段";
 "dictation.lab.scenario.pill" = "%1$@：%2$@";
-"dictation.lab.scenario.tip" = "「全部重跑」按这些分组显示结果";
+"dictation.lab.scenario.tip" = "“全部重跑”按这些分组显示结果";
 "dictation.lab.cursor.filled_kept" = "已填写 · 保存到用例";
 "dictation.lab.cursor.filled" = "已填写";
 "dictation.lab.optional" = "可不填";
@@ -698,7 +698,7 @@
 "dictation.feedback.send.n" = "发送 %ld 条";
 "dictation.feedback.sent" = "已发送，谢谢。";
 "dictation.feedback.id" = "编号";
-"dictation.feedback.copy_id" = "复制";
+"dictation.feedback.copy_id" = "拷贝";
 "dictation.feedback.id.detail" = "如需删除此反馈，请在 GitHub 的 AGIHunt/blurt 中提交 issue 并附上编号。";
 "dictation.feedback.done" = "完成";
 "dictation.feedback.error.network" = "无法连接服务器，请检查网络后重试。";

@@ -1,9 +1,10 @@
 """The main window's copy follows the shared glossary (area D2): the macOS Main and Common tables and the review page's
 catalogs (web/packages/review, web/packages/i18n common) say one thing.
 
-  • the hand-off is one verb: "Copy instruction for agent" / "复制指令给 Agent", its state "Handed off" / "已交给 Agent" — never
+  • the hand-off is one verb: "Copy instruction for agent" / "拷贝指令给 Agent", its state "Handed off" / "已交给 Agent" — never
     "Start in Blurt", "With …", 交出 / 已交出;
-  • zh writes "Agent" capitalised, and never 捕获, 拷贝, 刘海岛 or 语音输入;
+  • zh writes "Agent" capitalised, and never 捕获, 复制 (Copy is 拷贝, as in macOS, 2026-12-03), 刘海岛 or 语音输入;
+  • zh quotes are “…”, never 「…」 (docs/design/copy.md);
   • no arrow glyphs as menu paths in the copy ("Settings → Agents"): say "in Settings, under Agents";
   • the inbox's count reads the same in the window subtitle and the menu bar menu ("9 new · 6 to verify").
 
@@ -47,12 +48,12 @@ class Glossary(unittest.TestCase):
         for name, t in tables("zh-Hans").items():
             for k, v in t.items():
                 self.assertNotRegex(v, r"(?<![A-Za-z{_])agent(?![A-Za-z}_])", f"{name} {k}: lowercase agent")
-                for word in ("捕获", "拷贝", "刘海岛", "语音输入", "交出"):
+                for word in ("捕获", "复制", "刘海岛", "语音输入", "交出", "「", "」"):
                     self.assertNotIn(word, v, f"{name} {k}: {word}")
 
     def test_the_glossary_holds_in_every_table(self):
         # docs/positioning/facts.md and the README use the same words: the notch (never "the island"), cards (never
-        # "hanging"), 事项 (never 条目, BA-57), 复制, 未归类, App; agents are "signed in"; suggestions say 看起来是 / 移动
+        # "hanging"), 事项 (never 条目, BA-57), 拷贝, 未归类, App; agents are "signed in"; suggestions say 看起来是 / 移动
         def every(lang):
             out = {p.name: strings(p) for p in (RES / f"{lang}.lproj").glob("*.strings")}
             for p in (RES / f"{lang}.lproj").glob("*.stringsdict"):
@@ -81,7 +82,7 @@ class Glossary(unittest.TestCase):
                 self.assertEqual(main["main.menu.start_session"], review["handoff.dispatch"])
         for c in (zh["Common.strings"], zh["common"]):
             self.assertEqual(c["state.handed_off"], "已交给 Agent")
-            self.assertEqual(c["action.hand_off"], "复制指令给 Agent")   # it copies; you paste it into any agent
+            self.assertEqual(c["action.hand_off"], "拷贝指令给 Agent")   # it copies; you paste it into any agent
         for c in (en["Common.strings"], en["common"]):
             self.assertEqual(c["action.hand_off"], "Copy instruction for agent")  # menus title-case it
         self.assertEqual(en["review"]["keys.hand_off"], en["common"]["action.hand_off"])
@@ -238,7 +239,7 @@ class OneWordPerConcept(unittest.TestCase):
 
     def test_the_variants_that_lost(self):
         zh_lost = {"语音便签": "语音备注", "截屏": "截图", "截取": "截图", "屏幕翻译": "截图翻译", "复制屏幕文字": "截图取字",
-                   "翻译屏幕文字": "截图翻译", "听写快捷键": "听写键", "挂在": "留在", "交出": "复制指令给 Agent", "首页": "主页",
+                   "翻译屏幕文字": "截图翻译", "听写快捷键": "听写键", "挂在": "留在", "交出": "拷贝指令给 Agent", "首页": "主页",
                    "中继": "中转", "收件箱": "待处理", "未分类": "未归类", "历史记录": "历史", "取字记录": "历史"}
         # Windows' own feature keeps its own name (剪贴板历史记录, the app list of the key catcher)
         theirs = {"st.win.keys.app.clipboard_history"}

@@ -167,7 +167,7 @@ Blurt is a Mac app, so some themes don't carry over. The rest of the research (r
 | **Hotkey clashes** (the emoji key, macOS's own Fn action) | Product Hunt; Typeless's help page tells users to clear macOS's Fn settings | Blurt keeps the Fn press for dictation, shows when macOS's "Press 🌐 key to" setting would react too and opens the right page, and says when Typeless or Wispr Flow is also listening to Fn. Right Option or either Option can be used instead. | Done |
 | **Long dictations collapse into "[Pasted N lines]" in Claude Code** | Fixed by Wispr in its changelog | Terminals and code editors get the text on one line. | Done |
 | **Refuses or censors some words** | 3 of 57 low Typeless ratings | Polish runs on your Mac. If the model refuses or answers instead of tidying, the guard types the raw transcript. Not measured on a dedicated test set. | Done by design; not measured |
-| **A learned replacement keeps coming back** (Typeless "hot" → "long", `dictation-styles.md` §1) | A few reports | Learned words are hints, never replacements. Each one shows *Learned "…"* with Undo, and the Words tab lists and removes them. | Done |
+| **A learned replacement keeps coming back** (Typeless "hot" → "long", `dictation-styles.md` §1) | A few reports | Learned words are hints, never replacements. Each one shows *Added “…” to Words* with Undo, and the Words tab lists and removes them. | Done |
 | **Battery, auto-lock, iOS keyboard switching** | The largest group: about 20 of 57 low Typeless ratings, about 10 of 29 low Wispr ratings | Not applicable: Blurt has no phone app. | Not applicable |
 
 ---

@@ -901,8 +901,8 @@ struct AgentsPane: View {
 
     static let askExamples = ["agents.ask.1", "agents.ask.2", "agents.ask.3"]
 
-    /// A request as said: “…” in English, 「…」 in Chinese (the app's own quotes).
-    static func quoted(_ s: String) -> String { Loc.isChinese ? "「\(s)」" : "“\(s)”" }
+    /// A request as said, in “…” (both languages; docs/design/copy.md).
+    static func quoted(_ s: String) -> String { "“\(s)”" }
 }
 
 /// The Organizing columns' names, on the section heading's line: each over its pop-up's text, as 11 pt captions.

@@ -1232,7 +1232,7 @@
   const mode = (m) => { if (isl.dataset.mode !== m) isl.dataset.mode = m; };
   // round 10: a whole text in the live panel at once (⌥T's translation), and the right ear's label
   const cp = isl.querySelector(".cp");
-  const L10 = root.lang === "en" ? { copied: "Copied", translating: "Translating…" } : { copied: "已复制", translating: "正在翻译…" };
+  const L10 = root.lang === "en" ? { copied: "Copied", translating: "Translating…" } : { copied: "已拷贝", translating: "正在翻译…" };
   const label = (x) => { if (cp && cp.textContent !== x) cp.textContent = x; };
   const note = (owner, text) => {
     if (liveOwner !== owner) { liveOwner = owner; lt.textContent = text; liveSpans = []; }
