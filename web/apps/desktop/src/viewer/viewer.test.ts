@@ -160,7 +160,7 @@ describe('files both ways', () => {
     setLang('zh-Hans');
     expect(transferLine({ ...x, secondsLeft: 150 }, 'Office PC', 'local')).toMatch(/ · 还剩 3 分钟$/);
     expect(transferLine({ ...x, secondsLeft: 40 }, 'Office PC', 'local')).toMatch(/ · 还剩 40 秒$/);
-    expect(transferLine({ ...x, state: 'done', incoming: false }, 'Office PC', 'local')).toBe('已保存到 Office PC 的「下载/Blurt」');
+    expect(transferLine({ ...x, state: 'done', incoming: false }, 'Office PC', 'local')).toBe('已保存到 Office PC 的“下载/Blurt”');
     expect(transferLine({ ...x, index: 1, count: 3 }, 'Office PC', 'local')).toMatch(/^来自 Office PC · 第 1\/3 个 · /);
     setLang('en');
   });

@@ -12,7 +12,7 @@ differ", and its copy-review-2026-12-03.md):
 [copy.md](copy.md) now has the quote rule, the Copy rule and both terms in "Agreed terms"; `tools/copy-check.py` checks every
 zh-Hans string for 「」 and for a space between Chinese and a quote mark, and flags 复制 in added lines.
 
-**This needs the founder's read before it merges.** Every changed string is below, old → new.
+**The founder said to merge it on 2026-12-05.** Every changed string is below, old → new. Rebased onto 1.2.2: strings added since then follow the same rules, and the toast after a fix (已将 on main) reads 已把 like History.
 
 ## In numbers
 

@@ -92,7 +92,8 @@ def main() -> None:
             continue
         print(f"{current}: {text}")
         shown += 1
-        hits = [w for w in BANNED if w in text and not (current.startswith(PHONE_PATHS) and w in PHONE_OK)] + (["product name in status"] if PRODUCT_IN_STATUS.search(text) else [])
+        # the guide is long-form prose: 那里 and the like are fine there; it is checked for 复制 only
+        hits = [w for w in BANNED if w in text and current != "docs/guide.md" and not (current.startswith(PHONE_PATHS) and w in PHONE_OK)] + (["product name in status"] if PRODUCT_IN_STATUS.search(text) else [])
         if "复制" in text and not COPY_OK.search(text):
             hits.append("复制: the Copy action is 拷贝")
         if hits:
