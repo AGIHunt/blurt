@@ -36,14 +36,14 @@
 "settings.general.snap_sound" = "截图时播放快门声";
 "settings.general.collect" = "将 macOS 截图添加为卡片";
 "settings.general.collect.hint" = "适用于 ⇧⌘3、⇧⌘4 和 ⇧⌘5。";
-"settings.general.drag_copy_note" = "无法添加备注时，复制到剪贴板";
-"settings.general.drag_copy_note.hint" = "口喷鸡没法把备注贴在图片后面时（没有「辅助功能」权限、上面的开关关了、App 没到前台，或者拖进了访达），备注会放进剪贴板，⌘V 就能贴上。会替换剪贴板里原来的内容；点刘海下方的「撤销」可以还原。";
+"settings.general.drag_copy_note" = "无法添加备注时，拷贝到剪贴板";
+"settings.general.drag_copy_note.hint" = "口喷鸡没法把备注贴在图片后面时（没有“辅助功能”权限、上面的开关关了、App 没到前台，或者拖进了访达），备注会放进剪贴板，⌘V 就能贴上。会替换剪贴板里原来的内容；点刘海下方的“撤销”可以还原。";
 "settings.general.drag_note_file.hint" = "适用于聊天 App 和访达。";
 "settings.general.drag_note_file" = "同时附上备注的 Markdown 文件";
 "settings.general.drag_caption" = "拖出图片时把备注印在图片下方";
 "settings.general.drag_caption.hint" = "打开后，拖出去的是一份在下方加了备注条的副本，给只收一张图片的 App 用；原来的截图不变。";
 "settings.general.smart_paste" = "聊天 App：先放图片，再贴备注";
-"settings.general.smart_paste.hint" = "浏览器、Claude、ChatGPT、Slack、飞书、微信这类聊天 App，拖入或粘贴的内容里只要有图片，就只收图片。打开后，把卡片拖进去时先放下图片，口喷鸡接着把备注贴进同一个输入框；点卡片复制后的 2 分钟内，在这些 App 里按 ⌘V 会先贴图片、再贴备注（多张卡片就一张图一段备注依次贴上），之后剪贴板里还是这份卡片，可以再贴。备忘录、邮件、文本编辑这类 App 一次就能连图带字收下。在终端里按 ⌘V，每张卡片贴一行：图片路径，后面跟它的备注，Claude Code、Codex 拿到的每张图都带着自己的那段话。访达保持原样。需要「辅助功能」权限。";
+"settings.general.smart_paste.hint" = "浏览器、Claude、ChatGPT、Slack、飞书、微信这类聊天 App，拖入或粘贴的内容里只要有图片，就只收图片。打开后，把卡片拖进去时先放下图片，口喷鸡接着把备注贴进同一个输入框；点卡片拷贝后的 2 分钟内，在这些 App 里按 ⌘V 会先贴图片、再贴备注（多张卡片就一张图一段备注依次贴上），之后剪贴板里还是这份卡片，可以再贴。备忘录、邮件、文本编辑这类 App 一次就能连图带字收下。在终端里按 ⌘V，每张卡片贴一行：图片路径，后面跟它的备注，Claude Code、Codex 拿到的每张图都带着自己的那段话。访达保持原样。需要“辅助功能”权限。";
 "settings.general.about" = "关于";
 "settings.general.version" = "版本";
 "settings.general.help" = "使用指南";
@@ -51,7 +51,7 @@
 "settings.kit.agents" = "Agent";
 "settings.kit.allow" = "允许…";
 "settings.kit.allowed" = "已允许";
-"settings.kit.copy" = "复制";
+"settings.kit.copy" = "拷贝";
 "settings.kit.general" = "通用";
 "settings.kit.not_allowed" = "已关闭";
 "settings.kit.not_set" = "未设置";
@@ -97,7 +97,7 @@
 "settings.perm.fn_key.why" = "%@仅用于听写，不会触发 macOS 的其他功能。";
 "settings.perm.panel_title" = "设置权限";
 "settings.perm.step_done" = "%@已开启";
-"settings.perm.drag_hint" = "拖到「系统设置」的列表里";
+"settings.perm.drag_hint" = "拖到“系统设置”的列表里";
 "settings.perm.open_settings" = "打开系统设置";
 "settings.perm.restart" = "重新打开口喷鸡";
 "settings.perm.restart_hint" = "已打开开关但仍显示未开启？屏幕录制权限在重新打开口喷鸡后生效。";
@@ -113,7 +113,7 @@
 "onboarding.dictation_key" = "听写键";
 "settings.perm.not_needed" = "不需要";
 "settings.general.dictation_lab" = "显示听写测试台";
-"settings.general.dictation_lab.hint" = "在「听写」页显示用于对比模型的测试台。";
+"settings.general.dictation_lab.hint" = "在“听写”页显示用于对比模型的测试台。";
 "settings.general.voice_end_on_pause" = "结束语音备注";
 "settings.general.voice_end_on_pause.hint" = "截图上的语音备注始终在停顿后结束。";
 "settings.general.live_text" = "实时显示识别文字";
@@ -144,7 +144,7 @@
 "onboarding.background_download.why_later" = "完成后识别更准确，并使用你的词库。";
 "onboarding.models.failed_toast" = "模型下载已中断";
 "onboarding.models.failed_open" = "重试…";
-"onboarding.models.later" = "之后可在「设置 > 模型」中更改。";
+"onboarding.models.later" = "之后可在“设置 > 模型”中更改。";
 "onboarding.uv.needed" = "用于运行语音模型。";
 "onboarding.uv.failed" = "无法安装语音工具，请检查网络后重试。";
 "onboarding.try" = "试用";
@@ -172,7 +172,7 @@
 "settings.storage.model.vad" = "语音检测，用于本机模型";
 "settings.storage.model.polish" = "听写润色";
 "settings.storage.model.none" = "未下载模型";
-"settings.storage.model.footer" = "在「模型」里选择。";
+"settings.storage.model.footer" = "在“模型”里选择。";
 "settings.storage.videos" = "视频";
 "settings.storage.videos.older" = "%ld 天前的";
 "settings.storage.videos.all" = "全部视频";
@@ -184,7 +184,7 @@
 "settings.storage.videos.auto_confirm_title" = "%ld 天后自动删除视频？";
 "settings.storage.videos.auto_confirm" = "超过期限的视频将立即移到废纸篓：";
 "settings.storage.videos.auto_on" = "打开";
-"settings.storage.model.footer_shared" = "在「模型」中选择。其他 App 也在使用的模型不会被删除。";
+"settings.storage.model.footer_shared" = "在“模型”中选择。其他 App 也在使用的模型不会被删除。";
 "settings.storage.videos.detail" = "来自已整理的录屏 · %@";
 "settings.storage.recordings" = "录屏";
 "settings.storage.app_data" = "App 数据";
@@ -194,13 +194,13 @@
 "settings.storage.none_yet" = "暂无";
 "settings.storage.model.used_by" = "%@正在使用";
 "settings.storage.model.not_used" = "未使用";
-"settings.storage.managed_in_dictation" = "在「听写」中管理";
+"settings.storage.managed_in_dictation" = "在“听写”中管理";
 "settings.storage.live_audio" = "麦克风音频";
-"settings.storage.live_audio.kept" = "在「隐私」中设为保留";
+"settings.storage.live_audio.kept" = "在“隐私”中设为保留";
 "settings.storage.rebuilt" = "需要时自动重建";
 "settings.storage.detail.runs" = "交给 Agent 的工作记录";
 "settings.storage.detail.jobs" = "整理等后台工作的进度";
-"settings.storage.detail.handoff" = "复制指令给 Agent 时生成";
+"settings.storage.detail.handoff" = "拷贝指令给 Agent 时生成";
 "settings.storage.detail.prompts" = "可安全删除";
 "settings.storage.detail.bench" = "模型测速用的音频";
 "settings.storage.detail.tmp" = "可安全删除";
@@ -213,7 +213,7 @@
 "settings.group.features" = "功能";
 "settings.group.app" = "App";
 "settings.group.mac" = "本机";
-/* 设置按功能排（v1.0.23）：「通用」里的五个开关，「卡片」「录屏与事项」两页，「快捷键」里录屏专用键的说明 */
+/* 设置按功能排（v1.0.23）：“通用”里的五个开关，“卡片”“录屏与事项”两页，“快捷键”里录屏专用键的说明 */
 "settings.general.features" = "功能";
 "settings.general.features.footer" = "关闭的功能不占用快捷键，也不会出现在菜单、主窗口和设置中。";
 "settings.cards.section.snaps" = "截图";
@@ -240,14 +240,14 @@
 "settings.kw.cards.snap_sound" = "快门, 声音, 提示音, 静音";
 "settings.search.placeholder" = "搜索设置";
 "settings.search.title" = "搜索结果";
-"settings.search.count.one" = "「%@」的 1 条结果";
-"settings.search.count" = "「%2$@」的 %1$ld 条结果";
-"settings.search.open_pane" = "打开「%@」设置";
+"settings.search.count.one" = "“%@”的 1 条结果";
+"settings.search.count" = "“%2$@”的 %1$ld 条结果";
+"settings.search.open_pane" = "打开“%@”设置";
 "settings.search.more" = "再显示 %ld 项";
 "settings.search.fewer" = "收起";
 "settings.search.hint.choose" = "选择";
 "settings.search.hint.open" = "打开";
-"settings.search.none.title" = "没有和「%@」相关的设置";
+"settings.search.none.title" = "没有和“%@”相关的设置";
 "settings.search.none.hint" = "请尝试其他关键词，支持中文和英文。";
 "settings.search.none.common" = "常用搜索：";
 "settings.search.none.common.ax" = "搜索%@";
@@ -263,9 +263,9 @@
 "settings.general.login.detail" = "口喷鸡运行时才能使用听写和快捷键。";
 "settings.general.island_idle.detail" = "关闭后，仅在录屏、听写或录语音备注时显示。";
 "settings.general.island_idle" = "空闲时显示刘海";
-"settings.general.menu_bar_icon.detail" = "隐藏后，可从「聚焦搜索」或访达打开口喷鸡。";
+"settings.general.menu_bar_icon.detail" = "隐藏后，可从“聚焦搜索”或访达打开口喷鸡。";
 "settings.general.menu_bar_icon" = "在菜单栏显示";
-"settings.general.voice_end_on_pause.detail" = "关闭时，语音备注录到再次按下快捷键或点按「完成」为止；打开后，静音 1.5 秒自动结束。";
+"settings.general.voice_end_on_pause.detail" = "关闭时，语音备注录到再次按下快捷键或点按“完成”为止；打开后，静音 1.5 秒自动结束。";
 "settings.general.live_text.detail" = "听写或录语音备注时，已识别的文字显示在刘海下方。";
 "settings.general.smart_paste.detail" = "拖入聊天 App 时，在图片后面粘贴备注。";
 "settings.general.drag_copy_note.detail" = "备注无法跟在图片后时会放入剪贴板，按 ⌘V 粘贴。";
@@ -274,7 +274,7 @@
 "settings.general.assistant.title" = "设置助手";
 "settings.general.assistant.detail" = "权限、模型和试用，共四步。";
 "settings.general.language.relaunch" = "现在重新打开";
-"settings.kit.allow_help" = "按住 Control 点按可打开「系统设置」";
+"settings.kit.allow_help" = "按住 Control 点按可打开“系统设置”";
 "settings.privacy.spotlight.detail" = "用 ⌘空格 按标题找到事项。";
 
 "settings.kw.pane.general" = "应用, 偏好, 选项, 通用";
@@ -298,7 +298,7 @@
 "settings.kw.cards.voice_end_on_pause" = "停顿, 安静, 结束, 语音备注";
 "settings.kw.general.live_text" = "实时字幕, 文字, 面板, 转写, 听写, 语音备注";
 "settings.kw.general.smart_paste" = "粘贴, 聊天, 微信, Slack, 飞书, 图片和备注";
-"settings.kw.general.drag_copy_note" = "剪贴板, 复制, 拖动, 备注";
+"settings.kw.general.drag_copy_note" = "剪贴板, 拷贝, 复制, 拖动, 备注";
 "settings.kw.cards.drag_note_file" = "Markdown, md 文件, 附件, 备注文件";
 "settings.kw.general.drag_caption" = "备注条, 印在图片上, 图片下方, 说明文字";
 "settings.kw.general.dictation_lab" = "测试台, 开发者, 调试";
@@ -357,16 +357,16 @@
 "settings.kw.storage.files" = "缓存, 索引, 运行记录, 任务, 临时文件, 听写历史, 实时音频, pcm, App 数据";
 "settings.perm.done.no_model.title" = "权限已开启";
 "settings.perm.done.no_model" = "下载语音模型后，按%@开始听写。";
-"settings.privacy.local_asr.off_keys" = "选择「自动」时，录音可能上传至 %@ 识别。";
+"settings.privacy.local_asr.off_keys" = "选择“自动”时，录音可能上传至 %@ 识别。";
 "settings.privacy.local_asr.off_none" = "在本机识别。未设置云端服务的 API Key。";
 "settings.privacy.local_asr.on" = "即使已设置 API Key，录音也不会上传。";
-"settings.storage.trashed" = "「%@」已移到废纸篓";
-"settings.storage.undo_failed" = "无法将「%@」放回原处";
+"settings.storage.trashed" = "“%@”已移到废纸篓";
+"settings.storage.undo_failed" = "无法将“%@”放回原处";
 "settings.storage.undo_failed_many" = "%d 项无法放回原处";
 "settings.storage.undo" = "撤销";
 "settings.storage.videos.trashed" = "%1$@（%2$@）已移到废纸篓";
-"onboarding.setup.blocked" = "无法下载语音工具。首次设置需要联网，请连接网络后点按「重试」。";
-"onboarding.setup.blocked_error" = "语音工具安装失败。如使用代理或 VPN，请检查设置后点按「重试」。";
+"onboarding.setup.blocked" = "无法下载语音工具。首次设置需要联网，请连接网络后点按“重试”。";
+"onboarding.setup.blocked_error" = "语音工具安装失败。如使用代理或 VPN，请检查设置后点按“重试”。";
 "onboarding.setup.retried_offline" = "%@ 已重试：仍未联网。";
 "onboarding.setup.retried_error" = "%@ 已重试：仍然失败。";
 "onboarding.try.blocked" = "语音工具未安装";
@@ -377,13 +377,13 @@
 "settings.storage.model.turns_name" = "说话人识别";
 "settings.storage.model.voiceprint" = "只识别我的声音，用于听写";
 "settings.storage.model.unused" = "当前版本不再使用";
-"settings.general.login_failed" = "无法更改，请在「系统设置」的「登录项」中修改。";
+"settings.general.login_failed" = "无法更改，请在“系统设置”的“登录项”中修改。";
 "onboarding.step_of" = "第 %ld 步，共 %ld 步";
 "onboarding.use.snap.detail" = "截图并保存为卡片";
 "onboarding.use.voice.detail" = "录一段语音备注，保存为卡片";
 "onboarding.use.record.detail" = "录屏并讲解，整理成事项交给 Agent";
 "onboarding.use.text" = "截图取字";
-"onboarding.use.text.detail" = "框选文字即可复制；光标在输入框中时直接输入";
+"onboarding.use.text.detail" = "框选文字即可拷贝；光标在输入框中时直接输入";
 "onboarding.use.translate" = "截图翻译";
 "onboarding.use.translate.detail" = "框选文字，获取译文";
 /* 设置助理第一步：每项功能一行，放得进这一行（快捷键和它的作用在名字那一行）；列表下的脚注（%@ 是链接，
@@ -399,9 +399,9 @@
 "onboarding.use.key.text" = "取字";
 "onboarding.use.key.translate" = "翻译";
 "onboarding.use.key.record" = "录屏";
-"onboarding.use.keys_note" = "快捷键可在「%@」中更改。";
+"onboarding.use.keys_note" = "快捷键可在“%@”中更改。";
 "onboarding.use.keys_note.link" = "设置 → 快捷键";
-"onboarding.use.phone.help" = "在手机上安装口喷鸡 App 后，在「%@」页配对。";
+"onboarding.use.phone.help" = "在手机上安装口喷鸡 App 后，在“%@”页配对。";
 "onboarding.cap.right_option" = "右 ⌥";
 "onboarding.dictation.title" = "设置听写";
 "onboarding.dictation.detail" = "选择听写键，然后允许麦克风和辅助功能权限。";
@@ -448,9 +448,9 @@
 "onboarding.guide.skip" = "跳过";
 "onboarding.guide.now" = "正在设置";
 "onboarding.guide.turn_on" = "在列表里打开口喷鸡";
-"onboarding.guide.mic_prompt" = "在 macOS 的对话框里点「允许」";
+"onboarding.guide.mic_prompt" = "在 macOS 的对话框里点“允许”";
 "onboarding.guide.mic_where" = "对话框在屏幕中间。";
-"onboarding.guide.fn_headline" = "把地球仪键设为「不执行任何操作」";
+"onboarding.guide.fn_headline" = "把地球仪键设为“不执行任何操作”";
 "onboarding.guide.drag" = "列表中没有？将口喷鸡图标拖到列表中。";
 "onboarding.guide.why.microphone" = "用于听写和语音备注。";
 "onboarding.guide.why.accessibility" = "用于在任何 App 中输入听写文字。";
@@ -464,8 +464,8 @@
 "settings.general.card_drag.paste" = "图片和备注";
 "settings.general.card_drag.caption" = "写有备注的图片";
 "settings.general.card_drag.picture" = "仅图片";
-"settings.general.card_drag.hint" = "无法添加备注时，备注会复制到剪贴板。";
-"settings.general.card_drag.needs_ax" = "若要粘贴备注，请允许「辅助功能」权限。";
+"settings.general.card_drag.hint" = "无法添加备注时，备注会拷贝到剪贴板。";
+"settings.general.card_drag.needs_ax" = "若要粘贴备注，请允许“辅助功能”权限。";
 "settings.general.agent_drag" = "把卡片拖进 Agent";
 "settings.general.agent_drag.paths" = "图片路径和备注";
 "settings.general.agent_drag.same" = "与其他 App 相同";
@@ -490,7 +490,7 @@
 "settings.kw.projects.capture_into" = "项目, 文件夹, 归到哪里, 未归类, 当前项目, 截图, 语音备注";
 "settings.kw.projects.list" = "文件夹, 仓库, 添加项目, 移除项目, 未归类, 编号";
 "settings.kw.pane.projects" = "文件夹, 仓库, 项目";
-"settings.kw.cards.card_drag" ="拖动, 粘贴, 聊天, 微信, Slack, 飞书, 图片和备注, 备注条, 剪贴板, 复制";
+"settings.kw.cards.card_drag" ="拖动, 粘贴, 聊天, 微信, Slack, 飞书, 图片和备注, 备注条, 剪贴板, 拷贝, 复制";
 "settings.kw.cards.agent_drag" ="Agent, 拖动, 路径, 文件路径, 图片路径, 备注";
 "settings.kw.general.about" = "关于, 版本, 更新, 检查更新, 指南, 帮助, 设置助手, 引导";
 "settings.kw.dictation.lab" = "测试台, 开发者, 调试, 对比模型";
@@ -505,11 +505,11 @@
 "settings.privacy.perm.microphone" = "用于录屏讲解、语音备注和听写。";
 "settings.privacy.perm.accessibility" = "用于粘贴听写文字和按住 Control 键画图。";
 "settings.privacy.perm.input_monitoring" = "仅检测%@，不记录输入内容。";
-"settings.privacy.perm.turned_off" = "已在「系统设置」里关闭。";
+"settings.privacy.perm.turned_off" = "已在“系统设置”里关闭。";
 "settings.privacy.perm.not_allowed" = "未允许";
 "settings.privacy.local_asr.auto" = "自动";
 "settings.privacy.local_asr.local" = "仅本机";
-"settings.privacy.local_asr.help" = "云端服务在「模型」中设置。";
+"settings.privacy.local_asr.help" = "云端服务在“模型”中设置。";
 "settings.kw.shortcuts.pen" = "画笔, 画图, 按住画图, 圈出, Control, 标注";
 "settings.kw.agents.organize" = "模型, 强度, 最省, token, 费用, 整理, 卡片, 录屏, AI 补全";
 "settings.search.title_query" = "“%@”";
@@ -534,7 +534,7 @@
 "settings.general.screen_text.detail.downloading" = "正在下载… %@";
 "settings.general.screen_text.download" = "下载";
 "settings.kit.screen_text" = "取字与翻译";
-"settings.kw.pane.screentext" = "OCR, 截图文字, 取字, 复制文字, 截图翻译, 翻译, 屏幕";
+"settings.kw.pane.screentext" = "OCR, 截图文字, 取字, 拷贝文字, 复制文字, 截图翻译, 翻译, 屏幕";
 "settings.screen_text.section.copy" = "取字（⌥C）";
 "settings.screen_text.section.translate" = "翻译（⌥T）";
 "settings.screen_text.translate" = "⌥T 翻译成";
@@ -602,7 +602,7 @@
 "settings.remote.add" = "添加设备…";
 "settings.kw.remote.add" = "配对, 二维码, 连接, 触摸板";
 "settings.remote.scan" = "用手机扫描";
-"settings.remote.scan.detail" = "用手机上的口喷鸡或相机 App 扫描，然后在本机上点「允许」。";
+"settings.remote.scan.detail" = "用手机上的口喷鸡或相机 App 扫描，然后在本机上点“允许”。";
 "settings.remote.connected" = "已连接";
 "settings.remote.not_connected" = "未连接";
 "settings.remote.copy_link" = "拷贝链接";
@@ -641,9 +641,9 @@
 "settings.remote.relay.invalid" = "这不是中转地址。格式应类似 wss://relay.example.com。";
 "settings.remote.relay.unencrypted" = "移动网络可能会中断未加密的连接。请使用 wss:// 地址。";
 "settings.remote.relay.help.detail" = "Claude Code 或 Codex 可以在你的域名或服务器上搭建中转。";
-"settings.remote.relay.copy" = "复制说明";
-"settings.remote.relay.copied" = "已复制";
-"settings.remote.relay.copy.tip" = "复制搭建说明，粘贴给 Claude Code 或 Codex";
+"settings.remote.relay.copy" = "拷贝说明";
+"settings.remote.relay.copied" = "已拷贝";
+"settings.remote.relay.copy.tip" = "拷贝搭建说明，粘贴给 Claude Code 或 Codex";
 "settings.remote.relay.in_use" = "使用中";
 "settings.remote.relay.own" = "自建中转";
 "settings.remote.go_between" = "公共连接服务";

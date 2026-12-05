@@ -139,13 +139,13 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>ld</string>
 			<key>other</key>
-			<string>复制这 %ld 个事项的指令给 Agent</string>
+			<string>拷贝这 %ld 个事项的指令给 Agent</string>
 		</dict>
 	</dict>
 	<key>main.move.done</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
-		<string>已将 %#@n@移到「%@」</string>
+		<string>已将 %#@n@移到“%@”</string>
 		<key>n</key>
 		<dict>
 			<key>NSStringFormatSpecTypeKey</key>
@@ -339,7 +339,7 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>ld</string>
 			<key>other</key>
-			<string>复制指令，让 Agent 处理这 %ld 个事项（⌘↩）</string>
+			<string>拷贝指令，让 Agent 处理这 %ld 个事项（⌘↩）</string>
 		</dict>
 	</dict>
 	<key>main.selection.move.tip</key>

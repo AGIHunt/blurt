@@ -22,7 +22,7 @@ Mac 版功能最全，Windows、Linux、iPhone、iPad 和安卓也能用。
 | **截图** | `⌥A` | 框选屏幕，说一句哪里不对，也可以在图上画。截好的图会变成一张卡片，拖进 Agent、聊天窗口或终端，图和话一起进去。 |
 | **语音备注** | `⌥V` | 和截图一样，只是没有图。 |
 | **截图取字** | `⌥C` | 框选截图、视频、网页或终端里选不中的文字。约 0.2 秒后进入剪贴板，并粘贴到前台的 App；列表、表格和代码缩进保持原样。 |
-| **截图翻译** | `⌥T` | 同样框选，翻译后粘贴或复制。 |
+| **截图翻译** | `⌥T` | 同样框选，翻译后粘贴或拷贝。 |
 | **录屏** | `⌥R` | 边操作边讲。Agent 把录屏整理成事项，每条带截图、标出的位置、复现步骤和相关代码。逐条审核后交给 Agent，或打包发给同事。 |
 | **远程控制** | | 手机可以用作电脑的触控板、键盘和麦克风，也能显示电脑屏幕。一台电脑也能控制另一台。见[下文](#远程控制)。 |
 
@@ -30,7 +30,7 @@ Mac 版功能最全，Windows、Linux、iPhone、iPad 和安卓也能用。
 
 ## 安装
 
-**Mac**（macOS 13 及以上）：[下载](https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg)，拖进「应用程序」。已签名并经过 Apple 公证，之后在 App 里更新。
+**Mac**（macOS 13 及以上）：[下载](https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg)，拖进“应用程序”。已签名并经过 Apple 公证，之后在 App 里更新。
 也可以在终端运行：
 
 ```bash
@@ -42,32 +42,32 @@ macOS 26 上装好就能听写，用系统自带的语音识别，同时在后�
 
 **Windows 和 Linux**（测试版）：在 [Releases](https://github.com/AGIHunt/blurt/releases) 下载。支持 Windows 10（1903 及以上）和 11，
 Ubuntu 24.04 及以上、Debian 13 及以上。可以听写、录语音备注、录屏和远程控制，Windows 上还有截图、截图取字和截图翻译。
-Windows 安装包还没有签名，SmartScreen 提示时点「更多信息 → 仍要运行」。
+Windows 安装包还没有签名，SmartScreen 提示时点“更多信息 → 仍要运行”。
 
 **手机**：安卓在 [Releases](https://github.com/AGIHunt/blurt/releases) 下载 APK。iPhone 和 iPad 版还没上架，需要[自己编译](apps/ios/README.md#build-it-yourself)。
 
 ## 配合 Agent
 
-在「设置 → Agent」里点「连接…」，口喷鸡会把 skill 和 MCP 装进你的 Agent，比如 Claude Code、Codex、Cursor、Gemini CLI、Kimi Code、
-OpenCode、WorkBuddy。之后在 Agent 里说「开始口喷」，或者让它查你的事项。
+在“设置 → Agent”里点“连接…”，口喷鸡会把 skill 和 MCP 装进你的 Agent，比如 Claude Code、Codex、Cursor、Gemini CLI、Kimi Code、
+OpenCode、WorkBuddy。之后在 Agent 里说“开始口喷”，或者让它查你的事项。
 
-- 审核完的事项可以复制成一条指令（`⌘↩`）粘贴给 Agent。Agent 通过 MCP 回报进度，你确认后事项才算完成。
+- 审核完的事项可以拷贝成一条指令（`⌘↩`）粘贴给 Agent。Agent 通过 MCP 回报进度，你确认后事项才算完成。
 - 口喷鸡只写文件，没有 Slack、Linear、GitHub 这类连接器。要发到这些地方，请让你的 Agent 去做。
 
 不装 App 也能用 skill：`npx skills add AGIHunt/blurt -g`。
 
 ## 远程控制
 
-在被控的电脑上打开「设置 → 远程控制 → 添加设备…」，用手机扫码，或在另一台电脑上粘贴配对链接。两边显示相同的数字时，在被控的电脑上点「允许」。
+在被控的电脑上打开“设置 → 远程控制 → 添加设备…”，用手机扫码，或在另一台电脑上粘贴配对链接。两边显示相同的数字时，在被控的电脑上点“允许”。
 
 - **手机控制电脑**：iPhone、iPad、安卓手机和平板，控制 Mac、Windows 或 Linux。手机上的说话键可以在电脑上听写，和 Fn 一样；键盘按所控电脑的系统显示。
 - **电脑控制电脑**：Mac、Windows、Linux 之间都可以，每台电脑一个窗口。
 
 **怎么连上。** 在同一网络时直接连接。不在同一网络时，公共连接服务会尝试建立直连；无法直连时，改由香港的公共中转服务器转发。
-这台服务器免费、多人共用，不保证可用。画质限于「省流量」，晚上可能较慢。人多时只有按键、指针和语音，没有画面。
+这台服务器免费、多人共用，不保证可用。画质限于“省流量”，晚上可能较慢。人多时只有按键、指针和语音，没有画面。
 若要连接更快、更稳定，请在电脑上设置[自建中转](tools/remote-relay/README.md)。
 
-**安全。** 只有配对过、并在电脑上点过「允许」的设备能连接。画面、按键、语音和文件端到端加密，密钥只保存在配对的两台设备上，
+**安全。** 只有配对过、并在电脑上点过“允许”的设备能连接。画面、按键、语音和文件端到端加密，密钥只保存在配对的两台设备上，
 任何中转（包括口喷鸡的服务器）都无法读取或篡改。中转能看到两台设备的 IP 地址、连接时间和数据量，口喷鸡的服务器不把这些写入磁盘。
 被控的电脑会一直显示是哪台设备在控制它，随时可以断开。不要把配对二维码或链接发给别人。
 
@@ -77,7 +77,7 @@ OpenCode、WorkBuddy。之后在 Agent 里说「开始口喷」，或者让它�
 - 不用注册账号。
 - 截图、录屏和事项存在你的文件夹里（`~/Blurt`，或项目里的 `.blurt/`）。听写历史保留 30 天，可在设置里更改，也可以不保留录音。
 - 你的 Agent 整理录屏时，文字稿和几张截图会发给这个 Agent 的服务商，和你交给它的其他内容一样。
-- 「发送反馈」只发送你勾选的听写。只有口喷鸡的开发者能看到，14 天内删除。
+- “发送反馈”只发送你勾选的听写。只有口喷鸡的开发者能看到，14 天内删除。
 
 更多：
 
@@ -87,6 +87,6 @@ OpenCode、WorkBuddy。之后在 Agent 里说「开始口喷」，或者让它�
 
 ## 交流群
 
-使用问题、反馈和新版本消息都在微信群「口喷鸡狂喷群」。在微信公众号「AGI Hunt」回复「口喷」即可进群。Bug 和建议也可以提 [GitHub Issue](https://github.com/AGIHunt/blurt/issues)。
+使用问题、反馈和新版本消息都在微信群“口喷鸡狂喷群”。在微信公众号“AGI Hunt”回复“口喷”即可进群。Bug 和建议也可以提 [GitHub Issue](https://github.com/AGIHunt/blurt/issues)。
 
 <p align="center"><sub>MIT · <a href="https://github.com/AGIHunt">AGI Hunt</a> 出品</sub></p>

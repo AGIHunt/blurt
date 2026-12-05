@@ -508,8 +508,8 @@
 "main.dictation.correct.sep" = ", ";
 "main.dictation.correct.found" = "Saved · Add to Words: %@";
 "main.dictation.correct.add" = "Add to Words";
-"main.dictation.correct.added" = "Added %@ to Words";
-"main.dictation.correct.known" = "Correction saved · %@ already in Words";
+"main.dictation.correct.added" = "Added “%@” to Words";
+"main.dictation.correct.known" = "Correction saved · “%@” already in Words";
 "main.dictation.correct.undo_name" = "Correction";
 "main.dictation.before_reformat" = "Before style change";
 "main.dictation.show_item" = "Show Item %@";

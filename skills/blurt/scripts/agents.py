@@ -1585,7 +1585,7 @@ def add_custom(name: str, home: str | None = None, app: dict | None = None, drop
     if drop in ("composer", "terminal"):
         d["drop"] = drop
     # set up by hand (its home only says whether it is here): Blurt doesn't know where such an agent reads skills
-    d["fix"] = {"zh": "按「其他 Agent…」里的步骤设置", "en": "set it up with the steps in Other Agent…"}
+    d["fix"] = {"zh": "按“其他 Agent…”里的步骤设置", "en": "set it up with the steps in Other Agent…"}
     aid = custom_id(name, defs)
     cur = (global_config().get("record") or {}).get("agent_defs") or {}  # the patch replaces record.agent_defs whole
     update_global_config({"record": {"agent_defs": {**cur, aid: d}}})

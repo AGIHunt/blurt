@@ -1205,7 +1205,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "复制"
+            "value" : "拷贝"
           }
         }
       }
@@ -1225,7 +1225,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "终端里复制"
+            "value" : "终端里拷贝"
           }
         }
       }
@@ -2037,7 +2037,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请在 Mac 的「系统设置」中允许口喷鸡使用辅助功能。"
+            "value" : "请在 Mac 的“系统设置”中允许口喷鸡使用辅助功能。"
           }
         },
         "en" : {
@@ -2053,7 +2053,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请在 Mac 的「系统设置」中允许口喷鸡录制屏幕。"
+            "value" : "请在 Mac 的“系统设置”中允许口喷鸡录制屏幕。"
           }
         }
       }
@@ -2063,7 +2063,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在电脑上打开口喷鸡的「远程控制」页，点「添加设备…」。"
+            "value" : "在电脑上打开口喷鸡的“远程控制”页，点“添加设备…”。"
           }
         }
       }
@@ -3831,7 +3831,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请在 %@ 上打开「添加设备」，扫描它当前显示的二维码。"
+            "value" : "请在 %@ 上打开“添加设备”，扫描它当前显示的二维码。"
           }
         }
       }
@@ -3957,7 +3957,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请在「设置」中允许口喷鸡访问本地网络。"
+            "value" : "请在“设置”中允许口喷鸡访问本地网络。"
           }
         }
       }
@@ -4077,7 +4077,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法使用相机。请在「设置」中允许，或在下方粘贴配对链接。"
+            "value" : "无法使用相机。请在“设置”中允许，或在下方粘贴配对链接。"
           }
         }
       }
@@ -4344,7 +4344,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已保存到「文件」App 的 Blurt 文件夹"
+            "value" : "已保存到“文件”App 的 Blurt 文件夹"
           }
         }
       }
@@ -4354,7 +4354,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已保存到 %@ 的「下载/Blurt」"
+            "value" : "已保存到 %@ 的“下载/Blurt”"
           }
         }
       }
@@ -4364,7 +4364,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "已保存到 %@ 的「下载」文件夹"
+            "value" : "已保存到 %@ 的“下载”文件夹"
           }
         }
       }
@@ -4584,7 +4584,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请在「设置」中允许 Blurt 添加照片。"
+            "value" : "请在“设置”中允许 Blurt 添加照片。"
           }
         }
       }
@@ -4594,7 +4594,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "请在 %@ 上点「允许」。"
+            "value" : "请在 %@ 上点“允许”。"
           }
         }
       }
@@ -4614,7 +4614,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "如果 %1$@ 显示 %2$@，请轻点「配对」。"
+            "value" : "如果 %1$@ 显示 %2$@，请轻点“配对”。"
           }
         }
       }

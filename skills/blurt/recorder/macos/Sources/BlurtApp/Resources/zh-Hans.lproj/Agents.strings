@@ -1,4 +1,4 @@
-/* Agents 表：设置 → Agent（列表、整理、详情和安装面板）、「待验证」通知、Agent 名称。 */
+/* Agents 表：设置 → Agent（列表、整理、详情和安装面板）、“待验证”通知、Agent 名称。 */
 
 /* 通用 */
 "agents.effort" = "思考强度";
@@ -21,7 +21,7 @@
 
 "agent.you" = "你";
 
-/* 事项到了「待验证」（鸡来啄一下） */
+/* 事项到了“待验证”（鸡来啄一下） */
 "verify.by" = "由 %@ 标为已修复";
 "verify.by.wontfix" = "%@ 建议不做";
 "verify.by.none" = "%@ 已处理";
@@ -43,18 +43,18 @@
 "agents.state.installed" = "已安装";
 "agents.state.unchecked" = "无法确认登录";
 "agents.state.unchecked.help" = "首次使用时检查是否已登录。";
-"agents.state.manual.help" = "若要在 %@ 中使用口喷鸡，请点「连接…」。";
+"agents.state.manual.help" = "若要在 %@ 中使用口喷鸡，请点“连接…”。";
 "agents.state.chat" = "在对话中整理";
-"agents.state.chat.help" = "在 %@ 的对话中说「处理我录的视频」，即可整理录屏。";
+"agents.state.chat.help" = "在 %@ 的对话中说“处理我录的视频”，即可整理录屏。";
 "agents.request" = "处理我录的视频";
-"agents.request.copy" = "复制";
-"agents.request.copied" = "已复制";
+"agents.request.copy" = "拷贝";
+"agents.request.copied" = "已拷贝";
 "agents.move_up" = "上移";
 "agents.connected.help" = "已连接，可以查找、读取和更新事项。";
-"agents.not_connected.help" = "未连接。点「连接…」可查看要更改的内容。";
+"agents.not_connected.help" = "未连接。点“连接…”可查看要更改的内容。";
 "agents.ask.header" = "可以这样跟 Agent 说";
 "agents.ask.footer" = "Agent 可以读取口喷鸡中的事项。";
-"agents.ask.copy" = "复制";
+"agents.ask.copy" = "拷贝";
 
 /* 安装确认 */
 "install.title" = "把口喷鸡连接到 %@";
@@ -65,12 +65,12 @@
 "install.benefit.applied" = "现在 %@ 能查找、读取和更新你的口喷鸡事项了。";
 "install.benefit.nothing" = "%@ 已经能查找、读取和更新你的口喷鸡事项。";
 "install.benefit.failed" = "部分步骤未完成，需要处理的步骤已在下方标出。";
-"install.footnote" = "点「连接」后才会更改。";
+"install.footnote" = "点“连接”后才会更改。";
 "install.next" = "在 %@ 里新开会话后生效。";
 "install.confirm" = "连接";
 "install.working" = "正在连接…";
 "install.details" = "详细信息";
-"install.copied" = "已复制";
+"install.copied" = "已拷贝";
 "install.group.in_place" = "已安装";
 "install.row.add.skill" = "添加口喷鸡技能";
 "install.row.add.mcp" = "添加口喷鸡 MCP 服务";
@@ -78,7 +78,7 @@
 "install.row.added.mcp" = "已添加口喷鸡 MCP 服务";
 "install.row.failed.skill" = "无法添加口喷鸡技能";
 "install.row.failed.mcp" = "无法添加口喷鸡 MCP 服务";
-"install.row.failed.detail" = "%@ 发生错误。可在「详细信息」中查看运行的命令。";
+"install.row.failed.detail" = "%@ 发生错误。可在“详细信息”中查看运行的命令。";
 "install.row.about.skill" = "%@ 可以在所有项目中处理口喷鸡的事项";
 "install.row.about.mcp" = "让 %@ 能读取你的事项、汇报进度，所有项目都生效";
 "install.row.add.approve" = "允许直接读取和标记事项";
@@ -154,10 +154,10 @@
 
 /* Settings → Agents, v1.0.26: who organizes recordings, using Blurt in your agent, by hand, dragging cards */
 "agents.status.organizing" = "录屏由 %@ 整理";
-"agents.status.none" = "后台整理未设置。录屏会保存，可在已连接的 Agent 中说「处理我录的视频」。";
+"agents.status.none" = "后台整理未设置。录屏会保存，可在已连接的 Agent 中说“处理我录的视频”。";
 "agents.status.off" = "录屏只保存，不整理。";
 "agents.use.header" = "在 Agent 中使用口喷鸡";
-"agents.use.footer" = "连接后，在 Agent 中说「处理我录的视频」。";
+"agents.use.footer" = "连接后，在 Agent 中说“处理我录的视频”。";
 "agents.conn.connected" = "已连接 · %@ 使用过";
 "agents.conn.linked" = "已添加，未使用";
 "agents.conn.found" = "未连接";
@@ -166,7 +166,7 @@
 "agents.other" = "其他 Agent…";
 "agents.other.detail" = "手动设置";
 "agents.manual.title" = "其他 Agent";
-"agents.manual.lead" = "在 Agent 的设置中添加以下内容，或复制提示词让 Agent 自行安装。";
+"agents.manual.lead" = "在 Agent 的设置中添加以下内容，或拷贝提示词让 Agent 自行安装。";
 "agents.manual.skill" = "口喷鸡技能";
 "agents.manual.open" = "打开文件夹";
 "agents.manual.zip" = "存为 .zip…";
@@ -174,12 +174,12 @@
 "agents.manual.command" = "命令";
 "agents.manual.args" = "参数";
 "agents.manual.prompt" = "让 Agent 自行安装";
-"agents.manual.copy_prompt" = "复制提示词";
+"agents.manual.copy_prompt" = "拷贝提示词";
 "agents.manual.test" = "测试";
 "agents.manual.waiting" = "等待 Agent 连接…";
 "agents.manual.connected" = "已连接 · 刚刚";
 "agents.manual.name" = "名称";
-"agents.manual.test.help" = "Agent 装好后点「测试」检查连接。";
+"agents.manual.test.help" = "Agent 装好后点“测试”检查连接。";
 "agents.manual.name.placeholder" = "例如 Windsurf";
 "agents.manual.name.help" = "显示在上方列表中。";
 "install.after" = "还差一步：%@";
@@ -188,4 +188,4 @@
 "agents.drop.header" = "拖移卡片";
 "agents.drop.line" = "拖入 %@ 的卡片包含图片路径和备注。";
 "agents.drop.edit" = "编辑…";
-"agents.copy" = "复制";
+"agents.copy" = "拷贝";

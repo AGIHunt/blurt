@@ -750,7 +750,7 @@
   "dictation_words.about": "Names and terms you add here are recognized more accurately.",
   "dictation_words.add_hint": "Enter adds “{w}”",
   "dictation_words.add_hint_list": "Enter adds {w}",
-  "dictation_words.duplicate": "{w} is already in Words",
+  "dictation_words.duplicate": "“{w}” is already in Words",
   "dictation_words.no_match": "No words match “{q}”",
   "dictation_words.suggested": "To review",
   "dictation_words.mine": "Added",

@@ -29,6 +29,8 @@ it("the built page has none either", () => {
   } catch {
     return; // not built yet
   }
-  const m = html.match(new RegExp(BAD.source, "gu")) || [];
+  // “” in the built page are the copy's own quote marks (zh-Hans quotes are “…”, docs/design/copy.md), not icons; the source
+  // check above still catches one drawn as a glyph
+  const m = html.match(new RegExp(BAD.source.replace("“”", ""), "gu")) || [];
   expect(m).toEqual([]);
 });

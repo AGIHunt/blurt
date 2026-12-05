@@ -25,7 +25,7 @@
  ],
  "win.privacy.lead": [
   "Everything is stored on your PC, and speech is recognized here. Text goes to a cloud model only when you connect one in Models.",
-  "所有内容都存在本机，语音也在本机识别。只有在「模型」里连接云端模型后，文字才会发给它。"
+  "所有内容都存在本机，语音也在本机识别。只有在“模型”里连接云端模型后，文字才会发给它。"
  ],
  "settings.screen_text.section.copy": [
   "Copy ({1})",
@@ -41,7 +41,7 @@
  ],
  "settings.screen_text.translate.hint": [
   "Translates text on the screen. Auto turns your language into the other one, and other languages into yours. With a specific language, text already in it is copied as is. Dictation’s Ctrl translation has its own setting.",
-  "将屏幕上的文字译成所选语言。「自动」将你的语言译成另一种语言，将其他语言译成你的语言。选择具体语言时，已是该语言的文字原样复制。听写的 Ctrl 翻译单独设置。"
+  "将屏幕上的文字译成所选语言。“自动”将你的语言译成另一种语言，将其他语言译成你的语言。选择具体语言时，已是该语言的文字原样拷贝。听写的 Ctrl 翻译单独设置。"
  ],
  "models.job.translate.detail": [
   "Dictation translation (Ctrl) and screen translation.",
@@ -129,7 +129,7 @@
  ],
  "win.models.change": [
   "Change in Models…",
-  "在「模型」里更换…"
+  "在“模型”里更换…"
  ],
  "win.cloud.region.note": [
   "The key is kept in Windows Credential Manager and only sent to that service.",
@@ -217,7 +217,7 @@
  ],
  "win.keys.manual": [
   "On Wayland, add a shortcut in the system’s keyboard settings that runs “blurt {1}”",
-  "在 Wayland 上，请在系统键盘设置中添加运行「blurt {1}」的快捷键"
+  "在 Wayland 上，请在系统键盘设置中添加运行“blurt {1}”的快捷键"
  ],
  "win.keys.portal_note": [
   "On Wayland, shortcuts go through the desktop’s shortcut service; change them in the system’s keyboard settings.",
@@ -249,7 +249,7 @@
  ],
  "settings.general.login_failed": [
   "Couldn’t change this. Change it in Windows Settings, under Apps > Startup.",
-  "无法更改，请在 Windows 设置的「应用 > 启动」中修改。"
+  "无法更改，请在 Windows 设置的“应用 > 启动”中修改。"
  ],
  "capture.keys.field_help": [
   "Click, then press the new keys. Esc cancels, Backspace removes the shortcut.",
@@ -265,11 +265,11 @@
  ],
  "settings.general.collect.hint": [
   "Screenshots Windows saves to Pictures\\Screenshots (Win+Print Screen, the Snipping Tool) are also added as cards.",
-  "Windows 存到「图片\\屏幕截图」的截图（Win+Print Screen、截图工具）也会添加为卡片。"
+  "Windows 存到“图片\\屏幕截图”的截图（Win+Print Screen、截图工具）也会添加为卡片。"
  ],
  "settings.general.card_drag.hint": [
   "Picture, then the note: the picture is dropped and the note is copied, so Ctrl+V pastes it after the picture. Picture with the note under it: the dragged picture is a copy with the note in a strip under it, for apps that take one picture and nothing else; the snap itself stays clean. With either, a note that couldn't go in is put on the clipboard for Ctrl+V. Picture only: just the picture.",
-  "先放图片，再贴备注：放下图片，同时复制备注，按 Ctrl+V 贴在图片后面。图片下方印上备注：拖出的是在下方加了备注条的副本，适用于只接收一张图片的 App，原截图不变。以上两种方式中，备注没贴上时会放入剪贴板，按 Ctrl+V 粘贴。只放图片：仅拖出图片。"
+  "先放图片，再贴备注：放下图片，同时拷贝备注，按 Ctrl+V 贴在图片后面。图片下方印上备注：拖出的是在下方加了备注条的副本，适用于只接收一张图片的 App，原截图不变。以上两种方式中，备注没贴上时会放入剪贴板，按 Ctrl+V 粘贴。只放图片：仅拖出图片。"
  ],
  "settings.general.section.cards": [
   "Cards",

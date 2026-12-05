@@ -99,7 +99,7 @@ describe("the inspector's attached files", () => {
   it("the label is localized; no list, no section", async () => {
     const zh = await show({ attachments: [PDF] }, {}, "zh-Hans");
     expect(zh.files()!.querySelector(".sec-h")!.textContent).toBe("附件");
-    expect(zh.open(0).getAttribute("aria-label")).toBe("复制路径：spec-v2.pdf");
+    expect(zh.open(0).getAttribute("aria-label")).toBe("拷贝路径：spec-v2.pdf");
     act(() => root!.unmount());
     const none = await show({ attachments: [] });
     expect(none.files()).toBeNull();

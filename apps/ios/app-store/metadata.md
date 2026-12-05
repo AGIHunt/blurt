@@ -40,7 +40,7 @@ Install the Blurt companion app on a Mac, Windows or Linux computer. Open Remote
 - 在设备间传输照片和文件，也可获取电脑上拷贝的内容。
 - 对着 iPhone 或 iPad 听写，把文字输到电脑上，也可以改用电脑的麦克风。
 
-先在 Mac、Windows 或 Linux 电脑上安装口喷鸡桌面端。打开「远程控制」，选择「添加设备」，再用移动端扫描二维码。在两端确认配对数字一致。无需注册账号。
+先在 Mac、Windows 或 Linux 电脑上安装口喷鸡桌面端。打开“远程控制”，选择“添加设备”，再用移动端扫描二维码。在两端确认配对数字一致。无需注册账号。
 
 ## App Review notes
 

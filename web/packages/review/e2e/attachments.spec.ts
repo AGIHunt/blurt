@@ -136,9 +136,9 @@ test.describe("attached files on review.py's page (no Quick Look, no Finder)", (
     await expect(rows.nth(2).locator(".file-a button")).toHaveCount(1); // nothing to reveal with: Remove only
     await page.waitForTimeout(450);
     await page.screenshot({ path: join(SHOTS, `${info.project.name}-attachments-review-zh.png`) });
-    await expect(rows.nth(0).locator(".file-open")).toHaveAttribute("aria-label", "复制路径：spec-v2.pdf");
+    await expect(rows.nth(0).locator(".file-open")).toHaveAttribute("aria-label", "拷贝路径：spec-v2.pdf");
     await rows.nth(0).locator(".file-open").click();
-    await expect(page.locator("#toast")).toContainText("已复制 " + PDF);
+    await expect(page.locator("#toast")).toContainText("已拷贝 " + PDF);
     if (browserName === "chromium") expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(PDF);
     await rows.nth(2).locator(".file-rm").click();
     await expect(rows).toHaveCount(2);

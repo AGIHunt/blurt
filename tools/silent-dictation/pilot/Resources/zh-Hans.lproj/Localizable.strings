@@ -61,7 +61,7 @@
 "review.replay" = "从头播放";
 "review.pause" = "暂停";
 
-"reference.submitConsent" = "按回车或「确认并保存」，即确认文字与实际表达一致。";
+"reference.submitConsent" = "按回车或“确认并保存”，即确认文字与实际表达一致。";
 
 "audio.source" = "麦克风：%@";
 
