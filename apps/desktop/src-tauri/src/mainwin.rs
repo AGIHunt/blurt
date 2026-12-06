@@ -148,6 +148,33 @@ fn clear_of_island(w: &WebviewWindow) {
 
 static GEN: AtomicU64 = AtomicU64::new(0);
 
+/// The frame-saving worker: one permanent thread poked by window events (a fresh thread per Moved/Resized event
+/// kept glibc allocating arenas all through a window drag — the same shape as the tray bug behind issue #151).
+/// GEN's trailing-edge debounce decides when the frame is actually saved.
+fn frame_tx() -> &'static std::sync::mpsc::SyncSender<AppHandle> {
+    static TX: std::sync::OnceLock<std::sync::mpsc::SyncSender<AppHandle>> = std::sync::OnceLock::new();
+    TX.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<AppHandle>(8);
+        std::thread::Builder::new()
+            .name("blurt-frame-save".into())
+            .spawn(move || {
+                while let Ok(app) = rx.recv() {
+                    // trailing edge: settle once no further event arrived within 600 ms
+                    loop {
+                        let g = GEN.load(Ordering::SeqCst);
+                        std::thread::sleep(Duration::from_millis(600));
+                        if GEN.load(Ordering::SeqCst) == g {
+                            break;
+                        }
+                    }
+                    save_frame(&app);
+                }
+            })
+            .expect("spawn the frame-save worker");
+        tx
+    })
+}
+
 /// The setup assistant shows: the window is the assistant's own size (the Mac's is a window of its own, 840×560;
 /// here 880×600 with Windows' larger text), not resizable, and its frame isn't saved meanwhile.
 static WELCOME: AtomicBool = AtomicBool::new(false);
@@ -231,36 +258,35 @@ pub fn changed(w: &tauri::Window) {
     if w.label() != "main" || WELCOME.load(Ordering::SeqCst) {
         return;
     }
-    let g = GEN.fetch_add(1, Ordering::SeqCst) + 1;
-    let app = w.app_handle().clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(600));
-        if GEN.load(Ordering::SeqCst) != g {
-            return;
+    GEN.fetch_add(1, Ordering::SeqCst);
+    // a full queue means a wake is already pending: the worker re-reads GEN after its settle sleep anyway
+    let _ = frame_tx().try_send(w.app_handle().clone());
+}
+
+/// The window frame, saved once a drag of its edge settles (see `changed`).
+fn save_frame(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    if WELCOME.load(Ordering::SeqCst) || w.is_minimized().unwrap_or(false) || !w.is_visible().unwrap_or(false) {
+        return;
+    }
+    let maximized = w.is_maximized().unwrap_or(false);
+    let prev = saved_frame();
+    let (pos, size) = (w.outer_position().ok(), w.inner_size().ok());
+    let frame = match (maximized, prev, pos, size) {
+        (true, Some(mut p), ..) => {
+            p["maximized"] = json!(true);
+            p
         }
-        let Some(w) = app.get_webview_window("main") else { return };
-        if WELCOME.load(Ordering::SeqCst) || w.is_minimized().unwrap_or(false) || !w.is_visible().unwrap_or(false) {
-            return;
+        // the size in logical px with the scale it was saved at, so another scale (150 %, another screen) gets the
+        // same window back rather than the same pixels
+        (_, _, Some(p), Some(s)) => {
+            let k = w.scale_factor().unwrap_or(1.0);
+            let (lw, lh) = (s.width as f64 / k, s.height as f64 / k);
+            json!({"x": p.x, "y": p.y, "w": lw.round(), "h": lh.round(), "scale": k, "maximized": maximized})
         }
-        let maximized = w.is_maximized().unwrap_or(false);
-        let prev = saved_frame();
-        let (pos, size) = (w.outer_position().ok(), w.inner_size().ok());
-        let frame = match (maximized, prev, pos, size) {
-            (true, Some(mut p), ..) => {
-                p["maximized"] = json!(true);
-                p
-            }
-            // the size in logical px with the scale it was saved at, so another scale (150 %, another screen) gets the
-            // same window back rather than the same pixels
-            (_, _, Some(p), Some(s)) => {
-                let k = w.scale_factor().unwrap_or(1.0);
-                let (lw, lh) = (s.width as f64 / k, s.height as f64 / k);
-                json!({"x": p.x, "y": p.y, "w": lw.round(), "h": lh.round(), "scale": k, "maximized": maximized})
-            }
-            _ => return,
-        };
-        write_frame(frame);
-    });
+        _ => return,
+    };
+    write_frame(frame);
 }
 
 /// Rows dragged out of the list: Windows' own drag of their files (the first picture, else the .md). Ok(false) when it

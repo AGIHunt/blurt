@@ -412,9 +412,17 @@ pub fn computers_browse(on: bool) -> ComputersStatus {
     status()
 }
 
+/// Bumped every time browsing starts: an older peek loop still sleeping out its minute sees the newer
+/// generation and quits, instead of probing the same relays twice.
+static PEEK_GEN: AtomicU64 = AtomicU64::new(0);
+
 /// While the list shows (browsing): each closed computer's relay is asked once a minute whether it's there (a few small requests).
 fn peek_while_browsing() {
-    std::thread::spawn(|| loop {
+    let gen = PEEK_GEN.fetch_add(1, SeqCst) + 1;
+    std::thread::spawn(move || loop {
+        if PEEK_GEN.load(SeqCst) != gen {
+            return; // a newer browsing spell took over
+        }
         let Some(v) = viewers() else { return };
         if v.browser.lock().unwrap().is_none() {
             return;
