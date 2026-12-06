@@ -14,7 +14,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, RecvTimeoutError};
+use std::sync::mpsc::{sync_channel, RecvTimeoutError};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -66,16 +66,56 @@ fn polled(store: &Path) -> bool {
     cfg!(windows) && store != paths::inbox_store() && !store.starts_with(paths::blurt_home())
 }
 
+/// How many inotify events may wait for the store loop. Bounded on purpose (issue #151): the unbounded
+/// `mpsc::channel` let bursts of config/index writes pile up as Events and `PathBuf`s, growing glibc arenas by
+/// 128 MiB at a time. A full queue now back-pressures notify's inotify thread; the events stay in the kernel.
+const EVENT_QUEUE: usize = 512;
+
+/// Fold one watcher event into the debounced work. Kept separate so a whole burst can be drained before the
+/// (slow) script run — the state read then is the newest one, and the queue does not grow behind a busy worker.
+fn fold_event(
+    app: &AppHandle,
+    ev: notify::Event,
+    store_paths: &mut BTreeSet<PathBuf>,
+    job_paths: &mut Vec<PathBuf>,
+    store_at: &mut Instant,
+    jobs_at: &mut Instant,
+) {
+    let stores = app.state::<WatchState>().stores.lock().unwrap().clone();
+    let projects_file = paths::projects_file();
+    let jobs_dir = paths::jobs_dir();
+    for p in ev.paths {
+        if stores.contains(&p) && !p.is_dir() {
+            // a project's folder was renamed, moved or deleted: it shows as missing at once
+            refresh(app);
+            let _ = app.emit("projects://changed", json!({}));
+        } else if p == projects_file {
+            refresh(app);
+            let _ = app.emit("projects://changed", json!({}));
+            island::refresh(app);
+        } else if p.parent() == Some(jobs_dir.as_path()) {
+            job_paths.push(p);
+            *jobs_at = Instant::now();
+        } else if let Some(t) = index_target(&stores, &p) {
+            store_paths.insert(t);
+            *store_at = Instant::now();
+        }
+    }
+}
+
 pub fn start(app: &AppHandle) {
-    let (tx, rx) = channel::<notify::Result<notify::Event>>();
+    let (tx, rx) = sync_channel::<notify::Result<notify::Event>>(EVENT_QUEUE);
     if cfg!(windows) {
         let cfg = notify::Config::default().with_poll_interval(Duration::from_secs(1));
-        match notify::PollWatcher::new(tx.clone(), cfg) {
+        let poll_tx = tx.clone();
+        match notify::PollWatcher::new(move |ev| { let _ = poll_tx.send(ev); }, cfg) {
             Ok(p) => *app.state::<WatchState>().poll.lock().unwrap() = Some(p),
             Err(e) => eprintln!("blurt: polling the project stores unavailable: {e}"),
         }
     }
-    let mut watcher = match notify::recommended_watcher(tx) {
+    let mut watcher = match notify::recommended_watcher(move |ev| {
+        let _ = tx.send(ev); // blocks while the queue is full, instead of growing without bound
+    }) {
         Ok(w) => w,
         Err(e) => {
             eprintln!("blurt: file watching unavailable: {e}");
@@ -96,32 +136,16 @@ pub fn start(app: &AppHandle) {
     std::thread::spawn(move || {
         let (mut store_paths, mut job_paths): (BTreeSet<PathBuf>, Vec<PathBuf>) = Default::default();
         let (mut store_at, mut jobs_at) = (Instant::now(), Instant::now());
-        let projects_file = paths::projects_file();
-        let jobs_dir = paths::jobs_dir();
         loop {
             match rx.recv_timeout(Duration::from_millis(50)) {
-                Ok(Ok(ev)) => {
-                    let stores = app.state::<WatchState>().stores.lock().unwrap().clone();
-                    for p in ev.paths {
-                        if stores.contains(&p) && !p.is_dir() {
-                            // a project's folder was renamed, moved or deleted: it shows as missing at once
-                            refresh(&app);
-                            let _ = app.emit("projects://changed", json!({}));
-                        } else if p == projects_file {
-                            refresh(&app);
-                            let _ = app.emit("projects://changed", json!({}));
-                            island::refresh(&app);
-                        } else if p.parent() == Some(jobs_dir.as_path()) {
-                            job_paths.push(p);
-                            jobs_at = Instant::now();
-                        } else if let Some(t) = index_target(&stores, &p) {
-                            store_paths.insert(t);
-                            store_at = Instant::now();
-                        }
-                    }
-                }
+                Ok(Ok(ev)) => fold_event(&app, ev, &mut store_paths, &mut job_paths, &mut store_at, &mut jobs_at),
                 Ok(Err(_)) | Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
+            }
+            // Drain the rest of the burst before doing any work: an `index.py update` can take seconds, and leaving
+            // its backlog queued is what grew the Event/PathBuf buffers (issue #151).
+            while let Ok(Ok(ev)) = rx.try_recv() {
+                fold_event(&app, ev, &mut store_paths, &mut job_paths, &mut store_at, &mut jobs_at);
             }
             if !job_paths.is_empty() && jobs_at.elapsed() >= JOBS_DEBOUNCE {
                 jobs_changed(&app, &std::mem::take(&mut job_paths));
