@@ -236,6 +236,7 @@ fn collect_system_shots(app: &AppHandle) {
             std::thread::sleep(Duration::from_millis(1500));
             let Some(folder) = system_screenshot_folder().filter(|_| record_flag("collect_system_shots", false)) else {
                 seen = None;
+                sizes.clear(); // entries for screenshots that vanished mid-write would otherwise outlive the feature
                 continue;
             };
             let names = || std::fs::read_dir(&folder).into_iter().flatten().filter_map(Result::ok).map(|e| e.file_name());
