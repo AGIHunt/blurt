@@ -5,6 +5,11 @@
 //! * `projects.json` → the stores to watch are recomputed, `projects://changed`;
 //! * `jobs/` → the changed jobs are folded again (debounced 100 ms), `jobs://changed [Job]`, and K4's reminders.
 //!
+//! Reads fire inotify events too (`IN_OPEN` / `IN_CLOSE_NOWRITE` arrive as `Access` events): the fold drops
+//! them before routing, so handling an event can never re-trigger the watcher through its own file reads. A
+//! watching-side failure (queue overflow, lost watch) sets off one cooldown-bounded full rescan instead of
+//! letting the index silently go stale.
+//!
 //! Startup: `items.py migrate --all` (v1 / v2 sessions → Markdown, silent), `index.py scan`, `jobs.py gc`.
 //!
 //! Windows: a project's store is polled (once a second), not watched. ReadDirectoryChangesW keeps a handle open on
@@ -71,6 +76,25 @@ fn polled(store: &Path) -> bool {
 /// 128 MiB at a time. A full queue now back-pressures notify's inotify thread; the events stay in the kernel.
 const EVENT_QUEUE: usize = 512;
 
+/// How long to wait after a watching-side failure before rescanning, so a persistent error can't turn into a
+/// scan loop.
+const RESCAN_COOLDOWN: Duration = Duration::from_secs(60);
+
+/// Pull up to `cap` queued events out and fold them. Capped so a burst that outlasts the queue still reaches
+/// the debounced flushes below instead of starving them (issue #151's starvation).
+fn drain(
+    rx: &std::sync::mpsc::Receiver<notify::Result<notify::Event>>,
+    cap: usize,
+    mut fold: impl FnMut(notify::Event),
+) {
+    for _ in 0..cap {
+        match rx.try_recv() {
+            Ok(Ok(ev)) => fold(ev),
+            _ => break,
+        }
+    }
+}
+
 /// Whether this event kind means "something changed". Reading a watched file fires inotify events too
 /// (notify forwards `IN_OPEN` / `IN_CLOSE_NOWRITE` as `Access` events): folding them made the handlers re-read
 /// the very files they were reacting to, which fired the same events again — a self-feeding loop that ran one
@@ -82,6 +106,56 @@ fn reacts(kind: &notify::EventKind) -> bool {
         notify::EventKind::Access(_) => false,
         _ => true,
     }
+}
+
+/// What a path that survived the event gate asks for. Pure (no app, no disk) so the routing rules stay
+/// unit-testable — the read-event guard above is only as good as its wiring into the router.
+#[derive(Debug, PartialEq, Eq)]
+enum Action {
+    /// a project's folder was renamed, moved or deleted: it shows as missing at once
+    Stores,
+    /// projects.json changed: recompute the watched stores, refresh the island and tray
+    Projects,
+    /// a job file changed: fold it again (debounced)
+    Job(PathBuf),
+    /// an item or session changed: re-index it (debounced)
+    Store(PathBuf),
+}
+
+/// Which watched location this path belongs to.
+fn route(stores: &[PathBuf], projects_file: &Path, jobs_dir: &Path, p: &Path) -> Option<Action> {
+    if stores.iter().any(|s| s == p) {
+        Some(Action::Stores)
+    } else if p == projects_file {
+        Some(Action::Projects)
+    } else if p.parent() == Some(jobs_dir) {
+        Some(Action::Job(p.to_path_buf()))
+    } else {
+        index_target(stores, p).map(Action::Store)
+    }
+}
+
+/// The whole decision the fold makes for one event — the event gate (`reacts`) applied BEFORE the router, and
+/// a store path that still exists ignored (the `Stores` branch is for a folder that vanished). Kept apart from
+/// the app work so a regression that re-feeds the watcher its own reads is caught by a test, not by a leak.
+fn fold_decision(
+    kind: &notify::EventKind,
+    stores: &[PathBuf],
+    projects_file: &Path,
+    jobs_dir: &Path,
+    paths: &[PathBuf],
+    is_dir: impl Fn(&Path) -> bool,
+) -> Vec<Action> {
+    if !reacts(kind) {
+        return Vec::new();
+    }
+    paths
+        .iter()
+        .filter_map(|p| match route(stores, projects_file, jobs_dir, p) {
+            Some(Action::Stores) if is_dir(p) => None,
+            a => a,
+        })
+        .collect()
 }
 
 /// Add a path to a debounced bucket. The flush deadline is the first pending path's arrival, not the latest:
@@ -110,19 +184,19 @@ fn fold_event(
     let stores = app.state::<WatchState>().stores.lock().unwrap().clone();
     let projects_file = paths::projects_file();
     let jobs_dir = paths::jobs_dir();
-    for p in ev.paths {
-        if stores.contains(&p) && !p.is_dir() {
-            // a project's folder was renamed, moved or deleted: it shows as missing at once
-            refresh(app);
-            let _ = app.emit("projects://changed", json!({}));
-        } else if p == projects_file {
-            refresh(app);
-            let _ = app.emit("projects://changed", json!({}));
-            island::refresh(app);
-        } else if p.parent() == Some(jobs_dir.as_path()) {
-            note_pending(job_paths, jobs_at, p);
-        } else if let Some(t) = index_target(&stores, &p) {
-            note_pending(store_paths, store_at, t);
+    for action in fold_decision(&ev.kind, &stores, &projects_file, &jobs_dir, &ev.paths, Path::is_dir) {
+        match action {
+            Action::Stores => {
+                refresh(app);
+                let _ = app.emit("projects://changed", json!({}));
+            }
+            Action::Projects => {
+                refresh(app);
+                let _ = app.emit("projects://changed", json!({}));
+                island::refresh(app);
+            }
+            Action::Job(p) => note_pending(job_paths, jobs_at, p),
+            Action::Store(t) => note_pending(store_paths, store_at, t),
         }
     }
 }
@@ -134,7 +208,7 @@ pub fn start(app: &AppHandle) {
         let poll_tx = tx.clone();
         match notify::PollWatcher::new(move |ev| { let _ = poll_tx.send(ev); }, cfg) {
             Ok(p) => *app.state::<WatchState>().poll.lock().unwrap() = Some(p),
-            Err(e) => eprintln!("blurt: polling the project stores unavailable: {e}"),
+            Err(e) => eprintln!("blurt: polling the project stores unavailable: {e}; project folders will be watched natively and can't be renamed while Blurt runs"),
         }
     }
     let mut watcher = match notify::recommended_watcher(move |ev| {
@@ -160,32 +234,57 @@ pub fn start(app: &AppHandle) {
     std::thread::spawn(move || {
         let (mut store_paths, mut job_paths): (BTreeSet<PathBuf>, BTreeSet<PathBuf>) = Default::default();
         let (mut store_at, mut jobs_at) = (Instant::now(), Instant::now());
+        let (mut rescan, mut last_rescan) = (false, None::<Instant>);
         loop {
-            match rx.recv_timeout(Duration::from_millis(50)) {
-                Ok(Ok(ev)) => fold_event(&app, ev, &mut store_paths, &mut job_paths, &mut store_at, &mut jobs_at),
-                Ok(Err(_)) | Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => break,
-            }
-            // Drain the rest of the burst before doing any work: an `index.py update` can take seconds, and leaving
-            // its backlog queued is what grew the Event/PathBuf buffers (issue #151). Capped so even a burst that
-            // never ends reaches the debounced flushes below instead of starving them.
-            for _ in 0..EVENT_QUEUE {
-                match rx.try_recv() {
+            // The whole tick runs under catch_unwind: a panic here (a poisoned lock, say) would end the thread
+            // while the watcher stays registered — file watching would die silently, every later event dropped
+            // on the floor by the `let _ = tx.send` on the watching side.
+            let tick = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> bool {
+                match rx.recv_timeout(Duration::from_millis(50)) {
                     Ok(Ok(ev)) => fold_event(&app, ev, &mut store_paths, &mut job_paths, &mut store_at, &mut jobs_at),
-                    _ => break,
+                    Ok(Err(e)) => {
+                        // the watching side failed (inotify queue overflow, a lost watch): without a rescan the
+                        // index silently goes stale from here on
+                        eprintln!("blurt: file watcher error: {e}");
+                        rescan = true;
+                    }
+                    Err(RecvTimeoutError::Timeout) => {}
+                    Err(RecvTimeoutError::Disconnected) => return false,
                 }
-            }
-            if !job_paths.is_empty() && jobs_at.elapsed() >= JOBS_DEBOUNCE {
-                let changed: Vec<PathBuf> = std::mem::take(&mut job_paths).into_iter().collect();
-                jobs_changed(&app, &changed);
-            }
-            if !store_paths.is_empty() && store_at.elapsed() >= STORE_DEBOUNCE {
-                let dirs: Vec<PathBuf> = std::mem::take(&mut store_paths).into_iter().collect();
-                update(&app, &dirs);
+                // Drain the rest of the burst before doing any work: an `index.py update` can take seconds, and
+                // leaving its backlog queued is what grew the Event/PathBuf buffers (issue #151).
+                drain(&rx, EVENT_QUEUE, |ev| fold_event(&app, ev, &mut store_paths, &mut job_paths, &mut store_at, &mut jobs_at));
+                if !job_paths.is_empty() && jobs_at.elapsed() >= JOBS_DEBOUNCE {
+                    let changed: Vec<PathBuf> = std::mem::take(&mut job_paths).into_iter().collect();
+                    jobs_changed(&app, &changed);
+                }
+                if !store_paths.is_empty() && store_at.elapsed() >= STORE_DEBOUNCE {
+                    let dirs: Vec<PathBuf> = std::mem::take(&mut store_paths).into_iter().collect();
+                    update(&app, &dirs);
+                }
+                true
+            }));
+            match tick {
+                Ok(false) => break, // the watcher is gone (shutdown)
+                Ok(true) => {
+                    // after a watching-side failure, rebuild rather than hope the missed events turn up
+                    if rescan && last_rescan.is_none_or(|t| t.elapsed() >= RESCAN_COOLDOWN) {
+                        rescan = false;
+                        last_rescan = Some(Instant::now());
+                        initial_scan(&app);
+                    }
+                }
+                Err(_) => {
+                    eprintln!("blurt: watcher loop panicked; carrying on");
+                    std::thread::sleep(Duration::from_millis(500));
+                }
             }
         }
     });
 }
+
+/// How many folded jobs to remember for K4's transitions.
+const KNOWN_JOBS_CAP: usize = 2_000;
 
 fn jobs_changed(app: &AppHandle, changed: &[PathBuf]) {
     let ids = jobs::changed_ids(changed);
@@ -204,6 +303,13 @@ fn jobs_changed(app: &AppHandle, changed: &[PathBuf]) {
         let n = jobs::transitions(&known, &now);
         for j in &now {
             known.insert(j["id"].as_str().unwrap_or("").to_string(), j.clone());
+        }
+        // The map would otherwise keep every job ever seen for the life of the process. Ids are unique per
+        // run, so dropping entries outside this change set can only re-seed their first state later, never
+        // mis-compare.
+        if known.len() > KNOWN_JOBS_CAP {
+            let live: std::collections::HashSet<&str> = now.iter().filter_map(|j| j["id"].as_str()).collect();
+            known.retain(|id, _| live.contains(id.as_str()));
         }
         n
     };
@@ -226,10 +332,16 @@ pub fn refresh(app: &AppHandle) {
             let _ = w.unwatch(r);
         }
     }
+    // a store whose watch failed is NOT recorded as watched: it stays missing from `old`, so the next
+    // projects.json change retries it instead of never seeing its changes at all
+    let mut watched: BTreeSet<PathBuf> = new.iter().filter(|r| old.contains(r)).cloned().collect();
     for r in new.iter().filter(|r| !old.contains(r)) {
         let w: Option<&mut dyn Watcher> = if polled(r) && poll.is_some() { poll.as_mut().map(|w| w as _) } else { native.as_mut().map(|w| w as _) };
-        if let Some(Err(e)) = w.map(|w| w.watch(r, RecursiveMode::Recursive)) {
-            eprintln!("blurt: can't watch {}: {e}", r.display());
+        match w.map(|w| w.watch(r, RecursiveMode::Recursive)) {
+            None | Some(Ok(())) => {
+                watched.insert(r.clone());
+            }
+            Some(Err(e)) => eprintln!("blurt: can't watch {}: {e}", r.display()),
         }
     }
     drop((native, poll));
@@ -239,7 +351,7 @@ pub fn refresh(app: &AppHandle) {
         let _ = scope.allow_directory(r, true);
     }
     let _ = scope.allow_directory(paths::handoff_dir(), true);
-    *old = new;
+    *old = watched.into_iter().collect();
 }
 
 /// Re-index these items / session dirs, then tell the pages.
@@ -337,5 +449,47 @@ mod tests {
         note_pending(&mut bucket, &mut at, PathBuf::from("/j/j-2.json")); // duplicate path
         assert_eq!(bucket.len(), 2);
         assert_eq!(at, first); // a steady stream must not push the flush deadline away
+    }
+
+    #[test]
+    fn routes_paths_to_their_action() {
+        let stores = vec![PathBuf::from("/r/.blurt"), PathBuf::from("/h/Blurt/inbox")];
+        let r = |p: &str| route(&stores, Path::new("/h/.blurt/projects.json"), Path::new("/h/.blurt/jobs"), Path::new(p));
+        assert_eq!(r("/h/.blurt/projects.json"), Some(Action::Projects));
+        assert_eq!(r("/h/.blurt/jobs/j-1.json"), Some(Action::Job(PathBuf::from("/h/.blurt/jobs/j-1.json"))));
+        assert_eq!(r("/r/.blurt/items/BA-12.md"), Some(Action::Store(PathBuf::from("/r/.blurt/items/BA-12.md"))));
+        assert_eq!(r("/h/Blurt/inbox/sessions/s1/batch.json"), Some(Action::Store(PathBuf::from("/h/Blurt/inbox/sessions/s1"))));
+        assert_eq!(r("/r/.blurt/store.json"), None);
+        assert_eq!(r("/elsewhere/items/x.md"), None);
+    }
+
+    #[test]
+    fn a_read_folds_nothing_but_a_change_folds_its_route() {
+        let stores = vec![PathBuf::from("/h/Blurt/inbox")];
+        let project = Path::new("/h/.blurt/projects.json");
+        let jobs = Path::new("/h/.blurt/jobs");
+        let event = |k: notify::EventKind| notify::Event::new(k).add_path(PathBuf::from("/h/.blurt/projects.json"));
+        // what a plain read fires (issue #151's loop): dropped at the gate, before the router ever sees it
+        let read = notify::EventKind::Access(notify::event::AccessKind::Open(notify::event::AccessMode::Any));
+        assert!(fold_decision(&event(read).kind, &stores, project, jobs, &[PathBuf::from("/h/.blurt/projects.json")], Path::is_dir).is_empty());
+        // the same path as a real change routes
+        let write = notify::EventKind::Modify(notify::event::ModifyKind::Data(notify::event::DataChange::Any));
+        assert_eq!(fold_decision(&event(write).kind, &stores, project, jobs, &[PathBuf::from("/h/.blurt/projects.json")], Path::is_dir), vec![Action::Projects]);
+        // a store folder that still exists is not "a store went missing"
+        let created = notify::Event::new(notify::EventKind::Create(notify::event::CreateKind::Folder)).add_path(PathBuf::from("/h/Blurt/inbox"));
+        let exists = |p: &Path| p == Path::new("/h/Blurt/inbox");
+        assert!(fold_decision(&created.kind, &stores, project, jobs, &[PathBuf::from("/h/Blurt/inbox")], exists).is_empty());
+    }
+
+    #[test]
+    fn the_drain_is_capped_so_flushes_survive_a_storm() {
+        let (tx, rx) = std::sync::mpsc::sync_channel::<notify::Result<notify::Event>>(16);
+        let ev = || Ok(notify::Event::new(notify::EventKind::Modify(notify::event::ModifyKind::Data(notify::event::DataChange::Any))));
+        for _ in 0..20 {
+            let _ = tx.try_send(ev()); // the bounded queue drops the last 2
+        }
+        let mut folded = 0;
+        drain(&rx, EVENT_QUEUE, |_| folded += 1);
+        assert_eq!(folded, 16);
     }
 }
