@@ -6,6 +6,8 @@ pub mod context;
 pub mod cue_eraser;
 pub mod fit;
 pub mod flow;
+/// live interim words while talking: the pure scheduler, ported from the Mac's DictationLiveDecode
+pub mod live_decode;
 pub mod learn;
 pub mod paste_policy;
 pub mod prefs;
