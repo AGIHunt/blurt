@@ -35,7 +35,8 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::mpsc::{sync_channel, SyncSender};
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -156,21 +157,41 @@ fn refresh_soon(app: &AppHandle) {
 }
 
 /// Trailing edge: while one is queued, later calls ride on it, since it reads the state when it runs.
+///
+/// One worker for every refresh (issue #151): a `std::thread::spawn` per event made glibc hand each short-lived
+/// thread its own arena — 128 MiB a piece on the Linux box — until the process held 16.9 GB. The queue carries the
+/// work to a single long-lived thread instead; `try_send` can only fail if that thread is gone.
 fn schedule(app: &AppHandle, delay: Duration) {
     let Some(st) = app.try_state::<TrayState>() else { return };
     if st.queued.swap(true, Ordering::SeqCst) {
         return;
     }
-    let h = app.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(delay);
-        let st = h.state::<TrayState>();
+    if refresh_tx().try_send((app.clone(), delay)).is_err() {
+        // Worker gone or the queue is unexpectedly full: let the next event try again.
         st.queued.store(false, Ordering::SeqCst);
-        let n = st.planned.fetch_add(1, Ordering::SeqCst) + 1;
-        let rows = plan(&h);
-        let h2 = h.clone();
-        let _ = h.run_on_main_thread(move || apply(&h2, n, rows));
-    });
+    }
+}
+
+fn refresh_tx() -> &'static SyncSender<(AppHandle, Duration)> {
+    static TX: OnceLock<SyncSender<(AppHandle, Duration)>> = OnceLock::new();
+    TX.get_or_init(|| {
+        let (tx, rx) = sync_channel::<(AppHandle, Duration)>(64);
+        std::thread::Builder::new()
+            .name("blurt-tray-refresh".into())
+            .spawn(move || {
+                while let Ok((h, delay)) = rx.recv() {
+                    std::thread::sleep(delay);
+                    let st = h.state::<TrayState>();
+                    st.queued.store(false, Ordering::SeqCst);
+                    let n = st.planned.fetch_add(1, Ordering::SeqCst) + 1;
+                    let rows = plan(&h);
+                    let h2 = h.clone();
+                    let _ = h.run_on_main_thread(move || apply(&h2, n, rows));
+                }
+            })
+            .expect("spawn the tray refresh worker");
+        tx
+    })
 }
 
 /// On the main thread: the plan onto the live menu.
