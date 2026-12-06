@@ -71,16 +71,42 @@ fn polled(store: &Path) -> bool {
 /// 128 MiB at a time. A full queue now back-pressures notify's inotify thread; the events stay in the kernel.
 const EVENT_QUEUE: usize = 512;
 
+/// Whether this event kind means "something changed". Reading a watched file fires inotify events too
+/// (notify forwards `IN_OPEN` / `IN_CLOSE_NOWRITE` as `Access` events): folding them made the handlers re-read
+/// the very files they were reacting to, which fired the same events again — a self-feeding loop that ran one
+/// core flat and grew an unbounded buffer at ~17 MB/min (issue #151). Real writes still arrive as `Modify`
+/// events and as `Access(Close(Write))`.
+fn reacts(kind: &notify::EventKind) -> bool {
+    match kind {
+        notify::EventKind::Access(notify::event::AccessKind::Close(notify::event::AccessMode::Write)) => true,
+        notify::EventKind::Access(_) => false,
+        _ => true,
+    }
+}
+
+/// Add a path to a debounced bucket. The flush deadline is the first pending path's arrival, not the latest:
+/// stamping on every event let a steady stream keep the flush forever out of reach while the bucket grew
+/// (issue #151).
+fn note_pending(bucket: &mut BTreeSet<PathBuf>, at: &mut Instant, p: PathBuf) {
+    if bucket.is_empty() {
+        *at = Instant::now();
+    }
+    bucket.insert(p);
+}
+
 /// Fold one watcher event into the debounced work. Kept separate so a whole burst can be drained before the
 /// (slow) script run — the state read then is the newest one, and the queue does not grow behind a busy worker.
 fn fold_event(
     app: &AppHandle,
     ev: notify::Event,
     store_paths: &mut BTreeSet<PathBuf>,
-    job_paths: &mut Vec<PathBuf>,
+    job_paths: &mut BTreeSet<PathBuf>,
     store_at: &mut Instant,
     jobs_at: &mut Instant,
 ) {
+    if !reacts(&ev.kind) {
+        return;
+    }
     let stores = app.state::<WatchState>().stores.lock().unwrap().clone();
     let projects_file = paths::projects_file();
     let jobs_dir = paths::jobs_dir();
@@ -94,11 +120,9 @@ fn fold_event(
             let _ = app.emit("projects://changed", json!({}));
             island::refresh(app);
         } else if p.parent() == Some(jobs_dir.as_path()) {
-            job_paths.push(p);
-            *jobs_at = Instant::now();
+            note_pending(job_paths, jobs_at, p);
         } else if let Some(t) = index_target(&stores, &p) {
-            store_paths.insert(t);
-            *store_at = Instant::now();
+            note_pending(store_paths, store_at, t);
         }
     }
 }
@@ -134,7 +158,7 @@ pub fn start(app: &AppHandle) {
     refresh(app);
     let app = app.clone();
     std::thread::spawn(move || {
-        let (mut store_paths, mut job_paths): (BTreeSet<PathBuf>, Vec<PathBuf>) = Default::default();
+        let (mut store_paths, mut job_paths): (BTreeSet<PathBuf>, BTreeSet<PathBuf>) = Default::default();
         let (mut store_at, mut jobs_at) = (Instant::now(), Instant::now());
         loop {
             match rx.recv_timeout(Duration::from_millis(50)) {
@@ -143,12 +167,17 @@ pub fn start(app: &AppHandle) {
                 Err(RecvTimeoutError::Disconnected) => break,
             }
             // Drain the rest of the burst before doing any work: an `index.py update` can take seconds, and leaving
-            // its backlog queued is what grew the Event/PathBuf buffers (issue #151).
-            while let Ok(Ok(ev)) = rx.try_recv() {
-                fold_event(&app, ev, &mut store_paths, &mut job_paths, &mut store_at, &mut jobs_at);
+            // its backlog queued is what grew the Event/PathBuf buffers (issue #151). Capped so even a burst that
+            // never ends reaches the debounced flushes below instead of starving them.
+            for _ in 0..EVENT_QUEUE {
+                match rx.try_recv() {
+                    Ok(Ok(ev)) => fold_event(&app, ev, &mut store_paths, &mut job_paths, &mut store_at, &mut jobs_at),
+                    _ => break,
+                }
             }
             if !job_paths.is_empty() && jobs_at.elapsed() >= JOBS_DEBOUNCE {
-                jobs_changed(&app, &std::mem::take(&mut job_paths));
+                let changed: Vec<PathBuf> = std::mem::take(&mut job_paths).into_iter().collect();
+                jobs_changed(&app, &changed);
             }
             if !store_paths.is_empty() && store_at.elapsed() >= STORE_DEBOUNCE {
                 let dirs: Vec<PathBuf> = std::mem::take(&mut store_paths).into_iter().collect();
@@ -279,5 +308,34 @@ mod tests {
         assert_eq!(t("/r/.blurt/assets/u1/1.png"), None);
         assert_eq!(t("/r/.blurt/store.json"), None);
         assert_eq!(t("/elsewhere/items/x.md"), None);
+    }
+
+    #[test]
+    fn read_events_are_ignored_but_changes_react() {
+        use notify::event::{AccessKind, AccessMode, CreateKind, DataChange, ModifyKind, RemoveKind};
+        let kind = |k: notify::EventKind| notify::Event::new(k).add_path(PathBuf::from("/h/.blurt/projects.json")).kind;
+        // what a plain read fires on Linux (issue #151's loop)
+        assert!(!reacts(&kind(notify::EventKind::Access(AccessKind::Open(AccessMode::Any)))));
+        assert!(!reacts(&kind(notify::EventKind::Access(AccessKind::Close(AccessMode::Read)))));
+        assert!(!reacts(&kind(notify::EventKind::Access(AccessKind::Read))));
+        // what a change fires
+        assert!(reacts(&kind(notify::EventKind::Access(AccessKind::Close(AccessMode::Write)))));
+        assert!(reacts(&kind(notify::EventKind::Modify(ModifyKind::Data(DataChange::Any)))));
+        assert!(reacts(&kind(notify::EventKind::Create(CreateKind::File))));
+        assert!(reacts(&kind(notify::EventKind::Remove(RemoveKind::File))));
+    }
+
+    #[test]
+    fn pending_buckets_dedupe_and_keep_the_first_event_time() {
+        let mut bucket: BTreeSet<PathBuf> = Default::default();
+        let mut at = Instant::now();
+        std::thread::sleep(Duration::from_millis(10));
+        note_pending(&mut bucket, &mut at, PathBuf::from("/j/j-1.json"));
+        let first = at;
+        std::thread::sleep(Duration::from_millis(10));
+        note_pending(&mut bucket, &mut at, PathBuf::from("/j/j-2.json"));
+        note_pending(&mut bucket, &mut at, PathBuf::from("/j/j-2.json")); // duplicate path
+        assert_eq!(bucket.len(), 2);
+        assert_eq!(at, first); // a steady stream must not push the flush deadline away
     }
 }
