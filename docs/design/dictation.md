@@ -993,6 +993,18 @@ piece is all still to do), interim decodes on and off alternately, 4 takes each 
   "off" look ~1 s faster (the last piece was already done when the late release came). It now counts the audio fed
   (`Dictation.beginCapture`), exact to the 0.1 s buffer.
 
+### Live text on Windows and Linux
+
+`dictation/live_decode.rs` ports `DictationLiveDecode` (with its Swift tests mirrored as Rust unit tests) and composes
+over the existing `stitch.rs`; `Take::live()` shows the finished pieces plus the pending interim text, while the typed
+text still comes from `rehear::typed` over pieces and windows. `record.live_text` off or an explicit
+`record.dictation.live_partial: false` turns interims off; unset follows the machine (`tier_for`'s 15 GB, read from
+`/proc/meminfo` on Linux). Interims use a worker of their own, not the final pieces' serial queue: a final piece must
+reach the server's listening socket while an interim decodes, or `stop_check` never fires and the final waits for the
+whole decode instead of one step. `finalQueued` is counted when a piece's request actually leaves and `finalDone`
+when its answer lands; a piece covered by a window has neither, so the gate cannot stick. An interim answer is
+display only — never typed, filed or polished.
+
 ## Insert
 
 1. Save the general pasteboard: every item, every type, as data.
