@@ -31,7 +31,9 @@ the first build changed and what it was tested on.
   further right/down and OCR read text below the selection. On more than one monitor the picker covers the whole
   desktop instead of the monitor under the pointer: an XWayland client gets no pointer motion over native Wayland
   windows, so `cursor_position()` goes stale (measured: fixed at `(2656,1514)` on the left monitor while the pointer
-  was being moved on the right primary) and the picker used to open on the wrong screen.
+  was being moved on the right primary) and the picker used to open on the wrong screen. A single desktop-wide window
+  does not work either — XWayland anchors it at the primary's work area, leaving the other monitor uncovered — so one
+  picker window per monitor is opened and the first drag wins.
 - **OCR and speech: unchanged.** RapidOCR (`screen_ocr.py`) and sherpa-onnx are the same Python code as on Windows.
   Polish is cloud-only, as on Windows; the key goes in the Secret Service instead of Credential Manager.
 
