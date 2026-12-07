@@ -447,6 +447,9 @@ pub fn pick_region_with<R: Runtime>(
         .and_then(|r| r.intersect(&mr))
         .map(Region::even)
         .filter(|r| !r.is_empty());
+    if std::env::var_os("BLURT_DEBUG_KEYS").is_some() {
+        eprintln!("picker: css {:?} → desktop {:?} (origin {:?})", rect, picked, origin);
+    }
     let keep = hold && picked.is_some() && !cfg.capturable;
     if !keep {
         let _ = w.destroy();
