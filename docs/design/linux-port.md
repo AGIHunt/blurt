@@ -25,7 +25,10 @@ the first build changed and what it was tested on.
   onboarding asks for it with Blurt's window in front. After that, 0.33 s per shot from the background.
 - **Overlays (island, cards, picker, note): run the app under XWayland** (`GDK_BACKEND=x11`). Native Wayland
   centres the island and ignores keep-above. Under XWayland it sits where we put it, stays on top and takes no focus,
-  which is what `blurt-capture`'s overlay code already assumes on Linux.
+  which is what `blurt-capture`'s overlay code already assumes on Linux. The picker (2026-12-07) sends its rects in
+  window **physical** px and lets the page convert with `devicePixelRatio`: on GNOME 48 XWayland `Monitor::scale_factor`
+  reports 2 while WebKit's `devicePixelRatio` is 1.7, so converting in Rust (the old way) put the picked area ~18 %
+  further right/down and OCR read text below the selection.
 - **OCR and speech: unchanged.** RapidOCR (`screen_ocr.py`) and sherpa-onnx are the same Python code as on Windows.
   Polish is cloud-only, as on Windows; the key goes in the Secret Service instead of Credential Manager.
 

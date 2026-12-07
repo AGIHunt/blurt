@@ -361,6 +361,14 @@ fn css_of(r: &Region, origin: (i32, i32), scale: f64) -> [f64; 4] {
     [f((r.x - origin.0) as f64 / scale), f((r.y - origin.1) as f64 / scale), f(r.w as f64 / scale), f(r.h as f64 / scale)]
 }
 
+/// The picker's rects are sent in the window's physical px, relative to its content `origin`. On XWayland the
+/// compositor's scale (what `Monitor::scale_factor` reports) and WebKit's `devicePixelRatio` differ — the page draws
+/// in the latter — so only the page can convert its own CSS px to physical px. Never multiply its answer by a Rust
+/// scale here: that shifts and grows the picked area (further down and to the right).
+fn phys_of(r: &Region, origin: (i32, i32)) -> [f64; 4] {
+    [(r.x - origin.0) as f64, (r.y - origin.1) as f64, r.w as f64, r.h as f64]
+}
+
 /// Where a monitor-wide overlay (the picker, a snap's stage) goes. GNOME keeps a normal X11 window inside the work
 /// area: one asked for at the monitor's origin lands below the top bar and right of the dock (67, 32 on 26.04), and
 /// its page, drawing from the monitor's origin, put the snap's frozen picture and the loupe that far off. So on Linux
@@ -395,14 +403,15 @@ pub fn pick_region_with<R: Runtime>(
         Purpose::Translate => "translate",
     };
     params.insert("purpose", p.to_string());
+    params.insert("units", "phys".into());
     if let Some(l) = last.and_then(|l| l.intersect(&mr)) {
-        params.insert("last", css_of(&l, (mr.x, mr.y), scale).map(|v| format!("{v:.0}")).join(","));
+        params.insert("last", phys_of(&l, (mr.x, mr.y)).map(|v| format!("{v:.0}")).join(","));
     }
-    params.insert("work", css_of(&work, (mr.x, mr.y), scale).map(|v| v.to_string()).join(","));
+    params.insert("work", phys_of(&work, (mr.x, mr.y)).map(|v| v.to_string()).join(","));
     if let Some(h) = HOOKS.get() {
         if !matches!(purpose, Purpose::Text | Purpose::Translate) {
             if let Some(list) = (h.windows)() {
-                let wins: Vec<[f64; 4]> = list.iter().filter_map(|w| w.intersect(&mr)).map(|w| css_of(&w, (mr.x, mr.y), scale)).collect();
+                let wins: Vec<[f64; 4]> = list.iter().filter_map(|w| w.intersect(&mr)).map(|w| phys_of(&w, (mr.x, mr.y))).collect();
                 params.insert("wins", serde_json::to_string(&wins).unwrap_or_else(|_| "[]".into()));
             }
             params.insert("legend", if (h.hint)("picker") { "1" } else { "0" }.into());
@@ -433,9 +442,8 @@ pub fn pick_region_with<R: Runtime>(
     let rect = rx.recv().ok().flatten();
     app.unlisten(id);
     let origin = w.inner_position().map(|p| (p.x, p.y)).unwrap_or((mr.x, mr.y));
-    let scale = w.scale_factor().unwrap_or(scale);
     let picked = rect
-        .map(|r| Region::from_css(r, origin, scale))
+        .map(|r| Region::from_css(r, origin, 1.0))
         .and_then(|r| r.intersect(&mr))
         .map(Region::even)
         .filter(|r| !r.is_empty());

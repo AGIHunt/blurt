@@ -28,19 +28,26 @@ const asked = params.get('purpose');
 const purpose = asked === 'screenshot' || asked === 'text' || asked === 'translate' ? asked : 'record';
 const textMode = purpose === 'text' || purpose === 'translate';
 const snapMode = purpose !== 'record';
-const last = parseRect(params.get('last'));
+/** Rust sends rects in this window's physical px; WebKit draws in CSS px. On XWayland the two scales differ, so
+    convert here — the page is the only side that knows its own devicePixelRatio. */
+const physical = params.get('units') === 'phys';
+const toCss = (r: CssRect | null): CssRect | null =>
+  r && physical ? { x: r.x / devicePixelRatio, y: r.y / devicePixelRatio, w: r.w / devicePixelRatio, h: r.h / devicePixelRatio } : r;
+const toPhysical = (r: CssRect): CssRect =>
+  physical ? { x: r.x * devicePixelRatio, y: r.y * devicePixelRatio, w: r.w * devicePixelRatio, h: r.h * devicePixelRatio } : r;
+const last = toCss(parseRect(params.get('last')));
 /** the visible windows under this one, top first (Windows: Rust lists them); absent: no window picking (Linux) */
 const wins: CssRect[] | null = (() => {
   const raw = params.get('wins');
   if (raw === null) return null;
   try {
-    return (JSON.parse(raw) as number[][]).filter((r) => r.length === 4).map(([x, y, w, h]) => ({ x, y, w, h }));
+    return (JSON.parse(raw) as number[][]).filter((r) => r.length === 4).map(([x, y, w, h]) => toCss({ x, y, w, h })!);
   } catch {
     return [];
   }
 })();
 /** the work area (minus the taskbar), CSS px of this window */
-const work = parseRect(params.get('work'));
+const work = toCss(parseRect(params.get('work')));
 /** the first few pickers (snap.rs hint_budget): the full key legend, and the hovered window's "Click to snap this
     window" — the label keeps its own budget, so ? (the legend off) never takes the one cue a click needs */
 const firstUses = params.get('legend') !== '0';
@@ -209,7 +216,7 @@ function finish(r: CssRect | null) {
     frozen = true;
     render();
   }
-  void host.emit(EV.picked, { rect: r });
+  void host.emit(EV.picked, { rect: r && toPhysical(r) });
   if (host.host === 'browser') document.body.dataset.picked = JSON.stringify(r);
 }
 
