@@ -28,7 +28,10 @@ the first build changed and what it was tested on.
   which is what `blurt-capture`'s overlay code already assumes on Linux. The picker (2026-12-07) sends its rects in
   window **physical** px and lets the page convert with `devicePixelRatio`: on GNOME 48 XWayland `Monitor::scale_factor`
   reports 2 while WebKit's `devicePixelRatio` is 1.7, so converting in Rust (the old way) put the picked area ~18 %
-  further right/down and OCR read text below the selection.
+  further right/down and OCR read text below the selection. On more than one monitor the picker covers the whole
+  desktop instead of the monitor under the pointer: an XWayland client gets no pointer motion over native Wayland
+  windows, so `cursor_position()` goes stale (measured: fixed at `(2656,1514)` on the left monitor while the pointer
+  was being moved on the right primary) and the picker used to open on the wrong screen.
 - **OCR and speech: unchanged.** RapidOCR (`screen_ocr.py`) and sherpa-onnx are the same Python code as on Windows.
   Polish is cloud-only, as on Windows; the key goes in the Secret Service instead of Credential Manager.
 
