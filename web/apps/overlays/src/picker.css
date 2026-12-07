@@ -6,6 +6,17 @@
 body {
   cursor: crosshair;
 }
+/* text / translate: XWayland doesn't draw the crosshair over a native Wayland window, so frame the whole picker —
+   a white hairline with a dark under-stroke, visible on any page — to say it's open on the second monitor too.
+   Display only: pointer events stay with the page. */
+body.text::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  border: 1px solid rgb(255 255 255 / 0.4);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2);
+  pointer-events: none;
+}
 .mask {
   position: fixed;
   inset: 0;

@@ -101,6 +101,7 @@
   "voice.dictation_busy": "正在听写，请先结束听写",
   "picker.lead_snap": "拖动框选，或点击窗口截图",
   "picker.lead_record": "拖动框选，或点击窗口录制",
+  "picker.drag_text": "拖动选取文字",
   "picker.window_snap": "点击此窗口以截图",
   "picker.window_record": "点击录制这个窗口",
   "picker.full_screen": "全屏",

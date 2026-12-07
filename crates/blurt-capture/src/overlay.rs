@@ -35,8 +35,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{
@@ -228,10 +228,15 @@ pub fn open<R: Runtime>(
     at: Region,
     params: BTreeMap<&str, String>,
 ) -> tauri::Result<WebviewWindow<R>> {
-    open_label(app, kind, kind.label(), cfg, at, params)
+    open_label(app, kind, kind.label(), cfg, at, params, true)
 }
 
 /// `open` with a caller-chosen label (a second picker window for another monitor needs one of its own).
+///
+/// `replace` is for the singleton overlays (island / note / text card): their label is stable, so the old window has to
+/// go first. A picker is different — its label is unique per pick (see `PICK_SEQ`), so there is never anything to
+/// replace. Destroying by a fixed label was the source of the "every other trigger" failure: `destroy()` is async, and
+/// `prepare_window()` still sees the old label and returns `WindowLabelAlreadyExists` (2026-12-07, GNOME 48).
 fn open_label<R: Runtime>(
     app: &AppHandle<R>,
     kind: Kind,
@@ -239,9 +244,12 @@ fn open_label<R: Runtime>(
     cfg: &OverlayConfig,
     at: Region,
     params: BTreeMap<&str, String>,
+    replace: bool,
 ) -> tauri::Result<WebviewWindow<R>> {
-    if let Some(old) = app.get_webview_window(label) {
-        let _ = old.destroy();
+    if replace {
+        if let Some(old) = app.get_webview_window(label) {
+            let _ = old.destroy();
+        }
     }
     let scale = monitor_containing(app, &at).map(|m| m.scale_factor()).unwrap_or(1.0);
     let mut p: BTreeMap<&str, String> = params;
@@ -394,9 +402,75 @@ fn cover(monitor: Region, work: Region) -> Region {
     }
 }
 
+// ------------------------------------------------------------------------------------------------ pick lifecycle
+
+/// Only one region pick at a time. A second global-shortcut press while a picker is still open used to rebuild the
+/// same-labelled windows; with the unique labels below it would instead open a second, overlapping set. Either way the
+/// user sees pickers appear only "every other time" (2026-12-07, GNOME 48).
+static PICKING: AtomicBool = AtomicBool::new(false);
+/// Unique suffix for picker labels. A label is never reused, so an old window's async `destroy()` cannot block a new
+/// one, and every window this pick created can be told apart from any other pick's.
+static PICK_SEQ: AtomicU64 = AtomicU64::new(0);
+
+type PickCancel = Box<dyn Fn() + Send>;
+static PICK_CANCEL: OnceLock<Mutex<Option<PickCancel>>> = OnceLock::new();
+
+fn pick_cancel_slot() -> &'static Mutex<Option<PickCancel>> {
+    PICK_CANCEL.get_or_init(|| Mutex::new(None))
+}
+
+fn set_pick_cancel(f: Option<PickCancel>) {
+    if let Ok(mut slot) = pick_cancel_slot().lock() {
+        *slot = f;
+    }
+}
+
+/// Cancel the live region pick, if any. The register lives in the capture crate so the global key reader can call it
+/// without an AppHandle. Returns true when a pick was active — the caller (evdev) then consumes the key.
+///
+/// An XWayland picker cannot take the keyboard from a native Wayland app, so the page's `keydown` never sees Esc
+/// while a terminal / editor / browser has the focus. This is the root-cause fix: the physical Esc comes from evdev,
+/// which reads every key regardless of focus (2026-12-07).
+pub fn cancel_active_pick() -> bool {
+    // take the closure out before calling it: the picker's cleanup will clear the slot, and holding the lock here
+    // while it runs would deadlock.
+    let f = match pick_cancel_slot().lock() {
+        Ok(mut slot) => slot.take(),
+        Err(_) => return false,
+    };
+    match f {
+        Some(f) => {
+            f();
+            true
+        }
+        None => false,
+    }
+}
+
 /// [`pick_region`]; `hold`: a snap — the picker's window stays up, frozen (only the dim), and is handed back, so the
 /// screen never flickers before the note's stage covers it ([`snap_note`]); the caller destroys it.
 pub fn pick_region_with<R: Runtime>(
+    app: &AppHandle<R>,
+    cfg: &OverlayConfig,
+    last: Option<Region>,
+    purpose: Purpose,
+    hold: bool,
+) -> tauri::Result<Option<(Region, Option<WebviewWindow<R>>)>> {
+    if PICKING.compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+        if std::env::var_os("BLURT_DEBUG_KEYS").is_some() {
+            eprintln!("picker: a pick is already active; ignoring this trigger");
+        }
+        return Ok(None);
+    }
+    // Every exit path — a pick, a cancelled pick, and any error while building the windows — comes back through here.
+    // Resetting only on the happy path would swallow every later trigger (2026-12-07).
+    let result = pick_region_inner(app, cfg, last, purpose, hold);
+    set_pick_cancel(None);
+    PICKING.store(false, Ordering::SeqCst);
+    result
+}
+
+fn pick_region_inner<R: Runtime>(
     app: &AppHandle<R>,
     cfg: &OverlayConfig,
     last: Option<Region>,
@@ -439,6 +513,8 @@ pub fn pick_region_with<R: Runtime>(
     let (tx, rx) = mpsc::channel::<Option<(usize, CssRect)>>();
     let mut listeners = Vec::new();
     let mut windows: Vec<WebviewWindow<R>> = Vec::new();
+    let mut labels: Vec<String> = Vec::new();
+    let pick = PICK_SEQ.fetch_add(1, Ordering::SeqCst);
     for (i, mr) in regions.iter().enumerate() {
         let mut params = BTreeMap::new();
         params.insert("purpose", p.to_string());
@@ -462,13 +538,15 @@ pub fn pick_region_with<R: Runtime>(
                 }
             }
         }
-        let label = if i == 0 { Kind::Picker.label().to_string() } else { format!("{}-{}", Kind::Picker.label(), i) };
+        // unique per pick and per monitor: a stale window from an earlier trigger can never shadow this one
+        let label = format!("{}-{}-{}", Kind::Picker.label(), pick, i);
+        labels.push(label.clone());
         let tx_i = tx.clone();
         listeners.push(listen_from(app, ev::PICKED, label.clone(), move |v| {
             let rect = serde_json::from_value(v["rect"].clone()).ok();
             let _ = tx_i.send(rect.map(|r| (i, r)));
         }));
-        match open_label(app, Kind::Picker, &label, cfg, *mr, params) {
+        match open_label(app, Kind::Picker, &label, cfg, *mr, params, false) {
             Ok(w) => {
                 let tx_w = tx.clone();
                 w.on_window_event(move |e| {
@@ -489,6 +567,17 @@ pub fn pick_region_with<R: Runtime>(
             }
         }
     }
+    // Register the cancel path only once all windows exist. Sending on this channel is what reliably unblocks
+    // `recv()`; the emit also tells each page to finish(null) in case a window's destroy is delayed.
+    let cancel_labels = labels.clone();
+    let app2 = app.clone();
+    let cancel_tx = tx.clone();
+    set_pick_cancel(Some(Box::new(move || {
+        for label in &cancel_labels {
+            let _ = app2.emit_to(label.as_str(), ev::PICKED, json!({"label": label, "rect": null}));
+        }
+        let _ = cancel_tx.send(None);
+    })));
     let picked_msg = rx.recv().ok().flatten();
     for id in listeners {
         app.unlisten(id);

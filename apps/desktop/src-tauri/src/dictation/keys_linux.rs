@@ -220,6 +220,13 @@ fn read_device(mut f: File) {
             }
             let down = value == 1;
             set_held(code, down);
+            // A region picker is an XWayland window: it cannot take the keyboard from a native Wayland app, so its
+            // page's `keydown` never sees Esc while a terminal / editor / browser is in front. evdev reads every
+            // physical key regardless of focus, so this is where Esc cancels a live pick (SHIFT+Esc included).
+            // Consume it here — a pick and a dictation are never meant to be active together, and the pick wins.
+            if down && code == 1 /* KEY_ESC */ && blurt_capture::overlay::cancel_active_pick() {
+                continue;
+            }
             // right Alt, and left Alt (56) when either one is the dictation key
             if down && (code == 100 || (code == 56 && EITHER_ALT.load(SeqCst))) {
                 super::insert_linux::mask_alt();
