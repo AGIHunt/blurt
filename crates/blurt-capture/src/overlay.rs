@@ -228,7 +228,19 @@ pub fn open<R: Runtime>(
     at: Region,
     params: BTreeMap<&str, String>,
 ) -> tauri::Result<WebviewWindow<R>> {
-    if let Some(old) = app.get_webview_window(kind.label()) {
+    open_label(app, kind, kind.label(), cfg, at, params)
+}
+
+/// `open` with a caller-chosen label (a second picker window for another monitor needs one of its own).
+fn open_label<R: Runtime>(
+    app: &AppHandle<R>,
+    kind: Kind,
+    label: &str,
+    cfg: &OverlayConfig,
+    at: Region,
+    params: BTreeMap<&str, String>,
+) -> tauri::Result<WebviewWindow<R>> {
+    if let Some(old) = app.get_webview_window(label) {
         let _ = old.destroy();
     }
     let scale = monitor_containing(app, &at).map(|m| m.scale_factor()).unwrap_or(1.0);
@@ -244,7 +256,7 @@ pub fn open<R: Runtime>(
     let keys = kind.takes_keys() && p.get("passive").map(String::as_str) != Some("1");
     let init = format!("window.__BLURT_OVERLAY_PARAMS__ = {};", serde_json::to_string(&p).unwrap_or_default());
     let url = WebviewUrl::App(format!("{}{}", cfg.base, kind.page()).into());
-    let w = WebviewWindowBuilder::new(app, kind.label(), url)
+    let w = WebviewWindowBuilder::new(app, label, url)
         .title("Blurt")
         .initialization_script(init)
         .transparent(true)
@@ -306,9 +318,10 @@ fn label_of(payload: &Value) -> &str {
 pub fn listen_from<R: Runtime>(
     app: &AppHandle<R>,
     event: &'static str,
-    label: &'static str,
+    label: impl Into<String>,
     f: impl Fn(Value) + Send + 'static,
 ) -> EventId {
+    let label = label.into();
     app.listen_any(event, move |e| {
         if let Ok(v) = serde_json::from_str::<Value>(e.payload()) {
             if label_of(&v) == label {
@@ -391,97 +404,122 @@ pub fn pick_region_with<R: Runtime>(
     hold: bool,
 ) -> tauri::Result<Option<(Region, Option<WebviewWindow<R>>)>> {
     // Under Wayland an XWayland client only sees the pointer while it is over an X11 surface: over a native Wayland
-    // window `cursor_position()` is stale, so `monitor_at_cursor()` can pick the wrong screen (on this machine it
-    // sticks to the left monitor while the pointer is on the right primary). On Linux with more than one monitor
-    // cover the whole desktop instead — the user drags on whichever screen they are looking at, no pointer query.
+    // window `cursor_position()` is stale, so `monitor_at_cursor()` can pick the wrong screen (measured: fixed at
+    // (2656,1514) on the left monitor while the pointer moved on the right primary). With more than one monitor open
+    // one picker per monitor and let the user drag on whichever screen they are looking at. A single desktop-wide
+    // window does not work: XWayland anchors it at the primary's work area, leaving the other screen uncovered.
     let monitors = app.available_monitors().unwrap_or_default();
     let multi = cfg!(target_os = "linux") && monitors.len() > 1;
-    let (mr, work) = if multi {
-        let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
-        for m in &monitors {
-            let a = m.work_area();
-            x0 = x0.min(a.position.x);
-            y0 = y0.min(a.position.y);
-            x1 = x1.max(a.position.x + a.size.width as i32);
-            y1 = y1.max(a.position.y + a.size.height as i32);
-        }
-        if x1 <= x0 || y1 <= y0 {
-            return Ok(None);
-        }
-        let all = Region::new(x0, y0, (x1 - x0) as u32, (y1 - y0) as u32);
-        (all, all)
+    let regions: Vec<Region> = if multi {
+        monitors
+            .iter()
+            .map(|m| {
+                let a = m.work_area();
+                Region::new(a.position.x, a.position.y, a.size.width, a.size.height)
+            })
+            .collect()
     } else {
         let Some(mon) = monitor_at_cursor(app) else { return Ok(None) };
-        let wa = mon.work_area();
-        let work = Region::new(wa.position.x, wa.position.y, wa.size.width, wa.size.height);
-        // the window's place, and the origin of the page's coordinates (see `cover`)
-        (cover(monitor_region(&mon), work), work)
+        let a = mon.work_area();
+        let work = Region::new(a.position.x, a.position.y, a.size.width, a.size.height);
+        vec![cover(monitor_region(&mon), work)]
     };
-    let mut params = BTreeMap::new();
+    if regions.is_empty() {
+        return Ok(None);
+    }
     let p = match purpose {
         Purpose::Record => "record",
         Purpose::Screenshot => "screenshot",
         Purpose::Text => "text",
         Purpose::Translate => "translate",
     };
-    params.insert("purpose", p.to_string());
-    params.insert("units", "phys".into());
-    if let Some(l) = last.and_then(|l| l.intersect(&mr)) {
-        params.insert("last", phys_of(&l, (mr.x, mr.y)).map(|v| format!("{v:.0}")).join(","));
-    }
-    params.insert("work", phys_of(&work, (mr.x, mr.y)).map(|v| v.to_string()).join(","));
-    if let Some(h) = HOOKS.get() {
-        if !matches!(purpose, Purpose::Text | Purpose::Translate) {
-            if let Some(list) = (h.windows)() {
-                let wins: Vec<[f64; 4]> = list.iter().filter_map(|w| w.intersect(&mr)).map(|w| phys_of(&w, (mr.x, mr.y))).collect();
-                params.insert("wins", serde_json::to_string(&wins).unwrap_or_else(|_| "[]".into()));
-            }
-            params.insert("legend", if (h.hint)("picker") { "1" } else { "0" }.into());
+    // The still is needed by the later grab (a picture without our picker in it), even when the loupe is skipped.
+    let still = HOOKS.get().and_then(|h| (h.still)(regions[0]));
+
+    let (tx, rx) = mpsc::channel::<Option<(usize, CssRect)>>();
+    let mut listeners = Vec::new();
+    let mut windows: Vec<WebviewWindow<R>> = Vec::new();
+    for (i, mr) in regions.iter().enumerate() {
+        let mut params = BTreeMap::new();
+        params.insert("purpose", p.to_string());
+        params.insert("units", "phys".into());
+        if let Some(l) = last.and_then(|l| l.intersect(mr)) {
+            params.insert("last", phys_of(&l, (mr.x, mr.y)).map(|v| format!("{v:.0}")).join(","));
         }
-        // the loupe's still: taken before the picker shows, so the picker is never in it
-        // (a file the host's asset protocol already serves: this crate doesn't change its scope). A desktop-wide
-        // picker would need a second full-screen picture; skip the loupe there.
-        // always take the still (the later grab cuts it, with no picker in the picture); only the loupe image is
-        // skipped on a desktop-wide picker — a second full-screen bitmap is not worth the few ms it saves.
-        if let Some(p) = (h.still)(mr) {
+        params.insert("work", phys_of(mr, (mr.x, mr.y)).map(|v| v.to_string()).join(","));
+        if let Some(h) = HOOKS.get() {
+            if !matches!(purpose, Purpose::Text | Purpose::Translate) {
+                if let Some(list) = (h.windows)() {
+                    let wins: Vec<[f64; 4]> = list.iter().filter_map(|w| w.intersect(mr)).map(|w| phys_of(&w, (mr.x, mr.y))).collect();
+                    params.insert("wins", serde_json::to_string(&wins).unwrap_or_else(|_| "[]".into()));
+                }
+                params.insert("legend", if (h.hint)("picker") { "1" } else { "0" }.into());
+            }
+            // one loupe bitmap is enough; on a multi-monitor pick skip it (a second full-screen picture)
             if !multi {
-                params.insert("still", file_src(&p));
+                if let Some(path) = &still {
+                    params.insert("still", file_src(path));
+                }
+            }
+        }
+        let label = if i == 0 { Kind::Picker.label().to_string() } else { format!("{}-{}", Kind::Picker.label(), i) };
+        let tx_i = tx.clone();
+        listeners.push(listen_from(app, ev::PICKED, label.clone(), move |v| {
+            let rect = serde_json::from_value(v["rect"].clone()).ok();
+            let _ = tx_i.send(rect.map(|r| (i, r)));
+        }));
+        match open_label(app, Kind::Picker, &label, cfg, *mr, params) {
+            Ok(w) => {
+                let tx_w = tx.clone();
+                w.on_window_event(move |e| {
+                    if matches!(e, WindowEvent::Destroyed) {
+                        let _ = tx_w.send(None);
+                    }
+                });
+                windows.push(w);
+            }
+            Err(e) => {
+                for id in listeners {
+                    app.unlisten(id);
+                }
+                for w in windows {
+                    let _ = w.destroy();
+                }
+                return Err(e);
             }
         }
     }
-    let (tx, rx) = mpsc::channel::<Option<CssRect>>();
-    let tx2 = tx.clone();
-    let id = listen_from(app, ev::PICKED, Kind::Picker.label(), move |v| {
-        let _ = tx.send(serde_json::from_value(v["rect"].clone()).ok());
-    });
-    let w = match open(app, Kind::Picker, cfg, mr, params) {
-        Ok(w) => w,
-        Err(e) => {
-            app.unlisten(id);
-            return Err(e);
-        }
-    };
-    w.on_window_event(move |e| {
-        if matches!(e, WindowEvent::Destroyed) {
-            let _ = tx2.send(None);
-        }
-    });
-    let rect = rx.recv().ok().flatten();
-    app.unlisten(id);
-    let origin = w.inner_position().map(|p| (p.x, p.y)).unwrap_or((mr.x, mr.y));
-    let picked = rect
-        .map(|r| Region::from_css(r, origin, 1.0))
-        .and_then(|r| r.intersect(&mr))
-        .map(Region::even)
-        .filter(|r| !r.is_empty());
-    if std::env::var_os("BLURT_DEBUG_KEYS").is_some() {
-        eprintln!("picker: css {:?} → desktop {:?} (origin {:?})", rect, picked, origin);
+    let picked_msg = rx.recv().ok().flatten();
+    for id in listeners {
+        app.unlisten(id);
     }
-    let keep = hold && picked.is_some() && !cfg.capturable;
-    if !keep {
+    if let Some((i, rect)) = picked_msg {
+        let mr = regions[i];
+        let origin = windows[i].inner_position().map(|p| (p.x, p.y)).unwrap_or((mr.x, mr.y));
+        let picked = Region::from_css(rect, origin, 1.0)
+            .intersect(&mr)
+            .map(Region::even)
+            .filter(|r| !r.is_empty());
+        if std::env::var_os("BLURT_DEBUG_KEYS").is_some() {
+            eprintln!("picker: css {:?} → desktop {:?} (origin {:?})", rect, picked, origin);
+        }
+        if let Some(r) = picked {
+            let keep = hold && !cfg.capturable;
+            let mut kept = None;
+            for (j, w) in windows.into_iter().enumerate() {
+                if keep && j == i {
+                    kept = Some(w);
+                } else {
+                    let _ = w.destroy();
+                }
+            }
+            return Ok(Some((r, kept)));
+        }
+    }
+    for w in windows {
         let _ = w.destroy();
     }
-    Ok(picked.map(|r| (r, keep.then_some(w))))
+    Ok(None)
 }
 
 // ------------------------------------------------------------------------------------------------ island
