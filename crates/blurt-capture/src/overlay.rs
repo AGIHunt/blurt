@@ -390,11 +390,33 @@ pub fn pick_region_with<R: Runtime>(
     purpose: Purpose,
     hold: bool,
 ) -> tauri::Result<Option<(Region, Option<WebviewWindow<R>>)>> {
-    let Some(mon) = monitor_at_cursor(app) else { return Ok(None) };
-    let wa = mon.work_area();
-    let work = Region::new(wa.position.x, wa.position.y, wa.size.width, wa.size.height);
-    // the window's place, and the origin of the page's coordinates (see `cover`)
-    let (mr, scale) = (cover(monitor_region(&mon), work), mon.scale_factor());
+    // Under Wayland an XWayland client only sees the pointer while it is over an X11 surface: over a native Wayland
+    // window `cursor_position()` is stale, so `monitor_at_cursor()` can pick the wrong screen (on this machine it
+    // sticks to the left monitor while the pointer is on the right primary). On Linux with more than one monitor
+    // cover the whole desktop instead — the user drags on whichever screen they are looking at, no pointer query.
+    let monitors = app.available_monitors().unwrap_or_default();
+    let multi = cfg!(target_os = "linux") && monitors.len() > 1;
+    let (mr, work) = if multi {
+        let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+        for m in &monitors {
+            let a = m.work_area();
+            x0 = x0.min(a.position.x);
+            y0 = y0.min(a.position.y);
+            x1 = x1.max(a.position.x + a.size.width as i32);
+            y1 = y1.max(a.position.y + a.size.height as i32);
+        }
+        if x1 <= x0 || y1 <= y0 {
+            return Ok(None);
+        }
+        let all = Region::new(x0, y0, (x1 - x0) as u32, (y1 - y0) as u32);
+        (all, all)
+    } else {
+        let Some(mon) = monitor_at_cursor(app) else { return Ok(None) };
+        let wa = mon.work_area();
+        let work = Region::new(wa.position.x, wa.position.y, wa.size.width, wa.size.height);
+        // the window's place, and the origin of the page's coordinates (see `cover`)
+        (cover(monitor_region(&mon), work), work)
+    };
     let mut params = BTreeMap::new();
     let p = match purpose {
         Purpose::Record => "record",
@@ -417,9 +439,14 @@ pub fn pick_region_with<R: Runtime>(
             params.insert("legend", if (h.hint)("picker") { "1" } else { "0" }.into());
         }
         // the loupe's still: taken before the picker shows, so the picker is never in it
-        // (a file the host's asset protocol already serves: this crate doesn't change its scope)
+        // (a file the host's asset protocol already serves: this crate doesn't change its scope). A desktop-wide
+        // picker would need a second full-screen picture; skip the loupe there.
+        // always take the still (the later grab cuts it, with no picker in the picture); only the loupe image is
+        // skipped on a desktop-wide picker — a second full-screen bitmap is not worth the few ms it saves.
         if let Some(p) = (h.still)(mr) {
-            params.insert("still", file_src(&p));
+            if !multi {
+                params.insert("still", file_src(&p));
+            }
         }
     }
     let (tx, rx) = mpsc::channel::<Option<CssRect>>();
