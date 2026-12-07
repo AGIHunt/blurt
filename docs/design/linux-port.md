@@ -44,7 +44,11 @@ Portal probes are small Python/Gio scripts that register the host app id `dev.bl
 
 Portal versions on 26.04: GlobalShortcuts 1, RemoteDesktop 2 (device types 7), Clipboard 1, ScreenCast 5,
 Screenshot 2, InputCapture 1. mutter has **no** `ext_data_control` / `wlr_data_control`, so `wl-copy` style
-clipboard tools don't work in the background.
+clipboard tools don't work in the background. On GNOME 48 (Debian 13, xdg-desktop-portal-gnome 48.0) a
+successful `BindShortcuts` answers with code 2 — the backend leaves its `response` variable unset — while
+the accelerators are grabbed and the shortcut list is in the payload. `hotkeys.rs::portal::start` treats 2
+as a successful bind when `ListShortcuts` returns shortcuts, then goes on to receive `Activated`; otherwise
+every global shortcut is silently dead.
 
 ## The dictation key
 
