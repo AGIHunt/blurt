@@ -111,6 +111,9 @@ final class Dictation {
     private(set) var entryID = ""
     private var startedAt = Date()
     private var heardSpeech = false
+    /// the speech model wrote words for this take while it was said (the live text): it is heard, never "nothing heard"
+    /// (BlurtCore DictationHeard)
+    private var heardWords = false
     /// the hands-free take nobody stops (BlurtCore's DictationRunaway)
     private var runaway = DictationRunaway()
 
@@ -1171,6 +1174,11 @@ final class Dictation {
         s.onLive = { [weak self] committed, pending in
             guard let self = self, self.liveSession == live else { return }
             RemoteServer.shared.live(committed: committed, pending: pending)
+            if !self.heardWords, !(committed + pending).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                self.heardWords = true
+                // words on the panel: a hands-free take no longer ends as "no speech" while the endpointer hears none
+                self.voice?.noSpeechTimeout = DictationHeard.noSpeechTimeout(pushToTalk: self.trigger.pushToTalk, words: true)
+            }
             if self.listening { LiveTranscript.shared.update(committed, pending: pending, session: live) } else { self.heldLive = (committed, pending) }
         }
         voice = v
@@ -1179,6 +1187,7 @@ final class Dictation {
         levels = []
         micLive = false
         heardSpeech = false
+        heardWords = false
         generation += 1
         let g = generation
         v.start { [weak self] ok in
@@ -1259,7 +1268,8 @@ final class Dictation {
         let adopted = precaptured && voice != nil
         precaptured = false
         if !adopted { beginCapture() }
-        voice?.noSpeechTimeout = trigger.pushToTalk ? .infinity : 30     // push-to-talk ends when the key comes up
+        // push-to-talk ends when the key comes up; a take with words already shown, when the user stops it
+        voice?.noSpeechTimeout = DictationHeard.noSpeechTimeout(pushToTalk: trigger.pushToTalk, words: heardWords)
         listening = true
         if let h = heldLive { LiveTranscript.shared.update(h.committed, pending: h.pending, session: liveSession) }
         heldLive = nil
@@ -1526,11 +1536,14 @@ final class Dictation {
         guard let v = voice, let url = wav, let s = stream else { return }
         let keyUp = CACurrentMediaTime()
         let duration = v.elapsed
-        // quiet speech the endpointer missed still goes to the speech model (BlurtCore DictationHeard)
-        let heard = DictationHeard.worthHearing(heardSpeech: heardSpeech, seconds: duration, soundSeconds: v.soundSeconds)
+        // quiet speech the endpointer missed still goes to the speech model, and always when it already wrote words
+        // for it (BlurtCore DictationHeard)
+        let heard = DictationHeard.worthHearing(heardSpeech: heardSpeech, words: heardWords, seconds: duration,
+                                                soundSeconds: v.soundSeconds)
         if heard, !heardSpeech {
             emit(["event": "dictation_quiet_take", "id": entryID, "seconds": (duration * 100).rounded() / 100,
-                  "sound": (v.soundSeconds * 100).rounded() / 100, "peak_db": Double((v.peakDB * 10).rounded() / 10)])
+                  "sound": (v.soundSeconds * 100).rounded() / 100, "peak_db": Double((v.peakDB * 10).rounded() / 10),
+                  "words": heardWords])
         }
         if !ended { v.stop(keep: heard) }
         DictationSound.stop.play()      // after the mic closed: the peck isn't in the take
