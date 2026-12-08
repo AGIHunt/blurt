@@ -1,10 +1,10 @@
 // Dictation's trigger (docs/design/dictation.md): a modifier key alone — Fn (default), right ⌥ or either ⌥ — which
 // Carbon hotkeys can't register, read from an event tap (flagsChanged, keyDown, mouse down). This is the pure part:
 // events with timestamps in, start / stop / cancel out. No AppKit, no timers — the caller asks for a tick at
-// `deadline` (hold's 250 ms, auto's 300 ms) — so every sequence is unit-testable (Tests/BlurtCoreTests/DictationTriggerTests).
+// `deadline` (hold's 250 ms, auto's 500 ms) — so every sequence is unit-testable (Tests/BlurtCoreTests/DictationTriggerTests).
 //
 //   auto mode (default) a short tap starts hands-free and the next clean press stops it; held alone past `autoHold`
-//                       (300 ms) it is push-to-talk instead: it starts then, and letting go stops. Like Typeless.
+//                       (500 ms) it is push-to-talk instead: it starts then, and letting go stops. Like Typeless.
 //   tap mode            a clean tap starts, the next clean tap stops. Clean = the key went down and up within
 //                       `tapMax` (400 ms) with no other key, modifier or click in between, and no other modifier
 //                       held when it went down — so the key as a modifier (⌥-letter, ⌥V, Fn-←) never triggers.
@@ -159,7 +159,7 @@ public struct DictationTrigger {
     public var tapMax = 0.4
     public var holdMin = 0.25
     /// auto mode: shorter than this is a tap (hands-free); held alone this long is push-to-talk
-    public var autoHold = 0.3
+    public var autoHold = 0.5     // 0.3 until 2026-12-09: "press Fn, then talk" presses ran past it and ended at the release
     /// Two quick taps press Return (record.dictation.double_tap_send, on by default).
     public var doubleTap = true
     /// the second tap must go down within this long of the first one's release (`sendWindow`)

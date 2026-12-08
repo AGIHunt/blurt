@@ -55,7 +55,7 @@ Fn down ──▶ DictationTrigger ── arm ──▶ the mic opens now (MicEn
     never changed the key gets Fn; any key picked from now on is stored explicitly, the default included.
   Modifier-only keys can't be Carbon hotkeys, so an event tap (`flagsChanged`, `keyDown`, mouse down) feeds the state
   machine: the Fn filter (below) when the key is Fn, else a **listen-only** tap that never blocks or changes an event.
-- **Auto** (default, `mode` unset): a clean press released within 300 ms (`autoHold`) starts hands-free and the next
+- **Auto** (default, `mode` unset): a clean press released within 500 ms (`autoHold`; 300 ms until 2026-12-09, when "press Fn, then talk" presses of 0.3â0.5 s ended the take at the release: the founder's 0.49 s take held only ãæ¯ã) starts hands-free and the next
   clean press stops it (however long); held alone for 300 ms (the caller ticks at `deadline`) is push-to-talk and
   release stops it. `pushToTalk` tells the app which (push-to-talk has no "nothing said" timeout). Another key or a
   click while held cancels push-to-talk; a stop press that turned into a shortcut doesn't stop.
