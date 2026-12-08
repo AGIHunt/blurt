@@ -714,7 +714,11 @@ def native_binary(build: bool = True) -> Path | None:
             built = swift_build(scratch, f"{arch}-apple-macosx13.0")
             if not built:
                 return None
-            parts.append(str(built))
+            # kept aside at once: newer SwiftPM (2026-12) puts both architectures' products at the same path, so the second
+            # build overwrote the first and lipo saw x86_64 twice
+            part = tmp.parent / f"blurt-recorder-{arch}"
+            shutil.copy2(built, part)
+            parts.append(str(part))
         r = run(["lipo", "-create", *parts, "-output", str(tmp)], check=False)
         if r.returncode:
             print(f"lipo failed: {r.stderr[-800:]}", file=sys.stderr)
