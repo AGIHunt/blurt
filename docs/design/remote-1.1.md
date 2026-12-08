@@ -90,6 +90,20 @@ ACCESS_LOST when the input moves to the secure desktop, it only stops: the agent
 agent writes a short log (%ProgramData%\Blurt Remote\agent.log). Not yet: the real Blurt build on Windows (the Settings switch's
 UAC prompt, `replace_backend`, `sync_standby`), Windows 11's Hello PIN, clippy on Windows.
 
+**Windows Security's prompt** (a user on 1.2.2, 2026-11-30: Chrome's “Making sure it's you” Hello PIN before it fills a saved password;
+from the phone no click, key or 取消 reached it). The dialog belongs to `CredentialUIBroker.exe`, which is not elevated but runs at
+integrity level 0x200A, just above a normal app's 0x2000, so UIPI drops everything the user's Blurt sends, and SendInput still reports
+every event sent (GetLastError 0). The host's check looked only at elevation, so the phone was told it could control and said nothing.
+Measured on `blurt-win3` (Server 2022, 2026-12-08) with the same broker window from a passkey request in Edge (Server has no Hello):
+| sender | can_control | Esc / click on Cancel |
+|---|---|---|
+| the user's Blurt (no service), before | true | dropped, the prompt stays |
+| the user's Blurt (no service), now | false: the phone says why and names the switch | (dropped) |
+| the service's agent (SYSTEM, 0x4000) | true | closes the prompt |
+Now `reachable()` compares integrity levels instead of elevation (an elevated window is 0x3000, so it is still caught). A password
+prompt that `CredUIPromptForWindowsCredentials` draws in the caller's own process (0x2000) took typing all along. The Hello PIN box
+itself, on Windows 11, is still to be tried with the service on.
+
 ### 2b. Mac: the lock screen (1.1.0, founder's call 2026-11-20) and the login window
 - Measured on the M1 Max (macOS 15.7.2, 2026-11-20): once the session locks, ScreenCaptureKit sends no more frames, and the 1.0.27
   viewer kept showing the last desktop as if live (link up, pointer moving).

@@ -65,8 +65,8 @@ pub struct CursorShape {
 
 /// Keys, buttons and the pointer. Called from the server's thread, one call at a time.
 pub trait Input: Send {
-    /// false: the OS won't take synthetic input yet (Wayland: the RemoteDesktop portal not granted; Windows: an elevated window in
-    /// front that a non-elevated process can't reach). The phone shows this.
+    /// false: the OS won't take synthetic input yet (Wayland: the RemoteDesktop portal not granted; Windows: a window in front whose
+    /// process runs above ours, elevated or Windows Security's prompt, which only the service's agent reaches). The phone shows this.
     fn can_control(&self) -> bool;
     /// One key by its wire name (RemoteKey.all in RemoteKeys.swift: "A"…"Z", "0"…"9", "F1"…"F12", "Return", "Tab", "Space", "Delete"
     /// (backspace), "Escape", "ForwardDelete", "Left", "Right", "Down", "Up", "Home", "End", "PageUp", "PageDown", and the punctuation
