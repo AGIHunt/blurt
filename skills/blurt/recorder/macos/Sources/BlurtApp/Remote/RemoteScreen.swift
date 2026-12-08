@@ -184,7 +184,10 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
                 } else {
                     // the one the phone chose, or the one the pointer is on
                     let want = q.sync { self.pinned } ?? RemoteDisplayList.at(Self.pointerNow())
-                    guard let d = content.displays.first(where: { $0.displayID == want }) ?? content.displays.first else { return failed("no_display") }
+                    guard let d = content.displays.first(where: { $0.displayID == want }) ?? content.displays.first else {
+                        if RemoteServer.screenLocked { return q.async { self.wakeAndRestart() } }
+                        return failed("no_display")
+                    }
                     filter = SCContentFilter(display: d, excludingWindows: Self.excluded(content))
                     src = CGDisplayBounds(d.displayID)
                     scale = RemoteDisplayList.scale(d.displayID)
@@ -243,6 +246,11 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
                 emit(["event": "remote_screen", "state": "on", "target": r.target, "crop": Double(r.crop.w), "width": w, "height": h, "bitrate": r.bitrate])
             } catch {
                 emit(["event": "remote_screen", "state": "failed", "why": "\(error)"])
+                // asked for, or started again, while the lock screen's display is dark: woken first (wakeAndRestart)
+                if (error as NSError).code == Self.noCaptureSource, RemoteServer.screenLocked {
+                    q.async { self.wakeAndRestart() }
+                    return
+                }
                 // the one the user can do something about
                 failed((error as NSError).code == -3801 ? "permission" : "\(error)")
             }
@@ -1045,6 +1053,7 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
     private func lockFrame(_ image: CVImageBuffer) {
         guard running, lockStream != nil, session != nil else { return }
         lockFrames += 1
+        wakeTries = 0
         if lockFrames == 1 { emit(["event": "remote_screen", "state": "lock_first_frame"]) }
         if let l = lastRaw, Self.same(l, image) { skipped += 1; return }
         let pts = CMTime(seconds: CACurrentMediaTime(), preferredTimescale: 1_000_000_000)
@@ -1062,7 +1071,36 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         emit(["event": "remote_screen", "state": "stopped", "why": "\(error)"])
+        // the display went dark at the lock screen (Esc there, or its own sleep): woken, and the picture starts again on it
+        if (error as NSError).code == Self.noCaptureSource, RemoteServer.screenLocked {
+            q.async { self.wakeAndRestart() }
+            return
+        }
         onInfo?(.screenFailed("stopped"))
         onStopped?()
+    }
+
+    /// SCStreamError's "no display or window to capture": what a dark display gives (2026-12-08, the founder's Mac after Esc at its lock screen)
+    private static let noCaptureSource = -3815
+    private var wakeTries = 0
+
+    /// On `q`: the display is woken (RemoteWake) and the stream started again on it once it's back. A few tries a second apart: a display
+    /// takes a moment to come on and be listed again. Past those, the viewer hears that the picture stopped, as before.
+    private func wakeAndRestart() {
+        guard !stopped else { return }
+        let id = shownDisplay != 0 ? shownDisplay : CGMainDisplayID()
+        guard wakeTries < 4 else {
+            wakeTries = 0
+            onInfo?(.screenFailed("stopped"))
+            onStopped?()
+            return
+        }
+        wakeTries += 1
+        stopLockStream()
+        RemoteWake.display("lock_screen_dark")
+        q.asyncAfter(deadline: .now() + 1) {
+            guard !self.stopped else { return }
+            self.restart(on: id)
+        }
     }
 }

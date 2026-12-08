@@ -1487,9 +1487,19 @@ final class RemoteServer {
             if !keys.isEmpty { RemoteHUD.show(keys.joined(separator: " ")) }
         case let .text(t):
             guard t.utf8.count <= Self.maxText else { return }
-            // never into the lock screen's password or any secure field: a take may hold anything (remote-1.1.md §4). Looked at where
-            // it's typed, on the input queue: an app in front that hangs holds up the text, not the session
+            // never into a secure field: a take may hold anything (remote-1.1.md §4). Looked at where it's typed, on the input queue:
+            // an app in front that hangs holds up the text, not the session
             input.queue.async {
+                // the lock screen's password field takes key presses only: one line of what a key types (a phone's keyboard, a pasted
+                // password) goes in key by key, as the computer keyboard's keys do. A take (Chinese, a sentence over lines) still doesn't
+                if Self.screenLocked, let keys = RemoteChord.strokes(t) {
+                    emit(["event": "remote_text", "state": "keys", "count": keys.count])
+                    for c in keys {
+                        input.press(c)
+                        usleep(8_000)
+                    }
+                    return
+                }
                 let field = Self.screenLocked ? .password : Self.focusedField()
                 guard field == .plain else {
                     emit(["event": "remote_text", "state": "refused", "why": field == .password ? "password" : "unanswered"])
@@ -1769,6 +1779,8 @@ final class RemoteServer {
         screen.onStopped = { [weak self] in self?.queue.async { self?.keepAwake(displayToo: false) } }
         s.screen = screen
         keepAwake(displayToo: true)
+        // asked for at a dark lock screen (Esc there, or its own sleep): lit first, as UU Remote does, so there's something to unlock
+        if Self.screenLocked, RemoteWake.displayAsleep { RemoteWake.display("asked_at_lock_screen") }
         screen.start(asked) { why in s.channel.send(ToPhone.screenFailed(why)) }
         if Self.screenLocked { screen.locked(true) { [weak s] in s?.channel.send(ToPhone.screenLocked(true)) } }
     }

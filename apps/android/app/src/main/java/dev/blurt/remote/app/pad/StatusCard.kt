@@ -188,7 +188,11 @@ class StatusCard(c: Context, onAction: () -> Unit, onSecond: () -> Unit) : Linea
                 StatusLine.PAIRING_FAILED -> failed?.title ?: c.getString(R.string.status_pair_failed)
                 StatusLine.WHY_PAIRING_FAILED -> failed?.help ?: ""
                 StatusLine.CANT_CONTROL -> c.getString(R.string.status_cant_control, n)
-                StatusLine.HOW_TO_ALLOW_CONTROL -> c.getString(if (host == RemoteHost.MAC) R.string.status_accessibility else R.string.status_control)
+                StatusLine.HOW_TO_ALLOW_CONTROL -> when (host) {
+                    RemoteHost.MAC -> c.getString(R.string.status_accessibility)
+                    RemoteHost.WINDOWS -> c.getString(R.string.status_control_windows, n)
+                    else -> c.getString(R.string.status_control)
+                }
                 StatusLine.CANT_SHOW_SCREEN -> c.getString(R.string.status_cant_show_screen)
                 StatusLine.ALLOW_SCREEN -> c.getString(if (host == RemoteHost.MAC) R.string.status_screen_permission else R.string.status_screen_permission_pc)
                 StatusLine.SCREEN_IS_OFF -> c.getString(R.string.status_screen_off)

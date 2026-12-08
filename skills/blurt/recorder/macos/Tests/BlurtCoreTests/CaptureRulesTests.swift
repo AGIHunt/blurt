@@ -349,4 +349,48 @@ final class CaptureRulesTests: XCTestCase {
         XCTAssertTrue(usual.heard)
     }
 
+    func testATakeTheModelWroteWordsForIsAlwaysHeard() {
+        // EarPods (2026-12-08): the live text showed words, the endpointer heard no speech start and too little held
+        // sound — the take was deleted with "No speech detected". Words from the model decide, whatever the level said
+        XCTAssertTrue(DictationHeard.worthHearing(heardSpeech: false, words: true, seconds: 6, soundSeconds: 0))
+        XCTAssertTrue(DictationHeard.worthHearing(heardSpeech: false, words: true, seconds: 1.0, soundSeconds: 0))
+        // no words and nothing held: the room alone is still dropped
+        XCTAssertFalse(DictationHeard.worthHearing(heardSpeech: false, words: false, seconds: 6, soundSeconds: 0))
+    }
+
+    func testAHandsFreeTakeWithWordsDoesNotEndAsNoSpeech() {
+        XCTAssertEqual(DictationHeard.noSpeechTimeout(pushToTalk: false, words: false), DictationHeard.handsFreeNoSpeech)
+        XCTAssertEqual(DictationHeard.noSpeechTimeout(pushToTalk: false, words: true), .infinity)
+        XCTAssertEqual(DictationHeard.noSpeechTimeout(pushToTalk: true, words: false), .infinity)
+    }
+
+    func testASoftVoiceTheSegmenterSendsOnIsHeardOnceItHasWords() {
+        // a voice a little over a −42 dBFS room (soft, or a mic further away): the segmenter already sends the piece to
+        // the model for the live text, while the endpointer neither starts nor holds 0.4 s of sound — without words the
+        // take was deleted ("No speech detected") after its words had shown. The case `words` is for.
+        typealias N = NoteEndpointerTests
+        func take(_ voice: Float) -> (worth: Bool, live: Bool, heard: Bool, seconds: Double, sound: Double) {
+            var e = NoteEndpointer()
+            e.silenceToEnd = .infinity; e.noSpeechTimeout = .infinity; e.maxLength = 300
+            var seg = DictationSegmenter()
+            var x = N.noise(6, db: -42)
+            for (i, s) in N.talk(4, db: voice).enumerated() { x[Int(1.0 * N.sr) + i] += s }
+            var heard = false, live = false, i = 0
+            while i < x.count {
+                let b = Array(x[i..<min(x.count, i + 1600)])
+                heard = e.feed(b).contains(.speechStarted) || heard
+                _ = seg.feed(b)
+                i += b.count
+                live = live || seg.pieceHasSpeech
+            }
+            return (DictationHeard.worthHearing(heardSpeech: heard, seconds: e.heard, soundSeconds: e.soundSeconds), live,
+                    heard, e.heard, e.soundSeconds)
+        }
+        let missed = stride(from: Float(-36), through: -48, by: -1).map { take($0) }.filter { $0.live && !$0.worth }
+        XCTAssertFalse(missed.isEmpty)
+        for m in missed {
+            XCTAssertTrue(DictationHeard.worthHearing(heardSpeech: m.heard, words: true, seconds: m.seconds, soundSeconds: m.sound))
+        }
+    }
+
 }

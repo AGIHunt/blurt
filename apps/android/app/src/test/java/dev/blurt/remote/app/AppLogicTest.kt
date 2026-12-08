@@ -60,7 +60,7 @@ class AppLogicTest {
         val en = strings("values")
         val zh = strings("values-b+zh+Hans")
         val named = setOf("connecting_to", "status_reconnecting", "status_cant_reach", "status_cant_control", "status_forgotten", "connected_to",
-            "status_connecting_direct", "status_locked", "status_asleep_since", "status_last_online", "still_connected")
+            "status_connecting_direct", "status_locked", "status_asleep_since", "status_last_online", "still_connected", "status_control_windows")
         val plain = setOf("status_check_network", "status_check_awake", "s_forgotten", "status_other_phone", "take_over", "reconnect", "status_pair_first",
             "status_unpaired", "status_waiting_title", "status_pair_failed", "status_accessibility", "status_control", "status_cant_show_screen",
             "status_screen_permission", "status_screen_permission_pc", "status_screen_off", "retry", "scan_code", "try_another", "the_computer",

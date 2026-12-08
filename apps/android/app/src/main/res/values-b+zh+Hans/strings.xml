@@ -39,6 +39,7 @@
     <string name="try_another">选择其他电脑</string>
     <string name="status_accessibility">请在 Mac 的“系统设置”中允许口喷鸡使用辅助功能。</string>
     <string name="status_control">无法控制电脑。请在电脑上打开口喷鸡的“远程控制”页。</string>
+    <string name="status_control_windows">此窗口受 Windows 保护。请在 %1$s 上前往口喷鸡设置 → 远程控制，打开“允许在锁屏和登录界面连接”。</string>
     <string name="status_screen_permission">请在 Mac 的“系统设置”中允许口喷鸡录制屏幕。</string>
     <string name="status_screen_permission_pc">无法显示屏幕。请在电脑上打开口喷鸡的“远程控制”页。</string>
     <string name="status_screen_off">若要查看屏幕，请在电脑上的口喷鸡设置中允许。</string>

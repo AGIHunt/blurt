@@ -369,6 +369,28 @@ Not measured: a real soft or far voice in a real room (the "voice" rows keep the
 spectrum; distance changes both), Fun-ASR-Nano (ONNX, the Windows and Linux default — it runs on neither this Mac
 nor its ARM build), and the user's own microphone.
 
+### Words on the panel, then "No speech detected" (2026-12-08)
+
+Two users on 1.2.2 (one with wired EarPods): "the words show up while I talk, then it says 未检测到语音". The live text
+doesn't ask the endpointer: the segmenter sends a piece once it has 0.2 s of frames 10 dB over the room (any order),
+and the server's `level_up` + VAD + model hear a soft voice. The key-up rule did ask it — no speech start (8 of 12
+frames 10 dB over) and under 0.4 s of held sound (3 of 5 frames 6 dB over) → the take, its finished pieces included,
+was deleted. A hands-free take the endpointer never starts in ended the same way at 30 s.
+
+80 of the founder's kept takes (2.5–25 s), the voice turned down against the take's own room (as above): the
+segmenter sends live-text requests in 80, 80 and 78 of them; of those, the key-up rule dropped 3 at −12 dB, 17 at −18 dB, 24 at
+−24 dB. The model, given 20 of those dropped clips whole, typed words for 12. Turned down as a whole (a lower gain, the
+room with it) or with a quiet voice placed over a −80 dBFS floor, it is 0–4 of 80: it is the voice's distance over
+the room, not the level. In the isolated test app (polish off, the clip as the microphone): 5 of 5 −12/−18 dB clips
+showed 9–46 characters of live text and ended in `dictation_nothing` (no_speech); a 32.7 s hands-free one ended at
+30.0 s (`note_voice_end` noSpeech).
+
+Now (`DictationHeard.worthHearing(words:)`, `noSpeechTimeout`): once the model has written words for the take (the
+live text, finished or interim), the take goes to the final recognition, and a hands-free take no longer ends for
+lack of speech. Same clips: all 6 typed (`dictation_quiet_take` with `words: true`); the room alone still ends in
+"No speech detected" (the VAD gives the live text nothing). Not changed: the "still listening" reminder at 20 s still
+goes by the endpointer, so a soft voice can see it while talking.
+
 ## Permissions (the guide)
 
 Granting a permission used to mean System Settings, "+", and hunting for the app. The guide does what CleanShot,

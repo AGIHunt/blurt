@@ -3008,18 +3008,18 @@
         }
       }
     },
-    "The window in front on %@ runs as administrator. Blurt can’t type into it." : {
+    "Windows protects this window. On %@, open Blurt Settings → Remote Control and turn on “Allow at the lock and login screens”." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "无法控制 %@ 上以管理员身份运行的窗口。"
+            "value" : "此窗口受 Windows 保护。请在 %@ 上前往口喷鸡设置 → 远程控制，打开“允许在锁屏和登录界面连接”。"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Can’t control a window running as administrator on %@."
+            "value" : "Windows protects this window. On %@, open Blurt Settings → Remote Control and turn on “Allow at the lock and login screens”."
           }
         }
       }

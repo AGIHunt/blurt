@@ -464,6 +464,12 @@ a take that really failed), and at rest a **blink** every 4–9 s. Reduce Motion
 still frame, the one-shots and the blink don't play. The recording status item shows a `rec` dot and the time, or
 `attn` while paused.
 
+The @1x frames (a 1x display, such as most external monitors) keep their edges' coverage, a little sharpened
+(`derive2d.py` glyph_1x, smoothstep over 10–90 % coverage). Until 2026-12-08 they were snapped to whole pixels: a user on a 1x
+display saw a flat cut at the back of the head and a square eye (「左边脑袋看起来被削了一截」). The eye and the beak gap
+still sit on whole pixels, so they stay clean holes. Only the @1x frames changed; the app's clips came from their own
+no-shadow renders, so `import_peep.py`'s other files were not taken.
+
 ### 3.7 Review page and overlays (web)
 
 - **Review page** (`web/packages/review`): primary **B**; the top bar's logo is Peep's vector drawing (inline; on dark

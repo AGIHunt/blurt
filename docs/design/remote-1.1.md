@@ -90,6 +90,20 @@ ACCESS_LOST when the input moves to the secure desktop, it only stops: the agent
 agent writes a short log (%ProgramData%\Blurt Remote\agent.log). Not yet: the real Blurt build on Windows (the Settings switch's
 UAC prompt, `replace_backend`, `sync_standby`), Windows 11's Hello PIN, clippy on Windows.
 
+**Windows Security's prompt** (a user on 1.2.2, 2026-11-30: Chrome's “Making sure it's you” Hello PIN before it fills a saved password;
+from the phone no click, key or 取消 reached it). The dialog belongs to `CredentialUIBroker.exe`, which is not elevated but runs at
+integrity level 0x200A, just above a normal app's 0x2000, so UIPI drops everything the user's Blurt sends, and SendInput still reports
+every event sent (GetLastError 0). The host's check looked only at elevation, so the phone was told it could control and said nothing.
+Measured on `blurt-win3` (Server 2022, 2026-12-08) with the same broker window from a passkey request in Edge (Server has no Hello):
+| sender | can_control | Esc / click on Cancel |
+|---|---|---|
+| the user's Blurt (no service), before | true | dropped, the prompt stays |
+| the user's Blurt (no service), now | false: the phone says why and names the switch | (dropped) |
+| the service's agent (SYSTEM, 0x4000) | true | closes the prompt |
+Now `reachable()` compares integrity levels instead of elevation (an elevated window is 0x3000, so it is still caught). A password
+prompt that `CredUIPromptForWindowsCredentials` draws in the caller's own process (0x2000) took typing all along. The Hello PIN box
+itself, on Windows 11, is still to be tried with the service on.
+
 ### 2b. Mac: the lock screen (1.1.0, founder's call 2026-11-20) and the login window
 - Measured on the M1 Max (macOS 15.7.2, 2026-11-20): once the session locks, ScreenCaptureKit sends no more frames, and the 1.0.27
   viewer kept showing the last desktop as if live (link up, pointer moving).
@@ -98,6 +112,19 @@ UAC prompt, `replace_backend`, `sync_standby`), Windows 11's Hello PIN, clippy o
 - 1.1.0: while locked the host captures with CGDisplayStream at the encoder's size; if that brings nothing within 1.5 s the viewer gets
   `screenLocked(true)` and shows the last frame darker with "已锁屏"; on unlock ScreenCaptureKit is started again. A drop keeps the last
   frame the same way with "正在重新连接…". Typing at the lock screen: CGEventPost after clearing stale modifiers.
+- Checked then only from a Mac viewer. From the iPhone (founder, 2026-12-08, host = the founder's M5 Max MacBook, macOS 27.2.1): lock, Esc (the display goes
+  dark), connect from the phone → 无法显示屏幕, and no way in. Two causes, both on the host:
+  - **A dark display has nothing to capture.** ScreenCaptureKit stopped with -3815 (no display or window to capture) 6 s after the lock,
+    the CGDisplayStream brought nothing either, and the phone was told `screenFailed("stopped")`. A Mac viewer got past it only because a
+    click on the picture woke the display. Now, at the lock screen, a device that wants the picture lights the display
+    (`IOPMAssertionDeclareUserActivity`, as a key press at the Mac would; `RemoteWake`): when the picture is asked for on a dark display,
+    and when the stream stops with -3815, then the stream starts again on that display, up to 4 tries a second apart before the viewer
+    hears that the picture stopped. Someone pressing Esc at the Mac while a device watches the lock screen sees it light again: the
+    device is there to unlock it, as with UU Remote.
+  - **The phone's own keyboard sends text, and the host refused text at the lock screen** (§4: a take never goes into a password field):
+    「未输入：对方的光标在密码框中，或屏幕已锁定。」. Only the computer keyboard's keys went in. Now, at the lock screen, one line of what keys
+    type on the ABC layout (letters, digits, symbols, space; ≤ 128 characters; `RemoteChord.strokes`) goes in as key presses, 8 ms apart.
+    Chinese, a line break or anything longer is still refused, so a dictation stays out. Old phones and Android get it with no update.
 - The login window (after a restart without FileVault, or logged out): the same agent loaded for `LoginWindow`, installed once with the
   admin password; it hands over to the user's host at login.
 
@@ -122,7 +149,8 @@ UAC prompt, `replace_backend`, `sync_standby`), Windows 11's Hello PIN, clippy o
 
 ### 4. AI on the remote (on by default, no menu)
 - **Dictation types on the remote**: hold the dictation key with a viewer in front; the key itself is never sent to the remote, so it
-  coexists with 按键发往远端. The host refuses text while its lock or login screen or a password field is in front. Into a terminal (the
+  coexists with 按键发往远端. The host refuses text while its lock or login screen or a password field is in front (at the lock screen, one
+  line of what keys type goes in key by key, §2b). Into a terminal (the
   host reports the front app) no trailing 。. Polishing and screen-text recognition run where they run today; the viewer says which model.
 - ⌥C / ⌥T / ⌥A on the remote picture already work; the first connection shows a one-line tip.
 

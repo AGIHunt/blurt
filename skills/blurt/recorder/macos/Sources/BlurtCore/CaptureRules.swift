@@ -199,9 +199,21 @@ public enum MicWatchdog {
 /// with the voice 12 dB quieter in the same room: 4 dropped, docs/design/dictation.md §Quiet speech). So, as a voice
 /// note is kept (VoiceKeep): a take that lasted and held a sound above the room is heard by the model, which decides —
 /// no words still ends in "Didn't catch anything". A slip of the key and a room alone stay the endpointer's to drop.
+/// `words`: the speech model already wrote words for the take while it was said (a finished piece's transcript, or the
+/// live text) — then the take is heard, whatever the endpointer made of its level: the user saw the words, and a "No
+/// speech detected" after them deleted what they said (2026-12-08, EarPods: a voice under 10 dB over the room passes
+/// the VAD and the model but neither level test — docs/design/dictation.md §Quiet speech).
 public enum DictationHeard {
-    public static func worthHearing(heardSpeech: Bool, seconds: Double, soundSeconds: Double) -> Bool {
-        heardSpeech || (seconds >= VoiceKeep.minUserSeconds && soundSeconds >= VoiceKeep.minSoundSeconds)
+    public static func worthHearing(heardSpeech: Bool, words: Bool = false, seconds: Double, soundSeconds: Double) -> Bool {
+        heardSpeech || words || (seconds >= VoiceKeep.minUserSeconds && soundSeconds >= VoiceKeep.minSoundSeconds)
+    }
+
+    /// A hands-free take the endpointer hears no speech in ends after this long ("No speech detected"); push-to-talk ends
+    /// when the key comes up. Once the model has written words for the take it ends only when the user stops it.
+    public static let handsFreeNoSpeech = 30.0
+
+    public static func noSpeechTimeout(pushToTalk: Bool, words: Bool) -> Double {
+        pushToTalk || words ? .infinity : handsFreeNoSpeech
     }
 }
 
