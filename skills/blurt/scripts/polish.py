@@ -104,6 +104,7 @@ TRANSLATED_SPAN = 40
 STRUCT_SPAN = 14          # Structured: one run of the input's units left out may be at most this long (a correction
 #                           taken back with the words that announced it, and the counting word it said again:
 #                           第四是酒店，不对，酒店不用，第四是保险); a longer one is content lost
+SHORT_LOSS = 0.6          # … and a short take never loses more than this share of what was said (a correction: 8 of 15)
 STRUCT_SHRINK = (12, 0.4)  # Structured may lose more in all (what was taken back), but not a summary's share …
 CLOUD_SCRIPT_SHIFT = 0.25  # cloud: the share of CJK units may move this much (a few misheard words in the other script)
 STRUCT_ITEM = 2           # … plus this many units for each list line: the counting word its number stands for (第一,
@@ -311,7 +312,9 @@ def guard(raw: str, out: str, allowed: set[str] | None = None, terms: list[str] 
             return verdict("script_swap")
     flat, ratio = STRUCT_SHRINK if mode == "structured" else (SHRINK_SLACK, SHRINK_RATIO)
     numbered = STRUCT_ITEM * list_lines(out) if mode == "structured" else 0
-    if n_core - n_out > max(flat, ratio * n_core) + numbered:
+    # the flat allowance is for a long take's fillers and corrections: a short one may lose at most SHORT_LOSS of what was said
+    # (2026-12-09: Structured turned 「是字识别成 is。」 into 「是」, 5 of 6 units gone under the 12-unit allowance)
+    if n_core - n_out > max(min(flat, SHORT_LOSS * n_core), ratio * n_core) + numbered:
         return verdict("shrunk")
     if n_out > n_raw * GROW_RATIO + GROW_SLACK:
         return verdict("grew")
