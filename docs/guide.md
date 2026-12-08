@@ -430,7 +430,7 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   nothing: the notch says so and offers *Download* (or shows how far the download is) — a key press never starts a
   download by itself.
 - **Tap Fn** (🌐, alone), talk, **tap it again**. Or **hold Fn** while you talk and let go to stop: anything held
-  longer than about 0.3 s is push-to-talk. The notch's ears show a keyboard and a mint level while it listens, then
+  longer than about 0.5 s is push-to-talk. The notch's ears show a keyboard and a mint level while it listens, then
   a few dots while it transcribes and polishes. `Esc` cancels — while you talk, and also while the text is still on
   its way (it then never goes in; *Undo* at the notch brings it back for a few seconds, in case that `Esc` was meant
   for another app). Fn used with another key (`Fn`-arrow, `Fn`-F-keys…) never starts a dictation.
