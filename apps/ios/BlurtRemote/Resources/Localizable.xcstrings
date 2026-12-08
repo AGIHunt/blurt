@@ -3008,18 +3008,18 @@
         }
       }
     },
-    "Windows protects this window. To control it, turn on “Allow at the lock and login screens” in Blurt Settings → Remote Control on %@." : {
+    "Windows protects this window. On %@, open Blurt Settings → Remote Control and turn on “Allow at the lock and login screens”." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此窗口受 Windows 保护。若要控制，请在 %@ 的口喷鸡设置 → 远程控制中打开“允许在锁屏和登录界面连接”。"
+            "value" : "此窗口受 Windows 保护。请在 %@ 上前往口喷鸡设置 → 远程控制，打开“允许在锁屏和登录界面连接”。"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Windows protects this window. To control it, turn on “Allow at the lock and login screens” in Blurt Settings → Remote Control on %@."
+            "value" : "Windows protects this window. On %@, open Blurt Settings → Remote Control and turn on “Allow at the lock and login screens”."
           }
         }
       }
