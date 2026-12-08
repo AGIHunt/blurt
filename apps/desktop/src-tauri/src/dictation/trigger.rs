@@ -3,10 +3,10 @@
 //! ported below). A modifier key alone — right Alt (the default here: Windows has no Fn) or either Alt — which a
 //! registered hotkey can't be, read from a low-level keyboard hook (key down / up) and a mouse hook (button down). This
 //! is the pure part: events with timestamps in, start / stop / cancel out. No Win32, no timers — the caller asks for a
-//! tick at `deadline` (hold's 250 ms, auto's 300 ms) — so every sequence is unit-testable.
+//! tick at `deadline` (hold's 250 ms, auto's 500 ms) — so every sequence is unit-testable.
 //!
 //!   auto mode (default) a short tap starts hands-free and the next clean press stops it; held alone past `auto_hold`
-//!                       (300 ms) it is push-to-talk instead: it starts then, and letting go stops. Like Typeless.
+//!                       (500 ms) it is push-to-talk instead: it starts then, and letting go stops. Like Typeless.
 //!   tap mode            a clean tap starts, the next clean tap stops. Clean = the key went down and up within
 //!                       `tap_max` (400 ms) with no other key, modifier or click in between, and no other modifier
 //!                       held when it went down — so the key as a modifier (Alt-letter, Alt+V, Alt+←) never triggers.
@@ -406,7 +406,7 @@ impl DictationTrigger {
             mode,
             tap_max: 0.4,
             hold_min: 0.25,
-            auto_hold: 0.3,
+            auto_hold: 0.5, // the Mac's autoHold (0.3 until 2026-12-09)
             double_tap: true,
             double_tap_window: 0.5,
             near_miss_window: 0.8,
@@ -1277,7 +1277,7 @@ mod tests {
     fn auto_tap_is_hands_free() {
         let mut t = DictationTrigger::default();
         assert_eq!(t.run("ralt-down@0"), [Arm]);
-        assert_eq!(t.deadline(), Some(0.3)); // asks for a tick at the hold threshold
+        assert_eq!(t.deadline(), Some(0.5)); // asks for a tick at the hold threshold
         assert_eq!(t.run("ralt-up@120"), [Start]);
         assert!(t.active());
         assert!(!t.push_to_talk());
@@ -1290,7 +1290,7 @@ mod tests {
     #[test]
     fn auto_hold_is_push_to_talk() {
         let mut t = DictationTrigger::default();
-        assert_eq!(t.run("ralt-down@0 tick@300"), [Arm, Start]);
+        assert_eq!(t.run("ralt-down@0 tick@500"), [Arm, Start]);
         assert!(t.push_to_talk());
         assert_eq!(t.run("ralt-up@2500"), [Stop]);
         assert!(!t.push_to_talk());
@@ -1301,9 +1301,9 @@ mod tests {
 
     #[test]
     fn auto_boundary() {
-        assert_eq!(auto("ralt-down@0 tick@299 ralt-up@299"), [Arm, Start]); // under 300 ms: a tap
-        assert_eq!(auto("ralt-down@0 tick@300 ralt-up@310"), [Arm, Start, Stop]); // at 300 ms: push-to-talk
-        assert_eq!(auto("ralt-down@0 ralt-up@450"), [Arm]); // long, no tick delivered: nothing
+        assert_eq!(auto("ralt-down@0 tick@499 ralt-up@499"), [Arm, Start]); // under 500 ms: a tap
+        assert_eq!(auto("ralt-down@0 tick@500 ralt-up@510"), [Arm, Start, Stop]); // at 500 ms: push-to-talk
+        assert_eq!(auto("ralt-down@0 ralt-up@650"), [Arm]); // long, no tick delivered: nothing
     }
 
     /// `armed_down`: the app opens the mic on `Arm` and closes it once the press can no longer start a dictation.
@@ -1322,7 +1322,7 @@ mod tests {
         let a = Mode::Auto;
         assert_eq!(states("ralt-down@0 ralt-up@100", a), [true, false]); // a tap: started at the key-up
         assert_eq!(
-            states("ralt-down@0 tick@300 ralt-up@900", a),
+            states("ralt-down@0 tick@500 ralt-up@900", a),
             [true, false, false]
         ); // held: started at the tick
         assert_eq!(
@@ -1333,7 +1333,7 @@ mod tests {
             states("ralt-down@0 click@40 ralt-up@90", a),
             [true, false, false]
         );
-        assert_eq!(states("ralt-down@0 ralt-up@450", a), [true, false]); // too long, no tick: closes
+        assert_eq!(states("ralt-down@0 ralt-up@650", a), [true, false]); // too long, no tick: closes
         assert_eq!(
             states("ctrl-down@0 ralt-down@10 ralt-up@60 ctrl-up@90", a),
             [false, false, false, false]
@@ -1362,7 +1362,7 @@ mod tests {
     fn auto_ignores_shortcuts_and_cancels() {
         assert_eq!(auto("ralt-down@0 key:37@50 ralt-up@100"), [Arm]); // Alt+←
         assert_eq!(
-            auto("ralt-down@0 tick@300 key:37@500 ralt-up@600"),
+            auto("ralt-down@0 tick@500 key:37@700 ralt-up@800"),
             [Arm, Start, Cancel]
         ); // joined while held
         assert_eq!(auto("ctrl-down@0 ralt-down@10 ralt-up@60 ctrl-up@90"), []); // Ctrl held first
@@ -1371,7 +1371,7 @@ mod tests {
             [Arm, Start, Cancel]
         );
         assert_eq!(
-            auto("ralt-down@0 tick@300 esc@600 ralt-up@900"),
+            auto("ralt-down@0 tick@500 esc@600 ralt-up@900"),
             [Arm, Start, Cancel]
         ); // release waited out
            // a stop press that turned into a shortcut doesn't stop
@@ -1390,7 +1390,7 @@ mod tests {
     #[test]
     fn reset_ends_push_to_talk() {
         let mut t = DictationTrigger::default();
-        assert_eq!(t.run("ralt-down@0 tick@300"), [Arm, Start]);
+        assert_eq!(t.run("ralt-down@0 tick@500"), [Arm, Start]);
         t.reset(false, false); // the app ended it (time limit)
         assert!(!t.push_to_talk());
         assert_eq!(t.run("ralt-up@900"), []); // its release is waited out
@@ -1607,11 +1607,11 @@ mod tests {
     fn push_to_talk_then_double_tap_sends() {
         // hold to talk, let go (stop), double-tap at once: the first tap does nothing by itself, the second sends
         assert_eq!(
-            auto("ralt-down@0 tick@300 ralt-up@2500 ralt-down@2700 ralt-up@2780"),
+            auto("ralt-down@0 tick@500 ralt-up@2500 ralt-down@2700 ralt-up@2780"),
             [Arm, Start, Stop]
         );
         assert_eq!(
-            auto("ralt-down@0 tick@300 ralt-up@2500 ralt-down@2700 ralt-up@2780 ralt-down@2900 ralt-up@2980"),
+            auto("ralt-down@0 tick@500 ralt-up@2500 ralt-down@2700 ralt-up@2780 ralt-down@2900 ralt-up@2980"),
             [Arm, Start, Stop, Send]
         );
         // the same in hold mode
@@ -1621,7 +1621,7 @@ mod tests {
         );
         // a tap long after the release is an ordinary start
         assert_eq!(
-            auto("ralt-down@0 tick@300 ralt-up@2500 ralt-down@4000 ralt-up@4080"),
+            auto("ralt-down@0 tick@500 ralt-up@2500 ralt-down@4000 ralt-up@4080"),
             [Arm, Start, Stop, Arm, Start]
         );
     }
@@ -1652,7 +1652,7 @@ mod tests {
     fn second_press_held_is_push_to_talk() {
         // after a stop, a press held past the threshold isn't a tap: it starts push-to-talk
         assert_eq!(
-            auto("ralt-down@0 ralt-up@100 ralt-down@3000 ralt-up@3080 ralt-down@3200 tick@3510 ralt-up@5000"),
+            auto("ralt-down@0 ralt-up@100 ralt-down@3000 ralt-up@3080 ralt-down@3200 tick@3710 ralt-up@5000"),
             [Arm, Start, Stop, Start, Stop]
         );
         // and while dictating, a long second press stops (no send)
@@ -1761,7 +1761,7 @@ mod tests {
         let mut h = DictationTrigger::default();
         h.pending = true;
         assert_eq!(
-            h.run("ralt-down@0 tick@310 ralt-up@2000"),
+            h.run("ralt-down@0 tick@510 ralt-up@2000"),
             [Arm, Start, Stop]
         );
         // tap mode too
@@ -1976,7 +1976,7 @@ mod tests {
         // unchanged
         assert_eq!(auto("ralt-down@0 ralt-down@40 ralt-up@90"), [Arm, Start]);
         assert_eq!(
-            auto("ralt-down@0 ralt-down@200 tick@300 ralt-up@2000"),
+            auto("ralt-down@0 ralt-down@200 tick@500 ralt-up@2000"),
             [Arm, Start, Stop]
         );
         // a repeat on the double tap's second press keeps it the second tap
@@ -2199,7 +2199,7 @@ mod tests {
     #[test]
     fn ctrl_in_push_to_talk_toggles_without_cancelling() {
         let mut t = DictationTrigger::default();
-        assert_eq!(t.run("ralt-down@0 tick@300"), [Arm, Start]);
+        assert_eq!(t.run("ralt-down@0 tick@500"), [Arm, Start]);
         assert_eq!(t.run("ctrl-down@800 ctrl-up@870"), [Translate]);
         assert!(t.active());
         assert_eq!(t.run("ralt-up@2000"), [Stop]);
@@ -2217,7 +2217,7 @@ mod tests {
     fn shift_in_push_to_talk_toggles_without_cancelling() {
         // auto held past 300 ms: push-to-talk; a lone Shift while held is the toggle, and letting go still stops
         let mut t = DictationTrigger::default();
-        assert_eq!(t.run("ralt-down@0 tick@300"), [Arm, Start]);
+        assert_eq!(t.run("ralt-down@0 tick@500"), [Arm, Start]);
         assert!(t.push_to_talk());
         assert_eq!(t.run("shift-down@800 shift-up@870"), [Style]);
         assert!(t.active());
@@ -2246,7 +2246,7 @@ mod tests {
         );
         // push-to-talk: Shift + a key is a shortcut → cancelled, as before
         assert_eq!(
-            auto("ralt-down@0 tick@300 shift-down@800 key:65@820 shift-up@870 ralt-up@2000"),
+            auto("ralt-down@0 tick@500 shift-down@800 key:65@820 shift-up@870 ralt-up@2000"),
             [Arm, Start, Cancel]
         );
         // Shift held for a long time (a resting finger) is no toggle
@@ -2263,7 +2263,7 @@ mod tests {
         // Shift with the start press is a modifier like any other: no take starts
         assert!(!auto("shift-down@0 ralt-down@20 ralt-up@110 shift-up@150").contains(&Start));
         assert!(
-            !auto("ralt-down@0 shift-down@50 shift-up@120 tick@300 ralt-up@900").contains(&Start)
+            !auto("ralt-down@0 shift-down@50 shift-up@120 tick@500 ralt-up@900").contains(&Start)
         );
         // Alt+Shift+← is a shortcut, not a start
         assert!(
@@ -2293,11 +2293,11 @@ mod tests {
     fn island_click_toggles_and_never_cancels() {
         // push-to-talk: a click elsewhere cancels it, a click on the island is the style chip
         assert_eq!(
-            auto("ralt-down@0 tick@300 island@800 ralt-up@2000"),
+            auto("ralt-down@0 tick@500 island@800 ralt-up@2000"),
             [Arm, Start, Style, Stop]
         );
         assert_eq!(
-            auto("ralt-down@0 tick@300 click@800 ralt-up@2000"),
+            auto("ralt-down@0 tick@500 click@800 ralt-up@2000"),
             [Arm, Start, Cancel]
         );
         assert_eq!(

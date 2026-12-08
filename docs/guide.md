@@ -430,7 +430,7 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   nothing: the notch says so and offers *Download* (or shows how far the download is) — a key press never starts a
   download by itself.
 - **Tap Fn** (🌐, alone), talk, **tap it again**. Or **hold Fn** while you talk and let go to stop: anything held
-  longer than about 0.3 s is push-to-talk. The notch's ears show a keyboard and a mint level while it listens, then
+  longer than about 0.5 s is push-to-talk. The notch's ears show a keyboard and a mint level while it listens, then
   a few dots while it transcribes and polishes. `Esc` cancels — while you talk, and also while the text is still on
   its way (it then never goes in; *Undo* at the notch brings it back for a few seconds, in case that `Esc` was meant
   for another app). Fn used with another key (`Fn`-arrow, `Fn`-F-keys…) never starts a dictation.
@@ -982,7 +982,7 @@ Gemini CLI 或 Grok。装了口喷鸡 skill 的 Agent 也能在对话里整理�
 
 - **设置。** 设置助手（第一次打开时出现，也可以从“设置 → 通用”再打开）用四小步把听写准备好：口喷鸡能做什么、各自的按键；听写需要的权限（麦克风和辅助功能，用下面的权限向导）；“下载推荐模型”——按本机选好的语音识别、润色和语音备注模型，一个进度条，可以在后台继续下载（下载失败时可以“只下载小模型”，即 228 MB 的 SenseVoice Small）；最后一个输入框让你试一下（听写成功后，会再请你试一次用按两下发送），还有“登录时打开口喷鸡”（默认打开，这样听写键随时都能用）。屏幕录制权限不在这里问，第一次截图或录屏时再问。接入 Agent 在“设置 → Agent”里。
 - **模型下载。** 所有模型下载——设置助手的、“设置 → 模型”的、听写键提示里的——都排在同一个队列里：一次下一个，同一个模型不会下两遍。下载时菜单栏菜单第一行显示进度（“正在下载语音模型 · 2.1 / 6.1 GB”，可以“查看”或“停止”），“设置 → 模型”里那个模型的行上有进度条（后面的显示“排队中”，压缩包下完后显示“正在解压…”）。退出或重启口喷鸡不会丢：下次打开接着下。某个模型下载失败，只停掉和它一起要下的那几个（它们的行上会写明，可以“重试”），别处要下的模型照常继续。听写自己的模型一到就能用（润色还在下也不影响），而且马上加载，第一下 Fn 不用等。还没有语音模型时，按 Fn 不会开始听写：刘海上会说明，并给“下载”（或者显示下载到哪了）——按键本身从不悄悄开始下载。
-- **按一下 Fn**（🌐 键，单独按），说话，**再按一下**结束。也可以**按住 Fn** 说话，松开就结束：按住超过约 0.3 秒就是按住说话。听的时候刘海的两侧显示键盘和薄荷色的音量条，转写和润色时变成几个跳动的点。`Esc` 取消：说话时可以，文字还在处理时也可以（那段话就不会输入；几秒内可以点刘海上的“撤销”找回来，免得按给别的 App 的 `Esc` 把它丢掉）。Fn 和别的键一起用（Fn 加方向键、Fn 加功能键等）时不会开始听写。说话时，已经识别出的文字显示在刘海下方，大约比你慢一秒：还在说的部分是浅灰色（之后可能还会变，说完前不会先加句号），这一段说完就变成白色。按下结束后，这里会从头显示真正输入的文字（润色过的，或者排好的清单；最多八行，清单的标题和第一条都在）约一秒半，文字长一点就多停一会儿，后面带一个小对勾，也就是按两下会发送出去的内容。它不会让粘贴变慢。（内存小于 16 GB 的 Mac 上不显示灰色的部分，文字在每次停顿后出现；`record.dictation.live_partial` 设为 true / false 可以改变这个默认。）
+- **按一下 Fn**（🌐 键，单独按），说话，**再按一下**结束。也可以**按住 Fn** 说话，松开就结束：按住超过约 0.5 秒就是按住说话。听的时候刘海的两侧显示键盘和薄荷色的音量条，转写和润色时变成几个跳动的点。`Esc` 取消：说话时可以，文字还在处理时也可以（那段话就不会输入；几秒内可以点刘海上的“撤销”找回来，免得按给别的 App 的 `Esc` 把它丢掉）。Fn 和别的键一起用（Fn 加方向键、Fn 加功能键等）时不会开始听写。说话时，已经识别出的文字显示在刘海下方，大约比你慢一秒：还在说的部分是浅灰色（之后可能还会变，说完前不会先加句号），这一段说完就变成白色。按下结束后，这里会从头显示真正输入的文字（润色过的，或者排好的清单；最多八行，清单的标题和第一条都在）约一秒半，文字长一点就多停一会儿，后面带一个小对勾，也就是按两下会发送出去的内容。它不会让粘贴变慢。（内存小于 16 GB 的 Mac 上不显示灰色的部分，文字在每次停顿后出现；`record.dictation.live_partial` 设为 true / false 可以改变这个默认。）
 - **慢的时候。** 按下结束 3 秒后文字还没好（模型还在加载），刘海上会提示“还在识别… Esc 取消”（或“还在润色…”）。语音模型停止回应时——哪怕是之前的口喷鸡留下的——下次按键会发现并换一个新的，不会让你一直等。
 - **马上说下一段。** 刚结束就再按一下 Fn（隔半秒以上，免得算成按两下），下一段马上开始听，上一段还在输入也不影响；几段按你说的先后顺序输入。
 - **只输入到原来的地方。** 文字只会输入到你开始说话时所在的 App。等文字好了你已经换到别的 App（说得很长、模型还在加载），就改成拷贝，刘海上提示“已拷贝，⌘V 粘贴”；这时按两下也不会按回车，刘海上会在同一行说明：“已拷贝，没有发送 · ⌘V 粘贴”。

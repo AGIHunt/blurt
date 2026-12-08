@@ -55,7 +55,7 @@ Fn down ──▶ DictationTrigger ── arm ──▶ the mic opens now (MicEn
     never changed the key gets Fn; any key picked from now on is stored explicitly, the default included.
   Modifier-only keys can't be Carbon hotkeys, so an event tap (`flagsChanged`, `keyDown`, mouse down) feeds the state
   machine: the Fn filter (below) when the key is Fn, else a **listen-only** tap that never blocks or changes an event.
-- **Auto** (default, `mode` unset): a clean press released within 300 ms (`autoHold`) starts hands-free and the next
+- **Auto** (default, `mode` unset): a clean press released within 500 ms (`autoHold`; 300 ms until 2026-12-09, when "press Fn, then talk" presses of 0.3â0.5 s ended the take at the release: the founder's 0.49 s take held only ãæ¯ã) starts hands-free and the next
   clean press stops it (however long); held alone for 300 ms (the caller ticks at `deadline`) is push-to-talk and
   release stops it. `pushToTalk` tells the app which (push-to-talk has no "nothing said" timeout). Another key or a
   click while held cancels push-to-talk; a stop press that turned into a shortcut doesn't stop.
@@ -1506,7 +1506,7 @@ no filler, correction-marker, question or preface word lists; what the words mea
 | `empty` | the output has no units |
 | `term` | a custom word that was spoken (any case or spacing) is missing from the output |
 | `script_swap` (was `translated` until 1.1.0: with Translate off it read as a translated take in History and in feedback reports; old entries keep it) | a spoken Latin word vanished while ≥ 2 new CJK characters appeared, or the reverse |
-| `shrunk` | loss > max(8 units, 25 % of the input); Structured: max(12, 40 %) + 2 per list line (the counting word its number stands for) |
+| `shrunk` | loss > max(min(8 units, 60 % of the input), 25 % of the input); Structured: max(min(12, 60 %), 40 %) + 2 per list line (the counting word its number stands for). The 60 % cap is for short takes (2026-12-09: Structured turned 「是字识别成 is。」 into 「是」, 5 of 6 units, under the flat 12; a correction such as 「颜色改成蓝色算了还是改成绿色吧」 → 「颜色改成绿色吧。」 loses 8 of 15 and still passes) |
 | `grew` | output > 1.25 × input + 8 units |
 | `chatty` | ≥ 3 units in a row at the start or the end of the output that follow nothing that was said (each unit and the next were never said one after the other, and neither is a custom or context word): a preface ("好的，下面是…", "Sure, here is…"), a sign-off ("Hope this helps"), an answer. A run ends at a line break: one-word list items ("1. Speed\n2. Cost") are neighbours only on the page |
 | `novel` | more than max(4, 15 % of output) units that aren't in the input (digits exempt: 五零零 → 500), the custom words or the context — or more than half of the output |

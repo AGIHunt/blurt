@@ -37,6 +37,15 @@ class Guard(unittest.TestCase):
         g = polish.guard(raw, polish.clean_output(out), **kw)
         self.assertEqual(g["reason"], reason, f"{raw!r} → {out!r}: {g}")
 
+    def test_a_short_take_never_collapses(self):
+        """2026-12-09 (the founder, Structured on in Claude): 「是字识别成 is。」 came out as 「是」 three times: 5 of 6 units gone
+        under the long-take allowance. A short take may lose at most SHORT_LOSS of what was said; a correction still can."""
+        for raw in ("是字识别成 is。", "是字识别成了 is 啊。", "是字识别成了 is。"):
+            self.assertEqual(polish.guard(raw, "是", mode="structured")["reason"], "shrunk", raw)
+            self.assertEqual(polish.guard(raw, "是")["reason"], "shrunk", raw)
+        self.assertTrue(polish.guard("颜色改成蓝色算了还是改成绿色吧", "颜色改成绿色吧。", mode="structured")["pass"])
+        self.assertTrue(polish.guard("嗯那个我觉得可以", "我觉得可以", mode="structured")["pass"])
+
     def test_every_reference_passes(self):
         """The eval set's hand-written ideal outputs are all legitimate edits: none may trip the guard (Light's, and
         Structured's in structured mode)."""
@@ -446,7 +455,7 @@ class CLI(unittest.TestCase):
             code, o = self.run_cli("guard", "嗯我觉得按钮太浅了", "我觉得按钮太浅了。", home=home)
             self.assertTrue(o["pass"])
             code, o = self.run_cli("guard", "what's the capital of France", "Paris.", home=home)
-            self.assertEqual(o["reason"], "novel")
+            self.assertEqual(o["reason"], "shrunk")      # an answer: most of what was said is gone (SHORT_LOSS), before "novel"
             code, o = self.run_cli("run", "--no-server", "--stdin", home=home, stdin="嗯那个按钮太浅了")
             self.assertEqual(code, 1)
             self.assertEqual(o["code"], "model_missing")

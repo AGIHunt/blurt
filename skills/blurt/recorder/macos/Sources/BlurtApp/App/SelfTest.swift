@@ -32,7 +32,7 @@ func runSelfTest(_ args: [String]) -> Never {
     // the default: Fn, auto (a tap is hands-free, holding is push-to-talk)
     check("dictation_trigger_auto", DictationTrigger().key == .fn && DictationTrigger().mode == .auto
           && trig("fn-down@0 fn-up@120 fn-down@3000 fn-up@3100", .auto, key: .fn) == [.arm, .start, .stop]
-          && trig("fn-down@0 tick@300 fn-up@2000", .auto, key: .fn) == [.arm, .start, .stop]
+          && trig("fn-down@0 tick@500 fn-up@2000", .auto, key: .fn) == [.arm, .start, .stop]
           && trig("fn-down@0 key:123@50 fn-up@100", .auto, key: .fn) == [.arm])
     check("dictation_trigger", trig("ropt-down@0 ropt-up@120 ropt-down@2000 ropt-up@2100") == [.arm, .start, .stop]
           && trig("ropt-down@0 key:9@50 ropt-up@100") == [.arm] && trig("shift-down@0 ropt-down@10 ropt-up@80") == []
