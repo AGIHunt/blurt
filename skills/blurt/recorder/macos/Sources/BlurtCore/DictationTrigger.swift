@@ -561,7 +561,7 @@ public struct DictationTrigger {
 
 extension DictationTrigger {
     /// A compact script of events for tests and the app's test hook (`dictation keys …`), one token per event,
-    /// times in ms: "ropt-down@0 ropt-up@120", "fn-down@0 tick@300 fn-up@900", "ropt-down@0 key:9@50 ropt-up@90",
+    /// times in ms: "ropt-down@0 ropt-up@120", "fn-down@0 tick@500 fn-up@900", "ropt-down@0 key:9@50 ropt-up@90",
     /// "click@40", "island@40" (a click on Blurt's island), "island-translate@40" (on its left half), "esc@500",
     /// "shift-down@0 shift-up@10". Modifier tokens: ropt, lopt, fn, shift, rshift, cmd, rcmd, ctrl; propt / plopt are
     /// ⌥ as a remote-control app posts it (no left / right device bit).
