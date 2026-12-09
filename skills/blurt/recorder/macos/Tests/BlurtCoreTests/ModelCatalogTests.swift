@@ -83,4 +83,23 @@ final class ModelCatalogTests: XCTestCase {
         XCTAssertEqual(ModelCatalog.entry(folder: "qwen3-asr-0.6b-int8", dir: d)?.id, "qwen3-asr-0.6b-onnx")
         XCTAssertNil(ModelCatalog.entry(folder: "sherpa-onnx-ced-mini-audio-tagging-2024-04-19", dir: d))
     }
+
+    func testCloudPolishModelNames() {
+        let curated = CuratedList(updated: "2026-11-11", jobs: [
+            .polish: [
+                CuratedOption(service: "dashscope", model: "deepseek-v4.1-flash", name: "DeepSeek V4.1 Flash", measured: "2026-10-31"),
+                CuratedOption(service: "deepseek", model: "deepseek-flash", name: "DeepSeek V4.1 Flash", measured: "2026-10-31"),
+            ],
+        ])
+        XCTAssertEqual(ModelCatalog.cloudPolishName("deepseek:deepseek-flash", curated: curated), "DeepSeek V4.1 Flash")
+        XCTAssertEqual(ModelCatalog.cloudPolishName("dashscope:deepseek-v4.1-flash", curated: curated), "DeepSeek V4.1 Flash")
+        // custom cloud model on a preset or third-party gateway: keep its model id, never "no longer on this Mac"
+        XCTAssertEqual(ModelCatalog.cloudPolishName("deepseek:deepseek-v4.1-flash-new", curated: curated), "deepseek-v4.1-flash-new")
+        XCTAssertEqual(ModelCatalog.cloudPolishName("custom-openai:my-org/model:v1", curated: curated), "my-org/model:v1")
+        // local polish ids and malformed ids aren't cloud models
+        XCTAssertNil(ModelCatalog.cloudModel("gemma4-e2b"))
+        XCTAssertNil(ModelCatalog.cloudPolishName("gemma4-e2b", curated: curated))
+        XCTAssertNil(ModelCatalog.cloudModel("deepseek:"))
+        XCTAssertNil(ModelCatalog.cloudModel(":deepseek-flash"))
+    }
 }
