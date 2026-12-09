@@ -2,7 +2,7 @@
 <h1 align="center">Blurt</h1>
 <p align="center"><b>The keyboard for the agent era.</b><br>
 Tell your agents what you want by voice, screenshot and screen recording. Runs locally. Free and open source.<br>
-<a href="https://blurt.work/en/">Website</a> · <a href="README.zh-CN.md">中文</a> · <a href="docs/guide.md">User guide</a> · <a href="#community">WeChat group</a></p>
+<a href="https://blurt.work/en/">Website</a> · <a href="README.zh-CN.md">中文</a> · <a href="docs/guide.md">User guide</a> · <a href="https://github.com/AGIHunt/blurt/issues">Issues</a> · <a href="#community">WeChat group</a></p>
 
 <p align="center"><a href="https://blurt.work/en/#film"><img src="assets/film-poster.jpg" width="720" alt="Watch the 2-minute film"></a></p>
 <p align="center"><sub>Watch the 2-minute film, sound on · <a href="https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg">Download for Mac</a></sub></p>
@@ -15,13 +15,13 @@ It isn't an agent and doesn't replace yours.
 ## Highlights
 
 - **Dictation that's free and runs on your Mac.** Tap `Fn` in any app, talk, and tap again. With the local speech model, the text is
-  ready 0.39 s after a minute of speech. No word limit, no account. In a terminal it goes in as one line; double-tap `Fn` to send it.
+  ready 0.39 s after a minute of speech (on our M5 Max). No word limit, no account. In a terminal it goes in as one line; double-tap `Fn` to send it.
 - **Show it instead of describing it.** Press `⌥A`, drag over the screen and say what's wrong. Drag the card into Claude Code or a chat, and
   the picture and your words go in together.
 - **A walkthrough becomes items for your agent.** Press `⌥R`, use your product and talk. Your agent writes the items, each with a
-  screenshot, the steps and the code likely at fault, for about $2 of its usage per session.
+  screenshot, the steps and the code likely at fault, for about $2–2.6 of its usage per session.
 - **Your phone controls the computer.** Use it as the trackpad, keyboard and microphone of a Mac, Windows or Linux computer, with the screen on
-  the phone, on the same network or from anywhere.
+  the phone, on the same network or from another network.
 
 ## Platforms
 
@@ -39,9 +39,9 @@ On a Mac you can also install from a terminal, or ask your agent to run it:
 curl -fsSL https://blurt.work/install.sh | sh
 ```
 
-On macOS 26 dictation works right away with the Mac's own speech recognition. For better accuracy and offline use, download a speech model
+On macOS 26 dictation works right away with the Mac's own speech recognition (macOS may fetch its speech files once, about 400 MB). For better accuracy and offline use, download a speech model
 (2.5 GB) in Settings → Models. On macOS 13–15, download a model or add a cloud model key first. Local models
-need Apple silicon.
+need Apple silicon; Macs with 8 GB use a smaller speech model and don't polish locally.
 
 ## What it does
 
@@ -58,8 +58,8 @@ need Apple silicon.
 Keys shown are the Mac's. On Windows, ⌥ is Alt+Shift and dictation is Right Alt; on Linux you pick the dictation key the first time. Every
 shortcut can be changed in Settings.
 
-Dictation also has Words: a name you correct by hand can go into it right away. With “Only my voice” on, other people talking nearby aren't
-typed. Lists and translation stay on or off for each app. You can dictate with macOS's own recognition, a local model, or a cloud model from about a dozen services such as OpenAI,
+Dictation also has Words: a name you correct by hand can go into it right away. With “Only my voice” on, what other people nearby say isn't
+typed. Blurt remembers lists and translation on or off for each app. You can dictate with macOS's own recognition, a local model, or a cloud model from about a dozen services such as OpenAI,
 Anthropic, Gemini, DeepSeek and Kimi.
 
 ## With your agents

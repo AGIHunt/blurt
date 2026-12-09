@@ -1614,3 +1614,11 @@ html[lang="zh-CN"] .hero .fine a.nw{ margin-left: .5em; }
 /* without scroll-driven animations, the same fade from main.js's --sy0 */
 html.motion .hl4{ opacity: clamp(0, 1 - var(--sy0, 0) / 90, 1); }
 @media (max-width: 720px) { html.motion .hl4{ opacity: clamp(0, 1 - var(--sy0, 0) / 55, 1); } }
+/* the first minute: the English headline's “box.” ran under the setup window's traffic lights (round 11) */
+@media (min-width: 721px) { .w-setup{ left: 43.5em; width: 52em; } }
+/* round 11: phones see two columns of the comparison at a time; the hero says where to download */
+.mx-hint, .m-only{ display: none; }
+@media (max-width: 720px) {
+  .mx-hint{ display: block; margin-top: 6px; font-size: 13px; color: var(--ink-3); }
+  .hero .m-only{ display: block; margin-top: 6px; }
+}

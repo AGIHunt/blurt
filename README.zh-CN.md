@@ -2,7 +2,7 @@
 <h1 align="center">口喷鸡 Blurt</h1>
 <p align="center"><b>Agent 时代的输入法</b><br>
 用说话、截图和录屏，把你想要的交给 Agent。本地运行，免费开源。<br>
-<a href="https://blurt.work">官网</a> · <a href="README.md">English</a> · <a href="docs/guide.md#中文">使用指南</a> · <a href="#交流群">微信交流群</a></p>
+<a href="https://blurt.work">官网</a> · <a href="README.md">English</a> · <a href="docs/guide.md#中文">使用指南</a> · <a href="https://github.com/AGIHunt/blurt/issues">Issues</a> · <a href="#交流群">微信交流群</a></p>
 
 <p align="center"><a href="https://blurt.work/#film"><img src="assets/film-poster.jpg" width="720" alt="看两分钟的介绍视频"></a></p>
 <p align="center"><sub>两分钟介绍视频，请打开声音 · <a href="https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg">下载 Mac 版</a></sub></p>
@@ -14,10 +14,10 @@
 
 ## 亮点
 
-- **免费听写，在你的 Mac 上运行。** 在任意 App 里按一下 `Fn` 开始说话，再按一下结束。说一分钟，停下后 0.39 秒完成，不限字数，不用注册。
+- **免费听写，在你的 Mac 上运行。** 在任意 App 里按一下 `Fn` 开始说话，再按一下结束。用本机语音模型，说一分钟，停下后 0.39 秒完成（在我们的 M5 Max 上）。不限字数，不用注册。
   在终端里打成一行，双击 `Fn` 直接发送。
 - **截图说一句，比打字描述更清楚。** 按 `⌥A` 框选屏幕，说一句哪里不对，再把卡片拖进 Claude Code 或聊天窗口，图和话一起进去。
-- **录一遍屏，Agent 整理成事项。** 按 `⌥R` 边操作边讲，你的 Agent 把它写成一条条事项，每条带截图、步骤和可能出错的代码。每段约 2 美元，
+- **录一遍屏，Agent 整理成事项。** 按 `⌥R` 边操作边讲，你的 Agent 把它写成一条条事项，每条带截图、步骤和可能出错的代码。每段约 2–2.6 美元，
   用的是你自己 Agent 的额度。
 - **用手机控制电脑。** 手机可以当 Mac、Windows 或 Linux 电脑的触控板、键盘和麦克风，也能看到电脑屏幕。同一网络或不同网络都可以连接。
 
@@ -37,8 +37,8 @@ Mac 上也可以在终端运行下面的命令，或者让你的 Agent 来运行
 curl -fsSL https://blurt.work/install.sh | sh
 ```
 
-macOS 26 上装好就能听写，用的是系统自带的语音识别。若要更准或离线使用，可在“设置 → 模型”里下载语音模型（2.5 GB）。
-macOS 13–15 上要先下载模型，或添加云端模型的 Key。本机模型需要 Apple 芯片。
+macOS 26 上装好就能听写，用的是系统自带的语音识别（系统可能先下载一次语音文件，约 400 MB）。若要更准或离线使用，可在“设置 → 模型”里下载语音模型（2.5 GB）。
+macOS 13–15 上要先下载模型，或添加云端模型的 Key。本机模型需要 Apple 芯片；8 GB 的 Mac 用较小的语音模型，不在本机润色。
 
 ## 功能
 

@@ -55,7 +55,7 @@
   <h1 id="h-hero"><span class="nw">Agent 时代的</span><span class="nw">输入法<span class="caret" aria-hidden="true"></span></span></h1>
   <div class="hero-b">
     <p class="lede">用最高效的方式与你的 Agent 们互动，支持文字、语音、截图、录屏等。<span class="nw">本地运行、免费开源。</span></p>
-    <div class="hero-act"><div class="dl "><a class="btn-dl" href="https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10"/></svg>下载 Mac 版</a></div><p class="fine">免费，macOS 13 及以上。<span class="nw">也有 <a href="https://github.com/AGIHunt/blurt/releases">Windows 和 Linux 版</a>。</span><a class="nw" href="#film">看 2 分钟影片</a></p></div>
+    <div class="hero-act"><div class="dl "><a class="btn-dl" href="https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10"/></svg>下载 Mac 版</a></div><p class="fine">免费，macOS 13 及以上。<span class="nw">也有 <a href="https://github.com/AGIHunt/blurt/releases">Windows 和 Linux 版</a>。</span><a class="nw" href="#film">看 2 分钟影片</a><span class="m-only">在手机上浏览时，请在电脑上打开 blurt.work 下载。</span></p></div>
   </div>
   <ul class="hl4" aria-label="主要功能">
     <li><a href="#dictation"><span class="hl-k"><kbd>fn</kbd></span><b>听写</b><span class="hl-d">在本机识别。免费，不限字数。</span></a></li>
@@ -107,16 +107,20 @@
       <div class="sp-copy">
         <h2 id="h-speed"><span class="ph">0.39 秒处理完，</span><span class="ph">无需联网，</span><span class="ph">运行在你的 Mac 上</span></h2>
         <dl class="vs">
-          <div><dt>语音在哪里识别</dt><dd class="us">默认在你的 Mac 上</dd><dd>其他两款：云端</dd></div>
+          <div><dt>语音在哪里识别</dt><dd class="us">默认在你的 Mac 上</dd><dd>其他三款：云端</dd></div>
           <div><dt>价格</dt><dd class="us">免费，不限字数</dd><dd>Typeless Pro 每月 12 美元起</dd></div>
         </dl>
       </div>
-      <figure class="race" aria-label="说话一分钟，停止说话，到完成处理：口喷鸡 0.39 秒，Wispr Flow 约 1.5 秒，Typeless 约 3.0 秒">
-        <figcaption>说话一分钟，停止说话，到完成处理</figcaption>
+      <figure class="race" aria-label="说一分钟后停下，到处理完成：口喷鸡 0.39 秒，Aqua Voice 约 0.45 秒，Wispr Flow 约 1.5 秒，Typeless 约 3.0 秒">
+        <figcaption>说一分钟后停下，到处理完成</figcaption>
         <div class="rc">
           <div class="ln us" data-at="0.39" style="--to:0.1083">
             <p class="ln-n">口喷鸡</p>
             <p class="ln-b"><i></i><span class="num">0.39 秒</span></p>
+          </div>
+          <div class="ln " data-at="0.45" style="--to:0.1250">
+            <p class="ln-n">Aqua Voice</p>
+            <p class="ln-b"><i></i><span class="num">≈0.45 秒</span></p>
           </div>
           <div class="ln " data-at="1.5" style="--to:0.4167">
             <p class="ln-n">Wispr Flow</p>
@@ -129,7 +133,7 @@
           <div class="axis" aria-hidden="true"><span style="left:0.00%">0</span><span style="left:27.78%">1</span><span style="left:55.56%">2</span><span style="left:83.33%">3 秒</span></div>
           <div class="nowl" aria-hidden="true"><span class="num"><span data-clock-out>3.10</span> 秒</span></div>
         </div>
-        <p class="src">口喷鸡：在我们的测试 Mac（Apple M5 Max）上用本机模型，3 次的中位数。Wispr Flow、Typeless 的数字来自 <a href="https://voicedash.ai/wispr-flow-vs-typeless/">VoiceDash</a></p>
+        <p class="src">口喷鸡：在我们的测试 Mac（Apple M5 Max，128 GB）上用本机语音模型，3 次的中位数。Aqua Voice：<a href="https://aquavoice.com/blog/wispr-flow-alternatives">Aqua 自己公布的</a>。Wispr Flow、Typeless：<a href="https://voicedash.ai/wispr-flow-vs-typeless/">VoiceDash</a></p>
       </figure>
     </div>
   </div>
@@ -137,12 +141,13 @@
 
 <section class="matrix wrap" aria-labelledby="h-mx">
   <h3 id="h-mx">对比四款听写软件</h3>
+  <p class="mx-hint">左右滑动查看全部</p>
   <div class="mx-scroll">
     <table class="mx">
       <thead><tr><td></td><th scope="col" class="us">Blurt</th><th scope="col">Typeless</th><th scope="col">Wispr Flow</th><th scope="col">Superwhisper</th><th scope="col">Aqua Voice</th></tr></thead>
       <tbody>
           <tr><th scope="row">语音在哪里识别</th><td class="us"><span class="l2">你的 Mac</span><span class="l2">或云端</span></td><td>云端</td><td>云端</td><td>本地或云端</td><td>云端</td></tr>
-          <tr><th scope="row">价格</th><td class="us"><span class="l2">免费</span><span class="l2">不限字数</span></td><td><span class="l2">每周限额</span><span class="l2">Pro 每月 12 美元起</span></td><td><span class="l2">每周限额</span><span class="l2">Pro 每月 12 美元起</span></td><td><span class="l2">本地模型免费</span><span class="l2">Pro 每月 8.49 美元</span></td><td><span class="l2">免费 2,000 字</span><span class="l2">Pro 每月 10 美元起</span></td></tr>
+          <tr><th scope="row">价格</th><td class="us"><span class="l2">免费</span><span class="l2">不限字数</span></td><td><span class="l2">免费版每周限额</span><span class="l2">Pro 每月 12 美元起</span></td><td><span class="l2">免费版每周限额</span><span class="l2">Pro 每月 12 美元起</span></td><td><span class="l2">本地模型免费</span><span class="l2">Pro 每月 8.49 美元</span></td><td><span class="l2">免费 2,000 字</span><span class="l2">Pro 每月 10 美元起</span></td></tr>
           <tr><th scope="row">停止说话到完成</th><td class="us"><span class="num">0.39 s</span></td><td><span class="num">≈3.0 s</span></td><td><span class="num">≈1.5 s</span></td><td>未公布</td><td><span class="num">≈0.45 s</span></td></tr>
       </tbody>
     </table>
@@ -166,7 +171,7 @@
         </tbody>
       </table>
       <p>另外四款都没有公布中文的错误率。英文：Wispr Flow 约 3.9%，Typeless 约 7.9%（同一篇文章另一处写的是约 20%），出自 <a href="https://voicedash.ai/wispr-flow-vs-typeless/">VoiceDash</a>。Aqua Voice 自己公布的 OpenASR 榜单平均 WER 是 6.24%。</p>
-      <p>口喷鸡的数字在一台 Apple M5 Max（128 GB）上测得，输入是 macOS 的 say 命令合成的语音。它比真实麦克风干净，所以错误率偏乐观；真实麦克风、口音和配置更低的 Mac 都没测。0.39 秒是说完 60 秒的话之后，3 次的中位数。显示灰色实时文字时，说 42–54 秒，停下后 0.51–1.55 秒完成（中位数 0.64 秒）。价格核对于 2026 年 12 月 9 日。</p>
+      <p>口喷鸡的数字在一台 Apple M5 Max（128 GB）上测得，输入是 macOS 的 say 命令合成的语音。它比真实麦克风干净，所以错误率偏乐观；真实麦克风、口音和配置更低的 Mac 都没测。0.39 秒是说完 60 秒的话之后，3 次的中位数。价格核对于 2026 年 12 月 9 日。</p>
     </div>
   </details>
 </section>
@@ -284,7 +289,7 @@
         <li data-k="1"><kbd>⌥</kbd><kbd>R</kbd> 选一个窗口或一块区域，一边操作一边说</li>
         <li data-k="2"><kbd>⌃</kbd> 按住 ⌃ 拖动，圈出有问题的地方</li>
         <li data-k="4">录的时候就在转文字，停下后大约一分钟就能看<sup><a href="#n1" id="r1">1</a></sup></li>
-        <li data-k="5">你的 Agent 把它写成一条条，每条有截图、步骤和可能出错的代码。每段约 2 美元，用的是你自己 Agent 的额度。</li>
+        <li data-k="5">每条有截图、步骤和可能出错的代码。每段约 2–2.6 美元，用的是你自己 Agent 的额度。</li>
         </ol>
         <div class="fig52">
           <p class="big"><span class="num" data-count="52">52</span><span class="u">条</span></p>
@@ -365,7 +370,7 @@
       <div class="win w-app" aria-hidden="true">
         <div class="wbar "><i></i><i></i><i></i><span>口喷鸡</span></div>
         <div class="app">
-          <aside class="ap-side"><p>收件箱<span class="num">1</span></p><p>进行中<span class="num c-prog">2</span></p><p class="c-ver">待验证<span class="num">1</span></p><p>全部<span class="num">3</span></p><p class="ap-proj">Orbit</p></aside>
+          <aside class="ap-side"><p>收件箱<span class="num">1</span></p><p>进行中<span class="num c-prog">1</span></p><p class="c-ver">待验证<span class="num">1</span></p><p>全部<span class="num">3</span></p><p class="ap-proj">Orbit</p></aside>
           <div class="ap-list">
             <p class="al sel1"><span class="st"></span><b>切到加拿大后总价没减优惠券</b><span class="num">OR-21</span></p>
             <p class="al sel2"><span class="st"></span><b>优惠码输入框每打一个字就失焦</b><span class="num">OR-22</span></p>
@@ -529,11 +534,11 @@
     </div>
   </div>
   <dl class="wrap rp-facts">
-    <div><dt>手机和电脑</dt><dd>iPhone、iPad，安卓手机、平板和折叠屏，可以控制 Mac、Windows 或 Linux 电脑。电脑之间也可以互相控制。</dd></div>
+    <div><dt>手机和电脑</dt><dd>iPhone、iPad，安卓手机、平板和折叠屏，可以控制 Mac、Windows 或 Linux 电脑。电脑之间也可以互相控制。开启远程控制时，电脑保持唤醒（笔记本仅在接通电源时）。</dd></div>
     <div><dt>按键</dt><dd>按所连的电脑显示：Mac 上是 ⌘，Windows 上是 <span class="nw">Ctrl 和 Win</span>，Linux 上是 <span class="nw">Ctrl 和 Super</span>。每个键都可以移动或修改。</dd></div>
     <div><dt>剪贴板和文件</dt><dd>拷贝的文字和图片、照片、文件都可以双向传送。收到的文件放在“下载/Blurt”里。</dd></div>
     <div><dt>锁屏和登录界面</dt><dd>Mac 锁屏时，可在手机上输入密码解锁。在 Windows 上打开“允许在锁屏和登录界面连接”后，可操作登录界面和 UAC 弹窗。</dd></div>
-    <div><dt>不在同一网络时</dt><dd>设备会先尝试直连。无法直连时，经口喷鸡在香港的公共连接服务转发，免费，画质为“省流量”，繁忙时只有指针和按键。自建中转更快、更稳定。全程端到端加密，任何中转都无法读取内容。</dd></div>
+    <div><dt>不在同一网络时</dt><dd>设备会先尝试直连。无法直连时，经香港的公共连接服务转发，免费，画质为“省流量”，繁忙时只有指针和按键。自建中转更快、更稳定。全程端到端加密，任何中转都无法读取内容。</dd></div>
     <div><dt>配对和 App</dt><dd>安卓 App 在 <a href="https://github.com/AGIHunt/blurt/releases">GitHub</a> 下载，之后可在 App 内更新。iPhone 和 iPad 版还没上架 App Store，需<a href="https://github.com/AGIHunt/blurt/blob/main/apps/ios/README.md#build-it-yourself">用 Xcode 编译</a>。配对时，在电脑上打开“设置 → 远程控制”，点“添加设备…”，用手机扫码，两台设备显示相同的数字时才允许。</dd></div>
   </dl>
 </section>
@@ -543,7 +548,7 @@
     <h2 id="h-priv"><span class="ph">口喷鸡不用账号，</span><span class="ph">数据留在你的电脑里</span></h2>
     <div class="pv">
       <div><p class="pv-t">默认都在你的电脑上</p><ul><li>语音识别和润色</li><li>光标附近约 500 字，用来写对名字，<span class="nw">不读密码框</span></li><li>听写录音和文字，留 30 天，<span class="nw">可关闭</span></li><li>截图、语音备注和录屏</li><li>截图取字</li></ul></div>
-      <div><p class="pv-t">只在这些时候联网</p><ul><li>下载模型和 Python 运行环境、检查更新</li><li>使用云端模型时：请求发给你选的<span class="nw">服务商</span></li><li>发送反馈：只发你勾选的听写</li><li>远程控制不在同一网络时：可能经过公共连接服务或你的自建中转，<span class="nw">全程端到端加密</span></li></ul>
+      <div><p class="pv-t">只在这些时候联网</p><ul><li>下载模型和 Python 运行环境、检查更新</li><li>使用云端模型时：请求发给你选的<span class="nw">服务商</span></li><li>整理录屏：文字稿和几张截图发给你的 Agent，<span class="nw">和你交给它的其他内容一样</span></li><li>发送反馈：只发你勾选的听写</li><li>不在同一网络时远程控制：可能经过公共连接服务或你的自建中转，<span class="nw">全程端到端加密</span></li></ul>
       </div>
     </div>
   </div>
@@ -618,7 +623,7 @@
   <div class="spec">
       <dl class="figs">
       <div><dt class="num">macOS 13+</dt><dd>本机模型需要 Apple 芯片</dd></div>
-      <div><dt class="num">0 MB</dt><dd>开始听写前要下载的（macOS 26）</dd></div>
+      <div><dt class="num">0 MB</dt><dd>开始听写前要下载的口喷鸡模型（macOS 26）</dd></div>
       <div><dt class="num">30</dt><dd>种语言，中英文测过</dd></div>
       <div><dt class="num">MIT</dt><dd>开源，<a href="https://github.com/AGIHunt/blurt">GitHub</a></dd></div>
       </dl>
@@ -628,12 +633,12 @@
         <div><dt>系统</dt><dd>macOS 13 及以上。本机模型需要 Apple 芯片；Intel Mac 用 macOS 26 自带的语音识别或云端模型听写。<a href="https://github.com/AGIHunt/blurt/releases">Windows 和 Linux 版</a>：Windows 10（1903 及以上）和 11，Ubuntu 24.04 及以上、Debian 13 及以上；有听写、截图、语音备注、截图取字和翻译、录屏和远程控制，润色要用云端模型，可在 App 内更新。Windows 安装包还没有签名，SmartScreen 提示时选“更多信息 → 仍要运行”。</dd></div>
         <div><dt>手机</dt><dd>iPhone 和 iPad（iOS 17 及以上）、安卓设备（Android 8 及以上），可以当这些电脑的触控板、键盘和麦克风。安卓 App 在 <a href="https://github.com/AGIHunt/blurt/releases">GitHub</a> 下载；iPhone 版还没上架，需用 Xcode 编译。</dd></div>
         <div><dt>模型</dt><dd>macOS 26 上一开始就用系统自带的语音识别，不用下载口喷鸡的模型。口喷鸡的模型只在你选择后才下载，下载前会显示大小和剩余空间。本机语音模型：16 GB 及以上的 Mac 用 Qwen3-ASR 1.7B（2.5 GB），8 GB 的 Mac 和基础款 M1、M2 用 Fun-ASR-Nano 或 Qwen3-ASR 0.6B。本机润色模型 Gemma 4 E2B（3.4 GB）适用于 16 GB 及以上的 Mac。也可以用云端模型，比如 OpenAI、Anthropic、Gemini、DeepSeek、Kimi、阿里云百炼和火山引擎。模型闲置 10 分钟或内存紧张时会释放内存。</dd></div>
-        <div><dt>语言</dt><dd>听写在中文、英文和中英混说上测过。识别模型支持 30 种语言，其他的没有专门测。App 有中文和英文界面。</dd></div>
+        <div><dt>语言</dt><dd>听写在中文、英文和中英混说上测过。Qwen3-ASR 支持 30 种语言，其他的没有专门测。App 有中文和英文界面。</dd></div>
         <div><dt>词库</dt><dd>加上项目名、代码库名和同事的名字。手动改正一个名字后，可以马上加入词库。词库只是提示，不会替换你说的话。</dd></div>
         <div><dt>历史</dt><dd>每次听写在“听写历史”里留 30 天，可以拷贝。按下按键时麦克风就开了，开头的字不会丢。</dd></div>
         <div><dt>权限</dt><dd>麦克风；辅助功能（粘贴、检测 fn 键）；输入监控（其他按键）；屏幕录制（第一次截图、取字或录屏时才问）</dd></div>
         <div><dt>只识别我的声音</dt><dd>打开后，旁边其他人说的话不会打进去。朗读一段文字即可设置。</dd></div>
-        <div><dt>和 Typeless、Wispr Flow 同时装</dt><dd>它们也用 fn。同时运行时，口喷鸡会提示你退出其中一个，或改用右 Option。</dd></div>
+        <div><dt>和 Typeless、Wispr Flow 同时装</dt><dd>它们也用 fn。同时运行时，口喷鸡会提示你退出它们，或把口喷鸡改用右 Option。</dd></div>
         </dl>
         <p class="more-g"><a href="https://github.com/AGIHunt/blurt/blob/main/docs/guide.md">完整的使用指南</a></p>
       </details>
