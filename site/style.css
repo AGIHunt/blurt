@@ -8,9 +8,9 @@
    Display: Noto Serif SC (self-hosted subsets). Body: the system font. Mono: IBM Plex Mono 500, for measured numbers,
    commands and code only. Mint marks Blurt in the act. */
 
-@font-face { font-family: "Blurt Serif"; font-weight: 700; font-display: block; src: url("fonts/serif-700.woff2?v=1.0.6-5") format("woff2"); }
-@font-face { font-family: "Blurt Serif"; font-weight: 900; font-display: block; src: url("fonts/serif-900.woff2?v=1.0.6-3") format("woff2"); }
-@font-face { font-family: "Blurt Mono"; font-weight: 500; font-display: swap; src: url("fonts/mono-500.woff2?v=1.0.6-3") format("woff2"); }
+@font-face { font-family: "Blurt Serif"; font-weight: 700; font-display: block; src: url("fonts/serif-700.woff2?v=1.2.3-1") format("woff2"); }
+@font-face { font-family: "Blurt Serif"; font-weight: 900; font-display: block; src: url("fonts/serif-900.woff2?v=1.2.3-1") format("woff2"); }
+@font-face { font-family: "Blurt Mono"; font-weight: 500; font-display: swap; src: url("fonts/mono-500.woff2?v=1.2.3-1") format("woff2"); }
 
 :root{
   --paper: #FFFFFF;
@@ -1161,7 +1161,7 @@ html:not(.motion) .sc-snap :is(.w-claude, .lands){ display: none; }
 /* a beat (done, hello): Peep grows out of the notch for the moment, so the hop reads at a glance */
 .isl .el > .pp.beat{ transform: translateY(5px) scale(1.55); clip-path: inset(-30px -30px 1px -30px); }
 /* the still until peep.js has the idle sheet (it paints over it inline), so the notch never shows an empty ear */
-.isl .pp, .snotch .ps{ background-image: url("assets/peep/n-still.webp?v=1.0.6-3"); background-size: 500% 100%; background-position: 0 0; }
+.isl .pp, .snotch .ps{ background-image: url("assets/peep/n-still.webp?v=1.2.3-1"); background-size: 500% 100%; background-position: 0 0; }
 .snotch .ps{ position: absolute; left: 8px; top: -3px; }
 .ps[data-still="done"]{ background-position: 25% 0; }
 .ps[data-still="talking"]{ background-position: 50% 0; }
@@ -1536,4 +1536,89 @@ html[lang="zh-CN"] .rp-copy h2{ line-height: 1.2; }
   .rp-cap{ font-size: 12.5px; top: calc(100% + 8px); }
   .rp-facts{ grid-template-columns: minmax(0, 1fr); gap: 18px; padding-top: 32px; }
   .rp-facts dd{ font-size: 14.5px; }
+}
+
+/* ------------------------------------------------------------------ scroll-linked motion on the compositor (round 11)
+   Where the browser runs scroll-driven animations itself (Chrome 115+, Safari 26+), the wallpaper, the windows, the
+   copy, the hero and the perched Peep move in the same frame as the scroll. Before, main.js wrote --p / --d / --sy0 on
+   every scroll event and the browser drew them a frame late: 17% of frames went out with the page scrolled but the
+   layers not yet moved, which reads as judder at every scene's entry and exit (site/README.md, Scroll performance). main.js skips
+   those writes here and keeps only the steps and the scrubbed values; other browsers use the variables as before.
+   Ranges: entry 0% = the scene's top at the bottom of the screen (--d 1), contain 0% = its top at the top (pinned,
+   --p 0), exit 0% = its bottom at the bottom (--p 1), exit 100% = gone (--d -1). */
+@supports (animation-timeline: view()) {
+  /* inset 0: the default (auto) takes html's scroll-padding-top and would shift every range by 40px */
+  html.motion .sc{ view-timeline: --sc block; view-timeline-inset: 0; }
+  html.motion :is(.wall img, .view, .copy){ animation-timing-function: linear; animation-fill-mode: both;
+    animation-timeline: --sc; animation-range: entry 0% exit 100%; }
+  html.motion .wall img{ transform: none; scale: 1.3; animation-name: sc-wall; }
+  html.motion .view{ transform: translate3d(calc(var(--cx, 0) * 1em), calc((var(--cy, 0) + var(--cy0, 0)) * 1em), 0); animation-name: sc-view; }
+  html.motion .sc-dict .view{ animation-name: sc-rise; }
+  html.motion .copy{ transform: none; animation-name: sc-copy; }
+  html.motion .sc-dict .copy{ opacity: 1; animation-name: sc-copy, sc-copy-in; }
+  html.motion .hero{ transform: none; opacity: 1; animation: hero-out linear both; animation-timeline: scroll(root block); animation-range: 0px 1200px; }
+  html.motion .perch{ transform: none; transition: none; animation: perch-rise linear both; animation-timeline: scroll(root block); animation-range: 0px 480px; }
+  @keyframes sc-wall{ entry 0%{ translate: 0 -11.5vh; } entry 100%{ translate: 0 2.5vh; } exit 0%{ translate: 0 -2.5vh; } exit 100%{ translate: 0 11.5vh; } }
+  @keyframes sc-view{ entry 0%{ translate: 0 9vh; } entry 100%, exit 0%{ translate: 0 0; } exit 100%{ translate: 0 -9vh; } }
+  /* the first scene: the window rises from under the hero (--rise0, set by main.js) over the first 10% */
+  @keyframes sc-rise{ entry 0%, contain 0%{ translate: 0 var(--rise0, 54vh); } contain 10%, exit 0%{ translate: 0 0; } exit 100%{ translate: 0 -9vh; } }
+  @keyframes sc-copy{ entry 0%{ translate: 0 24vh; } entry 100%, exit 0%{ translate: 0 0; } exit 100%{ translate: 0 -24vh; } }
+  @keyframes sc-copy-in{ entry 0%, contain 10%{ opacity: 0; } contain 13.3%, exit 100%{ opacity: 1; } }
+  @keyframes hero-out{ 0%{ translate: 0 0; opacity: 1; } 30%{ opacity: 0; } 100%{ translate: 0 -900px; opacity: 0; } }
+  @keyframes perch-rise{ 0%{ translate: 0 0; rotate: -7deg; } 100%{ translate: 0 -6.8em; rotate: -11.8deg; } }
+  /* the highlights leave first: the first window rises over the place they sat (round 11) */
+  html.motion .hl4{ animation: hl-out linear both; animation-timeline: scroll(root block); animation-range: 0px 90px; }
+  @keyframes hl-out{ to{ opacity: 0; visibility: hidden; } }
+  @media (max-width: 720px) {
+    html.motion .hl4{ animation-range: 0px 55px; }
+    html.motion .view{ animation-name: none; }
+    html.motion .sc-dict .view{ animation-name: sc-rise-m; }
+    html.motion .hero{ animation-name: hero-out-m; }
+    html.motion .sc-dict .perch{ opacity: 1; animation-name: perch-rise-m; }
+    @keyframes sc-rise-m{ entry 0%, contain 0%{ translate: 0 var(--rise0, 54vh); } contain 10%, exit 100%{ translate: 0 0; } }
+    @keyframes hero-out-m{ 0%{ translate: 0 0; opacity: 1; } 10.8%{ opacity: 0; } 100%{ translate: 0 -900px; opacity: 0; } }
+    @keyframes perch-rise-m{ 0%{ translate: 0 0; rotate: -7deg; opacity: 1; } 33.3%{ opacity: 0; } 100%{ translate: 0 -6.8em; rotate: -11.8deg; opacity: 0; } }
+  }
+}
+
+/* ------------------------------------------------------------------ round 11: four highlights under the hero's button
+   (persona panel, 2026-12-09: "what does it do" had to wait for the scenes). Each opens its part of the page. */
+.hl4{ list-style: none; margin: clamp(22px, 3.4vh, 36px) auto 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px; max-width: 1040px; text-align: left; }
+.hl4 a{ display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; row-gap: 2px; align-items: center;
+  height: 100%; padding: 11px 14px 12px; border-radius: 14px; text-decoration: none; color: var(--ink);
+  background: rgba(255, 255, 255, .58); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .7), 0 1px 2px rgba(20, 40, 36, .06);
+  transition: background .2s, transform .2s; }
+.hl4 a:hover{ background: rgba(255, 255, 255, .8); transform: translateY(-1px); }
+.hl4 .hl-k{ grid-row: 1; display: flex; gap: 3px; }
+.hl4 .hl-k kbd{ font-size: 12px; min-width: 22px; }
+.hl4 b{ grid-row: 1; font-size: 15px; font-weight: 650; }
+.hl4 .hl-d{ grid-column: 1 / -1; font-size: 13.5px; line-height: 1.4; color: var(--ink-2); }
+.hl4 .hl-i{ display: grid; place-items: center; width: 24px; height: 22px; }
+.hl4 .hl-i svg{ width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+html[lang="zh-CN"] .hero .fine a.nw{ margin-left: .5em; }
+@media (prefers-color-scheme: dark) {
+  .hl4 a{ color: #fff; background: rgba(10, 18, 20, .42); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
+  .hl4 a:hover{ background: rgba(10, 18, 20, .6); }
+  .hl4 .hl-d{ color: rgba(255, 255, 255, .72); }
+}
+@media (max-width: 900px) { .hl4{ grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 560px; } }
+/* phones: one row each, the key on the left, the name over its line */
+@media (max-width: 720px) {
+  .hl4{ grid-template-columns: 1fr; margin-inline: 14px; gap: 6px; }
+  .hl4 a{ grid-template-columns: 50px 1fr; column-gap: 8px; row-gap: 1px; padding: 8px 12px 9px; border-radius: 12px; }
+  .hl4 .hl-k{ grid-column: 1; grid-row: 1 / 3; }
+  .hl4 b{ grid-column: 2; grid-row: 1; font-size: 14px; line-height: 1.3; }
+  .hl4 .hl-d{ grid-column: 2; grid-row: 2; font-size: 13px; line-height: 1.35; }
+}
+/* without scroll-driven animations, the same fade from main.js's --sy0 */
+html.motion .hl4{ opacity: clamp(0, 1 - var(--sy0, 0) / 90, 1); }
+@media (max-width: 720px) { html.motion .hl4{ opacity: clamp(0, 1 - var(--sy0, 0) / 55, 1); } }
+/* the first minute: the English headline's “box.” ran under the setup window's traffic lights (round 11) */
+@media (min-width: 721px) { .w-setup{ left: 43.5em; width: 52em; } }
+/* round 11: phones see two columns of the comparison at a time; the hero says where to download */
+.mx-hint, .m-only{ display: none; }
+@media (max-width: 720px) {
+  .mx-hint{ display: block; margin-top: 6px; font-size: 13px; color: var(--ink-3); }
+  .hero .m-only{ display: block; margin-top: 6px; }
 }

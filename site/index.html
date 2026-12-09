@@ -13,7 +13,7 @@
 <meta property="og:title" content="口喷鸡 Blurt：Agent 时代的输入法">
 <meta property="og:description" content="用最高效的方式与你的 Agent 们互动，支持文字、语音、截图、录屏等。本地运行、免费开源。">
 <meta property="og:url" content="https://blurt.work/">
-<meta property="og:image" content="https://blurt.work/assets/og.png?v=1.0.6-5">
+<meta property="og:image" content="https://blurt.work/assets/og.png?v=1.2.3-1">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
@@ -21,14 +21,14 @@
 <meta name="theme-color" content="#161616" media="(prefers-color-scheme: dark)">
 <meta name="color-scheme" content="light dark">
 <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt: Blurt for AI agents">
-<link rel="icon" href="assets/peep/favicon-32.png?v=1.0.6-5" sizes="32x32" type="image/png">
-<link rel="icon" href="assets/peep/favicon-16.png?v=1.0.6-5" sizes="16x16" type="image/png">
-<link rel="icon" href="assets/peep/favicon-192.png?v=1.0.6-5" sizes="192x192" type="image/png">
-<link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=1.0.6-5">
-<link rel="preload" href="fonts/serif-900.woff2?v=1.0.6-5" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="fonts/serif-700.woff2?v=1.0.6-5" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="assets/peep/n-still.webp?v=1.0.6-5" as="image">
-<link rel="stylesheet" href="style.css?v=1.0.6-5">
+<link rel="icon" href="assets/peep/favicon-32.png?v=1.2.3-1" sizes="32x32" type="image/png">
+<link rel="icon" href="assets/peep/favicon-16.png?v=1.2.3-1" sizes="16x16" type="image/png">
+<link rel="icon" href="assets/peep/favicon-192.png?v=1.2.3-1" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=1.2.3-1">
+<link rel="preload" href="fonts/serif-900.woff2?v=1.2.3-1" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/serif-700.woff2?v=1.2.3-1" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/peep/n-still.webp?v=1.2.3-1" as="image">
+<link rel="stylesheet" href="style.css?v=1.2.3-1">
 <script>(function (d) { d.classList.replace("no-js", "js"); if (!matchMedia("(prefers-reduced-motion: reduce)").matches) d.classList.add("motion"); })(document.documentElement)</script>
 </head>
 <body>
@@ -55,13 +55,19 @@
   <h1 id="h-hero"><span class="nw">Agent 时代的</span><span class="nw">输入法<span class="caret" aria-hidden="true"></span></span></h1>
   <div class="hero-b">
     <p class="lede">用最高效的方式与你的 Agent 们互动，支持文字、语音、截图、录屏等。<span class="nw">本地运行、免费开源。</span></p>
-    <div class="hero-act"><div class="dl "><a class="btn-dl" href="https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10"/></svg>下载 Mac 版</a></div><p class="fine">免费，macOS 13 及以上。<span class="nw">Windows 和 Linux 的<a href="https://github.com/AGIHunt/blurt/releases">测试版在 GitHub 上</a>。</span></p></div>
+    <div class="hero-act"><div class="dl "><a class="btn-dl" href="https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10"/></svg>下载 Mac 版</a></div><p class="fine">免费，macOS 13 及以上。<span class="nw">也有 <a href="https://github.com/AGIHunt/blurt/releases">Windows 和 Linux 版</a>。</span><a class="nw" href="#film">看 2 分钟影片</a><span class="m-only">在手机上浏览时，请在电脑上打开 blurt.work 下载。</span></p></div>
   </div>
+  <ul class="hl4" aria-label="主要功能">
+    <li><a href="#dictation"><span class="hl-k"><kbd>fn</kbd></span><b>听写</b><span class="hl-d">在本机识别。免费，不限字数。</span></a></li>
+    <li><a href="#snap"><span class="hl-k"><kbd>⌥</kbd><kbd>A</kbd></span><b>截图</b><span class="hl-d">说哪里不对，拖进 Agent。</span></a></li>
+    <li><a href="#record"><span class="hl-k"><kbd>⌥</kbd><kbd>R</kbd></span><b>录屏</b><span class="hl-d">边用边说，Agent 整理成事项。</span></a></li>
+    <li><a href="#phone"><span class="hl-k"><span class="hl-i"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.6"/><path d="M7 12.5h2"/></svg></span></span><b>远程控制</b><span class="hl-d">手机当电脑的触控板、键盘和麦克风。</span></a></li>
+  </ul>
 </section>
 
 <section class="sc sc-dict on1 on2 on3 on4 on5" id="dictation" data-scene="dict" data-steps=".12 .16 .58 .68 .8" data-say="看一下 为什么 换了 国家 以后 ，优惠券 就没了。" aria-labelledby="h-dict">
   <div class="stage">
-    <picture class="wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.0.6-5"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.0.6-5"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.0.6-5"><img src="assets/wall/light.webp?v=1.0.6-5" alt="" width="1920" height="1097" fetchpriority="high" decoding="async"></picture>
+    <picture class="wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.2.3-1"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.2.3-1"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.2.3-1"><img src="assets/wall/light.webp?v=1.2.3-1" alt="" width="1920" height="1097" fetchpriority="high" decoding="async"></picture>
     <span class="snotch" aria-hidden="true"><span class="pp ps" data-still="done"></span></span>
     <div class="desk"><div class="lay">
       <div class="copy">
@@ -87,7 +93,7 @@
           <div class="t-in" data-target><span class="pr">&gt;</span><span class="t-typed">看一下为什么换了国家以后，优惠券就没了。</span><span class="cur"></span></div>
         </div>
       </div>
-      <div class="perch" aria-hidden="true"><video class="pc-l" muted loop playsinline preload="none" width="824" height="652" poster="assets/peep/perch.webp?v=1.0.6-5" data-hero><source src="assets/peep/perch.mov?v=1.0.6-5" type='video/quicktime; codecs="hvc1"'><source src="assets/peep/perch.webm?v=1.0.6-5" type="video/webm"></video><video class="pc-d" muted loop playsinline preload="none" width="824" height="652" poster="assets/peep/perch-d.webp?v=1.0.6-5" data-hero><source src="assets/peep/perch-d.mov?v=1.0.6-5" type='video/quicktime; codecs="hvc1"'><source src="assets/peep/perch-d.webm?v=1.0.6-5" type="video/webm"></video></div>
+      <div class="perch" aria-hidden="true"><video class="pc-l" muted loop playsinline preload="none" width="824" height="652" poster="assets/peep/perch.webp?v=1.2.3-1" data-hero><source src="assets/peep/perch.mov?v=1.2.3-1" type='video/quicktime; codecs="hvc1"'><source src="assets/peep/perch.webm?v=1.2.3-1" type="video/webm"></video><video class="pc-d" muted loop playsinline preload="none" width="824" height="652" poster="assets/peep/perch-d.webp?v=1.2.3-1" data-hero><source src="assets/peep/perch-d.mov?v=1.2.3-1" type='video/quicktime; codecs="hvc1"'><source src="assets/peep/perch-d.webm?v=1.2.3-1" type="video/webm"></video></div>
       </div>
     </div></div>
   </div>
@@ -96,21 +102,25 @@
 
 <section class="sc sc-speed on1 on2" id="speed" data-scene="speed" data-steps=".04 .7" data-clock="3.6" aria-labelledby="h-speed">
   <div class="stage">
-    <picture class="wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.0.6-5"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.0.6-5"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.0.6-5"><img src="assets/wall/light.webp?v=1.0.6-5" alt="" width="1920" height="1097" loading="lazy" decoding="async"></picture>
+    <picture class="wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.2.3-1"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.2.3-1"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.2.3-1"><img src="assets/wall/light.webp?v=1.2.3-1" alt="" width="1920" height="1097" loading="lazy" decoding="async"></picture>
     <div class="wrap sp-grid">
       <div class="sp-copy">
         <h2 id="h-speed"><span class="ph">0.39 秒处理完，</span><span class="ph">无需联网，</span><span class="ph">运行在你的 Mac 上</span></h2>
         <dl class="vs">
-          <div><dt>语音在哪里识别</dt><dd class="us">你的 Mac</dd><dd>其他两款：云端</dd></div>
+          <div><dt>语音在哪里识别</dt><dd class="us">默认在你的 Mac 上</dd><dd>其他三款：云端</dd></div>
           <div><dt>价格</dt><dd class="us">免费，不限字数</dd><dd>Typeless Pro 每月 12 美元起</dd></div>
         </dl>
       </div>
-      <figure class="race" aria-label="说话一分钟，停止说话，到完成处理：口喷鸡 0.39 秒，Wispr Flow 约 1.5 秒，Typeless 约 3.0 秒">
-        <figcaption>说话一分钟，停止说话，到完成处理</figcaption>
+      <figure class="race" aria-label="说一分钟后停下，到处理完成：口喷鸡 0.39 秒，Aqua Voice 约 0.45 秒，Wispr Flow 约 1.5 秒，Typeless 约 3.0 秒">
+        <figcaption>说一分钟后停下，到处理完成</figcaption>
         <div class="rc">
           <div class="ln us" data-at="0.39" style="--to:0.1083">
             <p class="ln-n">口喷鸡</p>
             <p class="ln-b"><i></i><span class="num">0.39 秒</span></p>
+          </div>
+          <div class="ln " data-at="0.45" style="--to:0.1250">
+            <p class="ln-n">Aqua Voice</p>
+            <p class="ln-b"><i></i><span class="num">≈0.45 秒</span></p>
           </div>
           <div class="ln " data-at="1.5" style="--to:0.4167">
             <p class="ln-n">Wispr Flow</p>
@@ -123,7 +133,7 @@
           <div class="axis" aria-hidden="true"><span style="left:0.00%">0</span><span style="left:27.78%">1</span><span style="left:55.56%">2</span><span style="left:83.33%">3 秒</span></div>
           <div class="nowl" aria-hidden="true"><span class="num"><span data-clock-out>3.10</span> 秒</span></div>
         </div>
-        <p class="src">口喷鸡：3 次的中位数，在我们的测试 Mac 上。Wispr Flow、Typeless 的数字来自 <a href="https://voicedash.ai/wispr-flow-vs-typeless/">VoiceDash</a></p>
+        <p class="src">口喷鸡：在我们的测试 Mac（Apple M5 Max，128 GB）上用本机语音模型，3 次的中位数。Aqua Voice：<a href="https://aquavoice.com/blog/wispr-flow-alternatives">Aqua 自己公布的</a>。Wispr Flow、Typeless：<a href="https://voicedash.ai/wispr-flow-vs-typeless/">VoiceDash</a></p>
       </figure>
     </div>
   </div>
@@ -131,15 +141,14 @@
 
 <section class="matrix wrap" aria-labelledby="h-mx">
   <h3 id="h-mx">对比四款听写软件</h3>
+  <p class="mx-hint">左右滑动查看全部</p>
   <div class="mx-scroll">
     <table class="mx">
       <thead><tr><td></td><th scope="col" class="us">Blurt</th><th scope="col">Typeless</th><th scope="col">Wispr Flow</th><th scope="col">Superwhisper</th><th scope="col">Aqua Voice</th></tr></thead>
       <tbody>
-          <tr><th scope="row">语音在哪里识别</th><td class="us">你的 Mac</td><td>云端</td><td>云端</td><td>本地或云端</td><td>云端</td></tr>
-          <tr><th scope="row">价格</th><td class="us"><span class="l2">免费</span><span class="l2">不限字数</span></td><td><span class="l2">每周限额</span><span class="l2">Pro 每月 12 美元起</span></td><td><span class="l2">每周 2,000 字</span><span class="l2">Pro 每月 12 美元起</span></td><td><span class="l2">本地模型免费</span><span class="l2">Pro 每月 8.49 美元</span></td><td><span class="l2">免费 1,000 字</span><span class="l2">Pro 每月 10 美元起</span></td></tr>
+          <tr><th scope="row">语音在哪里识别</th><td class="us"><span class="l2">你的 Mac</span><span class="l2">或云端</span></td><td>云端</td><td>云端</td><td>本地或云端</td><td>云端</td></tr>
+          <tr><th scope="row">价格</th><td class="us"><span class="l2">免费</span><span class="l2">不限字数</span></td><td><span class="l2">免费版每周限额</span><span class="l2">Pro 每月 12 美元起</span></td><td><span class="l2">免费版每周限额</span><span class="l2">Pro 每月 12 美元起</span></td><td><span class="l2">本地模型免费</span><span class="l2">Pro 每月 8.49 美元</span></td><td><span class="l2">免费 2,000 字</span><span class="l2">Pro 每月 10 美元起</span></td></tr>
           <tr><th scope="row">停止说话到完成</th><td class="us"><span class="num">0.39 s</span></td><td><span class="num">≈3.0 s</span></td><td><span class="num">≈1.5 s</span></td><td>未公布</td><td><span class="num">≈0.45 s</span></td></tr>
-          <tr><th scope="row">截图和语音卡片</th><td class="us"><span class="mk y" aria-label="有"></span></td><td><span class="mk n" aria-label="没有"></span></td><td><span class="mk n" aria-label="没有"></span></td><td><span class="mk n" aria-label="没有"></span></td><td><span class="mk n" aria-label="没有"></span></td></tr>
-          <tr><th scope="row">录屏变成事项</th><td class="us"><span class="mk y" aria-label="有"></span></td><td><span class="mk n" aria-label="没有"></span></td><td><span class="mk n" aria-label="没有"></span></td><td><span class="mk n" aria-label="没有"></span></td><td><span class="mk n" aria-label="没有"></span></td></tr>
       </tbody>
     </table>
   </div>
@@ -159,87 +168,17 @@
             <tr><th scope="row" class="num">CER 2.7%</th><td>中文和中英混说，20 段带产品名的话。产品名对了 90–97%。</td></tr>
             <tr><th scope="row" class="num">CER 26.7%</th><td>同一个模型，换一组更难的：6 种声音，加了房间噪音。名字对了 38%。</td></tr>
             <tr><th scope="row" class="num">WER 1.9%</th><td>英文，只测识别模型。7 句产品反馈，每句 2 种声音。</td></tr>
-            <tr><th scope="row" class="num">CER 10.8%</th><td>16–24 GB 的 Mac 用 0.6B 模型加润色，中文和中英混说。名字对了 86%（v0.8 时测）。</td></tr>
         </tbody>
       </table>
-      <p>另外四款都没有公布中文的数字。英文：Wispr Flow 约 3.9%，Typeless 约 7.9%（同一篇文章另一处写的是约 20%），出自 <a href="https://voicedash.ai/wispr-flow-vs-typeless/">VoiceDash</a>。Aqua Voice 自己公布的 OpenASR 榜单平均 WER 是 6.24%。</p>
-      <p>口喷鸡的数字在一台 Apple M5 Max（128 GB）上测得，输入是 macOS say 合成的语音。它比真实麦克风干净，所以错误率偏乐观；真实麦克风、口音和配置更低的 Mac 都没测。0.39 秒是说完 60 秒的话之后，3 次的中位数；开着实时文字说 42–54 秒，是 0.51–1.55 秒，中位数 0.64 秒。价格和政策核对于 2026 年 10 月 25 日。</p>
+      <p>另外四款都没有公布中文的错误率。英文：Wispr Flow 约 3.9%，Typeless 约 7.9%（同一篇文章另一处写的是约 20%），出自 <a href="https://voicedash.ai/wispr-flow-vs-typeless/">VoiceDash</a>。Aqua Voice 自己公布的 OpenASR 榜单平均 WER 是 6.24%。</p>
+      <p>口喷鸡的数字在一台 Apple M5 Max（128 GB）上测得，输入是 macOS 的 say 命令合成的语音。它比真实麦克风干净，所以错误率偏乐观；真实麦克风、口音和配置更低的 Mac 都没测。0.39 秒是说完 60 秒的话之后，3 次的中位数。价格核对于 2026 年 12 月 9 日。</p>
     </div>
   </details>
 </section>
 
-<section class="sc sc-struct on1 on2 on3 on4" id="structured" data-scene="struct" data-steps=".05 .4 .58 .76" data-say="明天要做三件事， 第一， 把测试全部跑完。 第二， 把文档更新一下。 第三， 提交代码， 然后发给小王看看。" aria-labelledby="h-struct">
-  <div class="stage">
-    <picture class="wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.0.6-5"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.0.6-5"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.0.6-5"><img src="assets/wall/light.webp?v=1.0.6-5" alt="" width="1920" height="1097" loading="lazy" decoding="async"></picture>
-    <span class="snotch" aria-hidden="true"><span class="pp ps" data-still="talking"></span></span>
-    <div class="desk"><div class="lay">
-      <div class="copy">
-        <h2 id="h-struct"><span class="ph">说话时</span><span class="ph">按两下 Shift，</span><span class="ph">就是一份清单</span></h2>
-        <ol class="steps">
-        <li data-k="1">默认只去掉嗯、啊，加上标点，不改你的用词</li>
-        <li data-k="3">按 ⌥L，上一条改成清单。撤销可以改回来。</li>
-        <li data-k="4">说话时按两下 ⇧，直接得到清单。中途改口的话，只留下改过的说法。</li>
-        </ol>
-        <div class="kk"><div class="caps k-l" aria-hidden="true"><span class="cap">⌥</span><span class="cap">L</span></div><div class="caps k-sh" aria-hidden="true"><span class="cap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 21 13h-5v7.5H8V13H3z"/></svg></span></div></div>
-        <p class="fix" data-k="4"><s>我们周三不对，周四下午开会吧。</s><span>我们周四下午开会吧。</span></p>
-      </div>
-      <div class="view">
-      <div class="win w-chat" aria-hidden="true">
-        <div class="wbar "><i></i><i></i><i></i><span>Slack — #release</span></div>
-        <div class="chat">
-          <aside class="ch-side"><p class="ch-ws">Orbit</p><p># general</p><p class="on"># release</p><p># web</p><p class="ch-dm"><img class="av sm" src="assets/av/maya.jpg?v=1.0.6-5" width="48" height="48" alt="" loading="lazy" decoding="async">Maya</p><p class="ch-dm"><img class="av sm" src="assets/av/leo.jpg?v=1.0.6-5" width="48" height="48" alt="" loading="lazy" decoding="async">Leo</p></aside>
-          <div class="ch-main">
-            <p class="ch-top"># release</p>
-            <div class="ch-msg"><img class="av" src="assets/av/maya.jpg?v=1.0.6-5" width="48" height="48" alt="" loading="lazy" decoding="async"><p><b>Maya <small>10:38</small></b>2.4 什么时候能发？</p></div>
-            <div class="ch-msg ch-me"><img class="av" src="assets/av/you.jpg?v=1.0.6-5" width="48" height="48" alt="" loading="lazy" decoding="async"><div><b>你 <small>10:41</small></b>
-              <p class="m-light">明天要做三件事，第一，把测试全部跑完。第二，把文档更新一下。第三，提交代码，然后发给小王看看。</p>
-              <div class="m-list"><p>明天要做三件事：</p><ol><li style="--i:0">把测试全部跑完</li><li style="--i:1">把文档更新一下</li><li style="--i:2">提交代码，然后发给小王看看</li></ol></div></div></div>
-            <div class="ch-box" data-target><span class="cur"></span><span class="ch-ph">发消息到 #release</span></div>
-          </div>
-        </div>
-      </div>
-      </div>
-    </div></div>
-  </div>
-</section>
-
-<section class="sc sc-tr on1 on2 on3 on4 on5" id="translate" data-scene="tr" data-steps=".05 .3 .56 .66 .82" data-say="另外， 我自己 手动 提的 几个 bug， 你好像 给遗漏了， 那些 bug 也要 解决的， 也是有 一些 工作量的。" data-cjk aria-labelledby="h-tr">
-  <div class="stage">
-    <picture class="wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.0.6-5"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.0.6-5"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.0.6-5"><img src="assets/wall/light.webp?v=1.0.6-5" alt="" width="1920" height="1097" loading="lazy" decoding="async"></picture>
-    <span class="snotch" aria-hidden="true"><span class="pp ps" data-still="done"></span></span>
-    <div class="desk"><div class="lay">
-      <div class="copy">
-        <h2 id="h-tr"><span class="ph">说中文，</span><span class="ph">打出英文</span></h2>
-        <ol class="steps">
-        <li data-k="1">按一下 fn，说中文</li>
-        <li data-k="2"><kbd>⌘</kbd> 说话时按两下 ⌘</li>
-        <li data-k="4">说完，约 1 秒打出英文</li>
-        <li data-k="5">说英文，就打出中文</li>
-        </ol>
-        <div class="kk"><div class="caps k-fn" aria-hidden="true"><span class="cap cap-w">fn</span></div><div class="caps k-cmd" aria-hidden="true"><span class="cap">⌘</span></div></div>
-      </div>
-      <div class="view">
-      <div class="win w-cc w-tr" aria-hidden="true">
-        <div class="wbar "><i></i><i></i><i></i><span>orbit-web — claude</span></div>
-        <div class="cc">
-          <p class="t-h"><b>✻ Claude Code</b><span>~/code/orbit-web</span></p>
-          <p class="t-old"><span class="pr">&gt;</span>Fix the items from the review (OR-17 to OR-20)</p>
-          <p class="t-old">⏺ Fixed 4 items. 31 tests passed.</p>
-          <p class="t-msg"><span class="pr">&gt;</span>Also, it seems you missed a few bugs I filed manually. Those bugs need to be fixed too, and they’ll take some work as well.</p>
-          <p class="t-work">⏺ You’re right, I missed OR-22 and OR-23. Fixing them now.</p>
-          <div class="t-in" data-target><span class="pr">&gt;</span><span class="t-typed">Also, it seems you missed a few bugs I filed manually. Those bugs need to be fixed too, and they’ll take some work as well.</span><span class="cur"></span></div>
-        </div>
-      </div>
-      <p class="t-said" aria-hidden="true"><span>你说的</span>另外，我自己手动提的几个 bug，你好像给遗漏了，那些 bug 也要解决的，也是有一些工作量的。</p>
-      </div>
-    </div></div>
-  </div>
-</section>
-<p class="sc-tail wrap">有 AI Key 用云端翻译，约 1 秒；没有就用本机模型，约 0.2 秒，译得粗一些。除了中英互译，也能翻成日语、韩语、法语、德语、西班牙语等，用云端更好。</p>
-
 <section class="sc sc-snap on1 on2 on3 on4 on5 on6 on7 on8 on9 on10 on11 on12" id="snap" data-scene="snap" data-steps=".03 .08 .14 .21 .28 .35 .41 .47 .55 .63 .71 .79" data-say="切到 加拿大 以后， 总价 没减 优惠券。" aria-labelledby="h-snap">
   <div class="stage">
-    <picture class="wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.0.6-5"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.0.6-5"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.0.6-5"><img src="assets/wall/light.webp?v=1.0.6-5" alt="" width="1920" height="1097" loading="lazy" decoding="async"></picture>
+    <picture class="wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.2.3-1"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.2.3-1"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.2.3-1"><img src="assets/wall/light.webp?v=1.2.3-1" alt="" width="1920" height="1097" loading="lazy" decoding="async"></picture>
     <span class="snotch" aria-hidden="true"><span class="pp ps" data-still="idle"></span></span>
     <div class="desk"><div class="lay">
       <div class="copy">
@@ -339,58 +278,9 @@
   </div>
 </section>
 
-<section class="sc sc-text on1 on2 on3 on4 on5 on6" id="copy-text" data-scene="text" data-steps=".05 .1 .38 .48 .64 .8" data-trans="2.4 Pre-launch checkout issues
-1. Coupons: After changing the shipping country to Canada, the discount disappears; reproducible on staging with SAVE10.
-2. Tax: The cart shows pre-tax prices, but tax is added at checkout with no mention of it anywhere on the page.
-3. Search: The…" aria-labelledby="h-text">
-  <div class="stage">
-    <picture class="wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.0.6-5"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.0.6-5"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.0.6-5"><img src="assets/wall/light.webp?v=1.0.6-5" alt="" width="1920" height="1097" loading="lazy" decoding="async"></picture>
-    <span class="snotch" aria-hidden="true"><span class="pp ps" data-still="done"></span></span>
-    <div class="desk"><div class="lay">
-      <div class="copy">
-        <h2 id="h-text"><span class="ph">选不中的字，</span><span class="ph">框一下就拷贝</span></h2>
-        <ol class="steps">
-        <li data-k="1"><kbd>⌥</kbd><kbd>C</kbd> 框住选不中的字</li>
-        <li data-k="3">松手，0.2 秒后已拷贝</li>
-        <li data-k="4">粘贴出来，排版不乱</li>
-        <li data-k="5">普通 OCR：断行和乱码都带着</li>
-        <li data-k="6"><kbd>⌥</kbd><kbd>T</kbd> 直接翻译成英文</li>
-        </ol>
-        <div class="kk"><div class="caps k-c" aria-hidden="true"><span class="cap">⌥</span><span class="cap">C</span></div><div class="caps k-t" aria-hidden="true"><span class="cap">⌥</span><span class="cap">T</span></div></div>
-      </div>
-      <div class="view">
-      <div class="win w-tchat" aria-hidden="true">
-        <div class="wbar "><i></i><i></i><i></i><span>Slack — #checkout</span></div>
-        <div class="chat">
-          <aside class="ch-side"><p class="ch-ws">Orbit</p><p># general</p><p class="on"># checkout</p><p># release</p><p class="ch-dm"><img class="av sm" src="assets/av/maya.jpg?v=1.0.6-5" width="48" height="48" alt="" loading="lazy" decoding="async">Maya</p><p class="ch-dm"><img class="av sm" src="assets/av/leo.jpg?v=1.0.6-5" width="48" height="48" alt="" loading="lazy" decoding="async">Leo</p></aside>
-          <div class="ch-main">
-            <p class="ch-top"># checkout</p>
-            <div class="ch-msg"><img class="av" src="assets/av/leo.jpg?v=1.0.6-5" width="48" height="48" alt="" loading="lazy" decoding="async"><div><b>Leo <small>16:20</small></b><p>周二评审的记录，谁来建个工单？</p>
-              <div class="shot" style="--sx:3.55%;--sy:14%;--sw:92.9%;--sh:77%"><img src="assets/text/doc-zh.webp?v=1.0.6-5" width="1240" height="600" alt="" loading="lazy" decoding="async"><i class="sel"></i><i class="xh"></i></div></div></div>
-          </div>
-        </div>
-      </div>
-      <div class="win w-iss" aria-hidden="true">
-        <div class="wbar "><i></i><i></i><i></i><span>Orbit — 新建工单</span></div>
-        <div class="iss">
-          <p class="iss-h">新建工单<span>结账</span></p>
-          <p class="iss-t">标题</p>
-          <div class="iss-d" data-target><span class="cur"></span><div class="iss-p"><p style="--i:0">2.4 上线前的结账问题</p><p style="--i:1">1. 优惠券：收货国家改成加拿大以后折扣就没了；在 staging 上用 SAVE10 可以复现。</p><p style="--i:2">2. 税费：购物车里显示的是税前价格，结账时直接加了税，页面上一个字都没提。</p><p style="--i:3">3. 搜索：手机上的结果页不按价格排序，电脑上正常。</p><p style="--i:4">- 日志已经附在工单里</p><p style="--i:5">- 每一项都要有一个负责人</p></div><span class="rate us"><b class="num">0.70%</b> 错字</span></div>
-        </div>
-      </div>
-      <div class="raw" aria-hidden="true">
-        <p class="raw-h">普通 OCR<span class="rate"><b class="num">15.8%</b> 错字</span></p>
-        <div class="raw-b"><p class="x">但一斤甲的吃水，不吃女示。他主及时号以守上线人归母见。</p><p class="">2.4 上线前的结账问题</p><p class="r">1.优惠券：收货国家改成加拿大以后折扣就没了；在 staging 上用 SAVE10 可以复</p><p class="">现。</p><p class="">2.税费：购物车里显示的是税前价格，结账时直接加了税，页面上一个字都没提。</p><p class="">3. 搜索：手机上的结果页不按价格排序，电脑上正常。</p><p class="">• 日志已经附在工单里</p><p class="">• 每一项都要有一个负责人</p><p class="x">子十二日 以子 旧上味千五—</p></div>
-      </div>
-      </div>
-    </div></div>
-  </div>
-</section>
-<p class="sc-tail wrap">错字率：18 张测试截图里认错的字符比例。普通 OCR 是 macOS 自带识别的原始结果。口喷鸡用同一个识别，不用下载；可选再读一遍（本机模型 720 MB，或你的云端模型），降到 0.16%。</p>
-
 <section class="sc sc-rec on1 on2 on3 on4 on5 on6 on7" id="record" data-scene="rec" data-steps=".04 .2 .3 .5 .58 .64 .84" aria-labelledby="h-rec">
   <div class="stage">
-    <picture class="wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.0.6-5"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.0.6-5"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.0.6-5"><img src="assets/wall/light.webp?v=1.0.6-5" alt="" width="1920" height="1097" loading="lazy" decoding="async"></picture>
+    <picture class="wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.2.3-1"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.2.3-1"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.2.3-1"><img src="assets/wall/light.webp?v=1.2.3-1" alt="" width="1920" height="1097" loading="lazy" decoding="async"></picture>
     <span class="snotch" aria-hidden="true"><span class="pp ps" data-still="done"></span></span>
     <div class="desk"><div class="lay">
       <div class="copy">
@@ -399,7 +289,7 @@
         <li data-k="1"><kbd>⌥</kbd><kbd>R</kbd> 选一个窗口或一块区域，一边操作一边说</li>
         <li data-k="2"><kbd>⌃</kbd> 按住 ⌃ 拖动，圈出有问题的地方</li>
         <li data-k="4">录的时候就在转文字，停下后大约一分钟就能看<sup><a href="#n1" id="r1">1</a></sup></li>
-        <li data-k="5">你的 Agent 把它写成一条条，每条有截图、步骤和可能出错的代码</li>
+        <li data-k="5">每条有截图、步骤和可能出错的代码。每段约 2–2.6 美元，用的是你自己 Agent 的额度。</li>
         </ol>
         <div class="fig52">
           <p class="big"><span class="num" data-count="52">52</span><span class="u">条</span></p>
@@ -439,7 +329,7 @@
         <div class="rev"><p class="rev-h"><b>事项</b><span class="num"><span data-count-out>52</span></span></p><ol><li class="k-issue" style="--i:0"><i></i><span class="num">OR-21</span><b>切到加拿大后总价没减优惠券</b><em>问题</em></li><li class="k-issue" style="--i:1"><i></i><span class="num">OR-22</span><b>优惠码输入框每打一个字就失焦</b><em>问题</em></li><li class="k-idea" style="--i:2"><i></i><span class="num">OR-23</span><b>记住上次选的收货国家</b><em>想法</em></li><li class="k-issue" style="--i:3"><i></i><span class="num">OR-24</span><b>还没填地址就显示税费</b><em>问题</em></li><li class="k-note" style="--i:4"><i></i><span class="num">OR-25</span><b>小屏上 Pay now 被横幅挡住</b><em>备注</em></li><li class="k-task" style="--i:5"><i></i><span class="num">OR-26</span><b>问 Leo 收据邮件要不要换 logo</b><em>待办</em></li><li class="k-idea" style="--i:6"><i></i><span class="num">OR-27</span><b>在总价旁边显示省了多少</b><em>想法</em></li></ol></div>
       </div>
       <article class="item" aria-label="事项示例">
-        <figure class="i-frame"><img src="assets/rec-frame.jpg?v=1.0.6-5" width="1200" height="600" alt="录屏 0:06 处的画面：Orbit 结账页，选了加拿大，总价被 ⌃ 圈出来" loading="lazy"><span class="num">0:06</span></figure>
+        <figure class="i-frame"><img src="assets/rec-frame.jpg?v=1.2.3-1" width="1200" height="600" alt="录屏 0:06 处的画面：Orbit 结账页，选了加拿大，总价被 ⌃ 圈出来" loading="lazy"><span class="num">0:06</span></figure>
         <div class="i-body">
           <p class="i-meta"><span class="num">OR-21</span><span class="i-kind">问题</span></p>
           <h3>切到加拿大后总价没减优惠券</h3>
@@ -454,12 +344,12 @@
   </div>
 </section>
 <div class="notes wrap">
-    <p id="n1"><a href="#r1">1</a> 在 README 常见问题里测过一次：一段 5 分钟、12 条的录屏，点“完成”后 51 秒就能开始看。整理用的是你自己 Agent 的额度，三段 7–20 分钟的真实录屏，按 API 价格每段约 2–2.6 美元。</p>
+    <p id="n1"><a href="#r1">1</a> 等待时间测过一次：另一段 5 分钟、12 条的录屏，点“完成”后 51 秒就能开始看。费用：三段 7–20 分钟的真实录屏，按 API 价格每段约 2–2.6 美元；用订阅的 Agent 计入订阅用量。</p>
   </div>
 
 <section class="sc sc-hand on1 on2 on3 on4 on5 on6 on7" id="handoff" data-scene="hand" data-steps=".04 .12 .2 .42 .54 .66 .8" data-toast="指令已拷贝，粘贴到 Claude Code、Codex 或其他 Agent 里" aria-labelledby="h-hand">
   <div class="stage">
-    <picture class="wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.0.6-5"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.0.6-5"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.0.6-5"><img src="assets/wall/light.webp?v=1.0.6-5" alt="" width="1920" height="1097" loading="lazy" decoding="async"></picture>
+    <picture class="wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.2.3-1"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.2.3-1"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.2.3-1"><img src="assets/wall/light.webp?v=1.2.3-1" alt="" width="1920" height="1097" loading="lazy" decoding="async"></picture>
     <span class="snotch" aria-hidden="true"><span class="pp ps" data-still="done"></span></span>
     <div class="desk"><div class="lay">
       <div class="copy">
@@ -472,7 +362,7 @@
           </ol></div>
           <div class="hs-b"><h2><span class="ph">轻松打包成 ZIP，</span><span class="ph">转交给小伙伴</span></h2><ol class="steps">
         <li data-k="6">把事项打包成一个 .zip 发给同事，里面有摘要、每个事项和截图</li>
-        <li data-k="7">也可以直接跟 Agent 说“把 checkout 的问题打包，发到 Slack 的 #web”</li>
+        <li data-k="7">也可以直接跟 Agent 说“把 checkout 的问题打包，发到 Slack 的 #web”。口喷鸡本身不连接 Slack 等服务。</li>
           </ol></div>
         </div>
       </div>
@@ -480,7 +370,7 @@
       <div class="win w-app" aria-hidden="true">
         <div class="wbar "><i></i><i></i><i></i><span>口喷鸡</span></div>
         <div class="app">
-          <aside class="ap-side"><p>收件箱<span class="num">1</span></p><p>进行中<span class="num c-prog">2</span></p><p class="c-ver">待验证<span class="num">1</span></p><p>全部<span class="num">3</span></p><p class="ap-proj">Orbit</p></aside>
+          <aside class="ap-side"><p>收件箱<span class="num">1</span></p><p>进行中<span class="num c-prog">1</span></p><p class="c-ver">待验证<span class="num">1</span></p><p>全部<span class="num">3</span></p><p class="ap-proj">Orbit</p></aside>
           <div class="ap-list">
             <p class="al sel1"><span class="st"></span><b>切到加拿大后总价没减优惠券</b><span class="num">OR-21</span></p>
             <p class="al sel2"><span class="st"></span><b>优惠码输入框每打一个字就失焦</b><span class="num">OR-22</span></p>
@@ -501,8 +391,8 @@
       <div class="win w-dm" aria-hidden="true">
         <div class="wbar "><i></i><i></i><i></i><span>Slack — Alex</span></div>
         <div class="dm">
-          <div class="ch-msg"><img class="av" src="assets/av/alex.jpg?v=1.0.6-5" width="48" height="48" alt="" loading="lazy" decoding="async"><p><b>Alex <small>11:02</small></b>结账页你发现了什么？发我看看。</p></div>
-          <div class="ch-msg ch-me"><img class="av" src="assets/av/you.jpg?v=1.0.6-5" width="48" height="48" alt="" loading="lazy" decoding="async"><div><b>你 <small>11:03</small></b><p class="zip" data-target><span class="zi">ZIP</span><span>Orbit-checkout-3-items.zip<small>3 条，摘要和截图</small></span></p></div></div>
+          <div class="ch-msg"><img class="av" src="assets/av/alex.jpg?v=1.2.3-1" width="48" height="48" alt="" loading="lazy" decoding="async"><p><b>Alex <small>11:02</small></b>结账页你发现了什么？发我看看。</p></div>
+          <div class="ch-msg ch-me"><img class="av" src="assets/av/you.jpg?v=1.2.3-1" width="48" height="48" alt="" loading="lazy" decoding="async"><div><b>你 <small>11:03</small></b><p class="zip" data-target><span class="zi">ZIP</span><span>Orbit-checkout-3-items.zip<small>3 条，摘要和截图</small></span></p></div></div>
         </div>
       </div>
       </div>
@@ -511,27 +401,145 @@
 </section>
 <p class="sc-tail wrap mcp"><b>MCP</b><span>任何 Agent 都能读取和更新你的事项</span><span class="mcp-c"><code>search_items</code> <code>get_item</code> <code>update_item</code> <code>mark_fixed</code> <code>bundle_items</code></span></p>
 
+<section class="sc sc-text on1 on2 on3 on4 on5 on6" id="copy-text" data-scene="text" data-steps=".05 .1 .38 .48 .64 .8" data-trans="2.4 Pre-launch checkout issues
+1. Coupons: After changing the shipping country to Canada, the discount disappears; reproducible on staging with SAVE10.
+2. Tax: The cart shows pre-tax prices, but tax is added at checkout with no mention of it anywhere on the page.
+3. Search: The…" aria-labelledby="h-text">
+  <div class="stage">
+    <picture class="wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.2.3-1"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.2.3-1"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.2.3-1"><img src="assets/wall/light.webp?v=1.2.3-1" alt="" width="1920" height="1097" loading="lazy" decoding="async"></picture>
+    <span class="snotch" aria-hidden="true"><span class="pp ps" data-still="done"></span></span>
+    <div class="desk"><div class="lay">
+      <div class="copy">
+        <h2 id="h-text"><span class="ph">选不中的字，</span><span class="ph">框一下就拷贝</span></h2>
+        <ol class="steps">
+        <li data-k="1"><kbd>⌥</kbd><kbd>C</kbd> 框住选不中的字</li>
+        <li data-k="3">松手，0.2 秒后已拷贝</li>
+        <li data-k="4">粘贴出来，排版不乱</li>
+        <li data-k="5">普通 OCR：断行和乱码都带着</li>
+        <li data-k="6"><kbd>⌥</kbd><kbd>T</kbd> 直接翻译成英文</li>
+        </ol>
+        <div class="kk"><div class="caps k-c" aria-hidden="true"><span class="cap">⌥</span><span class="cap">C</span></div><div class="caps k-t" aria-hidden="true"><span class="cap">⌥</span><span class="cap">T</span></div></div>
+      </div>
+      <div class="view">
+      <div class="win w-tchat" aria-hidden="true">
+        <div class="wbar "><i></i><i></i><i></i><span>Slack — #checkout</span></div>
+        <div class="chat">
+          <aside class="ch-side"><p class="ch-ws">Orbit</p><p># general</p><p class="on"># checkout</p><p># release</p><p class="ch-dm"><img class="av sm" src="assets/av/maya.jpg?v=1.2.3-1" width="48" height="48" alt="" loading="lazy" decoding="async">Maya</p><p class="ch-dm"><img class="av sm" src="assets/av/leo.jpg?v=1.2.3-1" width="48" height="48" alt="" loading="lazy" decoding="async">Leo</p></aside>
+          <div class="ch-main">
+            <p class="ch-top"># checkout</p>
+            <div class="ch-msg"><img class="av" src="assets/av/leo.jpg?v=1.2.3-1" width="48" height="48" alt="" loading="lazy" decoding="async"><div><b>Leo <small>16:20</small></b><p>周二评审的记录，谁来建个工单？</p>
+              <div class="shot" style="--sx:3.55%;--sy:14%;--sw:92.9%;--sh:77%"><img src="assets/text/doc-zh.webp?v=1.2.3-1" width="1240" height="600" alt="" loading="lazy" decoding="async"><i class="sel"></i><i class="xh"></i></div></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="win w-iss" aria-hidden="true">
+        <div class="wbar "><i></i><i></i><i></i><span>Orbit — 新建工单</span></div>
+        <div class="iss">
+          <p class="iss-h">新建工单<span>结账</span></p>
+          <p class="iss-t">标题</p>
+          <div class="iss-d" data-target><span class="cur"></span><div class="iss-p"><p style="--i:0">2.4 上线前的结账问题</p><p style="--i:1">1. 优惠券：收货国家改成加拿大以后折扣就没了；在 staging 上用 SAVE10 可以复现。</p><p style="--i:2">2. 税费：购物车里显示的是税前价格，结账时直接加了税，页面上一个字都没提。</p><p style="--i:3">3. 搜索：手机上的结果页不按价格排序，电脑上正常。</p><p style="--i:4">- 日志已经附在工单里</p><p style="--i:5">- 每一项都要有一个负责人</p></div><span class="rate us"><b class="num">0.70%</b> 错字</span></div>
+        </div>
+      </div>
+      <div class="raw" aria-hidden="true">
+        <p class="raw-h">普通 OCR<span class="rate"><b class="num">15.8%</b> 错字</span></p>
+        <div class="raw-b"><p class="x">但一斤甲的吃水，不吃女示。他主及时号以守上线人归母见。</p><p class="">2.4 上线前的结账问题</p><p class="r">1.优惠券：收货国家改成加拿大以后折扣就没了；在 staging 上用 SAVE10 可以复</p><p class="">现。</p><p class="">2.税费：购物车里显示的是税前价格，结账时直接加了税，页面上一个字都没提。</p><p class="">3. 搜索：手机上的结果页不按价格排序，电脑上正常。</p><p class="">• 日志已经附在工单里</p><p class="">• 每一项都要有一个负责人</p><p class="x">子十二日 以子 旧上味千五—</p></div>
+      </div>
+      </div>
+    </div></div>
+  </div>
+</section>
+<p class="sc-tail wrap">错字率：18 张测试截图里认错的字符比例。普通 OCR 是 macOS 自带识别的原始结果。口喷鸡用同一个识别，不用下载；可选再读一遍（本机模型 720 MB，或你的云端模型），降到 0.16%。</p>
+
+<section class="sc sc-struct on1 on2 on3 on4" id="structured" data-scene="struct" data-steps=".05 .4 .58 .76" data-say="明天要做三件事， 第一， 把测试全部跑完。 第二， 把文档更新一下。 第三， 提交代码， 然后发给小王看看。" aria-labelledby="h-struct">
+  <div class="stage">
+    <picture class="wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.2.3-1"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.2.3-1"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.2.3-1"><img src="assets/wall/light.webp?v=1.2.3-1" alt="" width="1920" height="1097" loading="lazy" decoding="async"></picture>
+    <span class="snotch" aria-hidden="true"><span class="pp ps" data-still="talking"></span></span>
+    <div class="desk"><div class="lay">
+      <div class="copy">
+        <h2 id="h-struct"><span class="ph">说话时</span><span class="ph">双击 Shift，</span><span class="ph">就是一份清单</span></h2>
+        <ol class="steps">
+        <li data-k="1">默认只去掉嗯、啊，加上标点，不改你的用词</li>
+        <li data-k="3">按 ⌥L，上一条改成清单。撤销可以改回来。</li>
+        <li data-k="4">说话时双击 ⇧，直接排成清单。中途改口时，只保留改过的说法。</li>
+        </ol>
+        <div class="kk"><div class="caps k-l" aria-hidden="true"><span class="cap">⌥</span><span class="cap">L</span></div><div class="caps k-sh" aria-hidden="true"><span class="cap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 21 13h-5v7.5H8V13H3z"/></svg></span></div></div>
+        <p class="fix" data-k="4"><s>我们周三不对，周四下午开会吧。</s><span>我们周四下午开会吧。</span></p>
+      </div>
+      <div class="view">
+      <div class="win w-chat" aria-hidden="true">
+        <div class="wbar "><i></i><i></i><i></i><span>Slack — #release</span></div>
+        <div class="chat">
+          <aside class="ch-side"><p class="ch-ws">Orbit</p><p># general</p><p class="on"># release</p><p># web</p><p class="ch-dm"><img class="av sm" src="assets/av/maya.jpg?v=1.2.3-1" width="48" height="48" alt="" loading="lazy" decoding="async">Maya</p><p class="ch-dm"><img class="av sm" src="assets/av/leo.jpg?v=1.2.3-1" width="48" height="48" alt="" loading="lazy" decoding="async">Leo</p></aside>
+          <div class="ch-main">
+            <p class="ch-top"># release</p>
+            <div class="ch-msg"><img class="av" src="assets/av/maya.jpg?v=1.2.3-1" width="48" height="48" alt="" loading="lazy" decoding="async"><p><b>Maya <small>10:38</small></b>2.4 什么时候能发？</p></div>
+            <div class="ch-msg ch-me"><img class="av" src="assets/av/you.jpg?v=1.2.3-1" width="48" height="48" alt="" loading="lazy" decoding="async"><div><b>你 <small>10:41</small></b>
+              <p class="m-light">明天要做三件事，第一，把测试全部跑完。第二，把文档更新一下。第三，提交代码，然后发给小王看看。</p>
+              <div class="m-list"><p>明天要做三件事：</p><ol><li style="--i:0">把测试全部跑完</li><li style="--i:1">把文档更新一下</li><li style="--i:2">提交代码，然后发给小王看看</li></ol></div></div></div>
+            <div class="ch-box" data-target><span class="cur"></span><span class="ch-ph">发消息到 #release</span></div>
+          </div>
+        </div>
+      </div>
+      </div>
+    </div></div>
+  </div>
+</section>
+
+<section class="sc sc-tr on1 on2 on3 on4 on5" id="translate" data-scene="tr" data-steps=".05 .3 .56 .66 .82" data-say="另外， 我自己 手动 提的 几个 bug， 你好像 给遗漏了， 那些 bug 也要 解决的， 也是有 一些 工作量的。" data-cjk aria-labelledby="h-tr">
+  <div class="stage">
+    <picture class="wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.2.3-1"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.2.3-1"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.2.3-1"><img src="assets/wall/light.webp?v=1.2.3-1" alt="" width="1920" height="1097" loading="lazy" decoding="async"></picture>
+    <span class="snotch" aria-hidden="true"><span class="pp ps" data-still="done"></span></span>
+    <div class="desk"><div class="lay">
+      <div class="copy">
+        <h2 id="h-tr"><span class="ph">说中文，</span><span class="ph">打出英文</span></h2>
+        <ol class="steps">
+        <li data-k="1">按一下 fn，说中文</li>
+        <li data-k="2"><kbd>⌘</kbd> 说话时双击 ⌘</li>
+        <li data-k="4">说完，约 1 秒打出英文</li>
+        <li data-k="5">说英文，就打出中文</li>
+        </ol>
+        <div class="kk"><div class="caps k-fn" aria-hidden="true"><span class="cap cap-w">fn</span></div><div class="caps k-cmd" aria-hidden="true"><span class="cap">⌘</span></div></div>
+      </div>
+      <div class="view">
+      <div class="win w-cc w-tr" aria-hidden="true">
+        <div class="wbar "><i></i><i></i><i></i><span>orbit-web — claude</span></div>
+        <div class="cc">
+          <p class="t-h"><b>✻ Claude Code</b><span>~/code/orbit-web</span></p>
+          <p class="t-old"><span class="pr">&gt;</span>Fix the items from the review (OR-17 to OR-20)</p>
+          <p class="t-old">⏺ Fixed 4 items. 31 tests passed.</p>
+          <p class="t-msg"><span class="pr">&gt;</span>Also, it seems you missed a few bugs I filed manually. Those bugs need to be fixed too, and they’ll take some work as well.</p>
+          <p class="t-work">⏺ You’re right, I missed OR-22 and OR-23. Fixing them now.</p>
+          <div class="t-in" data-target><span class="pr">&gt;</span><span class="t-typed">Also, it seems you missed a few bugs I filed manually. Those bugs need to be fixed too, and they’ll take some work as well.</span><span class="cur"></span></div>
+        </div>
+      </div>
+      <p class="t-said" aria-hidden="true"><span>你说的</span>另外，我自己手动提的几个 bug，你好像给遗漏了，那些 bug 也要解决的，也是有一些工作量的。</p>
+      </div>
+    </div></div>
+  </div>
+</section>
+<p class="sc-tail wrap">有云端模型的 Key 时，用云端翻译，约 1 秒。没有 Key 时，16 GB 及以上的 Mac 可用本机润色模型翻译，约 0.2 秒，译得粗一些。除了中英互译，也能翻成日语、韩语、法语、德语、西班牙语等，用云端更好。</p>
+
 <section class="rp" id="phone" aria-labelledby="h-phone">
   <div class="rp-stage">
-    <picture class="rp-wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.0.6-5"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.0.6-5"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.0.6-5"><img src="assets/wall/light.webp?v=1.0.6-5" alt="" width="1920" height="1097" loading="lazy" decoding="async"></picture>
+    <picture class="rp-wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.2.3-1"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.2.3-1"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.2.3-1"><img src="assets/wall/light.webp?v=1.2.3-1" alt="" width="1920" height="1097" loading="lazy" decoding="async"></picture>
     <div class="wrap rp-grid">
       <div class="rp-copy">
         <h2 id="h-phone"><span class="ph">坐远一点，</span><span class="ph">手机就是</span><span class="ph">触控板、键盘和麦克风</span></h2>
         <p class="rp-lede">按住说话键说话，它就是口喷鸡的听写键，用手机的麦克风收音。打开画面，电脑的屏幕显示在手机上，<span class="nw">看哪里点哪里。</span></p>
       </div>
       <figure class="rp-devs">
-        <div class="rp-dev rp-pad"><img src="assets/phone/ipad-mac-zh.webp?v=1.0.6-5" width="1376" height="1032" alt="iPad 上的口喷鸡：上方是 Mac 的屏幕，终端里开着 Claude Code，下方是按键和说话键" loading="lazy" decoding="async"><span class="rp-cap">iPad · Mac</span></div>
-        <div class="rp-dev rp-ph"><img src="assets/phone/iphone-windows-zh.webp?v=1.0.6-5" width="603" height="1311" alt="iPhone 上的口喷鸡，连着一台 Windows 电脑：上方是触控板，下方的按键是 Ctrl、Alt 和 Win" loading="lazy" decoding="async"><span class="rp-cap">iPhone · Windows</span></div>
+        <div class="rp-dev rp-pad"><img src="assets/phone/ipad-mac-zh.webp?v=1.2.3-1" width="1376" height="1032" alt="iPad 上的口喷鸡：上方是 Mac 的屏幕，终端里开着 Claude Code，下方是按键和说话键" loading="lazy" decoding="async"><span class="rp-cap">iPad · Mac</span></div>
+        <div class="rp-dev rp-ph"><img src="assets/phone/iphone-windows-zh.webp?v=1.2.3-1" width="603" height="1311" alt="iPhone 上的口喷鸡，连着一台 Windows 电脑：上方是触控板，下方的按键是 Ctrl、Alt 和 Win" loading="lazy" decoding="async"><span class="rp-cap">iPhone · Windows</span></div>
       </figure>
     </div>
   </div>
   <dl class="wrap rp-facts">
-    <div><dt>手机和电脑</dt><dd>iPhone、iPad、iPhone Duo，安卓手机、平板和折叠屏；电脑可以是 Mac、Windows 或 Linux。</dd></div>
+    <div><dt>手机和电脑</dt><dd>iPhone、iPad，安卓手机、平板和折叠屏，可以控制 Mac、Windows 或 Linux 电脑。电脑之间也可以互相控制。开启远程控制时，电脑保持唤醒（笔记本仅在接通电源时）。</dd></div>
     <div><dt>按键</dt><dd>按所连的电脑显示：Mac 上是 ⌘，Windows 上是 <span class="nw">Ctrl 和 Win</span>，Linux 上是 <span class="nw">Ctrl 和 Super</span>。每个键都可以移动或修改。</dd></div>
-    <div><dt>多块显示器</dt><dd>画面跟着指针换到另一块显示器，也可以固定看其中一块。</dd></div>
-    <div><dt>不在家时</dt><dd>经你自己搭的中转连接，用 Cloudflare 或自己的服务器都可以。数据全程端到端加密，不经过口喷鸡运营的任何服务器。电脑需要保持唤醒。</dd></div>
-    <div><dt>配对</dt><dd>在电脑上打开“设置 → 手机”，用手机扫二维码。两边显示同样的六位数字，一致才允许。添加手机之前，口喷鸡不会在网络上监听。</dd></div>
-    <div><dt>手机 App</dt><dd>还没上架应用商店，需要自己编译：<a href="https://github.com/AGIHunt/blurt/blob/main/apps/ios/README.md#build-it-yourself">iPhone 和 iPad</a><span class="nw">（iOS 17 及以上）</span>、<a href="https://github.com/AGIHunt/blurt/blob/main/apps/android/README.md#build-it-yourself">安卓</a><span class="nw">（Android 8 及以上）</span>。</dd></div>
+    <div><dt>剪贴板和文件</dt><dd>拷贝的文字和图片、照片、文件都可以双向传送。收到的文件放在“下载/Blurt”里。</dd></div>
+    <div><dt>锁屏和登录界面</dt><dd>Mac 锁屏时，可在手机上输入密码解锁。在 Windows 上打开“允许在锁屏和登录界面连接”后，可操作登录界面和 UAC 弹窗。</dd></div>
+    <div><dt>不在同一网络时</dt><dd>设备会先尝试直连。无法直连时，经香港的公共连接服务转发，免费，画质为“省流量”，繁忙时只有指针和按键。自建中转更快、更稳定。全程端到端加密，任何中转都无法读取内容。</dd></div>
+    <div><dt>配对和 App</dt><dd>安卓 App 在 <a href="https://github.com/AGIHunt/blurt/releases">GitHub</a> 下载，之后可在 App 内更新。iPhone 和 iPad 版还没上架 App Store，需<a href="https://github.com/AGIHunt/blurt/blob/main/apps/ios/README.md#build-it-yourself">用 Xcode 编译</a>。配对时，在电脑上打开“设置 → 远程控制”，点“添加设备…”，用手机扫码，两台设备显示相同的数字时才允许。</dd></div>
   </dl>
 </section>
 
@@ -539,65 +547,65 @@
   <div class="wrap pv-grid">
     <h2 id="h-priv"><span class="ph">口喷鸡不用账号，</span><span class="ph">数据留在你的电脑里</span></h2>
     <div class="pv">
-      <div><p class="pv-t">全在你的电脑上</p><ul><li>语音识别和润色</li><li>光标附近约 500 字，用来写对名字，<span class="nw">不读密码框</span></li><li>听写录音和文字，留 30 天，<span class="nw">可关闭</span></li><li>截图、语音备注和录屏</li><li>截图取字</li></ul></div>
-      <div><p class="pv-t">只在这些时候联网</p><ul><li>下载模型和 Python 运行环境、检查更新</li><li>API Key 模式：请求发给你的<span class="nw">模型服务商</span></li><li>发送反馈：只发你勾选的听写</li><li>在外用手机连接：经你自己的中转，<span class="nw">全程端到端加密</span></li></ul>
+      <div><p class="pv-t">默认都在你的电脑上</p><ul><li>语音识别和润色</li><li>光标附近约 500 字，用来写对名字，<span class="nw">不读密码框</span></li><li>听写录音和文字，留 30 天，<span class="nw">可关闭</span></li><li>截图、语音备注和录屏</li><li>截图取字</li></ul></div>
+      <div><p class="pv-t">只在这些时候联网</p><ul><li>下载模型和 Python 运行环境、检查更新</li><li>使用云端模型时：请求发给你选的<span class="nw">服务商</span></li><li>整理录屏：文字稿和几张截图发给你的 Agent，<span class="nw">和你交给它的其他内容一样</span></li><li>发送反馈：只发你勾选的听写</li><li>不在同一网络时远程控制：可能经过公共连接服务或你的自建中转，<span class="nw">全程端到端加密</span></li></ul>
       </div>
     </div>
   </div>
 </section>
 
 <section class="film wrap" id="film" aria-labelledby="h-film">
-  <figure class="film-frame" data-film data-src="assets/promo.mp4?v=1.0.6-5">
-    <img class="film-poster" src="assets/poster-v1.jpg?v=1.0.6-5" width="1600" height="900" alt="影片画面：刘海里的 Peep 和口喷鸡的名字" loading="lazy">
-    <a class="film-play" href="assets/promo.mp4?v=1.0.6-5" data-play><span class="i-play" aria-hidden="true"></span><span>看影片</span><span class="num fp-d">2:02</span></a>
+  <figure class="film-frame" data-film data-src="assets/promo.mp4?v=1.2.3-1">
+    <img class="film-poster" src="assets/poster-v1.jpg?v=1.2.3-1" width="1600" height="900" alt="影片画面：刘海里的 Peep 和口喷鸡的名字" loading="lazy">
+    <a class="film-play" href="assets/promo.mp4?v=1.2.3-1" data-play><span class="i-play" aria-hidden="true"></span><span>看影片</span><span class="num fp-d">2:02</span></a>
   </figure>
   <div class="film-t">
     <h2 id="h-film"><span class="ph">两分钟，</span><span class="ph">看完口喷鸡</span></h2>
     <ol class="chap">
-        <li><a href="assets/promo.mp4?v=1.0.6-5#t=7.7" data-at="7.7"><span>听写</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>0:07</span></a></li>
-        <li><a href="assets/promo.mp4?v=1.0.6-5#t=25.4" data-at="25.4"><span>有多快</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>0:25</span></a></li>
-        <li><a href="assets/promo.mp4?v=1.0.6-5#t=30.9" data-at="30.9"><span>不用下载</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>0:30</span></a></li>
-        <li><a href="assets/promo.mp4?v=1.0.6-5#t=34.3" data-at="34.3"><span>清单</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>0:34</span></a></li>
-        <li><a href="assets/promo.mp4?v=1.0.6-5#t=43.6" data-at="43.6"><span>说中文打英文</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>0:43</span></a></li>
-        <li><a href="assets/promo.mp4?v=1.0.6-5#t=55.0" data-at="55.0"><span>截图和卡片</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>0:55</span></a></li>
-        <li><a href="assets/promo.mp4?v=1.0.6-5#t=70.7" data-at="70.7"><span>截图取字</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>1:10</span></a></li>
-        <li><a href="assets/promo.mp4?v=1.0.6-5#t=81.3" data-at="81.3"><span>录屏</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>1:21</span></a></li>
-        <li><a href="assets/promo.mp4?v=1.0.6-5#t=98.7" data-at="98.7"><span>交给 Agent</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>1:38</span></a></li>
-        <li><a href="assets/promo.mp4?v=1.0.6-5#t=109.8" data-at="109.8"><span>团队</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>1:49</span></a></li>
+        <li><a href="assets/promo.mp4?v=1.2.3-1#t=7.7" data-at="7.7"><span>听写</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>0:07</span></a></li>
+        <li><a href="assets/promo.mp4?v=1.2.3-1#t=25.4" data-at="25.4"><span>有多快</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>0:25</span></a></li>
+        <li><a href="assets/promo.mp4?v=1.2.3-1#t=30.9" data-at="30.9"><span>不用下载</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>0:30</span></a></li>
+        <li><a href="assets/promo.mp4?v=1.2.3-1#t=34.3" data-at="34.3"><span>清单</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>0:34</span></a></li>
+        <li><a href="assets/promo.mp4?v=1.2.3-1#t=43.6" data-at="43.6"><span>说中文打英文</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>0:43</span></a></li>
+        <li><a href="assets/promo.mp4?v=1.2.3-1#t=55.0" data-at="55.0"><span>截图和卡片</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>0:55</span></a></li>
+        <li><a href="assets/promo.mp4?v=1.2.3-1#t=70.7" data-at="70.7"><span>截图取字</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>1:10</span></a></li>
+        <li><a href="assets/promo.mp4?v=1.2.3-1#t=81.3" data-at="81.3"><span>录屏</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>1:21</span></a></li>
+        <li><a href="assets/promo.mp4?v=1.2.3-1#t=98.7" data-at="98.7"><span>交给 Agent</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>1:38</span></a></li>
+        <li><a href="assets/promo.mp4?v=1.2.3-1#t=109.8" data-at="109.8"><span>团队</span><span class="num chap-t"><span class="i-play" aria-hidden="true"></span>1:49</span></a></li>
     </ol>
   </div>
 </section>
 
 <section class="sc sc-first on1 on2 on3 on4 on5" id="first-minute" data-scene="first" data-steps=".05 .22 .4 .62 .8" data-say="这是 我 第一次 试， 已经 能用了。" aria-labelledby="h-first">
   <div class="stage">
-    <picture class="wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.0.6-5"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.0.6-5"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.0.6-5"><img src="assets/wall/light.webp?v=1.0.6-5" alt="" width="1920" height="1097" loading="lazy" decoding="async"></picture>
+    <picture class="wall" aria-hidden="true"><source media="(prefers-color-scheme: dark) and (max-width: 720px)" srcset="assets/wall/dark-m.webp?v=1.2.3-1"><source media="(prefers-color-scheme: dark)" srcset="assets/wall/dark.webp?v=1.2.3-1"><source media="(max-width: 720px)" srcset="assets/wall/light-m.webp?v=1.2.3-1"><img src="assets/wall/light.webp?v=1.2.3-1" alt="" width="1920" height="1097" loading="lazy" decoding="async"></picture>
     <span class="snotch" aria-hidden="true"><span class="pp ps" data-still="done"></span></span>
     <div class="desk"><div class="lay">
       <div class="copy">
         <h2 id="h-first"><span class="ph">开箱即用，</span><span class="ph">多种模型</span></h2>
         <div class="fig0"><p class="big"><span class="num">0</span><span class="u">MB</span></p><p class="fig-l">要下载的模型</p></div>
         <ol class="steps">
-        <li data-k="1">用 macOS 自带的语音识别</li>
-        <li data-k="3">按一下 fn，说句话，字就出来了</li>
-        <li data-k="5">可选：加 AI Key 更准、能翻译；下载本机模型可离线</li>
+        <li data-k="1">用 macOS 自带的语音识别，不用下载口喷鸡的模型</li>
+        <li data-k="3">按一下 fn，说一句话，再按一下</li>
+        <li data-k="5">可选：下载本机语音模型，更准、可离线；添加云端润色，用词和标点更好</li>
         </ol>
         <div class="kk"><div class="caps k-fn" aria-hidden="true"><span class="cap cap-w">fn</span></div></div>
       </div>
       <div class="view">
       <div class="win w-setup" aria-hidden="true">
-        <div class="su-l"><span class="su-dots"><i></i><i></i><i></i></span><picture><source srcset="assets/peep/perch-d.webp?v=1.0.6-5" media="(prefers-color-scheme: dark)"><img src="assets/peep/perch.webp?v=1.0.6-5" width="824" height="652" alt="" loading="lazy" decoding="async"></picture></div>
+        <div class="su-l"><span class="su-dots"><i></i><i></i><i></i></span><picture><source srcset="assets/peep/perch-d.webp?v=1.2.3-1" media="(prefers-color-scheme: dark)"><img src="assets/peep/perch.webp?v=1.2.3-1" width="824" height="652" alt="" loading="lazy" decoding="async"></picture></div>
         <div class="su-r">
           <div class="su-pg su-m">
             <p class="su-h">语音模型</p>
-            <p class="su-s">现在就能用。想更准、想离线，再往下加。</p>
-            <div class="su-row su-ok"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M8 14h8"/></svg></i><p><b>听写现在就能用</b>用 macOS 自带的语音识别，不用下载模型。</p><span class="su-st"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7"/><path d="M4.8 8.3l2.2 2.2 4.2-4.6"/></svg>可以用</span></div>
-            <div class="su-row su-opt"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 15 9M14 4v3M12.5 5.5h3M19 8v2M18 9h2"/></svg></i><p><b>AI 服务的 Key（可选）</b>改掉听错的词、补好标点、认对专有名词。</p><span class="su-btn">添加…</span></div>
-            <div class="su-row su-opt"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg></i><p><b>本机模型（可选）</b>不联网也能用，认得你的词表，比系统自带的更准。</p><span class="su-btn">下载（5.9 GB）</span></div>
+            <p class="su-s">已可开始听写。以下两项为可选，可提高准确度。</p>
+            <div class="su-row su-ok"><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h.01M10 10h.01M13 10h.01M16 10h.01M8 14h8"/></svg></i><p><b>macOS 语音识别</b>系统自带，无需下载</p><span class="su-st"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7"/><path d="M4.8 8.3l2.2 2.2 4.2-4.6"/></svg>已就绪</span></div>
+            <div class="su-row su-opt"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19.5h14"/></svg></i><p><b>本机语音模型（可选）</b>比 macOS 识别更准，可离线使用</p><span class="su-btn">下载 2.5 GB</span></div>
+            <div class="su-row su-opt"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 15 9M14 4v3M12.5 5.5h3M19 8v2M18 9h2"/></svg></i><p><b>云端润色（可选）</b>改进用词和标点。不会上传录音。</p><span class="su-btn">添加 Key…</span></div>
           </div>
           <div class="su-pg su-t">
-            <p class="su-h">试一试</p>
-            <p class="su-s">任何 App 都能听写，先在这里试一下。</p>
-            <div class="su-try" data-target><p class="su-ph">说的话会出现在这里</p><p class="su-typed">这是我第一次试，已经能用了。</p><p class="su-works"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7"/><path d="M4.8 8.3l2.2 2.2 4.2-4.6"/></svg>听写可以用了。</p></div>
+            <p class="su-h">试用</p>
+            <p class="su-s">听写可在任何 App 中使用，可先在此试用。</p>
+            <div class="su-try" data-target><p class="su-ph">识别的文字将显示在这里</p><p class="su-typed">这是我第一次试，已经能用了。</p><p class="su-works"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7"/><path d="M4.8 8.3l2.2 2.2 4.2-4.6"/></svg>听写成功</p></div>
           </div>
           <div class="su-foot"><span class="su-pd"><i></i><i></i><i></i><i></i></span><span class="su-next">下一步</span></div>
         </div>
@@ -606,7 +614,7 @@
     </div></div>
   </div>
 </section>
-<p class="sc-tail wrap">需要 macOS 26。系统还没有语音文件时，会先下载一次（约 400 MB）。macOS 13–15 要先下载本机模型。</p>
+<p class="sc-tail wrap">macOS 语音识别需要 macOS 26。系统还没有语音文件时，会先下载一次（约 400 MB）。macOS 13–15 上，请先下载本机语音模型，或添加云端模型的 Key。口喷鸡的模型只在你选择后才下载，下载前会显示大小。</p>
 
 <section class="get wrap" id="install" aria-labelledby="h-get">
   <div class="get-a">
@@ -615,21 +623,22 @@
   <div class="spec">
       <dl class="figs">
       <div><dt class="num">macOS 13+</dt><dd>本机模型需要 Apple 芯片</dd></div>
-      <div><dt class="num">0 MB</dt><dd>开始听写前要下载的（macOS 26）</dd></div>
+      <div><dt class="num">0 MB</dt><dd>开始听写前要下载的口喷鸡模型（macOS 26）</dd></div>
       <div><dt class="num">30</dt><dd>种语言，中英文测过</dd></div>
       <div><dt class="num">MIT</dt><dd>开源，<a href="https://github.com/AGIHunt/blurt">GitHub</a></dd></div>
       </dl>
       <details class="more">
         <summary>系统要求、模型和权限</summary>
         <dl>
-        <div><dt>系统</dt><dd>macOS 13 及以上。本机模型需要 Apple 芯片；Intel Mac 用 macOS 26 自带的语音识别或云端 API Key 听写。Windows 10（1903 及以上）和 11、Linux（Ubuntu 24.04 及以上、Debian 13 及以上）的<a href="https://github.com/AGIHunt/blurt/releases">测试版在 GitHub 上</a>。</dd></div>
-        <div><dt>手机</dt><dd>iPhone 和 iPad（iOS 17 及以上）、安卓设备（Android 8 及以上），可以当这些电脑的触控板、键盘和麦克风。App 还没上架，需要自己编译。</dd></div>
-        <div><dt>模型</dt><dd>macOS 26 上一开始就用系统自带的语音识别，同时在后台下载这台 Mac 自己的模型，只下一次。16 GB 及以上的 Mac 用 Qwen3-ASR 1.7B，加 Gemma 4 E2B 润色：下载 5.9 GB，用的时候占内存约 5.4 GB。8 GB 的 Mac 和基础款 M1、M2 用 Fun-ASR-Nano 或 Qwen3-ASR 0.6B，8 GB 的 Mac 不在本机润色。macOS 13–15 上要先下载一个模型，或者添加云端 API Key。模型闲置 10 分钟或内存紧张时自动退出。</dd></div>
-        <div><dt>语言</dt><dd>听写在中文、英文和中英混说上测过。识别模型列出 30 种语言，其他的没有专门测。App 有中文和英文界面。</dd></div>
-        <div><dt>词库</dt><dd>加上项目名、库名、同事的名字。同一个词改过两次会记住，可以撤销。词库只是提示，不会替换你说的话。</dd></div>
+        <div><dt>系统</dt><dd>macOS 13 及以上。本机模型需要 Apple 芯片；Intel Mac 用 macOS 26 自带的语音识别或云端模型听写。<a href="https://github.com/AGIHunt/blurt/releases">Windows 和 Linux 版</a>：Windows 10（1903 及以上）和 11，Ubuntu 24.04 及以上、Debian 13 及以上；有听写、截图、语音备注、截图取字和翻译、录屏和远程控制，润色要用云端模型，可在 App 内更新。Windows 安装包还没有签名，SmartScreen 提示时选“更多信息 → 仍要运行”。</dd></div>
+        <div><dt>手机</dt><dd>iPhone 和 iPad（iOS 17 及以上）、安卓设备（Android 8 及以上），可以当这些电脑的触控板、键盘和麦克风。安卓 App 在 <a href="https://github.com/AGIHunt/blurt/releases">GitHub</a> 下载；iPhone 版还没上架，需用 Xcode 编译。</dd></div>
+        <div><dt>模型</dt><dd>macOS 26 上一开始就用系统自带的语音识别，不用下载口喷鸡的模型。口喷鸡的模型只在你选择后才下载，下载前会显示大小和剩余空间。本机语音模型：16 GB 及以上的 Mac 用 Qwen3-ASR 1.7B（2.5 GB），8 GB 的 Mac 和基础款 M1、M2 用 Fun-ASR-Nano 或 Qwen3-ASR 0.6B。本机润色模型 Gemma 4 E2B（3.4 GB）适用于 16 GB 及以上的 Mac。也可以用云端模型，比如 OpenAI、Anthropic、Gemini、DeepSeek、Kimi、阿里云百炼和火山引擎。模型闲置 10 分钟或内存紧张时会释放内存。</dd></div>
+        <div><dt>语言</dt><dd>听写在中文、英文和中英混说上测过。Qwen3-ASR 支持 30 种语言，其他的没有专门测。App 有中文和英文界面。</dd></div>
+        <div><dt>词库</dt><dd>加上项目名、代码库名和同事的名字。手动改正一个名字后，可以马上加入词库。词库只是提示，不会替换你说的话。</dd></div>
         <div><dt>历史</dt><dd>每次听写在“听写历史”里留 30 天，可以拷贝。按下按键时麦克风就开了，开头的字不会丢。</dd></div>
-        <div><dt>权限</dt><dd>麦克风；辅助功能（粘贴、听到 fn）；输入监控（其他按键）；屏幕录制（第一次截图、取字或录屏时才问）</dd></div>
-        <div><dt>和 Typeless、Wispr Flow 同时装</dt><dd>它们也用 fn。口喷鸡发现时会提醒你，可以退出其中一个，或者让口喷鸡改用右 Option。</dd></div>
+        <div><dt>权限</dt><dd>麦克风；辅助功能（粘贴、检测 fn 键）；输入监控（其他按键）；屏幕录制（第一次截图、取字或录屏时才问）</dd></div>
+        <div><dt>只识别我的声音</dt><dd>打开后，旁边其他人说的话不会打进去。朗读一段文字即可设置。</dd></div>
+        <div><dt>和 Typeless、Wispr Flow 同时装</dt><dd>它们也用 fn。同时运行时，口喷鸡会提示你退出它们，或把口喷鸡改用右 Option。</dd></div>
         </dl>
         <p class="more-g"><a href="https://github.com/AGIHunt/blurt/blob/main/docs/guide.md">完整的使用指南</a></p>
       </details>
@@ -637,6 +646,7 @@
     </div>
     <div class="get-r">
       <div class="dl "><a class="btn-dl" href="https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3 13.5h10"/></svg>下载 Mac 版</a><span class="dl-note">免费，macOS 13 及以上</span></div>
+      <p class="install-next">Windows、Linux 和安卓 App：在 <a href="https://github.com/AGIHunt/blurt/releases">GitHub Releases</a> 下载。iPhone 和 iPad 版还没上架 App Store，需<a href="https://github.com/AGIHunt/blurt/blob/main/apps/ios/README.md#build-it-yourself">用 Xcode 编译</a>。</p>
       <p class="alt-h">也可以让你的 Agent 来装：</p>
       <div class="install"><code class="cmd" id="cmd-get"><span class="dollar" aria-hidden="true">$</span>curl -fsSL https://blurt.work/install.sh | sh</code><button class="btn" type="button" data-copy="cmd-get" data-done="已拷贝">拷贝</button></div>
       <p class="install-next">发给 Claude Code 或 Codex，或者粘到终端里运行。它会下载口喷鸡，放进“应用程序”并打开。麦克风和辅助功能权限要你自己在设置窗口里打开。</p>
@@ -648,8 +658,8 @@
     <ul class="six">
       <li><span class="k6"><span class="cap">fn</span></span><span>按一下开始说，再按一下停</span></li>
       <li><span class="k6"><span class="cap">fn</span><span class="cap">fn</span></span><span>双击：停下并发送</span></li>
-      <li><span class="k6"><span class="cap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 21 13h-5v7.5H8V13H3z"/></svg></span><span class="cap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 21 13h-5v7.5H8V13H3z"/></svg></span></span><span>说话时按两下：变成清单</span></li>
-      <li><span class="k6"><span class="cap">⌘</span><span class="cap">⌘</span></span><span>说话时按两下：翻译</span></li>
+      <li><span class="k6"><span class="cap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 21 13h-5v7.5H8V13H3z"/></svg></span><span class="cap"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 21 13h-5v7.5H8V13H3z"/></svg></span></span><span>说话时双击：变成清单</span></li>
+      <li><span class="k6"><span class="cap">⌘</span><span class="cap">⌘</span></span><span>说话时双击：翻译</span></li>
       <li><span class="k6"><span class="cap">⌥</span><span class="cap">A</span></span><span>截图，画，再说一句</span></li>
       <li><span class="k6"><span class="cap">⌥</span><span class="cap">V</span></span><span>语音备注</span></li>
       <li><span class="k6"><span class="cap">⌥</span><span class="cap">R</span></span><span>录屏</span></li>
@@ -662,7 +672,7 @@
 
 <div class="peek" aria-hidden="true"><span class="pk" data-peek style="aspect-ratio: 512 / 205"></span></div>
 <footer class="foot wrap">
-  <picture><source srcset="assets/peep/logo-dark.svg?v=1.0.6-5" media="(prefers-color-scheme: dark)"><img class="logo" src="assets/peep/logo.svg?v=1.0.6-5" width="30" height="24" alt=""></picture>
+  <picture><source srcset="assets/peep/logo-dark.svg?v=1.2.3-1" media="(prefers-color-scheme: dark)"><img class="logo" src="assets/peep/logo.svg?v=1.2.3-1" width="30" height="24" alt=""></picture>
   <a href="https://github.com/AGIHunt/blurt/blob/main/LICENSE">MIT 开源</a>
   <a href="https://github.com/AGIHunt/blurt">GitHub</a>
   <a href="https://github.com/AGIHunt/blurt/blob/main/docs/guide.md">使用指南</a>
@@ -671,7 +681,7 @@
 </footer>
 
 <script id="peepm" type="application/json">{"s":{"n/idle":{"n":90,"cols":10,"w":76,"h":74,"box":[0.0,0.09,0.9,0.97],"src":"assets/peep/n-idle.webp"},"n/listening":{"n":36,"cols":10,"w":76,"h":74,"box":[0.0,0.09,0.9,0.97],"src":"assets/peep/n-listening.webp"},"n/talking":{"n":42,"cols":10,"w":76,"h":74,"box":[0.0,0.09,0.9,0.97],"src":"assets/peep/n-talking.webp"},"n/thinking":{"n":45,"cols":10,"w":76,"h":74,"box":[0.0,0.09,0.9,0.97],"src":"assets/peep/n-thinking.webp"},"n/done":{"n":42,"cols":10,"w":76,"h":74,"box":[0.0,0.09,0.9,0.97],"src":"assets/peep/n-done.webp"},"n/hello":{"n":45,"cols":10,"w":76,"h":74,"box":[0.0,0.09,0.9,0.97],"src":"assets/peep/n-hello.webp"},"f/done":{"n":42,"cols":10,"w":184,"h":168,"box":[0.06,0.09,0.91,0.87],"src":"assets/peep/f-done.webp"},"f/peck":{"n":30,"cols":10,"w":184,"h":168,"box":[0.06,0.09,0.91,0.87],"src":"assets/peep/f-peck.webp"},"fd/done":{"n":42,"cols":10,"w":184,"h":168,"box":[0.06,0.09,0.91,0.87],"src":"assets/peep/fd-done.webp"},"fd/peck":{"n":30,"cols":10,"w":184,"h":168,"box":[0.06,0.09,0.91,0.87],"src":"assets/peep/fd-peck.webp"}},"still":{"n":5,"cols":5,"w":76,"h":74,"box":[0.0,0.09,0.9,0.97],"src":"assets/peep/n-still.webp","keys":["idle","done","talking","thinking","listening"]},"look":{"n":35,"cols":5,"w":76,"h":74,"box":[0.0,0.09,0.9,0.97],"src":"assets/peep/n-look.webp","turns":7,"pitches":5,"rest":[2,2]},"peek":{"n":70,"cols":10,"w":512,"h":205,"box":[0,0.13,1,0.53],"src":"assets/peep/peek.webp","turns":7,"pitches":5,"lids":2,"rest":[4,2]},"perch":{"w":824,"h":652},"from":["blurt-media/logo/peep/out","blurt-media/logo/peep/out/anim","blurt-media/logo/peep/release/web","blurt-media/logo/peep/release/web/sprites"]}</script>
-<script data-base="" data-v="?v=1.0.6-5">/* blurt.work, round 9: Peep.
+<script data-base="" data-v="?v=1.2.3-1">/* blurt.work, round 9: Peep.
    Every Peep on the page is a frame set rendered from the brand-book model (logo/peep/peep.py), played at 30 fps from
    sprite sheets (one background image per state, the frame picked by background-position). The table of sheets is
    inlined in the page (#peepm, written by build_pages9.py).
@@ -1410,36 +1420,49 @@
     dictEl.style.setProperty("--rise0", Math.round(want) + "px");
   };
   fit();
-  if (document.fonts) document.fonts.ready.then(() => { fit(); queue(); });   // the serif can arrive after this runs
+  if (document.fonts) document.fonts.ready.then(() => { fit(); measure(); queue(); });   // the serif can arrive after this runs
+
+  // round 11: where CSS runs the scroll-linked motion itself (style.css, the end), skip the variables it would read.
+  // Scene geometry is measured once (load, resize, fonts, any change in the page's height), not read every frame:
+  // a scroll frame only does arithmetic with scrollY.
+  const SDA = CSS.supports && CSS.supports("animation-timeline: view()");
+  let geo = [], geoH = 0;
+  const measure = () => {
+    const y = scrollY;
+    geo = scenes.map((s) => { const r = s.el.getBoundingClientRect(); return { top: r.top + y, h: r.height }; });
+    geoH = document.documentElement.scrollHeight;
+  };
+  measure();
+  if (window.ResizeObserver) new ResizeObserver(() => { if (document.documentElement.scrollHeight !== geoH) { measure(); queue(); } }).observe(document.body);
 
   let queued = false;
   const frame = () => {
     queued = false;
-    const vh = innerHeight;
-    let active = null, onStage = scrollY < 40;
-    root.style.setProperty("--sy0", Math.min(scrollY, 1200).toFixed(0));
-    for (const s of scenes) {
-      const r = s.el.getBoundingClientRect();
-      const len = Math.max(1, r.height - vh);
-      const p = clamp(-r.top / len);
-      const d = r.top > 0 ? Math.min(r.top / vh, 1.2) : r.bottom < vh ? Math.max((r.bottom - vh) / vh, -1.2) : 0;
-      if (r.bottom > -vh && r.top < vh * 2) {
+    const vh = innerHeight, y = scrollY;
+    let active = null, onStage = y < 40;
+    if (!SDA) root.style.setProperty("--sy0", Math.min(y, 1200).toFixed(0));
+    scenes.forEach((s, i) => {
+      const top = geo[i].top - y, bottom = top + geo[i].h;
+      const len = Math.max(1, geo[i].h - vh);
+      const p = clamp(-top / len);
+      if (!SDA && bottom > -vh && top < vh * 2) {
+        const d = top > 0 ? Math.min(top / vh, 1.2) : bottom < vh ? Math.max((bottom - vh) / vh, -1.2) : 0;
         s.el.style.setProperty("--p", p.toFixed(4));
         s.el.style.setProperty("--d", d.toFixed(4));
         s.el.style.setProperty("--de", Math.max(0, d).toFixed(4));
       }
-      const k = r.top >= vh * .35 ? 0 : s.th.filter((x) => p >= x).length;
+      const k = top >= vh * .35 ? 0 : s.th.filter((x) => p >= x).length;
       if (k !== s.k) {
-        for (let i = 1; i <= s.th.length; i++) s.el.classList.toggle(`on${i}`, i <= k);
+        for (let j = 1; j <= s.th.length; j++) s.el.classList.toggle(`on${j}`, j <= k);
         let cur = s.caps[0];
         s.caps.forEach((li) => { if (+li.dataset.k <= k) cur = li; });
         s.caps.forEach((li) => li.classList.toggle("now", li === cur));
       }
-      if (r.top <= vh * .5 && r.bottom >= vh * .5) active = { s, p, k, prev: s.k };
-      if (r.top <= 1 && r.bottom >= 48) onStage = true;
+      if (top <= vh * .5 && bottom >= vh * .5) active = { s, p, k, prev: s.k };
+      if (top <= 1 && bottom >= 48) onStage = true;
       s.k = k;
       s.p = p;
-    }
+    });
     for (const s of scenes) if (s.name === "speed") hooks.speed(s, s.p, s.k);
     if (!active || active.s.name !== "dict") heroStop();
     if (active && active.s.name !== "speed") hooks[active.s.name](active.s, active.p, active.k, active.prev);
@@ -1457,7 +1480,7 @@
   };
   const queue = () => { if (!queued) { queued = true; requestAnimationFrame(frame); } };
   addEventListener("scroll", queue, { passive: true });
-  addEventListener("resize", () => { fit(); queue(); });
+  addEventListener("resize", () => { fit(); measure(); queue(); });
   frame();
 })();</script>
 </body>
