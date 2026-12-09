@@ -12,13 +12,39 @@
 口喷鸡配合你在用的 Agent，比如 Claude Code、Codex、Cursor、Claude 和 ChatGPT。它把你说的、看到的、录下的，放进 Agent 的输入框。
 它不是 Agent，也不取代你的 Agent。
 
-Mac 版功能最全，Windows、Linux、iPhone、iPad 和安卓也能用。
+## 亮点
+
+- **免费听写，在你的 Mac 上运行。** 在任意 App 里按一下 `Fn` 开始说话，再按一下结束。说一分钟，停下后 0.39 秒完成，不限字数，不用注册。
+  在终端里打成一行，双击 `Fn` 直接发送。
+- **截图说一句，比打字描述更清楚。** 按 `⌥A` 框选屏幕，说一句哪里不对，再把卡片拖进 Claude Code 或聊天窗口，图和话一起进去。
+- **录一遍屏，Agent 整理成事项。** 按 `⌥R` 边操作边讲，你的 Agent 把它写成一条条事项，每条带截图、步骤和可能出错的代码。每段约 2 美元，
+  用的是你自己 Agent 的额度。
+- **用手机控制电脑。** 手机可以当 Mac、Windows 或 Linux 电脑的触控板、键盘和麦克风，也能看到电脑屏幕。同一网络或不同网络都可以连接。
+
+## 平台
+
+| | 功能 | 获取 |
+|---|---|---|
+| **Mac**（macOS 13 及以上） | 下面的全部功能 | [下载](https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg)，已签名并经过 Apple 公证，可在 App 内更新 |
+| **Windows** 10（1903 及以上）和 11 | 听写、截图、语音备注、截图取字和翻译、录屏、远程控制。润色使用云端模型。 | [Releases](https://github.com/AGIHunt/blurt/releases)，可在 App 内更新。安装包还没有签名，SmartScreen 提示时点“更多信息 → 仍要运行”。 |
+| **Linux**（Ubuntu 24.04 及以上、Debian 13 及以上） | 与 Windows 相同 | [Releases](https://github.com/AGIHunt/blurt/releases) 上的 `.deb` 或 AppImage，可在 App 内更新 |
+| **安卓** 8 及以上 | 远程控制 | [Releases](https://github.com/AGIHunt/blurt/releases) 上的 APK，可在 App 内更新 |
+| **iPhone、iPad**（iOS 17 及以上） | 远程控制 | 还没上架 App Store，需[用 Xcode 编译](apps/ios/README.md#build-it-yourself) |
+
+Mac 上也可以在终端运行下面的命令，或者让你的 Agent 来运行：
+
+```bash
+curl -fsSL https://blurt.work/install.sh | sh
+```
+
+macOS 26 上装好就能听写，用的是系统自带的语音识别。若要更准或离线使用，可在“设置 → 模型”里下载语音模型（2.5 GB）。
+macOS 13–15 上要先下载模型，或添加云端模型的 Key。本机模型需要 Apple 芯片。
 
 ## 功能
 
 | | 按键 | |
 |---|---|---|
-| **听写** | `Fn` | 在任意 App 里按一下开始说话，再按一下，文字打在光标处；连按两下会同时发送。去掉语气词、加上标点，不改写你的话。说话时双击 `⇧` 排成清单，双击 `⌘` 翻译。 |
+| **听写** | `Fn` | 在任意 App 里按一下开始说话，再按一下，文字打在光标处；双击会同时发送。去掉语气词、加上标点，不改写你的话。说话时双击 `⇧` 排成清单，双击 `⌘` 翻译。 |
 | **截图** | `⌥A` | 框选屏幕，说一句哪里不对，也可以在图上画。截好的图会变成一张卡片，拖进 Agent、聊天窗口或终端，图和话一起进去。 |
 | **语音备注** | `⌥V` | 和截图一样，只是没有图。 |
 | **截图取字** | `⌥C` | 框选截图、视频、网页或终端里选不中的文字。约 0.2 秒后进入剪贴板，并粘贴到前台的 App；列表、表格和代码缩进保持原样。 |
@@ -28,23 +54,8 @@ Mac 版功能最全，Windows、Linux、iPhone、iPad 和安卓也能用。
 
 按键以 Mac 为例。Windows 上 ⌥ 对应 Alt+Shift，听写是右 Alt；Linux 上第一次使用时自己选听写键。快捷键都可以在设置里更改。
 
-## 安装
-
-**Mac**（macOS 13 及以上）：[下载](https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg)，拖进“应用程序”。已签名并经过 Apple 公证，之后在 App 里更新。
-也可以在终端运行：
-
-```bash
-curl -fsSL https://blurt.work/install.sh | sh
-```
-
-macOS 26 上装好就能听写，用系统自带的语音识别，同时在后台下载本机模型（更准，不用联网）。macOS 13–15 要先下载模型，或填一个云端 Key。
-本机模型需要 Apple 芯片。
-
-**Windows 和 Linux**（测试版）：在 [Releases](https://github.com/AGIHunt/blurt/releases) 下载。支持 Windows 10（1903 及以上）和 11，
-Ubuntu 24.04 及以上、Debian 13 及以上。可以听写、录语音备注、录屏和远程控制，Windows 上还有截图、截图取字和截图翻译。
-Windows 安装包还没有签名，SmartScreen 提示时点“更多信息 → 仍要运行”。
-
-**手机**：安卓在 [Releases](https://github.com/AGIHunt/blurt/releases) 下载 APK。iPhone 和 iPad 版还没上架，需要[自己编译](apps/ios/README.md#build-it-yourself)。
+听写还有词库，手动改正的名字可以马上加入。打开“只识别我的声音”后，旁边其他人说的话不会被输入。每个 App 单独保存清单和翻译的开关。
+模型可以用 macOS 自带的识别、本机模型，或者十几家服务的云端模型，比如 OpenAI、Anthropic、Gemini、DeepSeek、Kimi 和阿里云百炼。
 
 ## 配合 Agent
 
@@ -52,6 +63,7 @@ Windows 安装包还没有签名，SmartScreen 提示时点“更多信息 → �
 OpenCode、WorkBuddy。之后在 Agent 里说“开始口喷”，或者让它查你的事项。
 
 - 审核完的事项可以拷贝成一条指令（`⌘↩`）粘贴给 Agent。Agent 通过 MCP 回报进度，你确认后事项才算完成。
+- 整理录屏用的是你自己 Agent 的额度。三段 7–20 分钟的真实录屏，按 API 价格每段约 2–2.6 美元；使用订阅时计入订阅用量。
 - 口喷鸡只写文件，没有 Slack、Linear、GitHub 这类连接器。要发到这些地方，请让你的 Agent 去做。
 
 不装 App 也能用 skill：`npx skills add AGIHunt/blurt -g`。
@@ -62,14 +74,17 @@ OpenCode、WorkBuddy。之后在 Agent 里说“开始口喷”，或者让它�
 
 - **手机控制电脑**：iPhone、iPad、安卓手机和平板，控制 Mac、Windows 或 Linux。手机上的说话键可以在电脑上听写，和 Fn 一样；键盘按所控电脑的系统显示。
 - **电脑控制电脑**：Mac、Windows、Linux 之间都可以，每台电脑一个窗口。
+- **剪贴板和文件**：两个方向都能传，收到的文件放在“下载/Blurt”里。
+- **锁屏**：Mac 锁屏时，可在手机上输入密码解锁。在 Windows 上打开“允许在锁屏和登录界面连接”后，可操作登录界面和 UAC 弹窗。
 
 **怎么连上。** 在同一网络时直接连接。不在同一网络时，公共连接服务会尝试建立直连；无法直连时，改由香港的公共中转服务器转发。
-这台服务器免费、多人共用，不保证可用。画质限于“省流量”，晚上可能较慢。人多时只有按键、指针和语音，没有画面。
+这台服务器免费、多人共用，不保证可用。画质限于“省流量”，晚上可能较慢。繁忙时只有指针和按键，没有画面。
 若要连接更快、更稳定，请在电脑上设置[自建中转](tools/remote-relay/README.md)。
 
 **安全。** 只有配对过、并在电脑上点过“允许”的设备能连接。画面、按键、语音和文件端到端加密，密钥只保存在配对的两台设备上，
 任何中转（包括口喷鸡的服务器）都无法读取或篡改。中转能看到两台设备的 IP 地址、连接时间和数据量，口喷鸡的服务器不把这些写入磁盘。
-被控的电脑会一直显示是哪台设备在控制它，随时可以断开。不要把配对二维码或链接发给别人。
+被控的电脑会一直显示是哪台设备在控制它，随时可以断开。不要把配对二维码或链接发给别人。原理见
+[remote-protocol.md](docs/design/remote-protocol.md)。
 
 ## 隐私
 

@@ -48,7 +48,7 @@ If a stale global API key overrides Wrangler OAuth, run the deployment command w
 **When `style.css`, a font or an asset changes, bump `?v=`** (`V` in the generator: both pages' `<link>`, font and
 image preloads, `<video>`/`poster`, og images; by hand: the `url()`s in `style.css`). `_headers` lets browsers keep
 `style.css`, `fonts/` and `assets/` for a year without asking (immutable), so a file changed under the same `?v=`
-never reaches a returning visitor. The pages themselves always revalidate. Current: `?v=1.0.6-5`.
+never reaches a returning visitor. The pages themselves always revalidate. Current: `?v=1.2.3-1` (every font and `n-still.webp` url in `style.css` now uses it too, so each preload in the pages matches the file the CSS asks for).
 
 **The first paint.** `peep.js` and `main.js` are inlined at the end of each page (the generator reads them from this
 folder), and the `<head>` script sets `motion` before anything renders. The scripts then run before the first paint
@@ -87,13 +87,19 @@ on hover; no other gradient on the page. Text set straight on the wallpaper uses
   maps scroll progress to steps (`data-steps` thresholds → cumulative classes `on1…onN`) plus scrubbed values (words,
   the speed clock, the recording timer and transcript, the item count) and the parallax variables `--p`, `--d`, `--sy0`.
   The HTML ships with every step on, so no-JS, reduced motion and the font subsetter all see each scene's end state
-  with every caption listed. Order: hero over the dictation desktop (the hero scrolls away while the desktop holds),
-  speed (a time axis with a moving now-line), the five-app matrix, lists (Shift / ⌥L), snap → card under the notch →
-  dragged into Claude, record → 52 items → OR-21, hand-off (Blurt's list, ⌘↩ copies an instruction, your own agent works on it in its terminal, To verify, Mark as Done) → the team bundle, Blurt on the phone, privacy, the
-  film, install.
+  with every caption listed. Order (round 11, 2026-12-09, after a persona panel: Snap and Record came too late, the page read as "another
+  dictation app"): hero over the dictation desktop (the hero scrolls away while the desktop holds), speed (a time axis
+  with a moving now-line), the five-app matrix, snap → card under the notch → dragged into Claude, record → 52 items →
+  OR-21, hand-off (Blurt's list, ⌘↩ copies an instruction, your own agent works on it in its terminal, To verify, Mark
+  as Done) → the team bundle, copy text from screen, lists (Shift / ⌥L), translate while you talk, Remote Control on
+  the phone, privacy, the film, the first minute, install.
+- **The highlights** (`.hl4`, round 11): four links under the hero's button (Dictation, Snap, Record, Remote Control),
+  each one line, each opening its part of the page. The hero's fine line links the film. They make the hero taller;
+  `fit()` already starts the first window below the hero, however tall.
 - **Blurt on the phone** (`#phone`, `.rp`): not a scene. A wallpaper band (not sticky) with the headline and lede, then
   an iPad (on a Mac, with the picture) and an iPhone (on a Windows PC, its keys) in CSS bezels; under it, six facts on
-  paper (phones and computers, keys, displays, away from home, pairing, the apps). Its headline and lede are
+  paper (phones and computers, keys, clipboard and files, lock and login screens, from another network with the public
+  relay, pairing and the apps). Its headline and lede are
   `h_phone` and `lede_phone` in `LOCKED_COPY`.
 - **Desk units**: inside `.lay`, 1em = 1% of the desk width (container query units), so a scene scales as one picture.
   On phones `.view` is a camera over the same coordinates (`--cx`, `--cy` per scene and step) and the copy sits on a
@@ -105,14 +111,33 @@ on hover; no other gradient on the page. Text set straight on the wallpaper uses
 - **Film**: the v1 film (1:42) with its poster (`assets/poster-v1.jpg`, the title card: Peep in the notch) and chapter
   links that open the film at that time. Chapter times are the beat starts in `blurt-media/film/v3/src/timeline.json`,
   rounded up to 0.1 s; `python3 build_pages9.py film` re-encodes the web copy and rewrites them.
-- **Speed**: talk for a minute, stop, until it's done: Blurt 0.39 s (own test, median of 3 takes) next to Wispr Flow about 1.5 s and Typeless about 3.0 s (VoiceDash, a competing
+- **Speed**: talk for a minute, stop, until it's done: Blurt 0.39 s (own test on an Apple M5 Max with the local model, median of 3 takes, both said under the chart) next to Wispr Flow about 1.5 s and Typeless about 3.0 s (VoiceDash, a competing
   vendor, linked); Blurt's CER 2.7% and WER 1.9% sit under the matrix, the other figures and the method in a disclosure.
 - **Install**: the download button, the agent path (`curl -fsSL https://blurt.work/install.sh | sh`, copy
   button; `install.sh` is served from this folder), six keys as keycaps,
   and a link to the user guide for every other key; then the specs (system, phone, models, languages, words, history,
-  permissions, other dictation apps, source). Windows and Linux link to the GitHub releases page: their builds are
-  test builds, not behind the `latest` download link.
+  permissions, other dictation apps, source). Windows, Linux and Android link to the GitHub releases page (they
+  ship in every release and update themselves, but aren't behind the `Blurt.dmg` link); iPhone and iPad to the build
+  instructions.
 - Headlines: phrases are no-break spans (`|` in the generator) on desktop; on phones they wrap normally.
+
+## Scroll performance
+
+Measured 2026-12-09 in Chrome with real wheel input (Playwright, `Input.dispatchMouseEvent` wheel steps, a trace's
+`PipelineReporter` frames per scene). Before round 11, `main.js` wrote `--p`, `--d`, `--de` and `--sy0` on every scroll
+event, and the wallpaper, windows, copy, hero and perched Peep moved by those variables. The compositor had already
+scrolled the page, so the layers caught up a frame later: 18% of frames went out partial or dropped, every one of them
+during scrolling, and it showed as judder each time a scene came in or left. Turning the JS motion off (reduced motion)
+took that to 0%; taking out the wallpaper's transform, every shadow, or the notch changed nothing.
+
+Now, where the browser runs scroll-driven animations (Chrome 115+, Safari 26+; `@supports (animation-timeline: view())`
+at the end of `style.css`), those layers are CSS animations on the section's view timeline (`--sc`) or the root scroll,
+drawn in the same frame as the scroll. Two things to keep: `view-timeline-inset: 0` (the default takes `html`'s
+`scroll-padding-top` and shifts every range by 40px), and keyframes written in named ranges (`entry`, `contain`,
+`exit`) that match the old `--d` / `--p` arithmetic. Pixel comparisons against the old page at 24 scroll positions,
+desktop and phone, differ by under one level of mean brightness. Other browsers (Firefox) keep the variables.
+`main.js` also measures the scenes once (load, resize, fonts, a change in the page height) instead of calling
+`getBoundingClientRect()` on every scene in every frame, and only does arithmetic with `scrollY` while scrolling.
 
 ## Assets
 

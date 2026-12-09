@@ -293,36 +293,49 @@
     dictEl.style.setProperty("--rise0", Math.round(want) + "px");
   };
   fit();
-  if (document.fonts) document.fonts.ready.then(() => { fit(); queue(); });   // the serif can arrive after this runs
+  if (document.fonts) document.fonts.ready.then(() => { fit(); measure(); queue(); });   // the serif can arrive after this runs
+
+  // round 11: where CSS runs the scroll-linked motion itself (style.css, the end), skip the variables it would read.
+  // Scene geometry is measured once (load, resize, fonts, any change in the page's height), not read every frame:
+  // a scroll frame only does arithmetic with scrollY.
+  const SDA = CSS.supports && CSS.supports("animation-timeline: view()");
+  let geo = [], geoH = 0;
+  const measure = () => {
+    const y = scrollY;
+    geo = scenes.map((s) => { const r = s.el.getBoundingClientRect(); return { top: r.top + y, h: r.height }; });
+    geoH = document.documentElement.scrollHeight;
+  };
+  measure();
+  if (window.ResizeObserver) new ResizeObserver(() => { if (document.documentElement.scrollHeight !== geoH) { measure(); queue(); } }).observe(document.body);
 
   let queued = false;
   const frame = () => {
     queued = false;
-    const vh = innerHeight;
-    let active = null, onStage = scrollY < 40;
-    root.style.setProperty("--sy0", Math.min(scrollY, 1200).toFixed(0));
-    for (const s of scenes) {
-      const r = s.el.getBoundingClientRect();
-      const len = Math.max(1, r.height - vh);
-      const p = clamp(-r.top / len);
-      const d = r.top > 0 ? Math.min(r.top / vh, 1.2) : r.bottom < vh ? Math.max((r.bottom - vh) / vh, -1.2) : 0;
-      if (r.bottom > -vh && r.top < vh * 2) {
+    const vh = innerHeight, y = scrollY;
+    let active = null, onStage = y < 40;
+    if (!SDA) root.style.setProperty("--sy0", Math.min(y, 1200).toFixed(0));
+    scenes.forEach((s, i) => {
+      const top = geo[i].top - y, bottom = top + geo[i].h;
+      const len = Math.max(1, geo[i].h - vh);
+      const p = clamp(-top / len);
+      if (!SDA && bottom > -vh && top < vh * 2) {
+        const d = top > 0 ? Math.min(top / vh, 1.2) : bottom < vh ? Math.max((bottom - vh) / vh, -1.2) : 0;
         s.el.style.setProperty("--p", p.toFixed(4));
         s.el.style.setProperty("--d", d.toFixed(4));
         s.el.style.setProperty("--de", Math.max(0, d).toFixed(4));
       }
-      const k = r.top >= vh * .35 ? 0 : s.th.filter((x) => p >= x).length;
+      const k = top >= vh * .35 ? 0 : s.th.filter((x) => p >= x).length;
       if (k !== s.k) {
-        for (let i = 1; i <= s.th.length; i++) s.el.classList.toggle(`on${i}`, i <= k);
+        for (let j = 1; j <= s.th.length; j++) s.el.classList.toggle(`on${j}`, j <= k);
         let cur = s.caps[0];
         s.caps.forEach((li) => { if (+li.dataset.k <= k) cur = li; });
         s.caps.forEach((li) => li.classList.toggle("now", li === cur));
       }
-      if (r.top <= vh * .5 && r.bottom >= vh * .5) active = { s, p, k, prev: s.k };
-      if (r.top <= 1 && r.bottom >= 48) onStage = true;
+      if (top <= vh * .5 && bottom >= vh * .5) active = { s, p, k, prev: s.k };
+      if (top <= 1 && bottom >= 48) onStage = true;
       s.k = k;
       s.p = p;
-    }
+    });
     for (const s of scenes) if (s.name === "speed") hooks.speed(s, s.p, s.k);
     if (!active || active.s.name !== "dict") heroStop();
     if (active && active.s.name !== "speed") hooks[active.s.name](active.s, active.p, active.k, active.prev);
@@ -340,6 +353,6 @@
   };
   const queue = () => { if (!queued) { queued = true; requestAnimationFrame(frame); } };
   addEventListener("scroll", queue, { passive: true });
-  addEventListener("resize", () => { fit(); queue(); });
+  addEventListener("resize", () => { fit(); measure(); queue(); });
   frame();
 })();
