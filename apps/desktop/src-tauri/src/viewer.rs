@@ -452,10 +452,14 @@ fn set_pairing(g: u64, f: impl FnOnce(&mut Option<Pairing>)) {
 pub fn computers_pair(nearby: Option<String>, link: Option<String>) -> ComputersStatus {
     let Some(v) = viewers() else { return status() };
     let from = match (nearby, link) {
-        (Some(id), _) => match v.nearby.lock().unwrap().iter().find(|f| f.host_id == id).cloned() {
-            Some(f) => PairFrom::Nearby(f),
-            None => return status(),
-        },
+        (Some(id), _) => {
+            // let go of before `status`, which takes it too: a computer gone by the time it is clicked hung every window (2026-12-11)
+            let found = v.nearby.lock().unwrap().iter().find(|f| f.host_id == id).cloned();
+            match found {
+                Some(f) => PairFrom::Nearby(f),
+                None => return status(),
+            }
+        }
         (None, Some(l)) => PairFrom::Link(l),
         _ => return status(),
     };
