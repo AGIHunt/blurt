@@ -18,6 +18,8 @@ struct DictationTyped {
     let bundle: String?
     let frontKey: String
     var touched = false
+    /// what the dictations right before it put in, with nothing typed in between: "several takes, then one edit", also in a terminal
+    var earlier = ""
 }
 
 /// One edit, from its words to Undo.
@@ -33,6 +35,7 @@ final class DictationEdit {
     let phone: Bool
     let frontKey: String
     var place: Place = .typed
+    var byKeys: Bool { if case .typed = place { return true }; return false }
     var target = DictationEditTarget.Target(kind: .beforeCursor, range: NSRange(location: 0, length: 0), text: "")
     var answer = Answer()
     var cancelled = false
@@ -156,8 +159,11 @@ extension Dictation {
         let bundle = DictationInsert.testMode ? testStyleBundle : NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         func typed() -> Bool {
             guard let t = usableTyped() else { return false }
+            let all = t.earlier + t.text, run = !t.earlier.isEmpty && DictationEditTarget.canRetype(all)
             e.place = .typed
-            e.target = .init(kind: .lastInsertion, range: NSRange(location: 0, length: (t.text as NSString).length), text: t.text)
+            e.target = .init(kind: run ? .beforeCursor : .lastInsertion, range: NSRange(location: 0, length: ((run ? all : t.text) as NSString).length),
+                             text: run ? all : t.text, justSaid: run ? t.text : "")
+            if run { lastTyped?.text = all; lastTyped?.earlier = "" }       // what ⌫ takes back, from here on
             return true
         }
         if DictationAppCategory.isTerminal(bundle: bundle) {
@@ -359,7 +365,7 @@ extension Dictation {
             self.lastPaste = nil                // ⌥L's versions are of the words before the edit
             self.lastEdit = e
             e.touched = false
-            self.follow(e, DictationEditTarget.justSaid(after: e.target, start: a.span.location, result: a.result))
+            self.follow(e, e.byKeys ? a.result : DictationEditTarget.justSaid(after: e.target, start: a.span.location, result: a.result))
             let n = max(1, a.changes.count)
             // where the write was one paste, the app's own undo takes it back too
             let byPaste: Bool = { if case .typed = e.place { return false }; return true }()
@@ -427,7 +433,7 @@ extension Dictation {
             let was = now as String
             DictationInsert.overwrite(new, in: f, range: r) { ok in
                 guard ok else { return done("refused") }
-                self.wrote(f, was: was) { done($0 ? nil : "refused") }
+                self.wrote(f, was: was, over: r, cursor: r.location + (new as NSString).length) { done($0 ? nil : "refused") }
             }
         case .typed:
             guard let t = usableTyped(), t.text == tail else { return done("changed") }
@@ -443,15 +449,28 @@ extension Dictation {
 
     /// A field may take the keystroke and change nothing (read-only, a filter): it still reads exactly as before half a second later. A field that
     /// can't be read any more counts as written.
-    private func wrote(_ f: DictationField, was: String, until: CFTimeInterval = CACurrentMediaTime() + 0.6, _ done: @escaping (Bool) -> Void) {
+    /// Nor does a web page always say at once what it has (DictationField.select). Asked again to select what is being replaced, it does: a paste still
+    /// on its way goes where it was going, and after one that is in, the cursor is put back behind it.
+    private func wrote(_ f: DictationField, was: String, over r: NSRange, cursor: Int, until: CFTimeInterval = CACurrentMediaTime() + 0.6, asked: Bool = false,
+                       _ done: @escaping (Bool) -> Void) {
+        let ask = !asked && until - CACurrentMediaTime() < 0.35
         let judge = { [weak self] (now: String?) in
             guard let self = self, let t = now, t == was else { return done(true) }
-            guard CACurrentMediaTime() < until else { return done(false) }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.wrote(f, was: was, until: until, done) }
+            guard CACurrentMediaTime() < until else {
+                f.put(cursor: NSRange(location: NSMaxRange(r), length: 0))
+                return done(false)
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.wrote(f, was: was, over: r, cursor: cursor, until: until, asked: asked || ask, done) }
         }
         if DictationInsert.testMode { return judge(f.read()?.text) }
         DispatchQueue.global(qos: .userInitiated).async {
-            let now = f.read()?.text
+            var now = f.read()?.text
+            if now == was, ask {
+                f.put(cursor: r)
+                usleep(20_000)
+                now = f.read()?.text
+                if now != was { f.put(cursor: NSRange(location: cursor, length: 0)) }
+            }
             DispatchQueue.main.async { judge(now) }
         }
     }
@@ -483,9 +502,7 @@ extension Dictation {
                 self.editLine("undo_changed", icon: .warning)
                 return self.editEnded(.failed, phone: e.phone, notice: "undo_changed")
             }
-            if !e.target.justSaid.isEmpty || e.target.kind == .lastInsertion {
-                self.follow(e, e.target.kind == .lastInsertion ? e.target.text : e.target.justSaid)
-            }
+            if !e.target.justSaid.isEmpty || e.byKeys { self.follow(e, e.byKeys ? e.target.text : e.target.justSaid) }
             self.editLine("undone", icon: .check)
             self.editEnded(.undone, phone: e.phone)
         }

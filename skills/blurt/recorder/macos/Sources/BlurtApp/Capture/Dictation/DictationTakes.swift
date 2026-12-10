@@ -614,7 +614,9 @@ extension Dictation {
             // one line about how it went (DictationDeliveredLine: never two that replace each other in one frame)
             // a double tap soon after a take that was only copied holds its Return (DictationCopiedGuard)
             // what a voice edit takes "the sentence I just said" to be
-            self.lastTyped = result == .pasted ? DictationTyped(text: text, bundle: bundle, frontKey: self.currentFrontKey, touched: sent) : nil
+            let before = self.lastTyped.flatMap { !$0.touched && $0.frontKey == self.currentFrontKey ? $0.earlier + $0.text : nil } ?? ""
+            self.lastTyped = result == .pasted ? DictationTyped(text: text, bundle: bundle, frontKey: self.currentFrontKey, touched: sent,
+                                                                earlier: before) : nil
             self.lastEdit = nil
             if result == .pasted, !sent {             // sent already: nothing is left there to change
                 RemoteServer.shared.typed(text)       // the phone shows it, with 修改 beside it

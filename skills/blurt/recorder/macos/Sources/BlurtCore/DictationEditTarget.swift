@@ -86,6 +86,22 @@ public enum DictationEditTarget {
             .replacingOccurrences(of: "\u{1}\n", with: "\r\n", options: .literal)
     }
 
+    /// The same words, however each side tells its line breaks.
+    public static func sameWords(_ a: String, _ b: String) -> Bool {
+        func line(_ s: String) -> [Unicode.Scalar] {
+            s.unicodeScalars.filter { !CharacterSet.newlines.contains($0) }.map { $0 == "\u{A0}" ? " " : $0 }
+        }
+        return a == b || (!blank(a) && line(a) == line(b))
+    }
+
+    /// From the cursor to the end of `r`, then back over it: how many arrow presses each (to the right above 0). nil: too far to walk.
+    public static func arrows(in text: String, cursor: Int, to r: NSRange, most: Int = 400) -> (move: Int, select: Int)? {
+        let ns = text as NSString, c = min(max(0, cursor), ns.length), e = NSMaxRange(r)
+        guard e <= ns.length else { return nil }
+        let move = ns.substring(with: NSRange(location: min(c, e), length: abs(c - e))).count, select = ns.substring(with: r).count
+        return move + select > most ? nil : (c > e ? -move : move, select)
+    }
+
     public static func blank(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     /// never between the halves of a character
     private static func boundary(_ ns: NSString, _ i: Int) -> Int {

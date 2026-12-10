@@ -76,7 +76,9 @@ class VoiceEdit(unittest.TestCase):
             subprocess.run(["say", "-v", voice, "-o", str(f), "--data-format=LEI16@16000", text], check=True)
             cls.wav[name] = f
         cls.app = gui.App(gui.isolated_copy(app, cls.tmp), home, ws, "zh-Hans", cls.tmp / "app.log")
-        cls.app.extra_env = {"BLURT_TEST_CLOUD_KEY": "test", "BLURT_TEST_PASTEBOARD": f"dev.blurt.test.edit.{os.getpid()}"}
+        cls.app.extra_env = {"BLURT_TEST_CLOUD_KEY": "test", "BLURT_TEST_PASTEBOARD": f"dev.blurt.test.edit.{os.getpid()}",
+                             # the pad takes a selection as late as a web page does (Claude, Lark, VS Code: 3–16 ms)
+                             "BLURT_TEST_SELECT_LAG": "30"}
         cls.app.start()
         time.sleep(3)
         cls.app.do("dictation testpad", "shell")
@@ -188,6 +190,23 @@ class VoiceEdit(unittest.TestCase):
         # a key since: the line isn't known any more
         self.do("dictation edit touch")
         self.edit(fix, wait="dictation_edit_failed")
+        self.assertEqual(self.pad(), said)
+
+    def test_5b_several_dictations_in_a_terminal(self):
+        self.do("dictation style app com.apple.Terminal")
+        self.do("dictation edit touch")
+        self.do("dictation testpad set $ ")
+        for _ in range(2):
+            self.speak("said", "dictation toggle", "dictation toggle")
+            self.app.wait("dictation_landed", timeout=60)
+            time.sleep(1)
+        said = self.pad()
+        three = next(x for x in ("三点", "3 点", "3点", "三 点") if x in said)
+        self.assertEqual(said.count(three), 2)
+        self.edit({"replacements": [{"old": three, "new": "四点", "occurrence": 1}]})       # the first of the two, not the last dictation
+        self.toast(f"{three} → 四点")
+        self.assertEqual(self.pad(), said.replace(three, "四点", 1))
+        self.do("dictation edit undo", settle=1)
         self.assertEqual(self.pad(), said)
 
     def test_6_said_at_the_start(self):

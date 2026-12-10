@@ -137,6 +137,19 @@ extension App {
                   "last_other_app": d.lastKeyFromOtherApp.map { $0.timeIntervalSince1970 } ?? NSNull(),
                   "history": DictationHistory.shared.load().count, "last": d.lastResult ?? NSNull()])
         case "testpad": DictationTestPad.command(rest)
+        case "select-in":           // select-in PID LABEL N WORD: the Nth WORD of another app's text box selected, as a voice edit does (a test's own browser)
+            let a = rest.split(separator: " ", maxSplits: 3).map(String.init)
+            guard a.count == 4, let pid = pid_t(a[0]), let n = Int(a[2]), let f = DictationField.labelled(a[1], pid: pid), let now = f.read() else {
+                return emit(["event": "dictation_test_select", "result": "no_field"])
+            }
+            let ns = now.text as NSString
+            var at = NSRange(location: 0, length: 0), from = 0
+            for _ in 0..<n { at = ns.range(of: a[3], options: .literal, range: NSRange(location: from, length: ns.length - from)); from = NSMaxRange(at) }
+            let t0 = CACurrentMediaTime()
+            f.select(at) { r in
+                emit(["event": "dictation_test_select", "result": "\(r)", "location": at.location, "cursor": now.selection.location, "chars": ns.length,
+                      "ms": Int((CACurrentMediaTime() - t0) * 1000)])
+            }
         case "translate":           // translate toggle [island] | target auto|en|zh | cloud on|off | app BUNDLE | learned BUNDLE | auto | reset | status
             let a = rest.split(separator: " ").map(String.init)
             switch a.first ?? "" {

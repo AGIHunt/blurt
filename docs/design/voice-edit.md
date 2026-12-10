@@ -56,11 +56,30 @@ of them anybody's real text; `tools/voice-edit-eval.py` runs them against a real
    starts a new instruction on the same text and drops the preview.
 8. `remember`: with learning on, the names go to the word list as learning from the user's own fixes does (the same call, the same line).
 
+### Selecting what is replaced (2026-12-10)
+
+The founder's first real edits, in Claude's message box, all failed once or twice: “Can’t edit here”, with the words left selected. The end-to-end tests
+had only a native text view. Claude, Lark, Notion and VS Code are Chromium, and there (measured in Chromium 1255, in its own process behind everything):
+
+- **A selection is reported late.** The page has it within 60 ms (24 of 24); Accessibility never says so at the first look (0 of 48), usually 3–16 ms later, and in some
+  windows more than half are not reported within 0.6 s. Asked the same again every 40 ms, 159 of 160 are. So: ask, look every 5 ms, ask again, for 0.5 s.
+- **Positions leave out the breaks between paragraphs** that the text itself has: past the first paragraph “三点” selected “点开”, and the box said it did as asked.
+  It can be asked what it has at a position; `FieldPositions` sets that text beside the one it reads. This also puts the cursor right for dictation's fit.
+- **The end of a paragraph is also the start of the next one**, and a selection goes to the next: a paste there would join the two. The selection stops one character
+  short, and one ⇧→ takes the last.
+- **The words are compared, not only the place**, wherever the field can say which words it has selected.
+- Not reported in time: one ⌘C, and what it copies must be those words. The field can't be asked to select at all: the arrow keys walk there (400 presses at most), then the same ⌘C.
+  Neither in a code editor, where ⌘C with nothing selected copies the line. None of it works: nothing is written, the result is copied, and the cursor goes back where it was.
+
+`tests/test_web_field_select.py` runs the app's own code on a real Chromium, whose page says what is selected: 352 of 352 at the first try, median 6 ms, longest 31 ms.
+The ⌘C and the arrow keys have not been run on a real app yet (a test build presses nothing).
+
 ### Fields that can't be read
 
 WeChat's input box gives Accessibility no text, and a terminal's value is its whole screen. There the app only knows what it typed.
 
-- **Terminals** (`isTerminal`, the list dictation uses): the target is the last dictation (`lastInsertion`), only while nothing else was typed or clicked since
+- **Terminals** (`isTerminal`, the list dictation uses): the target is the last dictation (`lastInsertion`), with the dictations right before it when nothing was typed in
+  between (`beforeCursor`, the last one marked), only while nothing else was typed or clicked since
   it went in, it has no line break, and it is at most 400 characters (a long or multi-line paste is one “[Pasted text]” block in Claude
   Code and Codex, and deleting it character by character would eat what is before it). Written by that many Backspaces, then a paste.
   Where the screen can be read it must show that dictation (line breaks and drawn boxes ignored): vim in normal mode takes a paste for commands.
@@ -180,7 +199,7 @@ each platform reads and presses in `insert_win.rs` / `insert_linux.rs`. Alt+Shif
   pointer devices).
 - **Linux without access to the keyboard devices** (the portal's shortcuts only) can't know of keys typed since. The last dictation is never taken back there,
   a selection is copied again and compared before it is replaced, and there is no Undo for it.
-- **A field is selected by its position, then read back** before anything is pasted over it. It can't be selected: the result is copied.
+- **A field is selected by its position, then read back** before anything is pasted over it, for up to 400 ms. It can't be selected: the result is copied.
 - **After the write the field is read again.** It still shows the old text: “Can’t edit here. Result copied.”
 - **The island's buttons** are in the live panel of the overlay page (`livewords.ts`, `.live-foot` in `island.css`); its window takes the pointer only over
   what it reports as drawn, so each button is reported, and a click never takes the focus. 修改 is beside the words where there is room, else on a row under them.

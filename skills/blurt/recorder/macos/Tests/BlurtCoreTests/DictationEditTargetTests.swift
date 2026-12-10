@@ -70,4 +70,22 @@ final class DictationEditTargetTests: XCTestCase {
             XCTAssertEqual(DictationEditTarget.plainBreaks(a).utf16.count, a.utf16.count)
         }
     }
+
+    func testTheSameWords() {
+        XCTAssertTrue(E.sameWords("一段。\n二段", "一段。二段"))
+        XCTAssertTrue(E.sameWords("@小明\u{A0}你好", "@小明 你好"))
+        XCTAssertFalse(E.sameWords("三点", "点开"))
+        XCTAssertFalse(E.sameWords("two words", "twowords"))
+        XCTAssertFalse(E.sameWords("", "三点"))
+        XCTAssertFalse(E.sameWords("\n", " "))
+    }
+
+    func testWalkingThereWithTheArrows() throws {
+        let t = "明天😀三点开会。"                                       // the emoji is two units and one press
+        let k = try XCTUnwrap(E.arrows(in: t, cursor: 9, to: (t as NSString).range(of: "三点")))
+        XCTAssertEqual([k.move, k.select], [-3, 2])
+        let f = try XCTUnwrap(E.arrows(in: t, cursor: 0, to: (t as NSString).range(of: "三点")))
+        XCTAssertEqual([f.move, f.select], [5, 2])
+        XCTAssertNil(E.arrows(in: String(repeating: "a", count: 500), cursor: 500, to: NSRange(location: 0, length: 2)))
+    }
 }

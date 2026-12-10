@@ -83,6 +83,19 @@ final class DictationField {
         return FileManager.default.fileExists(atPath: u.appendingPathComponent("Contents/Frameworks/Electron Framework.framework").path)
     }
 
+    /// Test builds: the text box called `label` in the app `pid`, wherever the focus is (a browser the test started, behind everything).
+    static func labelled(_ label: String, pid: pid_t) -> DictationField? {
+        guard DictationInsert.testMode else { return nil }
+        func look(_ e: AXUIElement, _ depth: Int) -> AXUIElement? {
+            if string(e, kAXRoleAttribute) == kAXTextAreaRole, string(e, kAXDescriptionAttribute) == label { return e }
+            var v: CFTypeRef?
+            guard depth < 40, AXUIElementCopyAttributeValue(e, kAXChildrenAttribute as CFString, &v) == .success else { return nil }
+            for c in v as? [AXUIElement] ?? [] { if let f = look(c, depth + 1) { return f } }
+            return nil
+        }
+        return look(AXUIElementCreateApplication(pid), 0).map { DictationField(element: $0, textView: nil, app: label, pid: pid) }
+    }
+
     /// The focused element has a text value (a field), not just a window or a web area around one.
     var readable: Bool { textView != nil || element.map { DictationField.string($0, kAXValueAttribute) != nil } ?? false }
 
@@ -92,31 +105,121 @@ final class DictationField {
     }
 
     /// The whole value and the selection (UTF-16), or nil when the field doesn't expose them.
-    func read() -> (text: String, selection: NSRange)? {
-        if let tv = textView { return (tv.string, tv.selectedRange()) }
+    /// `selection` is in `text`, also where the field counts otherwise (`positions`).
+    func read() -> (text: String, selection: NSRange)? { counted().map { ($0.text, $0.selection) } }
+
+    private func counted() -> (text: String, selection: NSRange, positions: FieldPositions?)? {
+        if let tv = textView { return (tv.string, tv.selectedRange(), nil) }
         guard let el = element else { return nil }
         guard let text = DictationField.string(el, kAXValueAttribute) else { return nil }
-        var v: CFTypeRef?
-        var range = CFRange(location: (text as NSString).length, length: 0)
-        if AXUIElementCopyAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, &v) == .success, let val = v,
-           CFGetTypeID(val) == AXValueGetTypeID() {
-            AXValueGetValue(val as! AXValue, .cfRange, &range)   // swiftlint:disable:this force_cast
-        }
-        return (text, NSRange(location: range.location, length: range.length))
+        let p = positions(text), s = selection() ?? NSRange(location: (text as NSString).length, length: 0)
+        return (text, p?.inText(s) ?? s, p)
     }
 
-    /// Selects `range` (UTF-16) — reformat-last's replacement; true only when the field then reports that selection.
-    func select(_ range: NSRange) -> Bool {
+    /// What became of a selection asked for: the field says so; it was asked and never said so (it may well have it); it won't be asked.
+    enum Selected { case yes, unsaid, no }
+
+    /// Selects `range` (UTF-16) for a write over it (reformat-last, a voice edit). `done`, on the main queue.
+    /// Chromium takes a selection in its page's own process: it has it within 60 ms (24 of 24) and says so 3–16 ms later when it keeps its
+    /// Accessibility tree fresh. At times it doesn't: then more than half of the selections were never reported within 0.6 s, the one before was.
+    /// Asked the same again every 40 ms, 159 of 160 were (2026-12-10). Reading back once, at once, refused every first edit in Claude, Lark and
+    /// VS Code and left the words selected. Where the field can say which words it has selected, those must be the words of `range`.
+    func select(_ range: NSRange, patience: CFTimeInterval = 0.5, done: @escaping (Selected) -> Void) {
+        guard let was = counted(), NSMaxRange(range) <= (was.text as NSString).length else { return done(.no) }
+        let text = was.text as NSString
+        guard was.selection != range || !has(text.substring(with: range)) else { return done(.yes) }
+        let whole = was.positions?.inField(range) ?? range
+        let short = shortOfTheEnd(range, in: was.text, was.positions)
+        let first = short.map { was.positions?.inField($0) ?? $0 } ?? whole
+        guard ask(first) else { return done(.no) }
+        // another app's field may be slow to answer: not on the main queue
+        let queue = textView == nil ? DispatchQueue.global(qos: .userInitiated) : DispatchQueue.main
+        func wait(_ at: NSRange, _ words: String, askAgain: Bool, until: CFTimeInterval, _ then: @escaping (Selected) -> Void) {
+            var asked = CACurrentMediaTime()
+            func look() {
+                if selection() == at, has(words) { return then(.yes) }
+                let now = CACurrentMediaTime()
+                guard now < until else { return then(.unsaid) }
+                if askAgain, now - asked > 0.04, textView == nil { _ = ask(at); asked = now }
+                queue.asyncAfter(deadline: .now() + 0.005, execute: look)
+            }
+            queue.async(execute: look)
+        }
+        let finish = { (r: Selected) in DispatchQueue.main.async { done(r) } }
+        wait(first, text.substring(with: short ?? range), askAgain: true, until: CACurrentMediaTime() + patience) { r in
+            guard short != nil else { return finish(r) }
+            // once, and only after the rest is there: one press more would reach into the next paragraph, and the field couldn't tell
+            DictationInsert.press(kVK_RightArrow, range.length == 0 ? [] : .maskShift)
+            wait(whole, text.substring(with: range), askAgain: false, until: CACurrentMediaTime() + 0.25, finish)
+        }
+    }
+
+    /// The cursor (or a selection) put somewhere, unchecked: back where it was after a write that can't be done.
+    func put(cursor range: NSRange) {
+        guard let now = counted() else { return }
+        let short = shortOfTheEnd(range, in: now.text, now.positions)
+        guard ask(now.positions?.inField(short ?? range) ?? range), short != nil else { return }
+        usleep(20_000)
+        DictationInsert.press(kVK_RightArrow, range.length == 0 ? [] : .maskShift)
+    }
+
+    /// At the end of a paragraph one place is, as a web page counts, also the start of the next, and the next is where it goes: a paste over the
+    /// last words of a paragraph would join the two. So: one character short of it, then the arrow key, which stays in the paragraph. nil: not there.
+    private func shortOfTheEnd(_ range: NSRange, in text: String, _ p: FieldPositions?) -> NSRange? {
+        guard let p = p, NSMaxRange(range) > 0, p.endsParagraph(NSMaxRange(range)) else { return nil }
+        let last = (text as NSString).rangeOfComposedCharacterSequence(at: NSMaxRange(range) - 1).location
+        let start = range.length == 0 ? last : min(range.location, last)
+        return NSRange(location: start, length: last - start)
+    }
+
+    /// The words selected are `words`, as far as the field can say. Breaks between paragraphs are told in its own way.
+    private func has(_ words: String) -> Bool {
+        guard let el = element, let s = DictationField.string(el, kAXSelectedTextAttribute) else { return true }
+        return DictationEditTarget.sameWords(s, words)
+    }
+
+    /// Test builds: the test pad takes a selection this much later, as a web page does (`BLURT_TEST_SELECT_LAG`, milliseconds).
+    private static let testLag = DictationInsert.testMode ? Double(ProcessInfo.processInfo.environment["BLURT_TEST_SELECT_LAG"] ?? "") ?? 0 : 0
+
+    private func ask(_ range: NSRange) -> Bool {
         if let tv = textView {
             guard NSMaxRange(range) <= (tv.string as NSString).length else { return false }
-            tv.setSelectedRange(range)
-            return tv.selectedRange() == range
+            guard DictationField.testLag > 0 else { tv.setSelectedRange(range); return true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + DictationField.testLag / 1000) { tv.setSelectedRange(range) }
+            return true
         }
         guard let el = element else { return false }
         var cf = CFRange(location: range.location, length: range.length)
-        guard let v = AXValueCreate(.cfRange, &cf),
-              AXUIElementSetAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, v) == .success else { return false }
-        return read()?.selection == range
+        guard let v = AXValueCreate(.cfRange, &cf) else { return false }
+        return AXUIElementSetAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, v) == .success
+    }
+
+    /// The selection as the field counts it.
+    private func selection() -> NSRange? {
+        if let tv = textView { return tv.selectedRange() }
+        var v: CFTypeRef?
+        var range = CFRange()
+        guard let el = element, AXUIElementCopyAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, &v) == .success, let val = v,
+              CFGetTypeID(val) == AXValueGetTypeID(), AXValueGetValue(val as! AXValue, .cfRange, &range) else { return nil }   // swiftlint:disable:this force_cast
+        return NSRange(location: range.location, length: range.length)
+    }
+
+    /// How the field counts, when that isn't as `text` does (FieldPositions). Only a text of several lines can differ.
+    private func positions(_ text: String) -> FieldPositions? {
+        guard let el = element, text.contains(where: \.isNewline) else { return nil }
+        func at(_ n: Int) -> String? {
+            var cf = CFRange(location: 0, length: n), out: CFTypeRef?
+            guard let v = AXValueCreate(.cfRange, &cf),
+                  AXUIElementCopyParameterizedAttributeValue(el, kAXStringForRangeParameterizedAttribute as CFString, v, &out) == .success else { return nil }
+            return out as? String
+        }
+        let n = (text as NSString).length
+        if let all = at(n) { return all == text ? nil : FieldPositions(text: text, own: all) }
+        // longer than the field counts: the longest it has
+        guard at(1) != nil else { return nil }
+        var lo = 1, hi = n
+        while lo + 1 < hi { let m = (lo + hi) / 2; if at(m) != nil { lo = m } else { hi = m } }
+        return at(lo).flatMap { FieldPositions(text: text, own: $0) }
     }
 
     /// Where the caret is (global Cocoa points), for the live transcript to stay off it: the selection's bounds, else

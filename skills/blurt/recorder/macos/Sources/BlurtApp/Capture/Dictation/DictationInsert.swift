@@ -315,13 +315,15 @@ enum DictationInsert {
     /// test pad's text view; another app's field through Accessibility, read back to be sure), then the same paste as
     /// a dictation. `done(false)`: the field isn't focused any more or wouldn't take the selection (the caller copies).
     static func replace(_ text: String, in field: DictationField, range: NSRange, done: @escaping (Bool) -> Void) {
-        guard field.isFocused(), field.select(range) else {
-            emit(["event": "dictation_replace", "result": "refused"])
-            return done(false)
-        }
-        insert(text) { r in
-            emit(["event": "dictation_replace", "result": r.rawValue])
-            done(r == .pasted)
+        selected(range, in: field) { ok in
+            guard ok else {
+                emit(["event": "dictation_replace", "result": "refused"])
+                return done(false)
+            }
+            insert(text) { r in
+                emit(["event": "dictation_replace", "result": r.rawValue])
+                done(r == .pasted)
+            }
         }
     }
 
@@ -333,9 +335,52 @@ enum DictationInsert {
     /// `replace`, where the new text may be nothing: the range goes.
     static func overwrite(_ text: String, in field: DictationField, range: NSRange, done: @escaping (Bool) -> Void) {
         guard text.isEmpty, range.length > 0 else { return replace(text, in: field, range: range, done: done) }
-        guard field.isFocused(), field.select(range) else { return done(false) }
-        deleteBack(1)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { done(true) }
+        selected(range, in: field) { ok in
+            guard ok else { return done(false) }
+            deleteBack(1)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { done(true) }
+        }
+    }
+
+    /// `range` selected in `field`, and the keyboard still going there. Where the field doesn't say so, a ⌘C does: what it copies must be those
+    /// words. Where it can't be asked at all, the arrow keys go there as a hand would, and the ⌘C says whether they arrived. Neither: the
+    /// cursor goes back, so a key typed next takes nothing with it.
+    private static func selected(_ range: NSRange, in field: DictationField, done: @escaping (Bool) -> Void) {
+        guard field.isFocused(), let was = field.read(), NSMaxRange(range) <= (was.text as NSString).length else { return done(false) }
+        let ns = was.text as NSString, words = ns.substring(with: range)
+        // a code editor copies the whole line when nothing is selected: that could be just these words
+        let canCopy = !testMode && range.length > 0
+            && DictationAppCategory.of(bundle: NSWorkspace.shared.frontmostApplication?.bundleIdentifier) != .code
+        let refuse = { (why: String) in
+            emit(["event": "dictation_select", "result": why])
+            field.put(cursor: was.selection)
+            done(false)
+        }
+        let check = { (how: String, otherwise: @escaping () -> Void) in
+            hold()
+            copied { t in
+                release(ours: pasteboard.changeCount)
+                guard let t = t, DictationEditTarget.sameWords(t, words), field.isFocused() else { return otherwise() }
+                emit(["event": "dictation_select", "result": how])
+                done(true)
+            }
+        }
+        field.select(range) { r in
+            guard field.isFocused() else { return done(false) }
+            switch r {
+            case .yes: done(true)
+            case .unsaid where canCopy: check("copied") { refuse("other_words") }
+            case .no where canCopy && was.selection.length == 0:
+                guard let k = DictationEditTarget.arrows(in: was.text, cursor: was.selection.location, to: range) else { return refuse("far") }
+                DispatchQueue.global(qos: .userInitiated).async {
+                    for _ in 0..<abs(k.move) { press(k.move < 0 ? kVK_LeftArrow : kVK_RightArrow); usleep(3_000) }
+                    for _ in 0..<k.select { press(kVK_LeftArrow, .maskShift); usleep(3_000) }
+                    usleep(40_000)
+                    DispatchQueue.main.async { check("arrows") { press(kVK_RightArrow); refuse("not_arrived") } }
+                }
+            default: refuse("refused")
+            }
+        }
     }
 
     /// Takes back the `deleting` characters before the cursor and types `typing` there.
@@ -404,7 +449,7 @@ enum DictationInsert {
 
     /// One key of ours, marked so the listener doesn't take it for the user's (DictationKeys.fromPhone).
     static func press(_ key: Int, _ flags: CGEventFlags = []) {
-        guard !testMode else { return }          // a test build never posts an event
+        guard !testMode else { return emit(["event": "dictation_test_press", "key": key, "shift": flags.contains(.maskShift)]) }   // never posts one
         let src = CGEventSource(stateID: .hidSystemState)
         for down in [true, false] {
             let e = CGEvent(keyboardEventSource: src, virtualKey: CGKeyCode(key), keyDown: down)
