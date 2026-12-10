@@ -195,6 +195,7 @@ each platform reads and presses in `insert_win.rs` / `insert_linux.rs`. Alt+Shif
   editing isn't available in this app.
 - **A terminal** is known by its program, or by what has the focus (Windows: the console's window class; Linux: AT-SPI's terminal role). The last dictation is
   taken back only when the screen shows it, or where the screen can't be read, in the terminals known to take Blurt's paste.
+  The dictations right before it count too when no key or click came between them (2026-12-10, as on the Mac), up to 400 characters in all.
 - **Clicks** are listened for only while a take, an edit or a dictation that could still be taken back needs to know of one (Windows: a mouse hook; Linux: the
   pointer devices).
 - **Linux without access to the keyboard devices** (the portal's shortcuts only) can't know of keys typed since. The last dictation is never taken back there,

@@ -183,6 +183,8 @@ impl PreviewKeys {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Typed {
     pub text: String,
+    /// what the dictations right before it put in, with nothing typed in between: "several takes, then one edit", also in a terminal
+    pub earlier: String,
     /// the window it went into (`front_key`)
     pub front: String,
     /// `touches` when it went in
@@ -192,6 +194,21 @@ pub struct Typed {
 }
 
 impl Typed {
+    /// It went in right after `before`: the same window, and no key or click between the two.
+    pub fn after(mut self, before: Option<&Typed>) -> Typed {
+        if let Some(b) = before.filter(|b| self.landed && b.landed && b.front == self.front && b.touches == self.touches) {
+            self.earlier = format!("{}{}", b.earlier, b.text);
+        }
+        self
+    }
+
+    /// Everything an edit in a place that can't be read may take back: the run of dictations while Backspace is safe over all of it, else
+    /// the last one.
+    pub fn reads(&self) -> String {
+        let all = format!("{}{}", self.earlier, self.text);
+        if can_retype(&all) { all } else { self.text.clone() }
+    }
+
     /// It can be taken back: the same window in front, nothing typed or clicked since, and a listener that would know.
     pub fn usable(&self, front: &str, hears: bool) -> bool {
         hears && self.landed && self.front == front && self.touches == touches() && can_retype(&self.text)
@@ -256,7 +273,7 @@ pub struct Scene<'a> {
     pub keys: bool,
     pub focus: Focus,
     /// the last dictation when it is `usable`, when it went into this window, and whether there is one at all
-    pub typed: Option<&'a str>,
+    pub typed: Option<&'a Typed>,
     pub said: Option<&'a str>,
     pub dictated: bool,
 }
@@ -270,8 +287,12 @@ pub enum Where {
     No(&'static str),
 }
 
-fn last_insertion(text: &str) -> Target {
-    Target { kind: Kind::LastInsertion, text: text.to_string(), ..Target::default() }
+fn last_insertion(t: &Typed) -> Target {
+    let text = t.reads();
+    if text == t.text {
+        return Target { kind: Kind::LastInsertion, text, ..Target::default() };
+    }
+    Target { kind: Kind::BeforeCursor, text, just_said: t.text.clone(), ..Target::default() }
 }
 
 /// The rules of docs/design/voice-edit.md §Fields that can't be read.
@@ -547,6 +568,9 @@ mod tests {
     fn scene(focus: Focus) -> Scene<'static> {
         Scene { terminal: false, code: false, known: false, keys: true, focus, typed: None, said: None, dictated: false }
     }
+    fn typed(text: &str) -> Typed {
+        Typed { text: text.into(), earlier: String::new(), front: "1:0".into(), touches: 0, landed: true }
+    }
     fn field(text: &str) -> Focus {
         Focus::Field { text: text.into(), sel_start: units(text), sel_len: 0 }
     }
@@ -579,7 +603,8 @@ mod tests {
         assert_eq!((t.text.as_str(), t.just_said.as_str()), ("Hi Tom. See you.", "See you."));
         assert_eq!(locate(&scene(field(" \n"))), Where::No("nothing_here"));
         // a terminal inside an editor reads blank though words just went in
-        let s = Scene { typed: Some("git status"), said: Some("git status"), dictated: true, ..scene(field("")) };
+        let t = typed("git status");
+        let s = Scene { typed: Some(&t), said: Some("git status"), dictated: true, ..scene(field("")) };
         assert!(matches!(locate(&s), Where::At(Place::Typed, t) if t.text == "git status" && t.kind == Kind::LastInsertion));
         let long = Focus::Field { text: "a".repeat(6001), sel_start: 0, sel_len: 6001 };
         assert_eq!(locate(&scene(long)), Where::No("too_long"));
@@ -594,7 +619,8 @@ mod tests {
             let t = Scene { terminal: true, dictated: true, said: Some("ls"), ..scene(focus.clone()) };
             assert_eq!(locate(&t), Where::No("terminal"), "something was typed since");
             assert!(!nothing_here(&t));
-            let t = Scene { terminal: true, dictated: true, typed: Some("ls"), ..scene(focus) };
+            let ls = typed("ls");
+            let t = Scene { terminal: true, dictated: true, typed: Some(&ls), ..scene(focus) };
             assert!(matches!(locate(&t), Where::At(Place::Typed, _)));
         }
     }
@@ -627,7 +653,8 @@ mod tests {
             if t.kind == Kind::BeforeCursor && t.just_said == "明天见。"));
         assert_eq!(copied(Some(("a".repeat(6001), false)), &s), Where::No("too_long"));
         assert_eq!(copied(None, &s), Where::No("unreadable"));
-        let s = Scene { typed: Some("明天见。"), ..s };
+        let t = typed("明天见。");
+        let s = Scene { typed: Some(&t), ..s };
         assert!(matches!(copied(None, &s), Where::At(Place::Typed, _)));
     }
 
@@ -735,9 +762,31 @@ mod tests {
         assert!(!shows("anything", " "));
     }
 
+    /// Dictated one after another into a terminal, then one edit: all of it is what the instruction is about.
+    #[test]
+    fn several_dictations_in_a_row() {
+        let a = typed("明天三点开会。");
+        let b = typed("地点在三楼。").after(Some(&a));
+        let c = typed("带上电脑。").after(Some(&b));
+        assert_eq!(c.reads(), "明天三点开会。地点在三楼。带上电脑。");
+        let s = Scene { terminal: true, dictated: true, typed: Some(&c), ..scene(Focus::Closed) };
+        assert!(matches!(locate(&s), Where::At(Place::Typed, t)
+            if t.kind == Kind::BeforeCursor && t.text == c.reads() && t.just_said == "带上电脑。"));
+        let s = Scene { typed: Some(&a), ..s };
+        assert!(matches!(locate(&s), Where::At(Place::Typed, t) if t.kind == Kind::LastInsertion && t.text == a.text));
+        // a key or a click between them, another window, a paste that may have gone nowhere: only the last one
+        for before in [Typed { touches: 9, ..a.clone() }, Typed { front: "2:0".into(), ..a.clone() }, Typed { landed: false, ..a.clone() }] {
+            assert_eq!(typed("地点在三楼。").after(Some(&before)).reads(), "地点在三楼。");
+        }
+        // more than Backspace should take back: only the last one
+        let long = typed(&"长".repeat(400));
+        let end = typed(&"句".repeat(300)).after(Some(&long));
+        assert_eq!(end.reads(), end.text);
+    }
+
     #[test]
     fn a_key_or_a_click_ends_what_was_known() {
-        let t = Typed { text: "你好".into(), front: "1:0".into(), touches: touches(), landed: true };
+        let t = Typed { touches: touches(), ..typed("你好") };
         assert!(t.usable("1:0", true));
         assert!(!t.usable("2:0", true), "another window");
         assert!(!t.usable("1:0", false), "nobody listens");

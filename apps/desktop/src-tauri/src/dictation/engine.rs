@@ -3132,6 +3132,7 @@ fn deliver(app: &AppHandle, d: Done) -> Delivered {
     }
     let typed = now.as_ref().filter(|_| result == "pasted" && !no_field && !remote).map(|f| super::edit::Typed {
         text: text.clone(),
+        earlier: String::new(),
         front: key,
         touches,
         landed: !ours && !sent.get() && edit::landed(f, seen.is_some(), &text),

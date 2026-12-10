@@ -205,7 +205,7 @@ impl Edits {
 
     /// A take was typed, or couldn't be (None): what "the sentence I just said" is from now on.
     pub(super) fn dictated(&mut self, typed: Option<Typed>) {
-        self.typed = typed;
+        self.typed = typed.map(|t| t.after(self.typed.as_ref()));
         self.last = None;
     }
 }
@@ -654,7 +654,11 @@ impl Engine {
             Err(why) => self.edit_failed(fail(why), phone),
             Ok(()) => {
                 *LAST.lock().unwrap() = None; // reformat's versions are of the words before the edit
-                let now = just_said(&e.target, e.answer.start, &e.answer.result);
+                // at the cursor: everything the edit took back and typed again, so Undo finds it
+                let now = match e.place {
+                    Place::Typed => Some(e.answer.result.clone()).filter(|t| !t.is_empty()),
+                    _ => just_said(&e.target, e.answer.start, &e.answer.result),
+                };
                 self.follow(&e, now);
                 // taking a paste over a selection back is the app's own undo: only where Blurt would know of a key since
                 let undo = (!matches!(e.place, Place::Selected { .. }) || ins::hears_keys()).then_some(e.place != Place::Typed);
@@ -670,6 +674,7 @@ impl Engine {
     fn follow(&mut self, e: &Edit, text: Option<String>) {
         self.edits.typed = text.map(|text| Typed {
             text,
+            earlier: String::new(),
             front: e.front.clone(),
             touches: e.touches,
             // after a change inside a field the cursor is where the change was, not after the last dictation
@@ -693,6 +698,7 @@ impl Engine {
             return ended(EditOutcome::Failed, e.phone, 0, None, Some("undo_changed"));
         }
         match e.target.kind {
+            _ if e.place == Place::Typed => self.follow(&e, Some(e.target.text.clone())),
             Kind::LastInsertion => self.follow(&e, Some(e.target.text.clone())),
             _ if !e.target.just_said.is_empty() => self.follow(&e, Some(e.target.just_said.clone())),
             _ => {}
@@ -761,7 +767,7 @@ impl Look {
             known: matches!(apps::category(exe), apps::Category::Chat | apps::Category::Mail | apps::Category::Notes),
             keys: self.keys,
             focus: self.focus.clone(),
-            typed: typed.filter(|t| t.usable(&self.key, self.hears)).map(|t| t.text.as_str()),
+            typed: typed.filter(|t| t.usable(&self.key, self.hears)),
             said: typed.filter(|t| t.front == self.key).map(|t| t.text.as_str()),
             dictated: typed.is_some(),
         }
@@ -906,7 +912,7 @@ fn put(e: &mut Edit, typed: Option<&Typed>, undo: bool, in_: &mut dyn FnMut()) -
             }
         }
         Place::Typed => {
-            if !typed.is_some_and(|t| t.usable(&key, ins::hears_keys()) && t.text == *tail) {
+            if !typed.is_some_and(|t| t.usable(&key, ins::hears_keys()) && (t.reads() == *tail || t.text == *tail)) {
                 return Err("changed");
             }
             let Some((back, typing)) = rules::retype(tail, whole).filter(|_| keys) else { return Err("refused") };
