@@ -403,6 +403,7 @@ async fn follow_focus() -> zbus::Result<()> {
         .member("StateChanged")?
         .build();
     let mut stream = zbus::MessageStream::for_match_rule(rule, &conn, Some(64)).await?;
+    let mut field: Option<Focus> = None; // the last one with text
     while let Some(Ok(msg)) = stream.next().await {
         let h = msg.header();
         let (Some(sender), Some(path)) = (h.sender().map(|s| s.to_string()), h.path().map(|p| OwnedObjectPath::from(p.clone()))) else {
@@ -420,6 +421,25 @@ async fn follow_focus() -> zbus::Result<()> {
         if let Some(f) = describe(&conn, &sender, path).await {
             // gnome-shell's own focus (the panel, Alt+Tab's switcher) passes through on the way: not an app
             if exe_of(f.pid) != "gnome-shell" {
+                let inner = match &field {
+                    Some(t) if !f.text && t.bus != f.bus && holds(&conn, &f, t).await => Some(t.clone()),
+                    _ => None,
+                };
+                if inner.is_none() && !f.text {
+                    // not known yet (the page was there first): looked for on the side, the next focus doesn't wait for it
+                    let (conn, f) = (conn.clone(), f.clone());
+                    tokio::spawn(async move {
+                        let Ok(Some(t)) = tokio::time::timeout(Duration::from_secs(2), page_field(&conn, &f)).await else { return };
+                        let mut now = FOCUS.lock().unwrap();
+                        if now.as_ref().is_some_and(|n| n.bus == f.bus && n.path == f.path) {
+                            *now = Some(t);
+                        }
+                    });
+                }
+                let f = inner.unwrap_or(f);
+                if f.text {
+                    field = Some(f.clone());
+                }
                 *FOCUS.lock().unwrap() = Some(f);
             }
         }
@@ -447,18 +467,91 @@ async fn prop_i32(conn: &zbus::Connection, bus: &str, path: &OwnedObjectPath, if
     i32::try_from(v).ok()
 }
 
+async fn states_of(conn: &zbus::Connection, bus: &str, path: &OwnedObjectPath) -> Option<u64> {
+    let st: Vec<u32> = call(conn, bus, path, "org.a11y.atspi.Accessible", "GetState", &()).await?;
+    Some(st.first().copied().unwrap_or(0) as u64 | (st.get(1).copied().unwrap_or(0) as u64) << 32)
+}
+
+/// `view` has the focus and `t`, a field of another process's, has it inside: a web page in a GTK app (GNOME Web, Evolution). Back in its
+/// window, only the view says so again; the page's own field is where it was and says nothing (2026-12-11).
+async fn holds(conn: &zbus::Connection, view: &Focus, t: &Focus) -> bool {
+    if states_of(conn, &t.bus, &t.path).await.unwrap_or(0) & (1 << STATE_FOCUSED) == 0 {
+        return false;
+    }
+    let (mut bus, mut path) = (t.bus.clone(), t.path.clone());
+    for _ in 0..40 {
+        let v: Option<OwnedValue> = call(conn, &bus, &path, "org.freedesktop.DBus.Properties", "Get", &("org.a11y.atspi.Accessible", "Parent")).await;
+        let Some((b, p)) = v.and_then(|v| <(String, OwnedObjectPath)>::try_from(v).ok()) else { return false };
+        if b == view.bus && p == view.path {
+            return true;
+        }
+        if p.as_str() == "/org/a11y/atspi/null" {
+            return false;
+        }
+        (bus, path) = (b, p);
+    }
+    false
+}
+
+/// The field with the focus in the page `view` shows; None: it shows none (what it holds is its own process's).
+async fn page_field(conn: &zbus::Connection, view: &Focus) -> Option<Focus> {
+    let (mut bus, mut path) = (view.bus.clone(), view.path.clone());
+    for _ in 0..8 {
+        if bus != view.bus {
+            break;
+        }
+        // a view holds its page alone, a few boxes down
+        (bus, path) = children(conn, &bus, &path).await.into_iter().next()?;
+    }
+    if bus == view.bus {
+        return None;
+    }
+    let mut todo = std::collections::VecDeque::from([(bus, path)]);
+    for _ in 0..1500 {
+        let (b, p) = todo.pop_front()?;
+        if states_of(conn, &b, &p).await.unwrap_or(0) & (1 << STATE_FOCUSED) != 0 {
+            if let Some(f) = describe(conn, &b, p.clone()).await.filter(|f| f.text && f.states & (1 << STATE_EDITABLE) != 0) {
+                return Some(f);
+            }
+        }
+        todo.extend(children(conn, &b, &p).await);
+    }
+    None
+}
+
+async fn children(conn: &zbus::Connection, bus: &str, path: &OwnedObjectPath) -> Vec<(String, OwnedObjectPath)> {
+    call(conn, bus, path, "org.a11y.atspi.Accessible", "GetChildren", &()).await.unwrap_or_default()
+}
+
 async fn describe(conn: &zbus::Connection, bus: &str, path: OwnedObjectPath) -> Option<Focus> {
     let role: u32 = call(conn, bus, &path, "org.a11y.atspi.Accessible", "GetRole", &()).await?;
-    let st: Vec<u32> = call(conn, bus, &path, "org.a11y.atspi.Accessible", "GetState", &()).await.unwrap_or_default();
-    let states = st.first().copied().unwrap_or(0) as u64 | (st.get(1).copied().unwrap_or(0) as u64) << 32;
+    let states = states_of(conn, bus, &path).await.unwrap_or(0);
     let ifs: Vec<String> = call(conn, bus, &path, "org.a11y.atspi.Accessible", "GetInterfaces", &()).await.unwrap_or_default();
     let dbus = OwnedObjectPath::try_from("/org/freedesktop/DBus").ok()?;
     let pid: u32 = call(conn, "org.freedesktop.DBus", &dbus, "org.freedesktop.DBus", "GetConnectionUnixProcessID", &(bus,)).await.unwrap_or(0);
+    let pid = app_of(pid);
     Some(Focus { bus: bus.to_string(), path, pid, role, states, text: ifs.iter().any(|i| i == "org.a11y.atspi.Text") })
 }
 
 fn focused() -> Option<Focus> {
     FOCUS.lock().unwrap().clone()
+}
+
+/// A web page in a GTK app speaks through a proxy of the app's (WebKitGTK's sandbox): the app is the one that started it.
+fn app_of(pid: u32) -> u32 {
+    let mut p = pid;
+    for _ in 0..5 {
+        match exe_of(p).as_str() {
+            "xdg-dbus-proxy" | "bwrap" => {}
+            "" | "systemd" | "init" | "flatpak" | "flatpak-portal" => return pid, // not its own: a Flatpak's
+            _ => return p,
+        }
+        let stat = std::fs::read_to_string(format!("/proc/{p}/stat")).unwrap_or_default();
+        // "pid (name) state parent": the name may hold spaces
+        let Some(up) = stat.rsplit(')').next().and_then(|r| r.split_whitespace().nth(1)?.parse().ok()) else { return pid };
+        p = up;
+    }
+    pid
 }
 
 /// The executable's file name of a process (`/proc/<pid>/exe`, else its `comm`).
@@ -572,7 +665,10 @@ fn chars_of(s: &str, units: usize) -> usize {
 pub fn focus_read(read_text: bool) -> Option<FocusRead> {
     let f = focused()?;
     let password = f.role == ROLE_PASSWORD_TEXT;
-    let editable = f.states & (1 << STATE_EDITABLE) != 0;
+    // asked now, not as it was when the focus came: GNOME's editor has its page read-only while it loads a draft (2026-12-11)
+    let (bus, path) = (f.bus.clone(), f.path.clone());
+    let now = block(Duration::from_millis(700), async move { states_of(A11Y.get()?, &bus, &path).await }).flatten();
+    let editable = now.unwrap_or(f.states) & (1 << STATE_EDITABLE) != 0;
     let mut out = FocusRead {
         pid: f.pid,
         password,
