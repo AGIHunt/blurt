@@ -851,6 +851,8 @@
   "phone.remove.detail": "移除后，该设备需重新扫码才能连接。",
   "phone.service": "允许在锁屏和登录界面连接",
   "phone.service.detail": "也适用于“Windows 安全中心”提示和以管理员身份运行的应用。将安装一个 Windows 服务，需要管理员允许。",
+  "phone.service.old": "远程控制服务需要更新。",
+  "phone.service.update": "更新…",
   "phone.service.failed": "无法更改 Windows 服务。请重启本机后再试。",
   "phone.stay_awake": "保持本机唤醒",
   "phone.stay_awake.laptop": "接通电源时本机不会自动睡眠。",

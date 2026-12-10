@@ -232,7 +232,16 @@ each platform reads and presses in `insert_win.rs` / `insert_linux.rs`. Alt+Shif
 - A take said while an edit is at work waits for it. When everything was selected to read the text and a rewrite comes with such a take waiting, the rewrite is
   copied instead of shown: the take would be typed over all of it.
 
-Not run on a real Windows or Linux machine yet (2026-12-10): type-checked for both, the rules tested.
+**Run on real machines, 2026-12-11** (Windows Server 2022; Ubuntu 26.04 with GNOME on Wayland; a recorded voice as the microphone, a service of our own that answers by
+rule). Right at the first try, each with two dictations and three edits or the other way round: Notepad, a page's textarea and rich text in Edge, the console; GNOME's text
+editor, the same two pages in GNOME Web (three runs), a textarea in Firefox, the Ptyxis terminal. What it took:
+
+- **Edge counts a bullet and an @mention as characters that aren't in the text**, so after a list every place was off and nothing was written. Each end of the selection
+  is now moved by what its text is short of, until it isn't (`settle`, `span_range`); dictation's reformat uses the same.
+- **GNOME's editor has its page read-only while it loads a draft.** The focus comes at that moment, and what it said then was kept: no edit there. Asked anew each time.
+- **A page in a GTK app** (GNOME Web) says nothing when its window gets the focus back: only the view around it does. The field is looked for inside it
+  (`holds`, `page_field`), and the app is named, not the proxy its page speaks through (`app_of`).
+- Not run: Firefox's rich text (it gives each paragraph as an object of its own, no text in one piece), WeChat, the API of a real model there.
 
 ## Words
 

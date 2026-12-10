@@ -102,6 +102,7 @@ pub fn start(app: &AppHandle) {
         h.test_no_direct(true);
     }
     let _ = HOST.set(h);
+    std::thread::spawn(service_recheck);
     // 保持可连接 on a laptop holds only while plugged in: look at the power source once a minute
     std::thread::spawn(|| loop {
         std::thread::sleep(std::time::Duration::from_secs(60));
@@ -219,6 +220,8 @@ pub struct RemoteStatus {
     battery: bool,
     /// Windows: the system service is on (null elsewhere)
     service: Option<bool>,
+    /// … and is an older one than this Blurt brings: an update of Blurt can't replace it without an administrator
+    service_old: bool,
     can_control: bool,
     problem: Option<String>,
     /// "ok", "blocked" (Windows Defender Firewall keeps phones out on this network: `remote_allow_firewall`) or "unknown"
@@ -349,6 +352,7 @@ fn to_ui(s: &Status) -> RemoteStatus {
         stay_awake: s.stay_awake,
         battery: s.battery,
         service: if cfg!(windows) { Some(service_on()) } else { None },
+        service_old: SERVICE_OLD.load(std::sync::atomic::Ordering::SeqCst),
         can_control: s.can_control,
         problem: s.problem.as_ref().map(problem),
         firewall: firewall::state(),
@@ -518,6 +522,7 @@ pub async fn remote_set_service(app: AppHandle, on: bool) -> Result<RemoteStatus
         if code != 0 {
             return Err(format!("exit {code}"));
         }
+        let _ = tauri::async_runtime::spawn_blocking(service_recheck).await;
         // the agent comes up a moment after the service starts
         let mut proxy = None;
         for _ in 0..30 {
@@ -545,6 +550,19 @@ pub async fn remote_set_service(app: AppHandle, on: bool) -> Result<RemoteStatus
     {
         let _ = (app, on);
         Err("Windows only".into())
+    }
+}
+
+static SERVICE_OLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether the system service needs replacing: asked at launch and after the switch. Blocking.
+fn service_recheck() {
+    #[cfg(windows)]
+    {
+        let old = service_on() && blurt_remote::platform::windows::service::outdated();
+        if SERVICE_OLD.swap(old, std::sync::atomic::Ordering::SeqCst) != old {
+            emit_now();
+        }
     }
 }
 

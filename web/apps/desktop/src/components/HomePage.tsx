@@ -223,6 +223,12 @@ export function HomePage({ status, hotkeys, summary, cardsWaiting, onGo, onRevea
           <button className="pg-small" onClick={() => onGo('phone')}>{t('home.phone.look')}</button>
         </FixLine>
       );
+    if (c === 'phone' && remote?.service && remote.serviceOld)
+      return (
+        <FixLine text={t('phone.service.old')} quiet>
+          <button className="pg-small" onClick={() => onGo('phone')}>{t('home.phone.look')}</button>
+        </FixLine>
+      );
     return null;
   };
 

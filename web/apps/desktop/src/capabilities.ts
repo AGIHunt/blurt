@@ -171,7 +171,7 @@ export function feedDays(entries: FeedEntry[]): { day: number; rows: FeedEntry[]
 export type PhoneHeadline = { kind: 'none' } | { kind: 'not_connected' } | { kind: 'connected'; name: string; viaRelay: boolean; route: RemoteRoute };
 
 /** Something on this computer that stands in a phone's way, each with one fix. */
-export type PhoneProblem = 'control' | 'firewall' | 'listen' | 'relay';
+export type PhoneProblem = 'control' | 'firewall' | 'listen' | 'service' | 'relay';
 export type PhoneTip = 'network' | 'open' | 'vpn' | 'away_none' | 'away_ok' | 'away_go_between';
 
 export function phoneHeadline(r: RemoteStatus): PhoneHeadline {
@@ -188,6 +188,7 @@ export function phoneProblems(r: RemoteStatus): PhoneProblem[] {
   if (!r.canControl && r.devices.length > 0) out.push('control');
   if (r.firewall === 'blocked' && should) out.push('firewall');
   if (should && !r.listening && r.problem) out.push('listen');
+  if (r.service && r.serviceOld) out.push('service');
   if (r.relay.address && r.relay.reachable === false) out.push('relay');
   return out;
 }

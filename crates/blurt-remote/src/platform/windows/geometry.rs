@@ -166,7 +166,7 @@ pub fn output_size(want_w: u32, want_h: u32, sw: u32, sh: u32, longest: Option<u
 }
 
 /// How a monitor turned in Windows' display settings is to be turned to read upright. Desktop Duplication hands over the panel's own
-/// picture, not turned (GDI turns it; Windows.Graphics.Capture too, but not all the way round: capture.rs): DXGI_OUTDUPL_DESC.Rotation says which of these it needs, as
+/// picture, not turned (Windows.Graphics.Capture and GDI turn it): DXGI_OUTDUPL_DESC.Rotation says which of these it needs, as
 /// Microsoft's DesktopDuplication sample applies it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Turn {

@@ -146,3 +146,63 @@ impl Turner {
         Ok(self.out.clone())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ::windows::Win32::Foundation::HMODULE;
+    use ::windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
+
+    /// The draw itself, on Microsoft's software Direct3D (any Windows has it, no monitor needed): every pixel comes from where geometry.rs says.
+    #[test]
+    fn the_gpu_turns_the_picture_as_the_geometry_says() {
+        let (w, h) = (37u32, 23u32);
+        let mut device = None;
+        unsafe {
+            D3D11CreateDevice(None, D3D_DRIVER_TYPE_WARP, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut device), None, None)
+                .unwrap();
+        }
+        let device = device.unwrap();
+        // blue: the column, green: the row
+        let pixels: Vec<u8> = (0..h).flat_map(|y| (0..w).flat_map(move |x| [x as u8 * 5, y as u8 * 9, 200, 255])).collect();
+        let desc = D3D11_TEXTURE2D_DESC {
+            Width: w,
+            Height: h,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Usage: D3D11_USAGE_DEFAULT,
+            BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
+            ..Default::default()
+        };
+        let data = D3D11_SUBRESOURCE_DATA { pSysMem: pixels.as_ptr() as *const _, SysMemPitch: w * 4, SysMemSlicePitch: 0 };
+        let mut panel = None;
+        unsafe { device.CreateTexture2D(&desc, Some(&data), Some(&mut panel)) }.unwrap();
+        let panel = panel.unwrap();
+        for turn in [Turn::Clockwise, Turn::Over, Turn::Anticlockwise] {
+            let t = Turner::new(&device, turn, w, h).unwrap();
+            let up = t.upright(&panel).unwrap();
+            let mut d = D3D11_TEXTURE2D_DESC::default();
+            unsafe { up.GetDesc(&mut d) };
+            assert_eq!((d.Width, d.Height), turn.size(w, h), "{turn:?}");
+            let read = D3D11_TEXTURE2D_DESC { Usage: D3D11_USAGE_STAGING, BindFlags: 0, CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32, ..d };
+            let mut copy = None;
+            unsafe { device.CreateTexture2D(&read, None, Some(&mut copy)) }.unwrap();
+            let copy = copy.unwrap();
+            let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+            unsafe {
+                t.context.CopyResource(&copy, &up);
+                t.context.Map(&copy, 0, D3D11_MAP_READ, 0, Some(&mut m)).unwrap();
+            }
+            for y in 0..d.Height {
+                for x in 0..d.Width {
+                    let got = unsafe { *((m.pData as *const u8).add((y * m.RowPitch + x * 4) as usize) as *const [u8; 4]) };
+                    let (sx, sy) = turn.source(x as i32, y as i32, w as i32, h as i32);
+                    assert_eq!(got, [sx as u8 * 5, sy as u8 * 9, 200, 255], "{turn:?} at {x},{y}");
+                }
+            }
+            unsafe { t.context.Unmap(&copy, 0) };
+        }
+    }
+}

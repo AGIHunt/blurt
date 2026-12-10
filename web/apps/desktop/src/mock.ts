@@ -358,6 +358,7 @@ type MockRemote = {
   stayAwake: boolean;
   battery: boolean;
   service: boolean | null;
+  serviceOld: boolean;
   canControl: boolean;
   problem: string | null;
   firewall: 'ok' | 'blocked' | 'unknown';
@@ -389,7 +390,9 @@ const remote: MockRemote = {
   screenAllowed: true,
   stayAwake: true,
   battery: true,
-  service: param('platform') === 'win' ? false : null,
+  // ?phone=serviceold: the Windows service is older than this Blurt
+  service: param('platform') === 'win' ? phoneStart === 'serviceold' : null,
+  serviceOld: phoneStart === 'serviceold',
   canControl: phoneStart !== 'nocontrol',
   problem: phoneStart === 'problem' ? L('Blurt can’t listen on this network: port 41833 is taken by another app.', '口喷鸡无法在这个网络上监听：端口 41833 已被其他应用占用。') : null,
   firewall: phoneStart === 'firewall' ? 'blocked' : 'ok',
@@ -534,6 +537,7 @@ function mockRemote(cmd: string, a: Record<string, any>): unknown {
       return undefined;
     case 'remote_set_service':
       remote.service = !!a.on;
+      remote.serviceOld = false;
       break;
     case 'remote_set_stay_awake':
       remote.stayAwake = !!a.on;

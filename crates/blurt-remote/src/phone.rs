@@ -672,9 +672,26 @@ impl Phone {
     pub async fn open_udp(&mut self, port: u16, session: u32) -> std::io::Result<()> {
         self.udp_socket(session)?;
         *self.inner.udp_to.lock().unwrap() = Some(mapped(SocketAddr::new(self.host.ip(), port)));
+        // a new socket says "not now" until it has been asked once whether it can be written to: all three went nowhere at times, and there
+        // was no picture until the pointer moved (2026-12-11)
+        let u = self.inner.udp.lock().unwrap().clone();
+        if let Some((u, _)) = u {
+            let _ = tokio::time::timeout(Duration::from_secs(1), u.writable()).await;
+        }
         for _ in 0..3 {
             self.pointer(PointerPacket::Stop).await;
         }
+        // and a few more while nothing has come back: three at once are lost together
+        let (inner, from) = (self.inner.clone(), Instant::now());
+        tokio::spawn(async move {
+            for _ in 0..8 {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+                if inner.closed.load(SeqCst) || *inner.heard_udp.lock().unwrap() > from {
+                    return;
+                }
+                inner.udp_send(Kind::Pointer, &PointerPacket::Stop.encode());
+            }
+        });
         Ok(())
     }
 

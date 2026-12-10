@@ -762,6 +762,8 @@ export interface RemoteStatus {
   battery: boolean;
   /** Windows: the system service (lock and login screens) is on; null elsewhere */
   service: boolean | null;
+  /** it is on and older than this Blurt's: remoteSetService(true) replaces it (one UAC prompt) */
+  serviceOld: boolean;
   /** false: Wayland's Remote Desktop not granted yet, or an elevated window in front on Windows */
   canControl: boolean;
   /** a sentence for the user, localised */

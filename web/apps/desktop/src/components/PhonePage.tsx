@@ -23,6 +23,8 @@ export function PhonePage({ status, onSettings }: { status: AppStatus; onSetting
   const [removing, setRemoving] = useState<Device | null>(null);
   const [checking, setChecking] = useState(false);
   const [allowing, setAllowing] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [updateFailed, setUpdateFailed] = useState(false);
   const addingRef = useRef(false);
   const setAdding = (on: boolean) => {
     addingRef.current = on;
@@ -58,6 +60,17 @@ export function PhonePage({ status, onSettings }: { status: AppStatus; onSetting
               setAllowing(true);
               void apply(api.remoteAllowFirewall()).catch(() => {}).finally(() => setAllowing(false));
             }}>{t('phone.firewall.allow')}</button>
+          </Check>
+        );
+      case 'service':
+        return (
+          <Check key={p} bad title={t('phone.service.old')} detail={t(updateFailed ? 'phone.service.failed' : 'phone.firewall.detail')}>
+            <button className="primary ph-act" disabled={updating} data-testid="phone-service-update" onClick={() => {
+              setUpdating(true);
+              setUpdateFailed(false);
+              // a declined prompt is the user's answer, not a failure
+              void apply(api.remoteSetService(true)).catch((e) => setUpdateFailed(String(e) !== 'declined')).finally(() => setUpdating(false));
+            }}>{t('phone.service.update')}</button>
           </Check>
         );
       case 'listen':

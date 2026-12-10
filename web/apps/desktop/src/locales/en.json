@@ -873,6 +873,8 @@
   "phone.remove.detail": "The device must scan a new code to connect again.",
   "phone.service": "Allow at the lock and login screens",
   "phone.service.detail": "Also works in Windows Security prompts and apps running as administrator. Installs a Windows service with an administrator’s approval.",
+  "phone.service.old": "The remote control service needs an update.",
+  "phone.service.update": "Update…",
   "phone.service.failed": "Couldn’t change the Windows service. Restart this PC and try again.",
   "phone.stay_awake": "Keep this computer awake",
   "phone.stay_awake.laptop": "This computer doesn’t sleep while plugged in.",
