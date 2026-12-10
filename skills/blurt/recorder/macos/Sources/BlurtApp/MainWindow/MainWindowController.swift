@@ -119,6 +119,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             w.appearance = NSAppearance(named: appearance == "dark" ? .darkAqua : .aqua)
         }
 
+        if SettingsTestKeyLook.on {      // screenshots: this window and its sheets as they look in use
+            NotificationCenter.default.addObserver(forName: NSWindow.willBeginSheetNotification, object: w, queue: .main) { [weak w] _ in
+                DispatchQueue.main.async { MainActor.assumeIsolated { if let s = w?.attachedSheet { SettingsTestKeyLook.apply(to: s) } } }
+            }
+        }
+
         let side = NSSplitViewItem(sidebarWithViewController: sidebar)
         // every built-in place's name whole (SidebarController.minimumWidth: 197 pt in English, 190 in Chinese); the
         // detail column gives up what the sidebar takes over 190, so the window's minimum stays 900 pt
@@ -236,6 +242,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         activateApp()
         window?.makeKeyAndOrderFront(nil)
         window?.orderFrontRegardless()
+        if let w = window { SettingsTestKeyLook.apply(to: w) }       // only in a screenshot run
         if model.scope == .dictation { dictation.didShow() }
         shownFullPage?.didShow()
         if window?.firstResponder == nil || window?.firstResponder === window { focusList() }

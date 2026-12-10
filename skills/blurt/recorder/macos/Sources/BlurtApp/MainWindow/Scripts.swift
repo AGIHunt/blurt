@@ -45,18 +45,18 @@ enum Scripts {
 
     /// Runs `script args…` off the main thread; `done` gets stdout (or the error) on the main queue.
     static func run(_ script: String, _ args: [String], stdin: Data? = nil, timeout: TimeInterval = 60,
-                    done: @escaping (Result<Data, Error>) -> Void) {
+                    started: ((Process) -> Void)? = nil, done: @escaping (Result<Data, Error>) -> Void) {
         Task.detached {
             let r: Result<Data, Error>
-            do { r = .success(try await ScriptRunner.shared.run(script, args, stdin: stdin, timeout: timeout)) } catch { r = .failure(error) }
+            do { r = .success(try await ScriptRunner.shared.run(script, args, stdin: stdin, timeout: timeout, started: started)) } catch { r = .failure(error) }
             await MainActor.run { done(r) }
         }
     }
 
     /// run() for the {"ok": …} CLIs: the decoded object, or a Failure carrying the CLI's code.
     static func call(_ script: String, _ args: [String], stdin: Data? = nil, timeout: TimeInterval = 60,
-                     done: @escaping (Result<[String: Any], Failure>) -> Void) {
-        run(script, args, stdin: stdin, timeout: timeout) { r in
+                     started: ((Process) -> Void)? = nil, done: @escaping (Result<[String: Any], Failure>) -> Void) {
+        run(script, args, stdin: stdin, timeout: timeout, started: started) { r in
             switch r {
             case .success(let d):
                 guard let o = json(d), o["ok"] as? Bool == true else {

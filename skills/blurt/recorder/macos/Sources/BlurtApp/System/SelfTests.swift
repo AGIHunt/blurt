@@ -424,6 +424,10 @@ enum SelfTests {
         case "mainreveal":              // mainreveal UID: what blurt://item/<uid> does in the main window
             MainWindowController.shared.reveal(uid: arg)
             out(["scope": MainWindowController.shared.model.scope.key, "selected": MainWindowController.shared.list.selectedIDs])
+        case "mainnewitem": MainWindowController.shared.newItem()       // the New Item sheet
+        case "mainsegments":            // mainsegments [left|right|press N]: the window's first segmented control (NeutralSegments): the key
+                                        // sent to it as first responder, or VoiceOver's press; then what VoiceOver reads of it
+            out(SegmentsView.test(arg, in: MainWindowController.shared.window))
         case "mainclose":               // close the main window (then nothing may reopen it by itself)
             MainWindowController.shared.window?.performClose(nil)
             out(["visible": MainWindowController.shared.window?.isVisible ?? false])

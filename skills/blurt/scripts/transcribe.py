@@ -2983,7 +2983,7 @@ def resolve_backend(a, purpose: str = "batch") -> str:
         # the folder it is in (HF cache snapshot or a ModelScope copy): loaded offline. Whisper got its repo id, and
         # mlx-whisper asked huggingface.co about it on every load (`Fetching 4 files`: +2 s here, longer where the
         # site is slow or blocked) before reading the files it already had
-        p = model_path(m)
+        p = (personal_folder(m["id"]) if purpose == "note" else None) or model_path(m)
         if p:
             a.model = str(p)
     a.model_id = m["id"]
@@ -2993,6 +2993,18 @@ def resolve_backend(a, purpose: str = "batch") -> str:
     if not m.get("local", True) and local_only():
         raise Fail("local-only recognition is on (privacy.local_asr): cloud ASR is not allowed", "privacy")
     return m["backend"]
+
+
+def personal_folder(model_id: str) -> Path | None:
+    """The user's personal model made from `model_id` (personal_model.py; docs/design/personal-model.md), while it is the
+    one in use and the feature is on: what the user says themself is heard with it (dictation, voice notes), a recording with other people in
+    it is not. Anything missing: the stock model, as before."""
+    d = (global_config().get("record") or {}).get("dictation")
+    p = d.get("personal_model") if isinstance(d, dict) else None
+    if not isinstance(p, dict) or not d.get("personal_model_on") or p.get("base") != model_id or not re.fullmatch(r"[a-z0-9]{1,32}", str(p.get("id"))):
+        return None
+    f = MODELS_DIR / "asr" / f"personal-{p['id']}"
+    return f if folder_complete(f) else None
 
 
 def backend_ready(name: str, model_id: str | None = None) -> str | None:
@@ -3759,30 +3771,32 @@ class NoteEngine:
     """The voice-note model, loaded once (in-process `note`, or kept warm by `serve`)."""
 
     def __init__(self):
-        self.backend = self.name = self.model_id = None
+        self.backend = self.name = self.model_id = self.model = None
         self.last = time.time()
 
     def load(self, language: str | None = None, model_id: str | None = None):
         a = argparse.Namespace(backend=None, model=None, model_id=model_id, language=language, prompt=None)
         name = resolve_backend(a, "note")
-        if self.backend is None or a.model_id != self.model_id or (language or None) != getattr(self, "language", None):
-            if self.backend is not None and a.model_id != self.model_id and hasattr(self.backend, "close"):
+        model = a.model
+        other = a.model_id != self.model_id or model != self.model      # another folder too: a personal model
+        if self.backend is None or other or (language or None) != getattr(self, "language", None):
+            if self.backend is not None and other and hasattr(self.backend, "close"):
                 self.backend.close()     # its model goes before the next one loads (a language change keeps it)
             elif self.backend is not None and hasattr(self.backend, "_ex"):
                 self.backend._ex.shutdown(wait=False)   # the same model: only its thread goes
-            loading = SERVING and (self.backend is None or a.model_id != self.model_id)
+            loading = SERVING and (self.backend is None or other)
             if loading:
                 serve_loading(True)
             try:
                 self.backend = make_backend(name, a, "note")
             except BaseException:
-                if a.model_id != self.model_id:
-                    self.backend = self.name = self.model_id = None     # the old model was closed above
+                if other:
+                    self.backend = self.name = self.model_id = self.model = None     # the old model was closed above
                 raise
             finally:
                 if loading:
                     serve_loading(False)
-            self.name, self.model_id, self.language = name, a.model_id, language or None
+            self.name, self.model_id, self.model, self.language = name, a.model_id, model, language or None
         return self
 
     def note(self, wav: Path, language: str | None = None, model_id: str | None = None, vocab=None,

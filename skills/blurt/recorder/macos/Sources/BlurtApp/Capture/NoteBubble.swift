@@ -629,6 +629,14 @@ enum AudioDevices {
 
     static func transport(_ d: AudioDeviceID) -> UInt32? { prop(d, kAudioDevicePropertyTransportType, UInt32(0)) }
 
+    /// Sound comes out of the Mac's own speakers, for everyone in the room: not headphones (on the Mac's jack they are a
+    /// built-in device too, with the data source 'hdpn'), not a Bluetooth or USB device.
+    static var outputIsBuiltInSpeakers: Bool {
+        guard let d = prop(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, AudioDeviceID(0)), d != 0,
+              transport(d) == kAudioDeviceTransportTypeBuiltIn else { return false }
+        return prop(d, kAudioDevicePropertyDataSource, scope: kAudioObjectPropertyScopeOutput, UInt32(0)) != 0x6864_706E
+    }
+
     static func isBluetooth(_ d: AudioDeviceID) -> Bool {
         guard let t = transport(d) else { return false }
         return t == kAudioDeviceTransportTypeBluetooth || t == kAudioDeviceTransportTypeBluetoothLE

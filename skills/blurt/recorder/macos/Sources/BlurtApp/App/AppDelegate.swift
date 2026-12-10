@@ -291,6 +291,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         startSnapMode()                 // the perch, a batch left from last time, test commands (SnapApp.swift)
         Dictation.shared.install()      // the dictation key (right ⌥ / Fn), history retention
+        MainActor.assumeIsolated { PersonalModelStore.shared.install() }    // a training left under way (only while it is on)
         RemoteServer.shared.install()   // the iPhone remote: listens once a phone is paired
         RemoteBanner.start()            // while a device controls this Mac, a bar says which, with Disconnect
         // the setup assistant greets a first run itself: no second hello next to it

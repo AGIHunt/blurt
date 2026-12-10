@@ -185,8 +185,10 @@ public final class ScriptRunner {
     }
 
     /// `uv run -q <script> args…` → stdout. Throws .failed on a non-zero exit (stdout kept: the C2 CLIs explain
-    /// themselves there), .timeout after `timeout` seconds (the process is terminated).
-    public func run(_ script: String, _ args: [String], stdin: Data? = nil, timeout: TimeInterval = 60) async throws -> Data {
+    /// themselves there), .timeout after `timeout` seconds (the process is terminated). `started` gets the running
+    /// process, for a long run the user can cancel (terminate() ends it: .failed).
+    public func run(_ script: String, _ args: [String], stdin: Data? = nil, timeout: TimeInterval = 60,
+                    started: ((Process) -> Void)? = nil) async throws -> Data {
         let p = try process(script, args)
         let out = Pipe(), err = Pipe(), inp = Pipe()
         p.standardOutput = out
@@ -215,6 +217,7 @@ public final class ScriptRunner {
                           : .failure(ScriptError.failed(status: pr.terminationStatus, stdout: o, stderr: String(decoding: e, as: UTF8.self))))
             }
             do { try p.run() } catch { st.finish(.failure(error)); return }
+            started?(p)
             if let d = stdin {
                 DispatchQueue.global().async {
                     try? inp.fileHandleForWriting.write(contentsOf: d)

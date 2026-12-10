@@ -145,6 +145,21 @@ final class JobNotifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// A background result outside the jobs (the personal model): one system notification while the user is elsewhere,
+    /// whose click runs what `open` names; `otherwise` when none can be shown (off, or not allowed by macOS).
+    func postResult(_ title: String, open: String, otherwise: @escaping () -> Void) {
+        guard !frontmost, setting("done"), Self.systemNotificationsAllowed else { return otherwise() }
+        let c = UNUserNotificationCenter.current()
+        c.requestAuthorization(options: [.alert]) { ok, _ in
+            guard ok else { return DispatchQueue.main.async(execute: otherwise) }
+            let n = UNMutableNotificationContent()
+            n.title = title
+            n.userInfo = ["open": open]
+            n.threadIdentifier = open
+            c.add(UNNotificationRequest(identifier: open, content: n, trigger: nil))
+        }
+    }
+
     // a click on a notification (ours, SessionNotifier's or FixRunner's): the job or the item in the main window
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler done: @escaping () -> Void) {
@@ -153,6 +168,8 @@ final class JobNotifier: NSObject, UNUserNotificationCenterDelegate {
             DispatchQueue.main.async { AppEnvironment.mainWindow?.reveal(job: id) }
         } else if let uid = info["uid"] as? String {          // FixRunner's "to verify" notifications
             DispatchQueue.main.async { AppEnvironment.mainWindow?.reveal(uid: uid) }
+        } else if info["open"] as? String == PersonalModelStore.notificationID {
+            DispatchQueue.main.async { MainActor.assumeIsolated { PersonalModelStore.shared.openPage() } }
         }
         done()
     }

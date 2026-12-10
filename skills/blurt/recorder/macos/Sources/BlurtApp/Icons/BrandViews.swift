@@ -181,6 +181,8 @@ extension BrandGradient {
 /// The primary button in SwiftUI: the button gradient, white semibold title.
 struct BrandButtonStyle: ButtonStyle {
     var pill = false
+    /// at least this tall: a page's main button, beside outlined ones of that height (SettingsOutlinedButtonStyle)
+    var height: CGFloat = 24
     @Environment(\.isEnabled) private var enabled
     @State private var hovering = false
 
@@ -191,7 +193,7 @@ struct BrandButtonStyle: ButtonStyle {
             .lineLimit(1).fixedSize(horizontal: true, vertical: false)
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(enabled ? Color.white : Color(nsColor: .tertiaryLabelColor))
-            .padding(.horizontal, 14).frame(minHeight: 24)
+            .padding(.horizontal, 14).frame(minHeight: height)
             .background {
                 if enabled {
                     shape.fill(BrandGradient.swiftUI(BrandGradient.buttonStops))
@@ -214,6 +216,8 @@ struct BrandButtonStyle: ButtonStyle {
 
 extension ButtonStyle where Self == BrandButtonStyle {
     static var brand: BrandButtonStyle { BrandButtonStyle() }
+    /// the same height as SettingsOutlinedButtonStyle
+    static var brandTall: BrandButtonStyle { BrandButtonStyle(height: OutlinedPopUpButton.height) }
 }
 
 /// Gradient text for large headlines and hero numbers only (≥ BrandGradient.textMinPoints pt): the deeper text

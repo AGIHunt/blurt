@@ -60,10 +60,8 @@ struct NewItemSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(T("main.new_item.title")).font(.system(size: 17, weight: .semibold)).accessibilityAddTraits(.isHeader)
             Text(T("main.new_item.into", targetName)).font(.system(size: 12)).foregroundStyle(.secondary).padding(.top, 4)
-            Picker("", selection: $kind) {
-                ForEach(Kind.allCases) { k in Text(T("kind.\(k.rawValue)")).tag(k) }
-            }
-            .pickerStyle(.segmented).labelsHidden().padding(.top, 14)
+            NeutralSegments(items: Kind.allCases.map { ($0, T("kind.\($0.rawValue)")) }, selection: $kind, label: T("main.col.kind"))
+                .fixedSize().padding(.top, 14)
             TextField(T("main.new_item.title_placeholder"), text: $title)
                 .textFieldStyle(.roundedBorder).focused($titleFocused).padding(.top, 12)
                 .onSubmit(create)

@@ -419,7 +419,7 @@ struct LabWorkbench: View {
                         if !lab.learned.isEmpty { learned }
                         if !lab.isNew && lab.draft.hasAudio { compare.id("compare") }
                     }
-                    .padding(.horizontal, LabGrid.inset).padding(.top, 8).padding(.bottom, 28)
+                    .padding(.horizontal, LabGrid.inset).padding(.top, ListHeading.titleTop).padding(.bottom, 28)
                     .frame(maxWidth: 900, alignment: .leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -859,13 +859,11 @@ struct LabWorkbench: View {
     }
 
     var rating: some View {
-        Picker("", selection: Binding(get: { lab.draft.good.map { $0 ? 1 : 0 } ?? -1 },
-                                      set: { v in lab.edit { $0.good = v < 0 ? nil : v == 1 } })) {
-            Text(T("dictation.lab.rating.none")).tag(-1)
-            Text(T("dictation.lab.rating.good")).tag(1)
-            Text(T("dictation.lab.rating.bad")).tag(0)
-        }
-        .pickerStyle(.segmented).labelsHidden().fixedSize()
+        NeutralSegments(items: [(-1, T("dictation.lab.rating.none")), (1, T("dictation.lab.rating.good")), (0, T("dictation.lab.rating.bad"))],
+                        selection: Binding(get: { lab.draft.good.map { $0 ? 1 : 0 } ?? -1 },
+                                           set: { v in lab.edit { $0.good = v < 0 ? nil : v == 1 } }),
+                        label: T("dictation.lab.rating"))
+            .fixedSize()
     }
 
     var learned: some View {
@@ -969,7 +967,7 @@ struct LabWorkbench: View {
 }
 
 /// The level of the last ~9 s, as thin bars.
-private struct LabLevelBars: View {
+struct LabLevelBars: View {
     let levels: [Float]
     var body: some View {
         GeometryReader { g in

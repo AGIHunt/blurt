@@ -258,8 +258,9 @@ struct SettingsPage<Content: View>: View {
 }
 
 /// Screenshots of a test build launched in the background (BLURT_TEST_COMMANDS=1 and BLURT_TEST_KEY_LOOK=1, as
-/// BrandRowView.testKeyLook): the Settings window draws as the key window, so its switches and popups show the brand
-/// accent as the user sees them — without taking the focus from the app the user is in.
+/// BrandRowView.testKeyLook): the Settings window, the main window and its sheets draw as the key window, so their
+/// controls show as the user sees them — without taking the focus from the app the user is in (activateApp does nothing
+/// then).
 enum SettingsTestKeyLook {
     static let on = ProcessInfo.processInfo.environment["BLURT_TEST_COMMANDS"] == "1"
         && ProcessInfo.processInfo.environment["BLURT_TEST_KEY_LOOK"] == "1"
@@ -267,17 +268,19 @@ enum SettingsTestKeyLook {
 
     @MainActor static func apply(to w: NSWindow) {
         let cls: AnyClass = type(of: w)
-        guard on, patched.insert(ObjectIdentifier(cls)).inserted else { return }
+        guard on else { return }
         // the public getters, and the ones AppKit's controls ask when they pick their active look
         let names = ["isKeyWindow", "isMainWindow", "_hasActiveAppearance", "_hasActiveAppearanceIgnoringKeyFocus", "_hasKeyAppearance",
                      "_hasMainAppearance", "hasKeyAppearance", "hasMainAppearance", "_hasActiveControls"]
-        for sel in names.map(NSSelectorFromString) {
+        for sel in patched.insert(ObjectIdentifier(cls)).inserted ? names.map(NSSelectorFromString) : [] {
             guard let m = class_getInstanceMethod(cls, sel) else { continue }
             let yes: @convention(block) (AnyObject) -> Bool = { _ in true }
             class_replaceMethod(cls, sel, imp_implementationWithBlock(yes), method_getTypeEncoding(m))
         }
         NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: w)
         NotificationCenter.default.post(name: NSWindow.didBecomeMainNotification, object: w)
+        // the title bar's buttons follow these, not the notifications
+        for sel in ["acquireMainAppearance", "acquireKeyAppearance"].map(NSSelectorFromString) where w.responds(to: sel) { w.perform(sel) }
         func redraw(_ v: NSView) { v.needsDisplay = true; v.subviews.forEach(redraw) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { if let v = w.contentView { redraw(v) } }
     }

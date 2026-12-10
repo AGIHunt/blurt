@@ -154,6 +154,7 @@ func toNS(_ r: CGRect) -> NSRect { NSRect(x: r.minX, y: primaryHeight - r.maxY, 
 let chromeSharing: NSWindow.SharingType = .readOnly
 
 func activateApp() {
+    if SettingsTestKeyLook.on { return }        // a background screenshot run: the user's app keeps the focus
     if #available(macOS 14.0, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
 }
 

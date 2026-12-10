@@ -50,5 +50,197 @@
 			<string>This deletes all %ld saved dictations and their recordings.</string>
 		</dict>
 	</dict>
+	<key>dictation.personal.ahead</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>1 training ahead.</string>
+			<key>other</key>
+			<string>%ld trainings ahead.</string>
+		</dict>
+	</dict>
+	<key>dictation.personal.ahead.wait</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@, about %2$@ left.</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>1 training ahead</string>
+			<key>other</key>
+			<string>%ld trainings ahead</string>
+		</dict>
+	</dict>
+	<key>dictation.personal.ahead.start</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@ Start now and it’s done in about %2$@.</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>1 training ahead.</string>
+			<key>other</key>
+			<string>%ld trainings ahead.</string>
+		</dict>
+	</dict>
+	<key>dictation.personal.start.words</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Include Words (1 word)</string>
+			<key>other</key>
+			<string>Include Words (%ld words)</string>
+		</dict>
+	</dict>
+	<key>dictation.personal.start.left</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>1 training left this month</string>
+			<key>other</key>
+			<string>%ld trainings left this month</string>
+		</dict>
+	</dict>
+	<key>dictation.personal.start.per_month</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>1 training a month</string>
+			<key>other</key>
+			<string>%ld trainings a month</string>
+		</dict>
+	</dict>
+	<key>dictation.personal.review.checked</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>1 Sentence Checked</string>
+			<key>other</key>
+			<string>%ld Sentences Checked</string>
+		</dict>
+	</dict>
+	<key>dictation.personal.review.unused</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>1 more isn’t used for training.</string>
+			<key>other</key>
+			<string>%ld more aren’t used for training.</string>
+		</dict>
+	</dict>
+	<key>dictation.personal.run.check</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>1 Sentence to Check</string>
+			<key>other</key>
+			<string>%ld Sentences to Check</string>
+		</dict>
+	</dict>
+	<key>dictation.personal.check.button</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Check 1 Sentence</string>
+			<key>other</key>
+			<string>Check %ld Sentences</string>
+		</dict>
+	</dict>
+	<key>dictation.personal.start.sent.takes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>audio and text of 1 dictation</string>
+			<key>other</key>
+			<string>audio and text of %ld dictations</string>
+		</dict>
+	</dict>
+	<key>dictation.personal.news.review</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>Personal model: 1 sentence to check</string>
+			<key>other</key>
+			<string>Personal model: %ld sentences to check</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

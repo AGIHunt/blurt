@@ -1118,11 +1118,9 @@ private struct ModelLibrary: View {
                 Text(S("speech.section.models")).font(.system(size: 17, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if d.polish?.supported == true {
-                    Picker(S("speech.section.models"), selection: $tab) {
-                        Text(S("speech.lib.recognition")).tag(Tab.asr)
-                        Text(S("speech.purpose.polish")).tag(Tab.polish)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    NeutralSegments(items: [(Tab.asr, S("speech.lib.recognition")), (.polish, S("speech.purpose.polish"))], selection: $tab,
+                                    label: S("speech.section.models"))
+                        .fixedSize()
                 }
             }
             note.padding(.top, 6).fixedSize(horizontal: false, vertical: true)

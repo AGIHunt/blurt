@@ -654,7 +654,9 @@ final class ListHeading: NSView {
     var onSort: ((NSView) -> Void)?
     var onFilter: ((NSView) -> Void)?
 
-    static let titleRow: CGFloat = 38
+    /// the name's distance from the toolbar, the full pages' (FullPageFrame); every list page has it (DictationPageHeader)
+    static let titleTop: CGFloat = 14
+    static let titleRow: CGFloat = 46
     /// the field's edges: the selected row's wash (the inset table's 10 pt), so field and rows read as one column
     static let searchInset: CGFloat = 10
     private let controls = NSStackView()
@@ -724,7 +726,7 @@ final class ListHeading: NSView {
         withoutSearch = heightAnchor.constraint(equalToConstant: Self.titleRow)
         NSLayoutConstraint.activate([
             title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
-            title.topAnchor.constraint(equalTo: topAnchor, constant: 6),
+            title.topAnchor.constraint(equalTo: topAnchor, constant: Self.titleTop),
             counts.leadingAnchor.constraint(equalTo: title.trailingAnchor, constant: 8),
             counts.firstBaselineAnchor.constraint(equalTo: title.firstBaselineAnchor),
             counts.trailingAnchor.constraint(lessThanOrEqualTo: controls.leadingAnchor, constant: -8),

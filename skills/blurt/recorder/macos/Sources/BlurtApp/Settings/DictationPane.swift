@@ -18,7 +18,8 @@
 //               popup (a shorter period asks before it deletes, in the same sheet) · the audio ·
 //               Models: the names in use, or what isn't on this Mac yet, in plain words — and always the one way on,
 //               a link to Settings → Speech, which chooses them and owns the one Download (DictationModels.swift)
-//   Advanced    folded at the foot (open while it is on): Show the Dictation Lab (record.dictation.lab), for developers
+//   Advanced    folded at the foot (open while it is on): Show the Dictation Lab (record.dictation.lab), for developers · Personal Model
+//               (record.dictation.personal_model_on: the Dictation page's tab of that name)
 // Everything is record.dictation.* in config.json; Dictation.shared.apply() picks changes up at once.
 // Strings: Resources/*.lproj/Dictation.strings (T("dictation.…")).
 import AppKit
@@ -557,6 +558,7 @@ struct DictationPane: View {
     @ObservedObject var guide = PermissionGuide.shared
     @State var showByApp = false
     @State var lab = DictationLabModel.enabled
+    @ObservedObject var personal = PersonalModelStore.shared
 
     private let nav = SettingsNavigator.shared       // not observed: the pane needn't redraw as the search is typed
 
@@ -582,6 +584,7 @@ struct DictationPane: View {
 
             // the page's foot, shown open like every section (folded until v1.0.2)
             SettingsGroup("dictation.advanced") {
+                SettingToggle("dictation.personal_model", isOn: Binding(get: { personal.on }, set: { personal.setOn($0) }))
                 SettingToggle("dictation.lab", isOn: Binding(get: { lab }, set: { v in
                     lab = v
                     Config.shared.set("record.dictation.lab", v ? true : nil)

@@ -190,6 +190,10 @@ extension App {
                                     "location": $0.location ?? -1] as [String: Any] } ?? NSNull(),
                   "toast": island.currentToast?.text ?? NSNull()])
         case "lab": MainActor.assumeIsolated { DictationLabModel.testCommand(rest) }    // the Dictation Lab (DictationLab.swift)
+        case "personal":                                                                    // the personal model (PersonalModel.swift)
+            #if DEBUG || BLURT_TEST_HOOKS
+            MainActor.assumeIsolated { PersonalModelStore.testCommand(rest) }
+            #endif
         case "vocab":
             // vocab add TERM[|SOUNDS,…] | remove TERM | accept TERM | reject TERM | list — the store Settings edits
             let a = rest.split(separator: " ", maxSplits: 1).map(String.init)
@@ -257,7 +261,7 @@ extension App {
                 case "delete": DictationHistoryWindow.shared.delete(a.count > 1 ? a[1] : nil)
                 case "select": DictationHistoryWindow.shared.testSelect((a.count > 1 ? a[1] : "").split(separator: ",").map(String.init))
                 case "feedback": DictationHistoryWindow.shared.testFeedback()
-                case "tab": DictationHistoryWindow.shared.testTab(a.count > 1 ? a[1] : "history")    // history | words | lab
+                case "tab": DictationHistoryWindow.shared.testTab(a.count > 1 ? a[1] : "history")    // history | words | personal | lab
                 case "key": DictationHistoryWindow.shared.testKey(a.count > 1 ? a[1] : "")       // delete | cmd+c | cmd+z | cmd+f | esc | up | down
                 // edit [ID] (opens the editor) | correct ID TEXT (saves a correction, as "Save Correction" does)
                 case "edit": DictationHistoryWindow.shared.testEdit(a.count > 1 ? a[1] : nil)

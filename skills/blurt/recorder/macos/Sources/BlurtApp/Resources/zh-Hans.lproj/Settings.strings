@@ -314,6 +314,7 @@
 "settings.kw.dictation.default_style" = "润色, 原话, 轻整理, 结构化, 自动, 整理";
 "settings.kw.dictation.by_app" = "按应用, 应用类型, 聊天, 代码, 邮件, 笔记";
 "settings.kw.dictation.polish_timeout" = "超时, 等待, 秒, 润色";
+"settings.kw.dictation.personal_model" = "训练, 个人模型, 自己的声音, 口音, 微调";
 "settings.kw.dictation.word_list" = "词库, 词典, 自定义词, 名字, 术语, 热词";
 "settings.kw.dictation.context" = "上下文, 光标, 周围的文字";
 "settings.kw.dictation.learn" = "学习, 纠正, 改错";

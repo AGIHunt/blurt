@@ -1,0 +1,208 @@
+{
+ "zh": [
+  {
+   "id": "names",
+   "topic": "常用的词",
+   "say": "介绍几个你常提到的同事或朋友，说说他们负责什么。"
+  },
+  {
+   "id": "tools",
+   "topic": "常用的词",
+   "say": "说说你每天用哪些软件和工具，分别拿来做什么。"
+  },
+  {
+   "id": "s1",
+   "topic": "照着说",
+   "say": "用平时说话的语气和速度说。",
+   "read": "我大概要晚到十分钟，你们先开始，不用等我。你说的这个功能，其实去年就有人提过，只是一直没排上。"
+  },
+  {
+   "id": "project",
+   "topic": "常用的词",
+   "say": "介绍你手头的一个项目，用你平时的叫法。"
+  },
+  {
+   "id": "meeting",
+   "topic": "常用的词",
+   "say": "口述一段会议纪要：讨论了什么，定了什么，谁来跟进。"
+  },
+  {
+   "id": "s2",
+   "topic": "照着说",
+   "say": "用平时说话的语气和速度说。",
+   "read": "这个方案整体没问题，就是预算那块，我觉得还得再核对一下。把第三页和第五页换个顺序，逻辑会更顺。"
+  },
+  {
+   "id": "bug",
+   "topic": "工作",
+   "say": "跟 AI 编程助手说清楚最近遇到的一个问题：怎么出现的，你觉得是哪里的原因。"
+  },
+  {
+   "id": "explain",
+   "topic": "想法",
+   "say": "给家里人讲讲你平时做什么工作。"
+  },
+  {
+   "id": "s3",
+   "topic": "照着说",
+   "say": "用平时说话的语气和速度说。",
+   "read": "呃，你先把上周的数据拉出来，我们对一下到底差在哪儿。医生说没什么大事，多喝水，早点睡，过两天再去复查。"
+  },
+  {
+   "id": "idea",
+   "topic": "想法",
+   "say": "说一个你最近冒出来的想法，边想边说，可以停顿，可以改口。"
+  },
+  {
+   "id": "complain",
+   "topic": "想法",
+   "say": "吐槽一个你用着不顺手的软件，具体说哪里不好。"
+  },
+  {
+   "id": "s4",
+   "topic": "照着说",
+   "say": "用平时说话的语气和速度说。",
+   "read": "明天上午十点先看首页，再看用户反馈，最后决定下一个版本做什么。这个词应该念“咨询”，不是“资讯”，意思完全不一样。"
+  },
+  {
+   "id": "s5",
+   "topic": "照着说",
+   "say": "用平时说话的语气和速度说。",
+   "read": "我刚才想了想，还是按原来那个流程走吧，别改了。我先把文件传上去，链接等会儿发到群里，大家有空看一下。"
+  },
+  {
+   "id": "s6",
+   "topic": "照着说",
+   "say": "用平时说话的语气和速度说。",
+   "read": "周四可能要下雨，咱们要不改到周五下午，去深圳湾那边走走？车停在地下二层，电梯出来往右走，靠近出口那边。"
+  },
+  {
+   "id": "s7",
+   "topic": "照着说",
+   "say": "用平时说话的语气和速度说。",
+   "read": "他说的是四十四，不是十四，你再确认一下。那个红色的按钮点下去没反应，蓝色的倒是可以。"
+  },
+  {
+   "id": "s8",
+   "topic": "照着说",
+   "say": "用平时说话的语气和速度说。",
+   "read": "那个接口返回的字段不对，前端拿到的是空的，你看看是不是权限的问题。我不太同意，原因有两个，一个是时间不够，一个是人手不够。"
+  }
+ ],
+ "en": [
+  {
+   "id": "names",
+   "topic": "Your words",
+   "say": "Introduce a few people you often mention, and what each of them does."
+  },
+  {
+   "id": "tools",
+   "topic": "Your words",
+   "say": "Say which apps and tools you use every day, and what for."
+  },
+  {
+   "id": "s1",
+   "topic": "Say this",
+   "say": "Say it the way you normally talk.",
+   "read": "I’m running about ten minutes late, so please start without me. Remind me to close the windows and take the trash out before we leave."
+  },
+  {
+   "id": "project",
+   "topic": "Your words",
+   "say": "Describe a project you’re working on, in the words you normally use."
+  },
+  {
+   "id": "meeting",
+   "topic": "Your words",
+   "say": "Dictate short meeting notes: what was discussed, what was decided, who follows up."
+  },
+  {
+   "id": "s2",
+   "topic": "Say this",
+   "say": "Say it the way you normally talk.",
+   "read": "The plan looks good overall, but I want to check the budget once more. It’s one hundred and twenty nine dollars, or ninety nine if you order today."
+  },
+  {
+   "id": "bug",
+   "topic": "Work",
+   "say": "Tell your AI coding assistant about a problem you ran into: what happened, and what you think caused it."
+  },
+  {
+   "id": "explain",
+   "topic": "Ideas",
+   "say": "Explain your job to someone in your family."
+  },
+  {
+   "id": "s3",
+   "topic": "Say this",
+   "say": "Say it the way you normally talk.",
+   "read": "Um, can you pull last week’s numbers so we can see where the gap is? I don’t think the design is the problem. People just don’t understand the words."
+  },
+  {
+   "id": "idea",
+   "topic": "Ideas",
+   "say": "Talk through an idea you had lately. Pause and change your mind as you go."
+  },
+  {
+   "id": "complain",
+   "topic": "Ideas",
+   "say": "Complain about an app that annoys you. Be specific."
+  },
+  {
+   "id": "s4",
+   "topic": "Say this",
+   "say": "Say it the way you normally talk.",
+   "read": "Tomorrow at ten we’ll review the home page, then go through the feedback. The last time I was there it was winter, and it snowed the whole weekend."
+  },
+  {
+   "id": "s5",
+   "topic": "Say this",
+   "say": "Say it the way you normally talk.",
+   "read": "Actually, let’s stick with the original flow and not change it now. Somebody asked for this feature last year, we just never got around to it."
+  },
+  {
+   "id": "s6",
+   "topic": "Say this",
+   "say": "Say it the way you normally talk.",
+   "read": "It might rain on Thursday, so maybe we should move it to Friday afternoon. If you swap page three and page five, the story will be easier to follow."
+  },
+  {
+   "id": "s7",
+   "topic": "Say this",
+   "say": "Say it the way you normally talk.",
+   "read": "I said fourteen, not forty. Could you double check that for me? The doctor said it’s nothing serious, just drink water and get more sleep."
+  },
+  {
+   "id": "s8",
+   "topic": "Say this",
+   "say": "Say it the way you normally talk.",
+   "read": "The response from the server is empty, so it could be a permissions issue. I’ll upload the file first and share the link with everyone in a minute."
+  }
+ ],
+ "words": {
+  "zh": {
+   "topic": "你的词",
+   "say": "用平时说话的语气和速度说。",
+   "lines": [
+    "刚才会上提到了{w}，你记一下。{w}这几个字别写错了。",
+    "我们今天聊的是{w}，晚点我把要点发给你。",
+    "关于{w}，我还有两个问题。等会儿你再跟我讲讲{w}。",
+    "你搜一下{w}，看看最近有什么消息。",
+    "我昨天也提到过{w}，当时没来得及细说。",
+    "把{w}写在最前面，其他的往后放。"
+   ]
+  },
+  "en": {
+   "topic": "Your words",
+   "say": "Say it the way you normally talk.",
+   "lines": [
+    "We talked about {w} this morning. Make sure you spell {w} right.",
+    "Today was mostly about {w}, so I’ll send you the notes later.",
+    "I have two more questions about {w}. Tell me more about {w} when you have a minute.",
+    "Can you look up {w} and see if there’s any news?",
+    "I mentioned {w} yesterday, but we ran out of time.",
+    "Put {w} at the top and move the rest down."
+   ]
+  }
+ }
+}

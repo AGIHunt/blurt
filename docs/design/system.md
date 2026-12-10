@@ -406,8 +406,10 @@ the Tauri inbox. **One component everywhere (v2.1)**: AppKit `EmptyStateView`, S
 ### 3.5a Dictation page and Lab
 
 - **One header band (v0.9 redesign)** at the top of the list column, nothing else above the list: History | Words |
-  Lab as a native segmented control with a **neutral** selected segment (a view is where you are, never a brand fill;
-  every segment one width, so the control keeps its shape in both languages), on the rows' leading edge (16 pt), and
+  Personal Model (when on) | Lab (when on) as the app's one segmented control (`NeutralSegments`, drawn by us, used for every view switch): a quiet
+  track, the selected segment a raised **neutral** pill (a view is where you are, never a brand fill), every segment one width, 24 pt high. macOS's own
+  drew the selection mint in the active window. The height comes from a blind comparison (December 2026, 8 target-user agents, 20 / 24 / 28 pt and the
+  old one: 24 first or tied for 7), which also asked for unselected labels dark enough not to look disabled (≥ 7:1), on the rows' leading edge (16 pt), and
   on the right only the view's own commands (the Lab's New Take, Read a Script, Run All Cases, ⋯). The detail column's first
   row is a band of the same height (the app and when; the word; New Take), so the two columns read as one header.
   The toolbar's search field is History's: on Words (whose one field finds and adds) and the Lab it leaves the toolbar.

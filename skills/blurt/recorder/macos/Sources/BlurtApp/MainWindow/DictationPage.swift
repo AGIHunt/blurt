@@ -1,7 +1,7 @@
 // Dictation (听写): a page of the main window — the sidebar's Dictation place, ⌥⌘D, the menu-bar menu's "Dictation
 // History…", the command palette and Settings → Dictation all open it. The list column starts with its header
-// (DictationPageHeader): the page's name and count as the item places' ListHeading, then the views History | Words (DictationWords.swift: the custom words, managed here only) | Lab
-// (when on) as a neutral segmented control on the column's leading edge, and the view's own few commands on the right
+// (DictationPageHeader): the page's name and count as the item places' ListHeading, then the views History | Words (DictationWords.swift: the custom words, managed here only) |
+// Personal Model (PersonalModelPage.swift, when on: the whole width, no detail column) | Lab (when on) as a neutral segmented control on the column's leading edge, and the view's own few commands on the right
 // (the Lab's; History's Send Feedback…, DictationFeedback.swift). History: every dictation, newest first, grouped by day (today's numbers on the Today heading,
 // the usual wait after you stop on the first heading's right: DictationSpeed / DictationSpeedText) — what
 // stands in dictation's way (no speech model…) as one banner above it, with the view's one primary; the detail column
@@ -110,8 +110,9 @@ struct DictationStats: Equatable {
 final class DictationHistoryModel: ObservableObject {
     /// What the detail shows of a dictation that polish changed.
     enum Mode: String, CaseIterable { case polished, raw, compare }
-    /// The page's tabs: the history, the custom words (DictationWords.swift), and the Dictation Lab (DictationLab.swift).
-    enum Tab: String { case history, words, lab }
+    /// The page's tabs: the history, the custom words (DictationWords.swift), the personal model (PersonalModel.swift) and
+    /// the Dictation Lab (DictationLab.swift).
+    enum Tab: String { case history, words, personal, lab }
 
     @Published var tab: Tab = .history
     /// History → Send Feedback… (DictationFeedback.swift)
@@ -509,16 +510,24 @@ final class DictationPage {
     lazy var detail: NSViewController = DictationPage.host(DictationPageDetail(m: model, lab: lab, words: words))
     private var accessTimer: Timer?
     private var tabWatch: AnyCancellable?
+    private var personalWatch: AnyCancellable?
+    /// the dictation key while the Lab or the speaking cards are in front
+    private lazy var keys = DictationKeySinks([lab, PersonalModelStore.shared.cards])
     private(set) var visible = false
 
     init() {
-        Dictation.shared.lab = lab
+        Dictation.shared.lab = keys
+        // turned off in Settings while its tab was showing
+        personalWatch = PersonalModelStore.shared.$on.dropFirst().sink { [weak self] on in
+            if !on, self?.model.tab == .personal { self?.model.tab = .history }
+        }
         model.addToLab = { [weak self] e in self?.addToLab(e) }
         tabWatch = model.$tab.sink { [weak self] t in
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self = self else { return }
                     self.lab.visible = self.visible && t == .lab
+                    self.syncPersonal()
                     if t == .lab { self.lab.reload() }
                     if t == .words { self.words.reload(); self.words.selectFirstIfNone() }
                     MainWindowController.shared.updateTitle()
@@ -554,18 +563,24 @@ final class DictationPage {
         case .words:
             let n = words.mine.count + words.projects.count + words.builtIn.count
             return n > 0 ? TP("main.dictation.words_count", n) : ""
+        case .personal: return ""
         case .lab: return TP("main.dictation.cases_count", lab.cases.count)
         }
     }
 
+    /// The personal model asks its script only while its tab is showing (or a training is under way).
+    private func syncPersonal() {
+        if visible, model.tab == .personal { PersonalModelStore.shared.didShow() } else { PersonalModelStore.shared.didHide() }
+    }
+
     /// A search that found nothing (or no dictation at all) leaves no dictation to show: the detail column folds away,
     /// so the empty state stands alone in the middle of the window instead of beside a blank pane; it comes back with
-    /// the first match.
+    /// the first match. The personal model is one column: no detail either.
     func syncDetailColumn() {
         let c = MainWindowController.shared
         guard c.split.splitViewItems.count > 2 else { return }
         let item = c.split.splitViewItems[2]
-        let fold = visible && model.tab == .history && model.filtered.isEmpty
+        let fold = visible && (model.tab == .personal || model.tab == .history && model.filtered.isEmpty)
         guard item.isCollapsed != fold else { return }
         if fold {
             detailWidth = item.viewController.view.frame.width
@@ -606,6 +621,7 @@ final class DictationPage {
         visible = true
         if search.stringValue != model.query { search.stringValue = model.query }
         lab.visible = model.tab == .lab
+        syncPersonal()
         model.reload()
         model.selectFirstIfNone()
         words.reload()
@@ -626,6 +642,7 @@ final class DictationPage {
         visible = false
         syncDetailColumn()               // the items' detail is never folded away
         lab.visible = false
+        syncPersonal()
         accessTimer?.invalidate()
         accessTimer = nil
     }
@@ -670,11 +687,15 @@ struct DictationPageHeader: View {
     @ObservedObject var m: DictationHistoryModel
     @ObservedObject var lab: DictationLabModel
     @ObservedObject var words: DictationWordsModel
+    @ObservedObject private var personal = PersonalModelStore.shared
+
+    init(m: DictationHistoryModel, lab: DictationLabModel, words: DictationWordsModel) { self.m = m; self.lab = lab; self.words = words }
 
     /// the detail column's header row (where and when / the word), level with the top of the list's header
-    static let height: CGFloat = 44
+    static let height: CGFloat = 48
     /// the views' band, under the name
-    static let band: CGFloat = 36
+    /// (the control, and 16 pt before the content: the search, the words' field)
+    static let band: CGFloat = SegmentMetrics.height + 16
     /// all of it: what the empty state's middle leaves out
     static let total: CGFloat = ListHeading.titleRow + band
     /// the rows' leading edge (List .inset), so the segments, the headings and the text share one line
@@ -682,6 +703,7 @@ struct DictationPageHeader: View {
 
     var tabs: [(value: DictationHistoryModel.Tab, title: String)] {
         [(.history, T("dictation.lab.tab.history")), (.words, T("dictation.words.tab"))]
+            + (personal.on ? [(.personal, T("dictation.personal.tab"))] : [])
             + (DictationLabModel.enabled ? [(.lab, T("dictation.lab.tab.lab"))] : [])
     }
 
@@ -689,7 +711,8 @@ struct DictationPageHeader: View {
         let title = T("dictation.history.sidebar")
         let count = DictationPage.count(m: m, words: words, lab: lab)
         VStack(alignment: .leading, spacing: 0) {
-            // ListHeading's line: the name 18 pt in, 6 pt down, the count on its baseline 8 pt after it
+            // ListHeading's line, the count on its baseline 8 pt after the name; the name half a point further out than the rows'
+            // edge, so its first stroke, the control's track and the rows' text start at one x
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(.primary)
                     .lineLimit(1).layoutPriority(1)
@@ -698,7 +721,7 @@ struct DictationPageHeader: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.leading, 18).padding(.trailing, 14).padding(.top, 6)
+            .padding(.leading, DictationPageHeader.inset - 0.5).padding(.trailing, 14).padding(.top, ListHeading.titleTop)
             .frame(height: ListHeading.titleRow, alignment: .topLeading)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel([title, count].filter { !$0.isEmpty }.joined(separator: ", "))
@@ -719,7 +742,7 @@ struct DictationPageHeader: View {
             .padding(.leading, DictationPageHeader.inset).padding(.trailing, 10)
             .frame(height: DictationPageHeader.band, alignment: .top)
         }
-        .onAppear { if m.tab == .lab && !DictationLabModel.enabled { m.tab = .history } }
+        .onAppear { if m.tab == .lab && !DictationLabModel.enabled || m.tab == .personal && !personal.on { m.tab = .history } }
         .sheet(isPresented: $m.feedbackOpen) {
             DictationFeedbackSheet(f: DictationFeedbackModel(entries: m.entries, selected: m.selection)) { m.feedbackOpen = false }
         }
@@ -735,64 +758,6 @@ struct DictationPageHeader: View {
     }
 }
 
-/// The system's segmented control with a neutral selected segment (raised white in light mode, a lighter grey in dark),
-/// not the accent fill: a view switch is not a primary action, and the list's mint wash stays the one coloured
-/// selection on the page (system.md §1, §3.3). Text on it stays the label colour, never white on mint. Every segment
-/// is as wide as the widest, so the control is the same shape in both languages.
-struct NeutralSegments<V: Hashable>: NSViewRepresentable {
-    let items: [(value: V, title: String)]
-    @Binding var selection: V
-    var small = false
-    var label: String
-    /// a segment that can't be picked now (the detail's views while a correction is being edited)
-    var enabled = true
-
-    final class Coordinator: NSObject {
-        var pick: ((Int) -> Void)?
-        @objc func changed(_ c: NSSegmentedControl) { pick?(c.selectedSegment) }
-    }
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    static var selectedFill: NSColor {
-        NSColor(name: nil) { ap in
-            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 0.42, alpha: 1) : NSColor.white
-        }
-    }
-
-    func makeNSView(context: Context) -> NSSegmentedControl {
-        let c = NSSegmentedControl(labels: [], trackingMode: .selectOne, target: context.coordinator,
-                                   action: #selector(Coordinator.changed(_:)))
-        c.controlSize = small ? .small : .regular
-        c.font = .systemFont(ofSize: NSFont.systemFontSize(for: c.controlSize))
-        c.selectedSegmentBezelColor = Self.selectedFill
-        c.setContentHuggingPriority(.required, for: .horizontal)
-        c.setContentCompressionResistancePriority(.required, for: .horizontal)
-        return c
-    }
-
-    func updateNSView(_ c: NSSegmentedControl, context: Context) {
-        let items = self.items, sel = $selection
-        context.coordinator.pick = { i in if items.indices.contains(i) { sel.wrappedValue = items[i].value } }
-        let titles = items.map(\.title)
-        if c.segmentCount != titles.count || titles.indices.contains(where: { c.label(forSegment: $0) != titles[$0] }) {
-            c.segmentCount = titles.count
-            let font = c.font ?? .systemFont(ofSize: NSFont.systemFontSize)
-            let widest = titles.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-            let w = ceil(max(widest + (small ? 18 : 24), small ? 56 : 72))
-            for (i, t) in titles.enumerated() { c.setLabel(t, forSegment: i); c.setWidth(w, forSegment: i) }
-            c.invalidateIntrinsicContentSize()
-        }
-        c.selectedSegment = items.firstIndex { $0.value == selection } ?? -1
-        if c.isEnabled != enabled { c.isEnabled = enabled }
-        c.setAccessibilityLabel(label)
-    }
-
-    @available(macOS 13.0, *)
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
-        nsView.intrinsicContentSize
-    }
-}
-
 struct DictationPageList: View {
     @ObservedObject var m: DictationHistoryModel
     @ObservedObject var lab: DictationLabModel
@@ -804,6 +769,7 @@ struct DictationPageList: View {
             switch m.tab {
             case .lab: LabListView(lab: lab)
             case .words: DictationWordsList(w: words)
+            case .personal: PersonalModelPage(s: PersonalModelStore.shared)
             case .history: DictationListView(m: m, search: search)
             }
         }
@@ -830,6 +796,7 @@ struct DictationPageDetail: View {
         switch m.tab {
         case .lab: LabDetailView(lab: lab)
         case .words: DictationWordsDetail(w: words)
+        case .personal: Color.clear          // folded away (syncDetailColumn)
         case .history: DictationDetailView(m: m)
         }
     }
@@ -2228,7 +2195,7 @@ final class DictationHistoryWindow: NSObject {
         page.showWords()
     }
 
-    /// tests: `dictation history tab history|words|lab`, then what the Words tab shows ("dictation_words")
+    /// tests: `dictation history tab history|words|personal|lab`, then what the Words tab shows ("dictation_words")
     /// Tests: History → Send Feedback… (the sheet), as the header's button opens it.
     @MainActor func testFeedback() {
         show()

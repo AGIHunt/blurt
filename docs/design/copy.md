@@ -127,5 +127,14 @@ release (`python3 tools/copy-check.py v<last release>`), and the founder reads t
 | One dictation (the thing in History; "take" stays inside the Dictation Lab) | 听写 | dictation |
 | Copying (Apple's word on every platform; Duplicate stays 复制一份) | 拷贝 · 已拷贝 · 全部拷贝 · 拷贝指令给 Agent | Copy · Copied · Copy All · Copy instruction for agent |
 | The list of names and terms, and a word going into it (the toast after a fix, History's Save, the Words page; same as Blurt Keyboard). Was *Learned “%@”* / 记住了“%@” until 2026-12-03 | 词库 · 加入词库 · 已把“%@”加入词库 · “%@”已在词库里 · 来自你的改正 | Words · Add to Words · Added “%@” to Words · “%@” is already in Words · From your corrections |
+| The speech model trained on one's own recordings (Settings → Dictation → Advanced, the Dictation page's tab), and the one everyone has that it is made from (only for its download) | 专属模型 · 标准模型 | Personal Model · standard model |
+| Going back from it: to whatever dictation used before, which need not be the standard model | 改用原来的模型 | Use Previous Model |
+| What it is trained on: dictations chosen from History · prompts to talk about, one at a time (never just 卡片 / Cards, those are the ones under the notch) · what earlier trainings used | 听写记录 · 口述卡片 · 以前的训练（录音） | Your Dictations · Speaking Cards · earlier trainings |
+| One run of it, the list of them, and its four steps | 训练 · 训练记录 · 上传 · 准备 · 核对 · 训练 | training · Trainings · Upload · Prepare · Check · Train |
+| The sentences the user decides on. They are asked what they said, never what matches the recording: with an accent the misspelling is what it sounds like | 核对句子 · 你说的是哪一句？ · 已核对 18 句 | Check Sentences · What did you say? · 18 Sentences Checked |
+| Choosing again, whole, the apps chosen for the last training (never by itself) | 选择上次的 App | Choose Last Time's Apps |
+| The test on recordings it wasn't trained on: what got better and what got worse, always both; the list under it is examples | 40 句未用于训练的录音中，11 句改为正确，2 句变差。 · 查看 7 个例子 | Tested on 40 recordings not used in training: 11 now right, 2 worse. · Show 7 Examples |
+| The machine that trains (the relay of sealed files in between isn't mentioned) | 训练服务器 | training server |
+| A training that isn't clearly better | 效果没有明显提升 · 无明显提升 | No Clear Improvement · No clear improvement |
 
 Add to this table whenever a new concept reaches the UI.

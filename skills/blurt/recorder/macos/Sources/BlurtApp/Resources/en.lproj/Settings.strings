@@ -316,6 +316,7 @@
 "settings.kw.dictation.default_style" = "polish, verbatim, light, structured, auto, clean up";
 "settings.kw.dictation.by_app" = "per app, app category, chat, code, mail, notes";
 "settings.kw.dictation.polish_timeout" = "timeout, wait, seconds, polish";
+"settings.kw.dictation.personal_model" = "train, training, own voice, accent, fine-tune, custom model";
 "settings.kw.dictation.word_list" = "vocabulary, dictionary, custom words, names, terms, hotwords";
 "settings.kw.dictation.context" = "context, cursor, surrounding text";
 "settings.kw.dictation.learn" = "learn, corrections, fixes";

@@ -39,6 +39,12 @@ window, elements outside the window, under the traffic lights, controls on top o
 is at least P2: put it in that screen's layout_problems (kind, window, role, label, frame) and never drop it as noise. On a build without
 the hook, say so and check the window edges by eye. Whole-app sweep: \`BLURT_GUI_TESTS=1 uv run pytest tests/test_gui_layout.py -q -s\`.`
 
+// 2026-12-10: the Dictation tabs shipped with a mint selected segment, against system.md, and 20 pt high where macOS now draws 24. The gate had passed
+// them, because every shot was of a window in the background (there the selection is drawn grey) and judges scored pages, not controls.
+const CONTROLS = `Active window: shoot every screen with its window drawn ACTIVE (coloured traffic lights, accent colours on), as the user sees it; add one
+inactive shot per page. A set of shots with only grey traffic lights does not show the state. For each kind of control on the screen (tabs, buttons, pop-ups,
+fields, switches) also save one crop at 100 % scale and give its measured height in points in what.`
+
 const RUBRIC = `Rubric (score each 1–10, then an overall 1–10; 8 = "would ship in Claude desktop / Linear / Raycast"):
 - hierarchy: one clear focus; title > section > row > secondary.
 - alignment & grid: columns line up across rows; consistent insets.
@@ -48,6 +54,10 @@ const RUBRIC = `Rubric (score each 1–10, then an overall 1–10; 8 = "would sh
 - typography: sizes and weights carry meaning; no orphan lines; no truncation.
 - colour discipline: per docs/design/system.md; brand colour only where it means something; status colours consistent.
 - clarity of labels: plain words, no unexplained badges.
+- control craft: look at each control by itself at 100 %, not only at the page, beside the same control in System Settings on the current macOS. Facts are
+  defects: it breaks system.md (a selected tab filled with the accent colour), cut-off text, the same control drawn two ways. Taste is not: "looks small", "looks
+  cheap" goes in as a question with the measured size next to the system's, and changes only after a blind comparison of versions. Report a shared
+  control once, with every place that uses it.
 - polish: crisp icons, no stray separators, balanced spacing, a premium feel.
 BLOCKER: anything cut off at a window edge is a blocker (a button, text or control partly outside its window, or under the
 title bar's traffic lights): overall at most 5 until it is fixed, whatever else is good. Look at all four edges of every shot, and
@@ -82,6 +92,7 @@ ${A.focus ? 'Shoot these first: ' + JSON.stringify(A.focus) + '.' : ''}
 ${A.note || ''}
 ${SAFETY}
 ${LAYOUT}
+${CONTROLS}
 Save the shots under ${OUT}/inventory/<screen-id>/. Return one entry per screen with its page and the source files that own it. Build the app from ${A.base ? 'commit ' + A.base + ' (check it out read-only in a scratch git worktree)' : 'the main checkout'}; never edit the repo.`,
   { label: 'inventory', phase: 'Inventory', schema: SHOTS })
 
@@ -124,6 +135,7 @@ const judged = await pipeline(screens,
 Shots: ${JSON.stringify(s.shots)}. Retake them so they show it, in light/dark and zh/en, to ${OUT}/inventory/${s.id}/retake/, and run layoutcheck on each. If the state can't be reached in a test build, say why and set shows_state=false.
 ${SAFETY}
 ${LAYOUT}
+${CONTROLS}
 Build from ${A.base ? 'commit ' + A.base + ' in a scratch git worktree' : 'the main checkout'}; never edit the repo.`, { label: `reshoot:${s.id}`, phase: 'Judge', schema: RESHOT })
     if (!r || !r.shows_state) return { s, p, capture_failed: (r && r.why) || 'shots never showed the state' }
     const s2 = { ...s, shots: r.shots, layout_problems: r.layout_problems }
