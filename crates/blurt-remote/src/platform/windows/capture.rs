@@ -93,6 +93,14 @@ impl Capture {
             let o = output.ok_or("no DXGI output")?;
             return Dup::new(device, o).map(Capture::Dup);
         }
+        // a monitor hung upside down: WGC turns the portrait ways and leaves this one standing on its head, and says nothing of it (Server 2022,
+        // 2026-12-11). Duplication never turns and says how much is missing. BLURT_TEST_DUPLICATION: that way always, to try it out.
+        let over = output.and_then(|o| unsafe { o.GetDesc() }.ok()).is_some_and(|d| Turn::from_dxgi(d.Rotation.0) == Turn::Over);
+        if over || std::env::var_os("BLURT_TEST_DUPLICATION").is_some() {
+            if let Some(d) = output.and_then(|o| Dup::new(device, o).ok()) {
+                return Ok(Capture::Dup(d));
+            }
+        }
         let wgc_err = match Wgc::new(device, monitor, signal) {
             Ok(w) => return Ok(Capture::Wgc(w)),
             Err(e) => e,
