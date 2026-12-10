@@ -251,16 +251,16 @@ mod tests {
 
     #[test]
     fn a_character_is_never_cut() {
-        let s = format!("x{}", "🐥".repeat(1200));
+        let s = format!("x{}", "\u{1F425}".repeat(1200));
         let t = target(&s, units(&s), 0, None);
         assert_eq!(slice(&s, t.start, units(&s)), Some(t.text.as_str()));
-        assert!(t.text.chars().all(|c| c == '🐥'));
-        assert!(t.before.ends_with('🐥'));
-        let family = "👨‍👩‍👧".repeat(400); // 8 units each: the cut falls inside one
+        assert!(t.text.chars().all(|c| c == '\u{1F425}'));
+        assert!(t.before.ends_with('\u{1F425}'));
+        let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}".repeat(400); // 8 units each: the cut falls inside one
         let t = target(&family, units(&family), 0, None);
-        assert!(t.text.starts_with('👨') && units(&t.text).is_multiple_of(8));
-        assert_eq!(slice("a🐥b", 2, 3), None, "half a character");
-        assert_eq!(slice("a🐥b", 1, 3), Some("🐥"));
+        assert!(t.text.starts_with('\u{1F468}') && units(&t.text).is_multiple_of(8));
+        assert_eq!(slice("a\u{1F425}b", 2, 3), None, "half a character");
+        assert_eq!(slice("a\u{1F425}b", 1, 3), Some("\u{1F425}"));
         assert_eq!(slice("ab", 1, 3), None);
     }
 
@@ -278,7 +278,7 @@ mod tests {
     fn what_backspace_can_take_back() {
         assert!(can_retype("把阿灵改成阿玲。"));
         assert!(!can_retype("two\nlines"));
-        assert!(!can_retype("a 👨‍👩‍👧"));
+        assert!(!can_retype("a \u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}"));
         assert!(can_retype(&"a".repeat(400)));
         assert!(!can_retype(&"a".repeat(401)));
         assert!(!can_retype(""));

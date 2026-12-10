@@ -666,8 +666,8 @@ mod tests {
         assert_eq!((a.start, a.end, a.text.as_str(), a.count()), (2, 4, "阿玲", 1));
         assert_eq!(a.fixes(), vec![("阿灵".to_string(), "阿玲".to_string())]);
         // positions count UTF-16: an emoji is two
-        let r = json!({"ok": true, "kind": "replace", "start": 2, "end": 3, "text": "b", "result": "🐥b"});
-        assert_eq!(answer(Some(&r), "🐥a").unwrap().start, 2);
+        let r = json!({"ok": true, "kind": "replace", "start": 2, "end": 3, "text": "b", "result": "\u{1F425}b"});
+        assert_eq!(answer(Some(&r), "\u{1F425}a").unwrap().start, 2);
     }
 
     #[test]
@@ -681,7 +681,7 @@ mod tests {
         }
         // half an emoji
         let r = json!({"ok": true, "kind": "replace", "start": 1, "end": 2, "text": "b", "result": "b"});
-        assert_eq!(answer(Some(&r), "🐥"), Err(fail("failed")));
+        assert_eq!(answer(Some(&r), "\u{1F425}"), Err(fail("failed")));
     }
 
     #[test]
