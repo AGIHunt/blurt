@@ -54,6 +54,21 @@ pub fn units(s: &str) -> usize {
     s.encode_utf16().count()
 }
 
+/// How many of a field's own characters `n` units of its text are: `read(count)` is how many units that many characters hold. Started from
+/// `n` and moved by what is missing; None: no count gives `n` (inside an emoji).
+#[cfg(any(windows, test))]
+pub fn settle(n: usize, read: impl Fn(i32) -> Option<usize>) -> Option<i32> {
+    let mut count = n as i32;
+    for _ in 0..12 {
+        let got = read(count)?;
+        if got == n {
+            return Some(count);
+        }
+        count = (count + n as i32 - got as i32).max(0);
+    }
+    None
+}
+
 /// The byte where UTF-16 unit `i` of `s` starts; inside a surrogate pair, where its character starts.
 fn byte_at(s: &str, i: usize) -> usize {
     let mut u = 0;
@@ -186,6 +201,17 @@ mod tests {
             Found::Target(t) => t,
             f => panic!("{f:?}"),
         }
+    }
+
+    #[test]
+    fn a_fields_own_count_settles() {
+        // Edge, 2026-12-11: units of text for each count, with an emoji at 10, a bullet at 22 and at 29
+        let page = |c: i32| Some((c + (c >= 11) as i32 - (c >= 22) as i32 - (c >= 29) as i32).min(45) as usize);
+        for n in (0..=45).filter(|n| *n != 11) {
+            assert_eq!(settle(n, page).and_then(page), Some(n), "{n}");
+        }
+        assert_eq!(settle(11, page), None);
+        assert_eq!(settle(3, |_| None), None);
     }
 
     #[test]

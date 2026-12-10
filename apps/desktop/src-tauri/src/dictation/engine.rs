@@ -2506,7 +2506,9 @@ impl Engine {
         if weaker && !said_today("asr_fallback") {
             mark_said("asr_fallback");
             // the button says what it brings and what it costs ("Download (950 MB)"), as the no-model line's does
-            let size = super::commands::MODELS.lock().unwrap().as_ref().and_then(super::flow::speech_models::to_get).and_then(|(id, _)| model_size(&id));
+            // two statements: `model_size` takes the same lock, and in one the first is still held (no dictation ever again, 2026-12-11)
+            let get = super::commands::MODELS.lock().unwrap().as_ref().and_then(super::flow::speech_models::to_get);
+            let size = get.and_then(|(id, _)| model_size(&id));
             let mut op = json!({"op": "toast", "kind": "dictation", "msg": "dictation.toast.weaker_asr", "vars": {}, "key": keys::NOTICE, "ms": 6000,
                                 "passive": true, "action": {"a": "dictation.download", "label": "dictation.toast.no_model.action"}});
             if let Some(m) = keys::mark("dictation.toast.weaker_asr") {

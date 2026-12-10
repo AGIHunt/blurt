@@ -700,8 +700,7 @@ unsafe fn read_text_pattern(tp: &windows::Win32::UI::Accessibility::IUIAutomatio
 }
 
 /// Select `len` UTF-16 units from `start` in the focused field (reformat-last replaces the last take there): through its
-/// TextPattern, counted in characters, then checked — the selection must read exactly `expect` (a surrogate pair or a
-/// field that counts otherwise would select the wrong text: then nothing is selected and the caller copies instead).
+/// TextPattern, then checked — the selection must read exactly `expect`, else nothing is selected and the caller copies instead.
 pub fn select_range(start: usize, len: usize, expect: &str) -> bool {
     use windows::Win32::UI::Accessibility::*;
     let Some(a) = automation() else { return false };
@@ -712,15 +711,7 @@ pub fn select_range(start: usize, len: usize, expect: &str) -> bool {
                 return Some(false);
             }
             let tp: IUIAutomationTextPattern = e.GetCurrentPatternAs(UIA_TextPatternId).ok()?;
-            let doc = tp.DocumentRange().ok()?;
-            let r = doc.Clone().ok()?;
-            // collapse to the start, then out to start + len and in from start
-            r.MoveEndpointByRange(TextPatternRangeEndpoint_End, &doc, TextPatternRangeEndpoint_Start).ok()?;
-            r.MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Character, (start + len) as i32).ok()?;
-            r.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, start as i32).ok()?;
-            if r.GetText(FIELD_MAX).ok()?.to_string() != expect {
-                return Some(false);
-            }
+            let r = span_range(&tp.DocumentRange().ok()?, start, len, |_, s| s == expect)?;
             r.Select().ok()?;
             Some(true)
         };
@@ -933,39 +924,55 @@ pub fn select_span(text: &str, start: usize, len: usize) -> bool {
     }
 }
 
-/// The span after `before`, through the field's TextPattern. Fields count its characters their own way (an emoji as one or two, a line
-/// break too): each way is tried, and only the one that reads exactly these two texts is taken.
+/// The span after `before`, through the field's TextPattern.
 fn select_by_pattern(before: &str, span: &str) -> bool {
-    use unicode_segmentation::UnicodeSegmentation;
+    use super::edit_target::units;
     use windows::Win32::UI::Accessibility::*;
     let Some(a) = automation() else { return false };
-    let ways: [fn(&str) -> usize; 3] = [super::edit_target::units, |s| s.chars().count(), |s| s.graphemes(true).count()];
-    let mut tried = vec![];
     unsafe {
-        let range = |skip: usize, take: usize| -> Option<IUIAutomationTextRange> {
+        let run = || -> Option<bool> {
             let e = a.GetFocusedElement().ok()?;
             if e.CurrentIsPassword().ok()?.as_bool() {
                 return None;
             }
             let doc = e.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId).ok()?.DocumentRange().ok()?;
-            let r = doc.Clone().ok()?;
-            r.MoveEndpointByRange(TextPatternRangeEndpoint_End, &doc, TextPatternRangeEndpoint_Start).ok()?;
-            r.MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Character, (skip + take) as i32).ok()?;
-            r.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, skip as i32).ok()?;
-            let pre = doc.Clone().ok()?;
-            pre.MoveEndpointByRange(TextPatternRangeEndpoint_End, &r, TextPatternRangeEndpoint_Start).ok()?;
-            (r.GetText(FIELD_MAX).ok()?.to_string() == span && pre.GetText(FIELD_MAX).ok()?.to_string() == before).then_some(r)
+            let r = span_range(&doc, units(before), units(span), |b, s| b == before && s == span)?;
+            Some(r.Select().is_ok())
         };
-        for way in ways {
-            let n = (way(before), way(span));
-            if tried.contains(&n) {
-                continue;
-            }
-            tried.push(n);
-            if let Some(r) = range(n.0, n.1) {
-                return r.Select().is_ok();
-            }
+        run().unwrap_or(false)
+    }
+}
+
+/// `len` UTF-16 units of the text from `start` on, as a range `fits` (what is before it, what it holds) agrees with. Fields count characters
+/// their own way: an emoji as one or two, a line break too, and a web page a bullet or an @mention as one more that isn't in the text (Edge,
+/// 2026-12-11: every place after a list was off, and no edit there went in). So each end is moved by what its text is short of, until it isn't.
+unsafe fn span_range(
+    doc: &windows::Win32::UI::Accessibility::IUIAutomationTextRange,
+    start: usize,
+    len: usize,
+    fits: impl Fn(&str, &str) -> bool,
+) -> Option<windows::Win32::UI::Accessibility::IUIAutomationTextRange> {
+    use windows::Win32::UI::Accessibility::*;
+    let to = |count: i32| -> Option<(IUIAutomationTextRange, String)> {
+        let r = doc.Clone().ok()?;
+        r.MoveEndpointByRange(TextPatternRangeEndpoint_End, doc, TextPatternRangeEndpoint_Start).ok()?;
+        if count > 0 {
+            r.MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Character, count).ok()?;
+        }
+        let t = r.GetText(FIELD_MAX + 1).ok()?.to_string();
+        Some((r, t))
+    };
+    let count = |n: usize| super::edit_target::settle(n, |c| to(c).map(|(_, t)| super::edit_target::units(&t)));
+    let (a, b) = (count(start)?, count(start + len)?);
+    let (end, _) = to(b)?;
+    // the same text can end in two places, before a bullet and after it: the words start behind it
+    for first in [a, a + 1] {
+        let (pre, before) = to(first)?;
+        let r = end.Clone().ok()?;
+        r.MoveEndpointByRange(TextPatternRangeEndpoint_Start, &pre, TextPatternRangeEndpoint_End).ok()?;
+        if super::edit_target::units(&before) == start && fits(&before, &r.GetText(FIELD_MAX).ok()?.to_string()) {
+            return Some(r);
         }
     }
-    false
+    None
 }
