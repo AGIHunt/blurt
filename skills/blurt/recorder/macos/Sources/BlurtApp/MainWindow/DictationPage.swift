@@ -2103,9 +2103,9 @@ struct DictationDetailView: View {
 
     /// What polish did, with the model's name; a model that isn't here any more, or none at all, links to the models.
     @ViewBuilder func polishRow(_ e: DictationEntry) -> some View {
-        switch DictationEntryReport.polish(e, hasModel: models.polish == nil || models.selectedPolish != nil) {
+        switch DictationEntryReport.polish(e, hasModel: models.polish == nil || models.selectedPolish != nil || DictationCloud.ready) {
         case .model(let id):
-            if !id.isEmpty, let p = models.polish, !p.models.contains(where: { $0.id == id }) {
+            if !id.isEmpty, ModelCatalog.cloudModel(id) == nil, let p = models.polish, !p.models.contains(where: { $0.id == id }) {
                 GridRow {
                     label(T("main.dictation.info.polish"))
                     HStack(spacing: 8) {

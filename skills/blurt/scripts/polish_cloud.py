@@ -176,6 +176,16 @@ THINKING_OFF = {
     "api.openai.com": {"reasoning_effort": "none"},
     "openrouter.ai": {"reasoning": {"enabled": False}},
 }
+# Preset-level fallback when a service uses a custom base URL (third-party relay or enterprise gateway) whose host
+# doesn't match THINKING_OFF above. A relay that refuses the field gets one automatic retry without OPTIONAL fields.
+PROVIDER_THINKING_OFF = {
+    "deepseek": {"thinking": {"type": "disabled"}},
+    "dashscope": {"enable_thinking": False},
+    "volcengine": {"thinking": {"type": "disabled"}},
+    "zhipu": {"thinking": {"type": "disabled"}},
+    "xiaomi": {"thinking": {"type": "disabled"}},
+    "openrouter": {"reasoning": {"enabled": False}},
+}
 NO_TEMPERATURE = ("api.openai.com", "moonshot", "minimax")      # fixed at 1 there (some refuse any other value)
 OPTIONAL = ("temperature", "thinking", "enable_thinking", "reasoning_effort", "reasoning")
 _bare: set = set()      # (base URL, model) that refused an optional field: sent without them
@@ -201,10 +211,14 @@ def request(cfg: dict, msgs: list[dict], max_tokens: int) -> tuple[str, dict, di
     if not bare:
         if not any(h in host for h in NO_TEMPERATURE):
             body["temperature"] = 0.2
+        matched = False
         for h, extra in THINKING_OFF.items():
             if host == h or host.endswith("." + h) or (h == "dashscope" and h in host):
                 body.update(extra)
+                matched = True
                 break
+        if not matched and (extra := PROVIDER_THINKING_OFF.get(cfg.get("provider") or "")):
+            body.update(extra)
     headers = {"Authorization": "Bearer " + cfg["key"], "Content-Type": "application/json"}
     return url, body, headers
 

@@ -211,7 +211,8 @@ final class DictationModels: ObservableObject {
         ModelCatalog.name(id, live: asr?.models.first { $0.id == id }?.name) ?? S("speech.model.other")
     }
     func polishName(_ id: String) -> String {
-        ModelCatalog.name(id, live: polish?.models.first { $0.id == id }?.name) ?? S("speech.model.other")
+        if let cloud = ModelCatalog.cloudPolishName(id, curated: CuratedModels.list) { return cloud }
+        return ModelCatalog.name(id, live: polish?.models.first { $0.id == id }?.name) ?? S("speech.model.other")
     }
     var selectedASR: DictationASRModel? { asr.flatMap { a in a.models.first { $0.id == a.selected } } }
     var selectedPolish: PolishModel? { polish.flatMap { p in p.models.first { $0.id == p.selected } } }
