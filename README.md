@@ -31,7 +31,12 @@ It isn't an agent and doesn't replace yours.
 | **Windows** 10 (1903 or later) and 11 | Dictation, snaps, voice notes, copy and translate text from screen, recording, Remote Control. Polish uses a cloud model. | [Releases](https://github.com/AGIHunt/blurt/releases), updates itself. The installer isn't signed yet: when SmartScreen asks, choose More info → Run anyway. |
 | **Linux** (Ubuntu 24.04 or later, Debian 13 or later) | The same as Windows | `.deb` or AppImage on [Releases](https://github.com/AGIHunt/blurt/releases), updates itself |
 | **Android** 8 or later | Remote Control | APK on [Releases](https://github.com/AGIHunt/blurt/releases), updates itself |
-| **iPhone, iPad** (iOS 17 or later) | Remote Control | Not in the App Store yet: [build it with Xcode](apps/ios/README.md#build-it-yourself) |
+| **iPhone, iPad** (iOS 17 or later) | Remote Control | Blurt Remote on the [App Store](https://apps.apple.com/app/blurt-remote/id6837930182), not available in mainland China |
+
+<table align="center"><tr>
+<td align="center"><a href="https://apps.apple.com/app/blurt-remote/id6837930182"><img src="site/assets/qr/ios.svg" width="132" alt="QR code: the iPhone and iPad app on the App Store"></a><br><sub>Download for iPhone and iPad</sub></td>
+<td align="center"><a href="https://blurt.work/android"><img src="site/assets/qr/android.svg" width="132" alt="QR code: the Android APK"></a><br><sub>Download for Android</sub></td>
+</tr></table>
 
 On a Mac you can also install from a terminal, or ask your agent to run it:
 

@@ -7,7 +7,7 @@ How it's meant to feel and why: [docs/design/remote.md](../../docs/design/remote
 
 ## Build it yourself
 
-Until it's in an app store, you build it, or install an APK someone built.
+The APK is on [Releases](https://github.com/AGIHunt/blurt/releases) and updates itself. You can also build it.
 
 **With Android Studio:** open `apps/android` (not the repository root), wait for Gradle to sync, plug in your phone with USB debugging on
 (Settings → About phone → tap Build number seven times → Developer options → USB debugging), and press Run.
