@@ -113,6 +113,8 @@ final class PhoneModel: ObservableObject {
     @Published private(set) var relay: PhoneFacts.Relay = RemoteServer.relayOn ? .checking : PhoneModel.noRelay
     /// the page's "If It Won't Connect" is open (closed until asked for; kept while the app runs)
     @Published var tipsOpen = false
+    /// the phone app's downloads, the popover under the devices' list
+    @Published var appOpen = false
     /// with no relay of the owner's own: the public connection service, unless it's switched off
     nonisolated static var noRelay: PhoneFacts.Relay { RemoteServer.meetAddress != nil ? .goBetween : .none }
     #if DEBUG || BLURT_TEST_HOOKS
@@ -276,6 +278,7 @@ extension PhonePage {
     ///                           away: no key, no address, no name) and nothing listening for it
     ///   ax on|off|clear         what Accessibility says · relay none|checking|ok|failed|clear   the relay's answer
     ///   tips open|closed        the page's "If It Won't Connect"
+    ///   app open|closed         the phone app's downloads (the popover)
     ///   add · cancel            = Add a Phone… / Cancel · key return|esc   the key, as the window's key equivalent
     ///   rename page|list ID start|type TEXT|return|esc   a row's name field (a device's id, or a computer's), as a double-click,
     ///                           typing and the keys would
@@ -324,6 +327,7 @@ extension PhonePage {
             case "relay":
                 m.testRelay = ["none": .none, "checking": .checking, "ok": .ok, "failed": .failed][v]
             case "tips": m.tipsOpen = v == "open"
+            case "app": m.appOpen = v == "open"
             case "add": m.setAdding(true)
             case "key":
                 // Return / Esc as the main window gets them first (key equivalents: the page's default and cancel buttons)

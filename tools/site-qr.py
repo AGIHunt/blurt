@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Draw the download codes on the site and in the READMEs: site/assets/qr/{ios,android}.svg.
+"""Draw the phone app's download codes: site/assets/qr/{ios,android}.svg (the site, the READMEs) and the same files for
+the Windows / Linux app, web/apps/desktop/src/settings/qr. The Mac app draws its own from the same addresses.
 
     python3 tools/site-qr.py        # needs opencv-python
 
@@ -10,7 +11,8 @@ from pathlib import Path
 
 import cv2
 
-OUT = Path(__file__).resolve().parent.parent / "site" / "assets" / "qr"
+ROOT = Path(__file__).resolve().parent.parent
+OUT = [ROOT / "site/assets/qr", ROOT / "web/apps/desktop/src/settings/qr"]
 QUIET = 4      # modules of white around the code, as the standard asks
 INK = "#12171A"
 
@@ -44,10 +46,11 @@ def read(grid):
     return cv2.QRCodeDetector().detectAndDecode(cv2.resize(image, None, fx=8, fy=8, interpolation=cv2.INTER_NEAREST))[0]
 
 
-OUT.mkdir(parents=True, exist_ok=True)
 for name in ("ios", "android"):
     url = f"https://blurt.work/{name}"
     grid = modules(url)
     assert grid.shape[0] == grid.shape[1] and read(grid) == url, f"{name}: the code doesn't read back as {url}"
-    (OUT / f"{name}.svg").write_text(svg(grid))
+    for out in OUT:
+        out.mkdir(parents=True, exist_ok=True)
+        (out / f"{name}.svg").write_text(svg(grid))
     print(f"{name}.svg  {len(grid)}×{len(grid)}  {url}")
