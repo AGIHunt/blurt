@@ -455,7 +455,7 @@ extension App {
             if a.contains("shift") { mods.insert(.shift) }
             if a.contains("option") { mods.insert(.option) }
             NoteBubble.shared.testInk(a.first.map(String.init) ?? "down", x: xy.first ?? 0.5, y: xy.count > 1 ? xy[1] : 0.5, mods: mods)
-        case "noteundo": NoteBubble.shared.testUndo()                               // ⌘Z in the note bubble
+        case "noteundo": NoteBubble.shared.testUndo(redo: arg == "redo")            // noteundo [redo]: ⌘Z (⇧⌘Z) in the note bubble
         case "notetool": NoteBubble.shared.testTool(arg)                            // notetool tool|color NAME · undo · copy · redo · text X,Y TEXT
         case "notehover": NoteBubble.shared.testHover(arg != "off")                 // notehover [off]: the pointer on the bubble
         case "notemic": NoteBubble.shared.testMic(arg)                              // notemic busy|gone|off: the mic's states
