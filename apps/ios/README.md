@@ -6,7 +6,7 @@ default keys: [docs/design/remote-protocol.md](../../docs/design/remote-protocol
 
 ## Build it yourself
 
-It isn't on the App Store yet. You can build it onto your own iPhone with a Mac:
+The app is Blurt Remote on the [App Store](https://apps.apple.com/app/blurt-remote/id6837930182). It isn't available in mainland China. You can also build it onto your own iPhone with a Mac:
 
 1. Install Xcode 16 or later from the App Store, and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 2. Clone this repository, then run:

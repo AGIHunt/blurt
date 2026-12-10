@@ -48,7 +48,7 @@ If a stale global API key overrides Wrangler OAuth, run the deployment command w
 **When `style.css`, a font or an asset changes, bump `?v=`** (`V` in the generator: both pages' `<link>`, font and
 image preloads, `<video>`/`poster`, og images; by hand: the `url()`s in `style.css`). `_headers` lets browsers keep
 `style.css`, `fonts/` and `assets/` for a year without asking (immutable), so a file changed under the same `?v=`
-never reaches a returning visitor. The pages themselves always revalidate. Current: `?v=1.2.3-2` (every font and `n-still.webp` url in `style.css` now uses it too, so each preload in the pages matches the file the CSS asks for).
+never reaches a returning visitor. The pages themselves always revalidate. Current: `?v=1.2.3-3` (every font and `n-still.webp` url in `style.css` now uses it too, so each preload in the pages matches the file the CSS asks for).
 
 **The first paint.** `peep.js` and `main.js` are inlined at the end of each page (the generator reads them from this
 folder), and the `<head>` script sets `motion` before anything renders. The scripts then run before the first paint
@@ -97,9 +97,10 @@ on hover; no other gradient on the page. Text set straight on the wallpaper uses
   each one line, each opening its part of the page. The hero's fine line links the film. They make the hero taller;
   `fit()` already starts the first window below the hero, however tall.
 - **Blurt on the phone** (`#phone`, `.rp`): not a scene. A wallpaper band (not sticky) with the headline and lede, then
-  an iPad (on a Mac, with the picture) and an iPhone (on a Windows PC, its keys) in CSS bezels; under it, six facts on
-  paper (phones and computers, keys, clipboard and files, lock and login screens, from another network with the public
-  relay, pairing and the apps). Its headline and lede are
+  an iPad (on a Mac, with the picture) and an iPhone (on a Windows PC, its keys) in CSS bezels; under it on
+  paper, the phone apps (`#phone-app`: a QR code and a link each for the App Store and the APK; on phones only the links)
+  and six facts (phones and computers, keys, clipboard and files, lock and login screens, from another network with the
+  public relay, pairing). Its headline and lede are
   `h_phone` and `lede_phone` in `LOCKED_COPY`.
 - **Desk units**: inside `.lay`, 1em = 1% of the desk width (container query units), so a scene scales as one picture.
   On phones `.view` is a camera over the same coordinates (`--cx`, `--cy` per scene and step) and the copy sits on a
@@ -117,8 +118,8 @@ on hover; no other gradient on the page. Text set straight on the wallpaper uses
   button; `install.sh` is served from this folder), six keys as keycaps,
   and a link to the user guide for every other key; then the specs (system, phone, models, languages, words, history,
   permissions, other dictation apps, source). Windows, Linux and Android link to the GitHub releases page (they
-  ship in every release and update themselves, but aren't behind the `Blurt.dmg` link); iPhone and iPad to the build
-  instructions.
+  ship in every release and update themselves, but aren't behind the `Blurt.dmg` link); the phone apps link to
+  `#phone-app`.
 - Headlines: phrases are no-break spans (`|` in the generator) on desktop; on phones they wrap normally.
 
 ## Scroll performance
@@ -150,6 +151,10 @@ desktop and phone, differ by under one level of mean brightness. Other browsers 
   build): `ipad-mac-{en,zh}.webp` is `RenderTests`' `ipad13-landscape-screen` (the pretend desktop) at 1376 px,
   rendered with `-testLanguage en` / `zh-Hans`; `iphone-windows-{en,zh}.webp` is the app on an iPhone 17 Pro simulator with
   `SIMCTL_CHILD_BLURT_REMOTE_TEST_HOST=windows` and `-AppleLanguages`, at 603 px. Regenerate them there, don't retouch.
+- `assets/qr/{ios,android}.svg`: the download codes, also used by the repo's READMEs, drawn by `python3 tools/site-qr.py`.
+  They hold `blurt.work/ios` and `blurt.work/android`; `_redirects` sends those to the App Store (a link without a
+  country, so it opens in the reader's own store) and to one release's APK. **With each release, move `/android` to the
+  new APK and deploy**; until then the code gets the older APK, which updates itself.
 - `assets/rec-frame.jpg`: the frame on the OR-21 item, also used for the recording's film strip and the attachment
   thumbnail.
 - `assets/og.png`, `assets/og-en.png`: social cards, 1200×630, from `build_pages9.py import` (`og_cards()`): the

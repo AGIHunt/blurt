@@ -29,7 +29,12 @@
 | **Windows** 10（1903 及以上）和 11 | 听写、截图、语音备注、截图取字和翻译、录屏、远程控制。润色使用云端模型。 | [Releases](https://github.com/AGIHunt/blurt/releases)，可在 App 内更新。安装包还没有签名，SmartScreen 提示时点“更多信息 → 仍要运行”。 |
 | **Linux**（Ubuntu 24.04 及以上、Debian 13 及以上） | 与 Windows 相同 | [Releases](https://github.com/AGIHunt/blurt/releases) 上的 `.deb` 或 AppImage，可在 App 内更新 |
 | **安卓** 8 及以上 | 远程控制 | [Releases](https://github.com/AGIHunt/blurt/releases) 上的 APK，可在 App 内更新 |
-| **iPhone、iPad**（iOS 17 及以上） | 远程控制 | 还没上架 App Store，需[用 Xcode 编译](apps/ios/README.md#build-it-yourself) |
+| **iPhone、iPad**（iOS 17 及以上） | 远程控制 | [App Store](https://apps.apple.com/app/blurt-remote/id6837930182) 上的 Blurt Remote。目前未在中国大陆上架，请使用其他国家或地区的 Apple 账户下载。 |
+
+<table align="center"><tr>
+<td align="center"><a href="https://apps.apple.com/app/blurt-remote/id6837930182"><img src="site/assets/qr/ios.svg" width="132" alt="二维码：在 App Store 下载 iPhone 和 iPad 版"></a><br><sub>下载 iPhone 和 iPad 版</sub></td>
+<td align="center"><a href="https://blurt.work/android"><img src="site/assets/qr/android.svg" width="132" alt="二维码：下载安卓版 APK"></a><br><sub>下载安卓版</sub></td>
+</tr></table>
 
 Mac 上也可以在终端运行下面的命令，或者让你的 Agent 来运行：
 

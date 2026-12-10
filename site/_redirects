@@ -1,0 +1,4 @@
+# Cloudflare Pages. The download codes (assets/qr, tools/site-qr.py) hold these two addresses, so they must keep working.
+# /android names one release's APK: move it to the new one with each release (an older APK still updates itself).
+/ios https://apps.apple.com/app/blurt-remote/id6837930182 302
+/android https://github.com/AGIHunt/blurt/releases/download/v1.2.3/Blurt-1.2.3-android.apk 302
