@@ -5,7 +5,7 @@
 //!   Windows 11 24H2 (GraphicsCaptureDirtyRegionMode::ReportOnly). The compositor only hands over a frame when something on the
 //!   monitor changed, so a still screen costs nothing.
 //! * DXGI Desktop Duplication when WGC isn't there (Windows 10 before 1903, some remote sessions): dirty and move rectangles
-//!   always, and a frame that is only the pointer moving is skipped.
+//!   always, and a frame that is only the pointer moving is skipped. It gives a turned monitor's picture not turned: turn.rs does.
 //! * A synthetic source (text-like rows scrolling) for measuring the encoder where there's no desktop (a service, an SSH
 //!   session, CI): examples/win_smoke.rs --synthetic.
 
@@ -34,7 +34,8 @@ use ::windows::Win32::Graphics::Gdi::HMONITOR;
 use ::windows::Win32::System::WinRT::Direct3D11::{CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess};
 use ::windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
 
-use super::geometry::Rect;
+use super::geometry::{Rect, Turn};
+use super::turn::Turner;
 
 /// Wakes the screen's worker: a frame arrived, or a command did.
 #[derive(Clone, Default)]
@@ -226,13 +227,15 @@ pub struct Dup {
     output: IDXGIOutput1,
     dup: Option<IDXGIOutputDuplication>,
     holding: bool,
+    /// a monitor turned in the display settings
+    turner: Option<Turner>,
 }
 
 impl Dup {
     fn new(device: &ID3D11Device, output: &IDXGIOutput1) -> Result<Dup, String> {
         super::desktop::follow_input();
         let dup = unsafe { output.DuplicateOutput(device) }.map_err(|e| e.to_string())?;
-        Ok(Dup { device: device.clone(), output: output.clone(), dup: Some(dup), holding: false })
+        Ok(Dup { device: device.clone(), output: output.clone(), dup: Some(dup), holding: false, turner: None })
     }
 
     fn release(&mut self) {
@@ -292,11 +295,25 @@ impl Dup {
         let texture: ID3D11Texture2D = res?.cast().ok()?;
         let mut desc = D3D11_TEXTURE2D_DESC::default();
         unsafe { texture.GetDesc(&mut desc) };
-        let dirty = Self::rects(&dup, info.TotalMetadataBufferSize);
+        let mut dirty = Self::rects(&dup, info.TotalMetadataBufferSize);
+        let (mut texture, mut width, mut height) = (texture, desc.Width, desc.Height);
+        let turn = Turn::from_dxgi(unsafe { dup.GetDesc() }.Rotation.0);
+        if turn == Turn::No {
+            self.turner = None;
+        } else {
+            if self.turner.as_ref().is_none_or(|t| t.turn != turn || t.from != (width, height)) {
+                self.turner = Turner::new(&self.device, turn, width, height).map_err(|e| super::screen::log(&e)).ok();
+            }
+            let t = self.turner.as_ref()?;
+            texture = t.upright(&texture).map_err(|e| super::screen::log(&e)).ok()?;
+            let (w, h) = (width as i32, height as i32);
+            dirty = dirty.map(|d| d.iter().map(|r| turn.rect(r, w, h)).collect());
+            (width, height) = t.to;
+        }
         Some(Frame {
             texture,
-            width: desc.Width,
-            height: desc.Height,
+            width,
+            height,
             dirty,
             time: super::monitors::qpc_seconds(info.LastPresentTime),
             _wgc: None,

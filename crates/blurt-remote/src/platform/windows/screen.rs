@@ -782,7 +782,7 @@ impl Worker {
     }
 }
 
-fn log(s: &str) {
+pub(super) fn log(s: &str) {
     if std::env::var_os("BLURT_REMOTE_LOG").is_some() {
         eprintln!("remote screen (windows): {s}");
     }

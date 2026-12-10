@@ -366,7 +366,8 @@ impl ScreenSession {
         }
     }
 
-    /// The server's fresh list of displays: if the one shown went, back to following on the one under the pointer.
+    /// The server's fresh list of displays: if the one shown went, back to following on the one under the pointer; if it was turned, its
+    /// picture again in the new shape.
     pub fn displays_changed(&self) {
         let p = self.parts();
         let list = p.view.displays.lock().unwrap().clone();
@@ -375,7 +376,11 @@ impl ScreenSession {
                 let mut b = p.backend.lock().unwrap();
                 b.input().pointer_desktop()
             };
-            p.view.follow.lock().unwrap().displays_changed(&list, pointer)
+            let picture = {
+                let c = p.view.config.lock().unwrap();
+                c.width as f64 / c.height.max(1) as f64
+            };
+            p.view.follow.lock().unwrap().displays_changed(&list, pointer, picture)
         };
         if let Some(id) = to {
             p.switch(id, false);

@@ -165,6 +165,71 @@ pub fn output_size(want_w: u32, want_h: u32, sw: u32, sh: u32, longest: Option<u
     (even(sw * k), even(sh * k))
 }
 
+/// How a monitor turned in Windows' display settings is to be turned to read upright. Desktop Duplication hands over the panel's own
+/// picture, not turned (Windows.Graphics.Capture and GDI turn it): DXGI_OUTDUPL_DESC.Rotation says which of these it needs, as
+/// Microsoft's DesktopDuplication sample applies it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Turn {
+    #[default]
+    No,
+    /// DXGI_MODE_ROTATION_ROTATE90
+    Clockwise,
+    /// DXGI_MODE_ROTATION_ROTATE180
+    Over,
+    /// DXGI_MODE_ROTATION_ROTATE270
+    Anticlockwise,
+}
+
+impl Turn {
+    /// From DXGI_MODE_ROTATION's number (0 unspecified, 1 identity).
+    pub fn from_dxgi(rotation: i32) -> Turn {
+        match rotation {
+            2 => Turn::Clockwise,
+            3 => Turn::Over,
+            4 => Turn::Anticlockwise,
+            _ => Turn::No,
+        }
+    }
+
+    /// The upright picture's size.
+    pub fn size(self, w: u32, h: u32) -> (u32, u32) {
+        match self {
+            Turn::No | Turn::Over => (w, h),
+            Turn::Clockwise | Turn::Anticlockwise => (h, w),
+        }
+    }
+
+    /// Which pixel of the panel's picture (`w`×`h`) is at (`x`, `y`) upright: the two expressions turn.rs's shader is made of, with
+    /// `x`, `y`, `w`, `h` in them. `source` is the same in numbers, and a test holds them together.
+    pub fn expressions(self) -> (&'static str, &'static str) {
+        match self {
+            Turn::No => ("x", "y"),
+            Turn::Clockwise => ("y", "h-1-x"),
+            Turn::Over => ("w-1-x", "h-1-y"),
+            Turn::Anticlockwise => ("w-1-y", "x"),
+        }
+    }
+
+    pub fn source(self, x: i32, y: i32, w: i32, h: i32) -> (i32, i32) {
+        match self {
+            Turn::No => (x, y),
+            Turn::Clockwise => (y, h - 1 - x),
+            Turn::Over => (w - 1 - x, h - 1 - y),
+            Turn::Anticlockwise => (w - 1 - y, x),
+        }
+    }
+
+    /// A rectangle of the panel's picture (`w`×`h`), upright.
+    pub fn rect(self, r: &Rect, w: i32, h: i32) -> Rect {
+        match self {
+            Turn::No => *r,
+            Turn::Clockwise => Rect { left: h - r.bottom, top: r.left, right: h - r.top, bottom: r.right },
+            Turn::Over => Rect { left: w - r.right, top: h - r.bottom, right: w - r.left, bottom: h - r.top },
+            Turn::Anticlockwise => Rect { left: r.top, top: w - r.right, right: r.bottom, bottom: w - r.left },
+        }
+    }
+}
+
 /// A rectangle (dirty region) in source pixels touches the part being shown.
 pub fn touches(dirty: &[Rect], shown: &Rect) -> bool {
     dirty.iter().any(|d| d.intersects(shown))
@@ -176,6 +241,53 @@ mod tests {
 
     fn mon(left: i32, top: i32, w: i32, h: i32, scale: f64) -> Monitor {
         Monitor { rect: Rect { left, top, right: left + w, bottom: top + h }, scale, primary: left == 0 && top == 0, handle: 0 }
+    }
+
+    /// The panel's picture from an upright one, turned the way Windows does, comes back upright; what changed is where it changed.
+    #[test]
+    fn a_turned_monitor_reads_upright() {
+        // a panel 5×3 px: monitors in portrait are 3×5 upright
+        let (w, h) = (5, 3);
+        for t in [Turn::No, Turn::Clockwise, Turn::Over, Turn::Anticlockwise] {
+            let (uw, uh) = t.size(w as u32, h as u32);
+            let (uw, uh) = (uw as i32, uh as i32);
+            let mut seen = std::collections::BTreeSet::new();
+            for y in 0..uh {
+                for x in 0..uw {
+                    let (sx, sy) = t.source(x, y, w, h);
+                    assert!((0..w).contains(&sx) && (0..h).contains(&sy), "{t:?} ({x},{y}) → ({sx},{sy})");
+                    assert!(seen.insert((sx, sy)), "{t:?}: a pixel twice");
+                    // that pixel, as a dirty rectangle of one, lands where it's drawn
+                    let one = Rect { left: sx, top: sy, right: sx + 1, bottom: sy + 1 };
+                    assert_eq!(t.rect(&one, w, h), Rect { left: x, top: y, right: x + 1, bottom: y + 1 }, "{t:?}");
+                }
+            }
+            // the shader's text says the same as `source`
+            let value = |e: &str, x: i32, y: i32| -> i32 {
+                e.split('-').enumerate().fold(0, |sum, (i, p)| {
+                    let v = match p { "x" => x, "y" => y, "w" => w, "h" => h, n => n.parse().unwrap() };
+                    if i == 0 { v } else { sum - v }
+                })
+            };
+            let (ex, ey) = t.expressions();
+            assert_eq!((value(ex, 1, 2), value(ey, 1, 2)), t.source(1, 2, w, h), "{t:?}");
+        }
+        assert_eq!(Turn::Clockwise.size(2560, 1440), (1440, 2560));
+    }
+
+    /// A user's photo (2026-12-10): a Windows PC's second monitor upright, for code. The panel's picture had the taskbar down its left
+    /// side with the Start button above the clock: turned, the taskbar is along the bottom with Start on the left.
+    #[test]
+    fn the_taskbar_of_a_turned_monitor_is_at_the_bottom() {
+        let (w, h) = (2560, 1440);
+        let t = Turn::from_dxgi(4);
+        let taskbar = t.rect(&Rect { left: 0, top: 0, right: 48, bottom: h }, w, h);
+        assert_eq!(taskbar, Rect { left: 0, top: w - 48, right: h, bottom: w });
+        let start = t.rect(&Rect { left: 0, top: 500, right: 48, bottom: 548 }, w, h);
+        let clock = t.rect(&Rect { left: 0, top: 1300, right: 48, bottom: 1400 }, w, h);
+        assert!(start.left < clock.left);
+        assert_eq!(Turn::from_dxgi(0), Turn::No);
+        assert_eq!(Turn::from_dxgi(1), Turn::No);
     }
 
     /// A 4K at 150 % on the left, a 1080p at 100 % to its right, lower down.

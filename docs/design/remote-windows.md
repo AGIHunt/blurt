@@ -31,6 +31,13 @@ Annex B → 4-byte length-prefixed NAL units, VPS / SPS / PPS apart on keyframes
 - **Crops land on the next frame.** The Mac waits for ScreenCaptureKit to take a new source rect; here the whole monitor is held on the
   GPU, so a crop change is drawn from it at once, even on a still screen. Each frame carries the crop it shows, rounded to the source
   pixel it really starts on (whole stays exactly whole: the phone keeps that frame as its backdrop).
+- **A turned monitor comes upright (2026-12-10).** A user's portrait monitor arrived lying on its side. Duplication gives the panel's
+  own picture, unturned, and says by how much in `DXGI_OUTDUPL_DESC.Rotation`; WGC and GDI give it upright. The agent of the system
+  service always uses Duplication, so it hit everyone who had installed that. `geometry.rs` `Turn` holds the four cases (size, dirty
+  rects, which source point each pixel comes from) and `turn.rs` draws the picture upright in one GPU pass, before the held copy:
+  crops, pointer and encoder know nothing of it. A monitor turned while it is shown restarts the stream in its new shape
+  (`displays.rs` `displays_changed`, when the shape is more than 3 % off the picture's). The Mac host already did; Linux takes the
+  portal's stream as it comes, which the compositor should give upright (not tried).
 - **A still screen sends nothing.** WGC and Duplication only give a frame when the monitor changed. Dirty regions (Duplication always,
   WGC from Windows 11 24H2) skip changes outside the crop. Without them the new NV12 output is read back and compared byte for byte
   with the last one sent, as the Mac does. `refresh()` re-encodes the held picture (the encoder sharpens it); `keyframe()` forces an IDR.
@@ -108,6 +115,9 @@ codes, crop → pixel rect and its tag, output size, absolute coordinates over m
 wheel, double-click plans, pacing, cursor bitmaps). Real H.264 High and HEVC Main streams from brew's ffmpeg
 (`testdata/make-streams.sh`) go to the wire's form and back, and ffmpeg decodes the round trip cleanly. (Since the session server
 arrived, `cargo check --target x86_64-pc-windows-msvc` from a Mac needs a C compiler for that target: `ring`, through rustls, builds C.)
+
+Not yet on a real Windows PC: the turned monitor (2026-12-10). Its arithmetic is unit-tested for all four turns and the crate builds for
+Windows; the shader pass itself has never run.
 
 On Windows (blurt-win: GCP g2-standard-4, NVIDIA L4 with Google's GRID driver 596.86, Windows Server 2025 build 26100, an 800×600
 console display on Microsoft's basic adapter plus a second 1280×800 one): `cargo build --release --examples`, `cargo test --release`
