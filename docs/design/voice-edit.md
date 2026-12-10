@@ -72,6 +72,20 @@ had only a native text view. Claude, Lark, Notion and VS Code are Chromium, and 
   Neither in a code editor, where ⌘C with nothing selected copies the line. None of it works: nothing is written, the result is copied, and the cursor goes back where it was.
 
 `tests/test_web_field_select.py` runs the app's own code on a real Chromium, whose page says what is selected: 352 of 352 at the first try, median 6 ms, longest 31 ms.
+
+**Safari's engine (WebKit) is different** (the founder's draft in the WeChat Official Accounts editor, 2026-12-10: “Can’t edit here”). In a rich text box a position
+asked for is counted from the top of the page, a position read from the box, and a picture or an empty paragraph counts differently from the text. Asked for “已经输入” in a
+page like that one it selects “对于已经” and says it has “已经输入”. With words above the box it is further off: in that draft the cursor at the end read as 434 of 450.
+
+- Its **text markers** are right. `MarkedText` sets the text between them (an object sign for a picture, “1. ” and “• ” before a list's lines) beside the text the box
+  reads; the marker for a place is found by halving (0.1 ms a step), and what is selected is read back as markers, never as positions. The live transcript's place at the
+  caret uses them too.
+- A plain text box there keeps its positions, which are right; its markers lead nowhere, and that is how the two are told apart. Chromium has no markers by number.
+- The first word of a table's second cell can't be selected: WebKit takes the cell before along. It says so, so nothing is written there.
+
+`tests/test_webkit_field_select.py`: the same paragraphs, pictures, lists and a table in a web view of our own: 80 of 80 at the first try, median 2 ms, and writing over the
+words joins no paragraphs. Not run in the real editor: that needs the founder's account.
+
 The ⌘C and the arrow keys have not been run on a real app yet (a test build presses nothing).
 
 ### Fields that can't be read

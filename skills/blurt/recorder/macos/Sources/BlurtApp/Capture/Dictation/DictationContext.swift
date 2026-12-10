@@ -108,12 +108,14 @@ final class DictationField {
     /// `selection` is in `text`, also where the field counts otherwise (`positions`).
     func read() -> (text: String, selection: NSRange)? { counted().map { ($0.text, $0.selection) } }
 
-    private func counted() -> (text: String, selection: NSRange, positions: FieldPositions?)? {
-        if let tv = textView { return (tv.string, tv.selectedRange(), nil) }
+    private func counted() -> (text: String, selection: NSRange, positions: FieldPositions?, markers: DictationMarkers?)? {
+        if let tv = textView { return (tv.string, tv.selectedRange(), nil, nil) }
         guard let el = element else { return nil }
         guard let text = DictationField.string(el, kAXValueAttribute) else { return nil }
-        let p = positions(text), s = selection() ?? NSRange(location: (text as NSString).length, length: 0)
-        return (text, p?.inText(s) ?? s, p)
+        let end = NSRange(location: (text as NSString).length, length: 0)
+        if let m = DictationMarkers(el, text: text) { return (text, m.selection() ?? end, nil, m) }
+        let p = positions(text), s = selection() ?? end
+        return (text, p?.inText(s) ?? s, p, nil)
     }
 
     /// What became of a selection asked for: the field says so; it was asked and never said so (it may well have it); it won't be asked.
@@ -127,6 +129,7 @@ final class DictationField {
     func select(_ range: NSRange, patience: CFTimeInterval = 0.5, done: @escaping (Selected) -> Void) {
         guard let was = counted(), NSMaxRange(range) <= (was.text as NSString).length else { return done(.no) }
         let text = was.text as NSString
+        if let m = was.markers { return select(range, by: m, patience: patience, done: done) }
         guard was.selection != range || !has(text.substring(with: range)) else { return done(.yes) }
         let whole = was.positions?.inField(range) ?? range
         let short = shortOfTheEnd(range, in: was.text, was.positions)
@@ -154,9 +157,25 @@ final class DictationField {
         }
     }
 
+    /// Safari's rich text boxes: the markers say what is really selected.
+    private func select(_ range: NSRange, by m: DictationMarkers, patience: CFTimeInterval, done: @escaping (Selected) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let finish = { (r: Selected) in DispatchQueue.main.async { done(r) } }
+            if m.has(range) { return finish(.yes) }
+            guard m.select(range) else { return finish(.no) }
+            let until = CACurrentMediaTime() + patience
+            while !m.has(range) {
+                guard CACurrentMediaTime() < until else { return finish(.unsaid) }
+                usleep(5_000)
+            }
+            finish(.yes)
+        }
+    }
+
     /// The cursor (or a selection) put somewhere, unchecked: back where it was after a write that can't be done.
     func put(cursor range: NSRange) {
         guard let now = counted() else { return }
+        if let m = now.markers { _ = m.select(range); return }
         let short = shortOfTheEnd(range, in: now.text, now.positions)
         guard ask(now.positions?.inField(short ?? range) ?? range), short != nil else { return }
         usleep(20_000)
@@ -231,6 +250,7 @@ final class DictationField {
             return r.isEmpty && r.origin == .zero ? nil : r.insetBy(dx: 0, dy: -2)
         }
         guard let el = element else { return nil }
+        if let r = DictationMarkers.caret(el) { return toNS(CGRect(x: r.minX, y: r.minY, width: max(r.width, 2), height: r.height)) }
         var v: CFTypeRef?
         if AXUIElementCopyAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, &v) == .success, let range = v,
            CFGetTypeID(range) == AXValueGetTypeID() {
