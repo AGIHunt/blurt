@@ -124,8 +124,9 @@ export function useNow(on: boolean): number {
   return now;
 }
 
-/** Where to get the phone app: its build steps until it is in the stores. */
+/** The phone app's downloads, the addresses in the codes beside them (tools/site-qr.py); site/_redirects sends them on, so
+ *  they stay right in an app that isn't updated when a target moves. */
 export const APP_PAGES = {
-  ios: 'https://github.com/AGIHunt/blurt/tree/main/apps/ios#build-it-yourself',
-  android: 'https://github.com/AGIHunt/blurt/tree/main/apps/android#build-it-yourself',
+  ios: 'https://blurt.work/ios',
+  android: 'https://blurt.work/android',
 };

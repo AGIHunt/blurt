@@ -65,9 +65,17 @@
 "phone.computers.none" = "还没有添加电脑";
 
 /* 手机版从哪里来 */
-"phone.app.where" = "手机 App 尚未上架应用商店，可从源码构建：";
+"phone.app.get" = "下载手机 App…";
+"phone.app.title" = "下载手机 App";
 "phone.app.ios" = "iPhone 和 iPad";
-"phone.app.android" = "Android";
+"phone.app.ios.needs" = "Blurt Remote · iOS 17 及以上";
+"phone.app.ios.link" = "App Store";
+"phone.app.android" = "安卓";
+"phone.app.android.needs" = "Android 8 及以上";
+"phone.app.android.link" = "下载 APK";
+"phone.app.region" = "App Store 版目前未在中国大陆上架，请使用其他国家或地区的 Apple 账户下载。";
+/* 旁白读二维码：%@ 是“iPhone 和 iPad”或“安卓” */
+"phone.app.code" = "二维码：下载 %@ 版 App";
 
 /* 连不上时：按顺序试 */
 "phone.tips" = "连不上时";

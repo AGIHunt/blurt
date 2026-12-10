@@ -1743,6 +1743,44 @@
   align-items: center;
   gap: 8px;
 }
+/* the phone app's downloads (AppDownloads): two codes side by side, each with its name, what it needs and its link */
+.app .sheet.phone-app-sheet {
+  width: 428px;
+}
+.phone-app-codes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin: 16px 24px 14px;
+}
+.phone-app-sheet .dict-confirm-foot button {
+  grid-column: 2;
+}
+.phone-app-codes > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--mute);
+}
+.phone-app-codes b {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.phone-app-codes .st-phone-qr {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.sheet.phone-app-sheet p {
+  font-size: 12px;
+  color: var(--mute);
+  text-wrap: pretty;
+}
 .st-phone-noapp {
   display: inline-flex;
   align-items: baseline;

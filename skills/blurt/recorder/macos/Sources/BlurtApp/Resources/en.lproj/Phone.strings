@@ -66,9 +66,17 @@
 "phone.computers.none" = "No computers added yet";
 
 /* where the phone app comes from */
-"phone.app.where" = "The phone app isn’t in the app stores yet. You can build it from source:";
+"phone.app.get" = "Get the Phone App…";
+"phone.app.title" = "Get the Phone App";
 "phone.app.ios" = "iPhone and iPad";
+"phone.app.ios.needs" = "Blurt Remote · iOS 17 or later";
+"phone.app.ios.link" = "App Store";
 "phone.app.android" = "Android";
+"phone.app.android.needs" = "Android 8 or later";
+"phone.app.android.link" = "Download APK";
+"phone.app.region" = "The App Store version isn’t available in mainland China.";
+/* VoiceOver, on each code: %@ is "iPhone and iPad" or "Android" */
+"phone.app.code" = "QR code to download the app for %@";
 
 /* if it won't connect: in the order to try */
 "phone.tips" = "If It Won’t Connect";

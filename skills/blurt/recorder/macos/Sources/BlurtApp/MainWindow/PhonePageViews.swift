@@ -131,17 +131,14 @@ struct PhonePageView: View {
 
     // MARK: the phone app
 
-    /// Said plainly, in one footnote under the devices' list, next to Add Device… (a fact needed once, before the first
-    /// pairing, not a section of its own): it isn't in the stores, and these are the build steps.
+    /// One quiet line under the devices' list, next to Add Device…: the two downloads open from it in a popover, never on the
+    /// page itself, where a second and third code would stand next to the pairing code.
     private var app: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(T("phone.app.where")).font(.system(size: SettingsMetrics.detailSize)).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            PhoneLink(T("phone.app.ios"), url: PhoneLinks.ios).fixedSize()
-            PhoneLink(T("phone.app.android"), url: PhoneLinks.android).fixedSize()
-        }
-        .padding(.leading, SettingsMetrics.iconSlot + SettingsMetrics.iconGap)
-        .padding(.bottom, 2)
+        InkLink(T("phone.app.get")) { m.appOpen = true }
+            .font(.system(size: 12.5))
+            .popover(isPresented: $m.appOpen, arrowEdge: .bottom) { PhoneAppDownloads() }
+            .padding(.leading, SettingsMetrics.iconSlot + SettingsMetrics.iconGap)
+            .padding(.bottom, 2)
     }
 
     // MARK: this Mac
@@ -251,9 +248,10 @@ struct PhonePageView: View {
 }
 
 enum PhoneLinks {
-    /// The build steps, until the apps are in the stores.
-    static let ios = URL(string: "https://github.com/AGIHunt/blurt/blob/main/apps/ios/README.md#build-it-yourself")!
-    static let android = URL(string: "https://github.com/AGIHunt/blurt/blob/main/apps/android/README.md#build-it-yourself")!
+    /// The phone app's downloads, the same addresses as the codes on blurt.work (site/_redirects sends them on), so they
+    /// stay right in an app that isn't updated when a target moves.
+    static let ios = URL(string: "https://blurt.work/ios")!
+    static let android = URL(string: "https://blurt.work/android")!
 
     /// Settings → Phone, at the relay's address.
     static func relaySettings() { AppEnvironment.settings?.show(pane: "remote/remote.relay.address") }
@@ -505,6 +503,35 @@ extension View {
             Button(T("settings.remote.cancel"), role: .cancel) {}
             Button(T("settings.remote.remove"), role: .destructive) { if let d { RemoteServer.shared.remove(d.id) } }
         } message: { Text(T("settings.remote.remove.detail")) }
+    }
+}
+
+/// The phone app's two downloads, a code and a link each (the Phone page's popover).
+struct PhoneAppDownloads: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(T("phone.app.title")).font(.system(size: SettingsMetrics.headerSize, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+            HStack(alignment: .top, spacing: 32) {
+                download(T("phone.app.ios"), T("phone.app.ios.needs"), T("phone.app.ios.link"), PhoneLinks.ios)
+                download(T("phone.app.android"), T("phone.app.android.needs"), T("phone.app.android.link"), PhoneLinks.android)
+            }
+            Text(T("phone.app.region")).font(.system(size: SettingsMetrics.detailSize)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(20)
+        .frame(width: 2 * 172 + 32 + 40, alignment: .leading)
+    }
+
+    private func download(_ name: String, _ needs: String, _ link: String, _ url: URL) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            QRImage(link: url).frame(width: 148, height: 148).padding(.bottom, 7)
+                .accessibilityElement().accessibilityLabel(T("phone.app.code", name))
+            Text(name).font(.system(size: SettingsMetrics.titleSize, weight: .semibold))
+            Text(needs).font(.system(size: SettingsMetrics.detailSize)).foregroundStyle(.secondary)
+            PhoneLink(link, url: url).padding(.top, 3)
+        }
+        .frame(width: 172, alignment: .leading)
     }
 }
 

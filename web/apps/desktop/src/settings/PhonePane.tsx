@@ -11,6 +11,8 @@ import type { Place } from '../places';
 import { StatusDot } from '../components/StatusDot';
 import { Group, Page, Row, S, Switch, TextLink, Toggle } from './kit';
 import { APP_PAGES, apply, awayLine, groupDigits, plainOverInternet, relayAddress, timeLeft, useNow, useRemoteStatus } from './phone';
+import qrAndroid from './qr/android.svg';
+import qrIos from './qr/ios.svg';
 import './settings.css';
 
 type RelayState = 'idle' | 'checking' | 'ok' | 'failed' | 'invalid';
@@ -51,6 +53,7 @@ export function PairPanel({ r, onCancel, onRenew }: { r: RemoteStatus; onCancel:
   const p = r.pairing;
   const now = useNow(!!p);
   const expired = !!p && p.expiresAt <= now;
+  const [getApp, setGetApp] = useState(false);
   const src = p ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(p.qrSvg)}` : null;
   return (
     <div className="st-row st-phone-pair" data-setting="phone.add" data-testid="phone-pairing">
@@ -66,9 +69,7 @@ export function PairPanel({ r, onCancel, onRenew }: { r: RemoteStatus; onCancel:
         <div className="st-detail">{S('phone.scan.detail')}</div>
         <span className="st-phone-noapp">
           <span>{S('phone.no_app')}</span>
-          <TextLink ink onClick={() => void api.openUrl(APP_PAGES.ios).catch(() => {})}>{S('phone.get_app.ios')}</TextLink>
-          <span aria-hidden>·</span>
-          <TextLink ink onClick={() => void api.openUrl(APP_PAGES.android).catch(() => {})}>{S('phone.get_app.android')}</TextLink>
+          <TextLink ink onClick={() => setGetApp(true)}>{S('phone.get_app')}</TextLink>
         </span>
         {p && expired && <div className="st-detail warn" data-testid="phone-expired"><Icon name="warning" size={12} />{S('phone.scan.expired')}</div>}
         {r.problem && <div className="st-detail warn"><Icon name="warning" size={12} />{r.problem}</div>}
@@ -76,6 +77,33 @@ export function PairPanel({ r, onCancel, onRenew }: { r: RemoteStatus; onCancel:
           {expired && <button className="primary ph-act" onClick={onRenew} data-testid="phone-renew">{S('phone.scan.new')}</button>}
           {p && !expired && <CopyLink url={p.url} />}
           <button className="ph-act" onClick={onCancel} data-testid="phone-cancel">{S('phone.cancel')}</button>
+        </div>
+      </div>
+      {getApp && <AppDownloads onClose={() => setGetApp(false)} />}
+    </div>
+  );
+}
+
+/** The phone app's two downloads, a code and a link each: a sheet of their own, so they never stand next to the pairing code. */
+function AppDownloads({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="sheet dict-confirm phone-app-sheet" role="dialog" aria-modal="true" aria-labelledby="phone-app-title" data-testid="phone-app"
+        onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), onClose())}>
+        <h3 id="phone-app-title">{S('phone.get_app.title')}</h3>
+        <div className="phone-app-codes">
+          {([['ios', qrIos], ['android', qrAndroid]] as const).map(([k, src]) => (
+            <div key={k}>
+              <div className="st-phone-qr"><img src={src} alt={S('phone.get_app.code', S(`phone.get_app.${k}`))} draggable={false} /></div>
+              <b>{S(`phone.get_app.${k}`)}</b>
+              <span>{S(`phone.get_app.${k}.needs`)}</span>
+              <TextLink ink onClick={() => void api.openUrl(APP_PAGES[k]).catch(() => {})}>{S(`phone.get_app.${k}.link`)}</TextLink>
+            </div>
+          ))}
+        </div>
+        <p>{S('phone.get_app.region')}</p>
+        <div className="dict-confirm-foot">
+          <button autoFocus className="dict-confirm-cancel" onClick={onClose}>{S('phone.get_app.done')}</button>
         </div>
       </div>
     </div>
