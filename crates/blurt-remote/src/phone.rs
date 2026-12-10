@@ -106,6 +106,8 @@ struct Inner {
     /// the candidates knocked on, until one answers
     knock: Mutex<Vec<SocketAddr>>,
     heard_udp: Mutex<Instant>,
+    /// `udpOK`: the host has this phone's datagrams
+    udp_ok: AtomicBool,
     /// when the host's last frame came in the session's stream (the old stream, or the one over UDP after the move): datagrams beside it
     /// (the picture, probes) say nothing about the stream, which carries the pongs and everything said
     heard_stream: Mutex<Instant>,
@@ -302,6 +304,9 @@ async fn read(inner: Arc<Inner>, mut reader: FrameReader, mut inn: SealIn, mut o
             };
             *inner.heard_stream.lock().unwrap() = Instant::now();
             let m = (p.first() == Some(&(Kind::Control as u8))).then(|| ToPhone::decode(&p[1..])).flatten();
+            if matches!(m, Some(ToPhone::UdpOk)) {
+                inner.udp_ok.store(true, SeqCst);
+            }
             match &m {
                 Some(ToPhone::Session(i)) => {
                     inner.host_moves.store(i.features.as_ref().is_some_and(|f| f.iter().any(|x| x == crate::wire::MOVE)), SeqCst);
@@ -514,6 +519,7 @@ impl Phone {
             udp_to: Mutex::new(None),
             knock: Mutex::new(vec![]),
             heard_udp: Mutex::new(Instant::now()),
+            udp_ok: AtomicBool::new(false),
             heard_stream: Mutex::new(Instant::now()),
             events: tx.clone(),
             opts,
@@ -681,12 +687,12 @@ impl Phone {
         for _ in 0..3 {
             self.pointer(PointerPacket::Stop).await;
         }
-        // and a few more while nothing has come back: three at once are lost together
-        let (inner, from) = (self.inner.clone(), Instant::now());
+        // and a few more until the host says it has them: three at once are lost together
+        let inner = self.inner.clone();
         tokio::spawn(async move {
             for _ in 0..8 {
                 tokio::time::sleep(Duration::from_millis(250)).await;
-                if inner.closed.load(SeqCst) || *inner.heard_udp.lock().unwrap() > from {
+                if inner.closed.load(SeqCst) || inner.udp_ok.load(SeqCst) {
                     return;
                 }
                 inner.udp_send(Kind::Pointer, &PointerPacket::Stop.encode());
