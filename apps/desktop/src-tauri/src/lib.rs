@@ -1017,6 +1017,28 @@ fn test_channel(app: &AppHandle) {
     });
 }
 
+/// Alt pressed alone opens a window's menu. Ours have none, and Windows waited for a choice all the same: the page stood still until a click
+/// (which did nothing else) or Esc (2026-12-11). Alt+Space still opens the window's own menu.
+#[cfg(windows)]
+fn no_alt_menu(hwnd: isize) {
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
+    use windows::Win32::UI::WindowsAndMessaging::{SC_KEYMENU, WM_NCDESTROY, WM_SYSCOMMAND};
+    const ID: usize = 0xB1;
+    unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM, id: usize, _: usize) -> LRESULT {
+        if msg == WM_SYSCOMMAND && (w.0 & 0xFFF0) == SC_KEYMENU as usize && l.0 == 0 {
+            return LRESULT(0);
+        }
+        if msg == WM_NCDESTROY {
+            let _ = RemoveWindowSubclass(h, Some(proc), id);
+        }
+        DefSubclassProc(h, msg, w, l)
+    }
+    unsafe {
+        let _ = SetWindowSubclass(HWND(hwnd as *mut _), Some(proc), ID, 0);
+    }
+}
+
 /// A web page that should feel like the app: WebView2's browser keys (F5 / Ctrl+R reload, Ctrl+P print, Ctrl+F find,
 /// Alt+← back) do nothing — the page still gets the keydown, so the app's own Ctrl+F keeps working — and on the
 /// overlays (picker, island, cards, note) the browser's Back / Refresh menu never opens. The main window keeps its
@@ -1024,6 +1046,10 @@ fn test_channel(app: &AppHandle) {
 #[cfg(windows)]
 fn browser_ui_off(wv: &tauri::Webview) {
     let overlay = wv.label() != "main";
+    if let Ok(h) = wv.window().hwnd() {
+        let h = h.0 as isize;
+        let _ = wv.window().run_on_main_thread(move || no_alt_menu(h));
+    }
     let island = wv.label() == blurt_capture::overlay::Kind::Island.label();
     let _ = wv.with_webview(move |p| unsafe {
         use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Controller4, ICoreWebView2Settings3};
