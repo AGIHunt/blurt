@@ -241,7 +241,11 @@ editor, the same two pages in GNOME Web (three runs), a textarea in Firefox, the
 - **GNOME's editor has its page read-only while it loads a draft.** The focus comes at that moment, and what it said then was kept: no edit there. Asked anew each time.
 - **A page in a GTK app** (GNOME Web) says nothing when its window gets the focus back: only the view around it does. The field is looked for inside it
   (`holds`, `page_field`), and the app is named, not the proxy its page speaks through (`app_of`).
-- Not run: Firefox's rich text (it gives each paragraph as an object of its own, no text in one piece), WeChat, the API of a real model there.
+- **Rich text in Firefox** (and Chromium on Linux, not run) gives each paragraph as an object of its own. The one with the cursor is read and edited (`paragraph`); words in
+  another paragraph are “not found”.
+- **Right Alt opened Firefox's menu bar** and the words of the dictation went nowhere: the key that should have prevented it was F24, which means nothing in Ubuntu's keymap.
+  A tap of Ctrl does (14 of 14, F24 0 of 9).
+- Not run: WeChat, a real model's answers there.
 
 ## Words
 

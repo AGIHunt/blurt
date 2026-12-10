@@ -5,7 +5,7 @@
 //! * **evdev** — when the user may read `/dev/input` (the `input` group: Settings' "Use right Alt alone" step). Every
 //!   key of every keyboard, < 1 ms; keyboards that come later (USB, Bluetooth) are picked up by a rescan. It only
 //!   reads: the key still reaches the app in front, so Esc cancels a take *and* goes to the app (Windows keeps it).
-//!   A lone right Alt opens some apps' menu bar (Firefox): F24 is sent through the RemoteDesktop session while it is
+//!   A lone right Alt opens some apps' menu bar (Firefox): a tap of Ctrl is sent through the RemoteDesktop session while it is
 //!   down (insert_linux `mask_alt`), the hook's menu-mask trick.
 //! * **the GlobalShortcuts portal** — otherwise. hotkeys.rs binds `dictate` with the record / snap keys (one session,
 //!   one dialog) and forwards its Activated / Deactivated here; the trigger sees them as right Alt going down and up,

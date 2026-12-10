@@ -34,7 +34,6 @@ const KEY_LEFTCTRL: i32 = 29;
 const KEY_LEFTSHIFT: i32 = 42;
 const KEY_V: i32 = 47;
 const KEY_ENTER: i32 = 28;
-const KEY_F24: i32 = 194;
 const KEY_BACKSPACE: i32 = 14;
 const KEY_A: i32 = 30;
 const KEY_Z: i32 = 44;
@@ -225,7 +224,7 @@ pub fn prepare() {
         if let Ok(d) = desk(true).await {
             // right Alt still held (the take started on a hold): mask it now that keys can be sent
             if super::keys_linux::held(0xA5) {
-                keys(&d, &[(KEY_F24, true), (KEY_F24, false)]).await;
+                keys(&d, &[(KEY_LEFTCTRL, true), (KEY_LEFTCTRL, false)]).await;
             }
         }
     });
@@ -321,13 +320,13 @@ pub fn press_return() -> bool {
     .unwrap_or(false)
 }
 
-/// Right Alt pressed alone opens the menu bar of some apps (Firefox): a harmless F24 while it is still down makes it
+/// Right Alt pressed alone opens the menu bar of some apps (Firefox): a tap of Ctrl while it is still down makes it
 /// "Alt + something" (keys_linux.rs, evdev mode). Only when a session is open already — never opens one for this.
 pub fn mask_alt() {
     rt().spawn(async {
         let d = DESK.lock().await.desk.clone();
         if let Some(d) = d {
-            keys(&d, &[(KEY_F24, true), (KEY_F24, false)]).await;
+            keys(&d, &[(KEY_LEFTCTRL, true), (KEY_LEFTCTRL, false)]).await;
         }
     });
 }
@@ -677,9 +676,48 @@ pub fn focus_read(read_text: bool) -> Option<FocusRead> {
         field: None,
     };
     if read_text && !password && f.text {
-        out.field = block(Duration::from_millis(700), read_field(f)).flatten();
+        out.field = block(Duration::from_millis(700), async move { read_field(paragraph(f).await).await }).flatten();
     }
     Some(out)
+}
+
+/// Rich text in Firefox and Chromium: the box's own text is one object sign for each paragraph, and the words are in those objects. The one
+/// the cursor is in, then; the box itself where its text is in one piece, or something is selected over several.
+async fn paragraph(mut f: Focus) -> Focus {
+    let Some(conn) = A11Y.get().cloned() else { return f };
+    let t = "org.a11y.atspi.Text";
+    for _ in 0..8 {
+        let Some(count) = prop_i32(&conn, &f.bus, &f.path, t, "CharacterCount").await.filter(|c| (1..=FIELD_MAX).contains(c)) else { return f };
+        let caret = prop_i32(&conn, &f.bus, &f.path, t, "CaretOffset").await.unwrap_or(-1);
+        let Some(text) = call::<_, String>(&conn, &f.bus, &f.path, t, "GetText", &(0i32, count)).await else { return f };
+        if call::<_, i32>(&conn, &f.bus, &f.path, t, "GetNSelections", &()).await.unwrap_or(0) > 0 {
+            if let Some((a, b)) = call::<_, (i32, i32)>(&conn, &f.bus, &f.path, t, "GetSelection", &(0i32,)).await {
+                if (a - b).abs() > 1 {
+                    return f;
+                }
+            }
+        }
+        let Some(n) = object_at(&text, caret) else { return f };
+        let Some((bus, path)) = call::<_, (String, OwnedObjectPath)>(&conn, &f.bus, &f.path, "org.a11y.atspi.Accessible", "GetChildAtIndex", &(n as i32,)).await
+        else {
+            return f;
+        };
+        match describe(&conn, &bus, path).await {
+            Some(inner) if inner.text && prop_i32(&conn, &inner.bus, &inner.path, t, "CaretOffset").await.unwrap_or(-1) >= 0 => f = inner,
+            _ => return f,
+        }
+    }
+    f
+}
+
+/// Which object of `text` (its signs counted from 0) the cursor at character `caret` is in; None: it is in words.
+fn object_at(text: &str, caret: i32) -> Option<usize> {
+    const OBJECT: char = '\u{FFFC}';
+    let chars: Vec<char> = text.chars().collect();
+    let at = usize::try_from(caret).ok()?;
+    // at the very end: still in the last one
+    let at = if at == chars.len() && chars.iter().all(|c| *c == OBJECT || *c == '\n') { at.checked_sub(1)? } else { at };
+    (chars.get(at) == Some(&OBJECT)).then(|| chars[..at].iter().filter(|c| **c == OBJECT).count())
 }
 
 async fn read_field(f: Focus) -> Option<Field> {
@@ -712,6 +750,7 @@ pub fn select_range(start: usize, len: usize, expect: &str) -> bool {
     let expect = expect.to_string();
     block(Duration::from_millis(900), async move {
         let conn = A11Y.get()?.clone();
+        let f = paragraph(f).await;
         let fd = read_field(f.clone()).await?;
         let a = chars_of(&fd.text, start);
         let b = chars_of(&fd.text, start + len);
@@ -915,6 +954,7 @@ pub fn select_span(text: &str, start: usize, len: usize) -> bool {
     let text = text.to_string();
     block(Duration::from_millis(1600), async move {
         let conn = A11Y.get()?.clone();
+        let f = paragraph(f).await;
         if read_field(f.clone()).await?.text != text {
             return Some(false);
         }
@@ -951,6 +991,17 @@ mod tests {
         assert_eq!(u16_of(s, 99), 5);
         assert_eq!(chars_of(s, 4), 3);
         assert_eq!(chars_of(s, 5), 4);
+    }
+
+    #[test]
+    fn the_paragraph_the_cursor_is_in() {
+        let o = '\u{FFFC}';
+        assert_eq!(object_at(&format!("{o}{o}{o}"), 1), Some(1));
+        assert_eq!(object_at(&format!("{o}{o}{o}"), 3), Some(2)); // the end of the box
+        assert_eq!(object_at(&format!("words {o} more"), 2), None);
+        assert_eq!(object_at(&format!("words {o}"), 7), None); // after an @mention, in words
+        assert_eq!(object_at("", 0), None);
+        assert_eq!(object_at(&format!("{o}"), -1), None);
     }
 
     #[test]
