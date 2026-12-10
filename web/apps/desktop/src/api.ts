@@ -341,9 +341,15 @@ export interface ModelDownload {
   /** why it failed ("disk_full:<need MB>:<free MB>" when the disk filled up) */
   message?: string | null;
 }
+export interface CloudEdit {
+  id: string;
+  region?: string | null;
+  baseUrl?: string | null;
+  key: string;
+}
 export interface CloudSummary {
   /** record.cloud.services: `region` for a preset with two addresses, `base_url` / `name` for the user's own */
-  services: { id: string; preset: string; has_key: boolean; region?: string; base_url?: string; name?: string }[];
+  services: { id: string; preset: string; has_key: boolean; region?: string; base_url?: string; name?: string; /** its Test has a model to ask */ can_test?: boolean }[];
   routes: Record<string, { service: string; model: string } | null>;
 }
 
@@ -540,8 +546,18 @@ export const api = {
   dictationRetry: (id: string) => invoke<{ entry: DictationEntry }>('dictation_retry', { id }),
   copyText: (text: string) => invoke<void>('clipboard_write', { text }),
   cloudSummary: () => invoke<CloudSummary>('cloud_summary'),
-  cloudConnect: (preset: string, key: string) =>
-    invoke<{ ok: boolean; ms?: number; code?: string; error?: string; summary?: CloudSummary }>('cloud_connect', { preset, key, baseUrl: null }),
+  /** `region`: for a service with two addresses; the key is tried at that one and the service saved with it */
+  cloudConnect: (preset: string, key: string, region: string | null = null) =>
+    invoke<{ ok: boolean; ms?: number; code?: string; error?: string; summary?: CloudSummary }>('cloud_connect', { preset, key, region, baseUrl: null }),
+  /** a connected service's sheet (dictation/commands.rs `cloud_edit`), saved to the same service so its jobs stay: a typed
+   *  `key` is tried first and replaces the saved one only when it works, '' keeps it. `test`: only tries, saves nothing */
+  cloudEdit: (a: CloudEdit & { name?: string | null; appId?: string | null; test: boolean }) =>
+    invoke<{ ok: boolean; ms?: number; code?: string; summary?: CloudSummary }>('cloud_edit', {
+      id: a.id, region: a.region ?? null, baseUrl: a.baseUrl ?? null, name: a.name ?? null, appId: a.appId ?? null, key: a.key, test: a.test,
+    }),
+  /** the same on the service's speech recogniser (Model Studio, OpenAI): the sheet's second line after Test */
+  cloudEditSpeech: (a: CloudEdit) =>
+    invoke<{ ok: boolean; ms?: number; code?: string }>('cloud_edit_speech', { id: a.id, region: a.region ?? null, baseUrl: a.baseUrl ?? null, key: a.key }),
   cloudDisconnect: (id: string) => invoke<CloudSummary>('cloud_disconnect', { id }),
   /** Advanced → Custom Model… (dictation/commands.rs `cloud_custom_connect`): the job is tested on the model first; only
    *  then is the service saved and the job put on it. `service`: a connected one's id (its key kept unless one is typed);

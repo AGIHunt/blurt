@@ -653,12 +653,13 @@ final class DeckTests: XCTestCase {
 
 final class DeckMigrationTests: XCTestCase {
     override func tearDown() {
-        ["deck.v7", "deck.v8", "deck.v9"].forEach { UserDefaults.standard.removeObject(forKey: $0) }
+        ["deck.v7", "deck.v8", "deck.v9", "deck.windows.v1", "deck.linux.v1"].forEach { UserDefaults.standard.removeObject(forKey: $0) }
     }
 
     func testKeysSetUpBeforeTheSpaceBarAreKept() throws {
         var old = Deck.standard
-        old.dock.remove(at: 5)                      // as it was: eight, no space bar
+        old.dockOrder = nil
+        old.dock.remove(at: 6)                      // as it was: eight, no space bar
         old.sections[0].slots.swapAt(0, 1)           // and changed by its owner
         ["deck.v8", "deck.v9"].forEach { UserDefaults.standard.removeObject(forKey: $0) }
         UserDefaults.standard.set(try JSONEncoder().encode(old), forKey: "deck.v7")
@@ -670,7 +671,8 @@ final class DeckMigrationTests: XCTestCase {
 
     func testACustomDockStillGetsTheSpaceBar() throws {
         var old = Deck.standard
-        old.dock.remove(at: 5)
+        old.dockOrder = nil
+        old.dock.remove(at: 6)
         old.dock[1] = old.sections[0].slots[0]       // ⌥ swapped for ⌘C
         ["deck.v8", "deck.v9"].forEach { UserDefaults.standard.removeObject(forKey: $0) }
         UserDefaults.standard.set(try JSONEncoder().encode(old), forKey: "deck.v7")
@@ -679,13 +681,79 @@ final class DeckMigrationTests: XCTestCase {
 
     func testASpaceAlreadyInTheDockIsntDoubled() throws {
         var old = Deck.standard
-        old.dock.remove(at: 5)
+        old.dockOrder = nil
+        old.dock.remove(at: 6)
         old.dock[4] = Deck.spaceBar                  // in place of ⇥
         ["deck.v8", "deck.v9"].forEach { UserDefaults.standard.removeObject(forKey: $0) }
         UserDefaults.standard.set(try JSONEncoder().encode(old), forKey: "deck.v7")
         let d = Deck.load()
         XCTAssertEqual(d.dock.filter { $0.action == Deck.spaceBar.action }.count, 1)
         XCTAssertEqual(d.dock.count, Deck.dockCount)
+    }
+
+    private let keys: [RemoteHost: String] = [.mac: "deck.v9", .windows: "deck.windows.v1", .linux: "deck.linux.v1"]
+
+    /// As a version before 2026-12-10 saved it: without the dock's order.
+    private func saveAsBefore(_ d: Deck, for h: RemoteHost) throws {
+        var o = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(d)) as? [String: Any])
+        o["dockOrder"] = nil
+        UserDefaults.standard.set(try JSONSerialization.data(withJSONObject: o), forKey: try XCTUnwrap(keys[h]))
+    }
+
+    /// Space before esc, as it was until 2026-12-10.
+    private func before(_ h: RemoteHost) -> Deck {
+        var d = Deck.standard(for: h)
+        d.dock.swapAt(5, 6)
+        return d
+    }
+
+    /// Put back by hand on the version that changed it, the old order is the owner's, though it's one that shipped.
+    func testTheOldOrderPutBackByHandStays() throws {
+        for h in RemoteHost.allCases {
+            try saveAsBefore(before(h), for: h)
+            var d = Deck.load(for: h)
+            XCTAssertEqual(d.dock.map(\.action), Deck.standard(for: h).dock.map(\.action), "\(h): an untouched dock takes the new order")
+            d.move(d.dock[6].id, onto: d.dock[5].id)
+            d.save(for: h)
+            for start in 1...2 { XCTAssertEqual(Deck.load(for: h).dock.map(\.action), before(h).dock.map(\.action), "\(h): start \(start)") }
+        }
+    }
+
+    /// An earlier version of the app reads a deck saved by this one, and one it saved over is brought up to date again, its owner's keys kept.
+    func testAnEarlierVersionReadsItAndCanSaveOverIt() throws {
+        struct Earlier: Codable { var dock: [KeySlot]; var sections: [KeySection] }
+        for h in RemoteHost.allCases {
+            var d = Deck.standard(for: h)
+            d.dock.swapAt(0, 1)
+            d.save(for: h)
+            let key = try XCTUnwrap(keys[h]), saved = try XCTUnwrap(UserDefaults.standard.data(forKey: key))
+            XCTAssertTrue(String(decoding: saved, as: UTF8.self).contains("\"dockOrder\":2"), "\(h)")
+            let e = try JSONDecoder().decode(Earlier.self, from: saved)
+            XCTAssertEqual(e.dock, d.dock, "\(h)")
+            UserDefaults.standard.set(try JSONEncoder().encode(e), forKey: key)
+            XCTAssertEqual(Deck.load(for: h), d, "\(h)")
+        }
+    }
+
+    /// An iPad's dock, space first as it ships there, is saved with the order too and stays.
+    func testAnIPadsDockStays() throws {
+        Deck.onTablet = true
+        defer { Deck.onTablet = false }
+        for h in RemoteHost.allCases {
+            let was = Deck.standard(for: h)
+            try saveAsBefore(was, for: h)
+            for start in 1...2 { XCTAssertEqual(Deck.load(for: h), was, "\(h): start \(start)") }
+        }
+    }
+
+    /// The same for a page: Find Pointer taken off it stays off.
+    func testAKeyTakenOffAPageStaysOff() {
+        for h in RemoteHost.allCases where h != .windows {
+            var d = Deck.standard(for: h)
+            d.sections[3].slots.removeAll { $0.action == Deck.findPointer.action }
+            d.save(for: h)
+            XCTAssertEqual(Deck.load(for: h).sections[3].slots.map(\.action), d.sections[3].slots.map(\.action), "\(h)")
+        }
     }
 }
 
@@ -698,18 +766,48 @@ final class LayoutTests: XCTestCase {
         for (i, a) in r.enumerated() { for b in r[(i + 1)...] { XCTAssertFalse(a.intersects(b), "\(a) \(b)", line: line) } }
     }
 
+    /// The talk key is the biggest key on the pad, whichever way up and for either hand. The arrow key is four keys in one, and bigger.
+    func testTheTalkKeyIsTheBiggest() {
+        for lefty in [false, true] {
+            for showing in [false, true] {
+                for w in stride(from: CGFloat(320), through: 440, by: 1) {
+                    let p = PadLayout(size: CGSize(width: w, height: w < 375 ? 568 : 874), safe: tall, lefty: lefty, showing: showing)
+                    XCTAssertEqual(p.dock.count, 9, "space among them")
+                    for k in p.dock {
+                        XCTAssertGreaterThan(p.talk.width, k.width, "\(w)")
+                        XCTAssertGreaterThanOrEqual(k.width, 41.9, "\(w): the rest can still be hit")
+                    }
+                    XCTAssertGreaterThan(p.talk.width, p.keySize.width + 4, "\(w): it shows, right under them")
+                    XCTAssertGreaterThanOrEqual(p.talk.height, p.keySize.height * 2, "\(w)")
+                    // under the computer keyboard the dock is one row
+                    let b = PadLayout(size: CGSize(width: w, height: w < 375 ? 568 : 874), safe: tall, lefty: lefty, showing: showing, board: true)
+                    for k in b.dock { XCTAssertGreaterThan(b.talk.width, k.width * 1.5, "\(w)") }
+                    XCTAssertGreaterThan(b.talk.width, b.keySize.width + 4, "\(w)")
+                    XCTAssertGreaterThanOrEqual(b.dock[0].width, w < 375 ? 22.9 : 27, "\(w)")
+                }
+                // on its side: as much of the screen as any key
+                for size in [CGSize(width: 667, height: 375), CGSize(width: 844, height: 390), CGSize(width: 874, height: 402), CGSize(width: 956, height: 440)] {
+                    let island = size.width > 700 ? UIEdgeInsets(top: 0, left: 62, bottom: 21, right: 62) : .zero
+                    let p = PadLayout(size: size, safe: island, lefty: lefty, showing: showing)
+                    let talk = p.talk.width * p.talk.height
+                    for k in p.dock + [p.appsKey, CGRect(origin: .zero, size: p.keySize)] { XCTAssertGreaterThanOrEqual(talk, k.width * k.height - 0.5, "\(size)") }
+                    for k in [p.appsKey, p.dock[PadLayout.thumbSlots.enter]] { XCTAssertGreaterThanOrEqual(k.height, 36, "\(size): the column's others") }
+                }
+            }
+        }
+    }
+
     func testPortrait() {
         let l = PadLayout(size: portrait, safe: tall, lefty: false)
         XCTAssertFalse(l.landscape)
         XCTAssertEqual(l.dock.count, Deck.dockCount)
         XCTAssertEqual(l.list.height, l.keySize.height * 4 + PadLayout.gap * 3, accuracy: 1, "four whole rows")
-        XCTAssertLessThanOrEqual(l.drawer.height, 315, "a keyboard, not a wall of keys")
+        XCTAssertEqual(l.drawer.height, 357, accuracy: 0.5, "a keyboard, not a wall of keys")
         XCTAssertGreaterThanOrEqual(l.arrowKey.height, 44, "room for up and down")
-        XCTAssertLessThan(l.talk.minX - l.dock[PadLayout.thumbSlots.esc].maxX, 140, "esc by the thumb")
+        XCTAssertEqual(l.dock[PadLayout.thumbSlots.esc].minX, l.drawer.minX, accuracy: 0.5, "esc in the outer corner, found without looking")
         XCTAssertGreaterThan(l.keySize.width, 56, "easy to hit without looking")
         XCTAssertLessThan(l.pad.maxY, l.drawer.minY + 1)
         XCTAssertEqual(l.talk.maxX, l.drawer.maxX, accuracy: 1, "the talk key by the thumb")
-        XCTAssertEqual(l.talk.width, l.dock[0].width, accuracy: 0.5, "no bigger than the keys beside it")
         XCTAssertEqual(l.dock[PadLayout.thumbSlots.enter].maxX + PadLayout.gap, l.talk.minX, accuracy: 0.5, "return right by it")
         XCTAssertEqual(l.settingsButton.minX, l.drawer.minX, accuracy: 1, "settings first")
         noOverlaps(l.dock + [l.talk, l.arrowKey, l.keyboardButton, l.screenButton, l.transferButton, l.findButton, l.settingsButton, l.strip, l.list])
@@ -722,20 +820,19 @@ final class LayoutTests: XCTestCase {
         noOverlaps(m.dock + [m.talk, m.arrowKey, m.keyboardButton, m.screenButton, m.transferButton, m.findButton, m.settingsButton, m.strip, m.list])
     }
 
-    /// The Mac's screen across a phone held upright: the keys get a little taller, not more of them, and the picture sits in the middle.
+    /// The Mac's screen across a phone held upright: the keys as they are without it, and the picture in the middle of the rest.
     func testPortraitWithThePicture() {
         let off = PadLayout(size: portrait, safe: tall, lefty: false, aspect: 1.6)
         let on = PadLayout(size: portrait, safe: tall, lefty: false, aspect: 1.6, showing: true)
         let picture = on.pad.width / 1.6
-        XCTAssertLessThan(on.pad.height, off.pad.height, "the keys take some of the room")
+        XCTAssertEqual(on.pad, off.pad)
         XCTAssertEqual(on.stageAlignY, 0.5, "the rest split above and below the picture")
         XCTAssertEqual(off.stageAlignY, 1)
         XCTAssertGreaterThanOrEqual(on.pad.height, picture - 1, "the whole picture still fits")
-        XCTAssertGreaterThan(on.keySize.height, off.keySize.height, "taller keys")
-        XCTAssertLessThanOrEqual(on.keySize.height, PadLayout.pictureKeyHeight, "a little taller, not toy-like")
-        XCTAssertLessThanOrEqual(on.keySize.height, on.keySize.width * PadLayout.wideKeyShape)
+        XCTAssertEqual(on.dock, off.dock, "the keys stay where they are")
+        XCTAssertEqual(on.talk, off.talk)
+        XCTAssertEqual(on.keySize, off.keySize)
         XCTAssertEqual(on.list.height, on.keySize.height * 4 + PadLayout.gap * 3, accuracy: 1, "still four rows")
-        XCTAssertEqual(on.dock[0].height, on.keySize.height, accuracy: 0.5)
         XCTAssertLessThan(on.pad.maxY, on.drawer.minY + 1)
         noOverlaps(on.dock + [on.talk, on.arrowKey, on.keyboardButton, on.screenButton, on.transferButton, on.findButton, on.settingsButton, on.strip, on.list])
         // a screen as tall as the phone's pad: nothing to give
@@ -793,7 +890,8 @@ final class LayoutTests: XCTestCase {
                 let stay = [l.drawerButton, l.appsKey, l.dock[t.esc], l.arrowKey, l.dock[t.delete], l.dock[t.enter], l.talk]
                 noOverlaps(stay)
                 for r in stay {
-                    XCTAssertEqual(r.midX, islandLeft ? size.width - 40 : 40, accuracy: 1, "one column, at the far end")
+                    XCTAssertEqual(r.midX, l.talk.midX, accuracy: 0.5, "one column")
+                    XCTAssertEqual(islandLeft ? size.width - r.maxX : r.minX, 12, accuracy: 1, "at the far end")
                     XCTAssertGreaterThanOrEqual(r.minY, 18)
                     XCTAssertLessThanOrEqual(r.maxY, size.height - 18, "clear of the round corners")
                     XCTAssertGreaterThanOrEqual(islandLeft ? size.width - r.maxX : r.minX, 12)
@@ -841,7 +939,7 @@ final class LayoutTests: XCTestCase {
 
     func testSmallestPhone() {
         let l = PadLayout(size: CGSize(width: 375, height: 667), safe: UIEdgeInsets(top: 20, left: 0, bottom: 0, right: 0), lefty: false)
-        XCTAssertGreaterThan(l.pad.height, 300)
+        XCTAssertGreaterThan(l.pad.height, 270, "318 before the dock had two rows (2026-12-10)")
         XCTAssertGreaterThan(l.strip.width / 4, 31, "35 before Transfer joined the row (2026-11-26)")
     }
 }

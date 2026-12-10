@@ -34,6 +34,18 @@ pub static CANCEL_MODS: AtomicU8 = AtomicU8::new(0);
 /// The dictation key is either Alt (record.dictation.key), not right Alt only: the left one is then masked too.
 pub static EITHER_ALT: AtomicBool = AtomicBool::new(false);
 
+/// Enter and Esc as a rewrite's buttons: never here. Nothing keeps a key from the app in front (evdev only reads, the portal has
+/// shortcuts with modifiers), and an Enter that also reached the chat would send the old text.
+pub fn hold_preview(_touches: u64) -> bool {
+    false
+}
+
+pub fn preview_held() -> bool {
+    false
+}
+
+pub fn release_preview() {}
+
 static TX: OnceLock<Mutex<Sender<KeyEvent>>> = OnceLock::new();
 /// "evdev" | "portal"
 static MODE: Mutex<&'static str> = Mutex::new("portal");
@@ -142,6 +154,38 @@ fn set_held(c: u16, down: bool) {
     }
 }
 
+/// A shortcut's key (hotkeys.rs) as the events name it.
+pub fn code_of(key: &str) -> Option<u32> {
+    let ev: u16 = match key {
+        "Space" => 57,
+        "Tab" => 15,
+        "Return" => 28,
+        "Left" => 105,
+        "Up" => 103,
+        "Right" => 106,
+        "Down" => 108,
+        "-" => 12,
+        "=" => 13,
+        "[" => 26,
+        "]" => 27,
+        ";" => 39,
+        "'" => 40,
+        "`" => 41,
+        "\\" => 43,
+        "," => 51,
+        "." => 52,
+        "/" => 53,
+        _ if key.len() == 1 => return key.bytes().next().filter(u8::is_ascii_alphanumeric).map(u32::from),
+        _ => match key.strip_prefix('F')?.parse::<u16>().ok()? {
+            n @ 1..=10 => 58 + n,
+            n @ 11..=12 => 76 + n,
+            n @ 13..=24 => 170 + n,
+            _ => return None,
+        },
+    };
+    Some(to_vk(ev))
+}
+
 /// The double-tap window: GNOME's double-click time, 0.3–0.5 s (as on the Mac).
 pub fn double_tap_window() -> f64 {
     let ms = std::process::Command::new("gsettings")
@@ -151,6 +195,79 @@ pub fn double_tap_window() -> f64 {
         .and_then(|o| String::from_utf8_lossy(&o.stdout).split_whitespace().last().and_then(|s| s.parse::<f64>().ok()))
         .unwrap_or(400.0);
     (ms / 1000.0).clamp(0.3, 0.5)
+}
+
+// ------------------------------------------------------------------ clicks
+
+/// Clicks are wanted now: only while a voice edit could take back what is at the cursor (a click moves it). The devices are read
+/// then and closed at their next event after, a mouse sends one for every move.
+static WATCH: (Mutex<bool>, std::sync::Condvar) = (Mutex::new(false), std::sync::Condvar::new());
+
+pub fn watch_clicks(on: bool) {
+    let mut w = WATCH.0.lock().unwrap();
+    if *w != on {
+        *w = on;
+        WATCH.1.notify_all();
+    }
+}
+
+const BTN_LEFT: u16 = 272;
+const BTN_TASK: u16 = 279;
+const BTN_TOUCH: u16 = 330;
+
+/// A mouse, a touchpad or a touchscreen: its device file, and whether a touch lands where it is (a screen) rather than moving the
+/// pointer.
+fn pointers() -> Vec<(String, bool)> {
+    let Ok(rd) = std::fs::read_dir("/sys/class/input") else { return vec![] };
+    rd.flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let read = |f: &str| std::fs::read_to_string(e.path().join("device").join(f)).unwrap_or_default();
+            let caps = read("capabilities/key");
+            (name.starts_with("event") && [BTN_LEFT, BTN_TOUCH].iter().any(|b| has_key(&caps, *b as usize)))
+                .then(|| (format!("/dev/input/{name}"), has_key(&read("properties"), 1))) // INPUT_PROP_DIRECT
+        })
+        .collect()
+}
+
+/// One pointer device, read while clicks are wanted.
+fn read_pointer(path: String, direct: bool) {
+    loop {
+        let mut w = WATCH.0.lock().unwrap();
+        while !*w {
+            w = WATCH.1.wait(w).unwrap();
+        }
+        drop(w);
+        let Ok(mut f) = File::open(&path) else { return };
+        let mut buf = [0u8; 24 * 64];
+        let mut touched: Option<Instant> = None;
+        while *WATCH.0.lock().unwrap() {
+            let n = match f.read(&mut buf) {
+                Ok(0) | Err(_) => return, // unplugged
+                Ok(n) => n,
+            };
+            for (code, down) in buf[..n].chunks_exact(24).filter_map(key_event) {
+                if is_click(code, down, direct, &mut touched, Instant::now()) {
+                    super::edit::click();
+                }
+            }
+        }
+    }
+}
+
+/// An event that moves the cursor of the app in front: a button; a touch on a screen; on a touchpad a tap, a touch as short as
+/// GNOME's tap-to-click takes one (a little longer, to be sure).
+fn is_click(code: u16, down: bool, direct: bool, touched: &mut Option<Instant>, now: Instant) -> bool {
+    match (code, down) {
+        (BTN_LEFT..=BTN_TASK, true) => true,
+        (BTN_TOUCH, true) if direct => true,
+        (BTN_TOUCH, true) => {
+            *touched = Some(now);
+            false
+        }
+        (BTN_TOUCH, false) => touched.take().is_some_and(|t| now - t < Duration::from_millis(300)),
+        _ => false,
+    }
 }
 
 // ------------------------------------------------------------------ evdev
@@ -199,11 +316,29 @@ fn scan() {
                 open.lock().unwrap().retain(|x| x != &p);
             });
         }
+        for (p, direct) in pointers() {
+            let key = format!("click {p}");
+            if open.lock().unwrap().contains(&key) || File::open(&p).is_err() {
+                continue;
+            }
+            open.lock().unwrap().push(key.clone());
+            let _ = std::thread::Builder::new().name("dictation-clicks".into()).spawn(move || {
+                read_pointer(p, direct);
+                open.lock().unwrap().retain(|x| x != &key);
+            });
+        }
         std::thread::sleep(Duration::from_secs(2));
     }
 }
 
-/// struct input_event on 64-bit Linux: timeval (16 bytes), type u16, code u16, value i32.
+/// struct input_event on 64-bit Linux: timeval (16 bytes), type u16, code u16, value i32. EV_KEY only, no auto-repeat.
+fn key_event(ev: &[u8]) -> Option<(u16, bool)> {
+    let ty = u16::from_ne_bytes([ev[16], ev[17]]);
+    let code = u16::from_ne_bytes([ev[18], ev[19]]);
+    let value = i32::from_ne_bytes([ev[20], ev[21], ev[22], ev[23]]);
+    (ty == 1 && value != 2).then_some((code, value == 1))
+}
+
 fn read_device(mut f: File) {
     let mut buf = [0u8; 24 * 64];
     loop {
@@ -212,13 +347,7 @@ fn read_device(mut f: File) {
             Ok(n) => n,
         };
         for ev in buf[..n].chunks_exact(24) {
-            let ty = u16::from_ne_bytes([ev[16], ev[17]]);
-            let code = u16::from_ne_bytes([ev[18], ev[19]]);
-            let value = i32::from_ne_bytes([ev[20], ev[21], ev[22], ev[23]]);
-            if ty != 1 || value == 2 {
-                continue; // EV_KEY only, no auto-repeat
-            }
-            let down = value == 1;
+            let Some((code, down)) = key_event(ev) else { continue };
             set_held(code, down);
             // right Alt, and left Alt (56) when either one is the dictation key
             if down && (code == 100 || (code == 56 && EITHER_ALT.load(SeqCst))) {
@@ -290,5 +419,33 @@ mod tests {
         assert!(!has_key("ffffffff 50000000", 29));
         assert!(has_key("1 0", 64)); // second word's bit 0
         assert!(!has_key("", 30));
+    }
+
+    #[test]
+    fn shortcut_keys() {
+        assert_eq!(code_of("E"), Some(to_vk(18)));
+        assert_eq!(code_of("5"), Some(to_vk(6)));
+        assert_eq!(code_of("F1"), Some(to_vk(59)));
+        assert_eq!(code_of("F12"), Some(to_vk(88)));
+        assert_eq!(code_of("F13"), Some(to_vk(183)));
+        assert_eq!(code_of(";"), Some(to_vk(39)));
+        assert_eq!(code_of("Nope"), None);
+    }
+
+    #[test]
+    fn what_counts_as_a_click() {
+        let t = Instant::now();
+        let ms = |n| t + Duration::from_millis(n);
+        let mut at = None;
+        assert!(is_click(BTN_LEFT, true, false, &mut at, t));
+        assert!(!is_click(BTN_LEFT, false, false, &mut at, t));
+        // a touchpad: a tap clicks, moving the pointer doesn't
+        assert!(!is_click(BTN_TOUCH, true, false, &mut at, ms(0)));
+        assert!(is_click(BTN_TOUCH, false, false, &mut at, ms(120)));
+        assert!(!is_click(BTN_TOUCH, true, false, &mut at, ms(1000)));
+        assert!(!is_click(BTN_TOUCH, false, false, &mut at, ms(1900)));
+        // a touchscreen: where it is touched
+        assert!(is_click(BTN_TOUCH, true, true, &mut at, ms(3000)));
+        assert!(!is_click(30, true, false, &mut at, ms(3000)));
     }
 }

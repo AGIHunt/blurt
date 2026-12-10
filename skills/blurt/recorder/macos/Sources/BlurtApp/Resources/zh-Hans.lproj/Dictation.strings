@@ -489,7 +489,7 @@
 "dictation.style.by_app" = "按 App 类型";
 "dictation.style.follow" = "默认（%@）";
 "dictation.models.section" = "模型";
-"dictation.models.change" = "在“模型”里更换…";
+"dictation.models.change" = "在“模型与 API”中更换…";
 "dictation.vocab.summary.title" = "词库";
 "dictation.vocab.summary.mine" = "已添加 %ld 个";
 "dictation.vocab.summary.suggested" = "%ld 个待确认";
@@ -626,7 +626,7 @@
 "dictation.data.section" = "历史和模型";
 "dictation.models.asr_missing" = "语音模型未下载";
 "dictation.models.polish_missing" = "润色模型未下载";
-"dictation.models.get_in_speech" = "前往“模型”下载…";
+"dictation.models.get_in_speech" = "前往“模型与 API”下载…";
 "dictation.status.other_instance_key" = "另一个口喷鸡正在使用%@";
 "dictation.models.small_missing" = "需下载一个小文件";
 "dictation.models.n_missing" = "%ld 个待下载";
@@ -805,3 +805,33 @@
 "dictation.menu.retry_last" = "重试上一条听写";
 "dictation.menu.retry_last.subtitle" = "未识别 · %1$@ · %2$@";
 "dictation.toast.retry_later" = "之后可在菜单栏重试";
+
+/* voice edit (docs/design/voice-edit.md) */
+"dictation.edit.say" = "说出要改的地方";
+"dictation.edit.working" = "正在修改";
+"dictation.edit.preview" = "改写 · 未应用";
+"dictation.edit.apply" = "应用";
+"dictation.edit.discard" = "放弃";
+"dictation.edit.undone" = "已撤销";
+"dictation.edit.copied" = "无法在此处修改。结果已拷贝。";
+"dictation.edit.nothing_here" = "没有可修改的内容。";
+"dictation.edit.not_found" = "未找到要修改的内容。";
+"dictation.edit.no_change" = "未作改动";
+"dictation.edit.changed" = "文字有变动，已取消修改。";
+"dictation.edit.undo_changed" = "文字有变动，无法撤销。";
+"dictation.edit.unreadable" = "无法读取此处的文字。请先选中。";
+"dictation.edit.terminal" = "在终端中只能修改刚听写的文字。";
+"dictation.edit.unsupported" = "此 App 不支持语音修改。";
+"dictation.edit.too_long" = "文字过长，请选中较短的一段。";
+"dictation.edit.needs_cloud" = "语音修改需要连接云端服务。";
+"dictation.edit.offline" = "无法连接云端服务，请检查网络。";
+"dictation.edit.no_answer" = "模型没有响应，请重试。";
+"dictation.edit.failed" = "无法修改，请重试。";
+"dictation.edit.key" = "云端服务的 Key 无效。";
+"dictation.edit.quota" = "云端服务额度已用完或请求过多。";
+"dictation.edit.title" = "修改";
+"dictation.edit.done" = "完成";
+"dictation.edit.cancel" = "取消";
+"dictation.edit.applied" = "已应用";
+"dictation.edit.added" = "已添加“%@”";
+"dictation.edit.removed" = "已删除“%@”";

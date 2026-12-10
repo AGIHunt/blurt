@@ -24,6 +24,7 @@ import dev.blurt.remote.app.R
 import dev.blurt.remote.app.Remote
 import dev.blurt.remote.app.Theme
 import dev.blurt.remote.app.dp
+import dev.blurt.remote.app.isTablet
 import dev.blurt.remote.app.keys.DeckText
 import dev.blurt.remote.app.keys.KeyCell
 import dev.blurt.remote.app.keys.KeyList
@@ -31,7 +32,9 @@ import dev.blurt.remote.app.keys.PageStrip
 import dev.blurt.remote.app.keys.TypeField
 import dev.blurt.remote.app.net.Link
 import dev.blurt.remote.app.px2dp
+import dev.blurt.remote.app.talk.EditLine
 import dev.blurt.remote.app.talk.TalkBar
+import dev.blurt.remote.app.talk.TalkPress
 import dev.blurt.remote.core.Deck
 import dev.blurt.remote.core.KeyAction
 import dev.blurt.remote.core.KeySlot
@@ -39,6 +42,7 @@ import dev.blurt.remote.core.LinkPhase
 import dev.blurt.remote.core.LinkPath
 import dev.blurt.remote.core.LinkStatus
 import dev.blurt.remote.core.PadHaptic
+import dev.blurt.remote.core.NewestWords
 import dev.blurt.remote.core.RemoteBlurtCommand
 import dev.blurt.remote.core.RemoteChord
 import dev.blurt.remote.core.RemoteDictationPhase
@@ -52,6 +56,7 @@ import dev.blurt.remote.core.StatusCue
 import dev.blurt.remote.core.StatusFollower
 import dev.blurt.remote.core.StatusLine
 import dev.blurt.remote.core.ToMac
+import dev.blurt.remote.core.VoiceEdit
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlin.math.max
@@ -86,6 +91,9 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
     private val arrowCell = KeyCell(c)
     /** landscape: with the keys away there's still a picture to leave */
     private val appsCell = KeyCell(c)
+    /** what a dictation typed and the Edit button, and what comes of an edit */
+    private val line = EditLine(c)
+    private var liveWords: CharSequence = ""
     private val allCells get() = dockCells + listOf(arrowCell, appsCell) + list.cells + quickCells
     private val strip = PageStrip(c)
     /** the computer keyboard, which keyboard it is, and on a big screen the shortcuts over it */
@@ -97,7 +105,7 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
     /** the computer keyboard opened or closed: Back closes it while it's open */
     var onBoard: ((Boolean) -> Unit)? = null
     private val chips = listOf(
-        Chip(c, c.getString(R.string.chip_cancel)) { Remote.link.send(ToMac.Blurt(RemoteBlurtCommand.DICTATION_CANCEL)) },
+        Chip(c, c.getString(R.string.chip_cancel)) { Remote.link.cancelTake() },
         Chip(c, c.getString(R.string.chip_structured)) { Remote.link.send(ToMac.Blurt(RemoteBlurtCommand.DICTATION_STRUCTURED)) },
         Chip(c, c.getString(R.string.chip_translate)) { Remote.link.send(ToMac.Blurt(RemoteBlurtCommand.DICTATION_TRANSLATE)) },
     )
@@ -159,7 +167,7 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
         isMotionEventSplittingEnabled = true
         clipChildren = false
         pad.addView(stage, 0)
-        for (v in listOf(header, liveText, tip, edgeMark, cursor, card)) pad.addView(v)
+        for (v in listOf(header, liveText, tip, edgeMark, cursor, line, card)) pad.addView(v)
         Remote.screen.attach(stage, cursor)
         // what two fingers do there is said once there's something to do it on
         Remote.screen.onNew = { if (showing && !Remote.prefs.pictureHintShown) showTip() }
@@ -204,7 +212,7 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
         appsCell.onCycle = { on -> cycling(on, appsCell) }
         addView(appsCell)
         addView(talk)
-        talk.onAsk = { sheets.askMic() }
+        TalkPress.onAsk = { sheets.askMic() }
         addView(exitFull)
         exitFull.visibility = GONE
         for (b in listOf(drawerButton, screenButton, keyboardButton, settingsButton, findButton, transferButton)) addView(b)
@@ -246,7 +254,7 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
     /** Brought up to date if it was stored as an older version shipped, and kept that way. */
     private fun loadDeck(h: RemoteHost): Deck {
         val stored = Remote.prefs.string(Deck.storeKey(h))
-        val d = Deck.restore(stored, h)
+        val d = Deck.restore(stored, h, isTablet(context))
         if (stored != null && Deck.fromJson(stored) != d) Remote.prefs.putString(Deck.storeKey(h), d.toJson())
         return d
     }
@@ -305,12 +313,13 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
         }
         scope.launch {
             l.dictation.collect { p ->
-                talk.show(p)
-                chips.forEach { it.visibility = if (p == RemoteDictationPhase.LISTENING) VISIBLE else GONE }
+                showTake()
                 status()
                 requestLayout()
             }
         }
+        scope.launch { l.edit.collect { showTake(); touched() } }
+        scope.launch { l.canEdit.collect { showTake() } }
         // a measured run (debug builds, TestWeather): once connected, the picture on, measured, and a report in the log
         if (dev.blurt.remote.app.BuildConfig.DEBUG) scope.launch {
             l.state.collect { st ->
@@ -322,7 +331,7 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
             }
         }
         scope.launch { l.live.collect { (f, p) -> words(f, p) } }
-        scope.launch { l.level.collect { talk.level(it) } }
+        scope.launch { l.level.collect { v -> talk.level(v); line.key.level(v); editCells.forEach { it.level(v) } } }
         scope.launch { Remote.prefs.changed.collect { applyPrefs() } }
         scope.launch { l.displayAspect.collect { requestLayout() } }
         scope.launch { l.legends.collect { board.invalidate() } }
@@ -340,15 +349,51 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
     private fun words(f: String, p: String) {
         // the newest words: three lines' worth from the end
         val room = max(40, (min(pad.width.toFloat().px2dp - 32, 420f) / 14.5f).toInt() * 3 - 2)
-        val cut = max(0, f.length + p.length - room)
+        val cut = NewestWords.start(f + p, f.length + p.length - room)
         val t = SpannableStringBuilder()
         if (cut > 0) t.append("…", ForegroundColorSpan(Theme.caption), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         t.append(f.drop(cut), ForegroundColorSpan(Theme.mark), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         t.append(p.drop(max(0, cut - f.length)), ForegroundColorSpan(Theme.caption), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        liveText.text = t
-        liveText.visibility = if (t.isEmpty()) GONE else VISIBLE
-        requestLayout()
+        liveWords = t
+        showWords()
         touched()
+    }
+
+    private val editCells get() = allCells.filter { it.slot?.action == KeyAction.Edit }
+
+    /** Whose take it is: an edit's is the Edit key's, and the talk key is out of play while one listens. */
+    private fun showTake() {
+        val e = Remote.link.edit.value
+        val p = Remote.link.dictation.value
+        talk.show(if (e.stage == VoiceEdit.Stage.IDLE) p else RemoteDictationPhase.IDLE)
+        talk.waits = e.talkWaits
+        editCells.forEach { it.showEdit() }
+        // structuring and translating are for words that get typed, and an edit's Cancel is on its card
+        chips.forEach { it.visibility = if (p == RemoteDictationPhase.LISTENING && e.stage == VoiceEdit.Stage.IDLE) VISIBLE else GONE }
+        if (e.said != saidNow) {
+            saidNow = e.said
+            main.removeCallbacks(seen)
+            val stays = e.said?.stays ?: 0
+            // read aloud, it takes as long as it takes: until the next take
+            val aloud = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+            if (stays > 0 && !aloud) main.postDelayed(seen, stays)
+        }
+        showWords()
+    }
+
+    private var saidNow: VoiceEdit.Said? = null
+    private val seen = Runnable { saidNow?.let { Remote.link.editSeen(it) } }
+
+    /** A dictation's words over the chips; an edit's, and what comes of either, on the card by the thumb. */
+    private fun showWords() {
+        val e = Remote.link.edit.value
+        val words = if (liveWords.isNotEmpty() || e.stage != VoiceEdit.Stage.LISTENING) liveWords
+            else SpannableStringBuilder().append(context.getString(R.string.edit_say), ForegroundColorSpan(Theme.caption), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val s = if (Remote.link.state.value == Link.State.CONNECTED && Remote.link.canEdit.value) EditLine.of(context, e, words) else null
+        line.show(s)
+        liveText.text = if (e.dictating || s == null || s.kind == EditLine.Kind.ALONE) liveWords else ""
+        liveText.visibility = if (liveText.text.isEmpty()) GONE else VISIBLE
+        requestLayout()
     }
 
     private fun applyPrefs() {
@@ -415,7 +460,7 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
         val ready = l.state.value == Link.State.CONNECTED
         talk.alpha = if (ready) 1f else 0.35f
         if (cycleKey == null) allCells.forEach { it.alpha = if (ready) 1f else 0.35f }
-        requestLayout()
+        showWords()
     }
 
     private fun cardAction(second: Boolean) {
@@ -599,6 +644,7 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
         pad.letGo()
         pad2.letGo()
         talk.letGo()
+        line.key.letGo()
         allCells.forEach { it.letGo() }
         board.letGo()
         Remote.sticky.letGo()
@@ -686,8 +732,8 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
         val h = height / d
         val typing = imeHeight > 0
         val l = PadLayout(w, h, safe.left / d, safe.top / d, safe.right / d, safe.bottom / d, Remote.prefs.lefty, drawerOpen, fold,
-            displays = showing && Remote.link.displays.value.size >= 2, thumbs = PadLayout.thumbs(deck.dock),
-            withBoard = boardOpen && !typing && !(showing && Remote.prefs.fullScreen && fold == null), aspect = Remote.link.displayAspect.value.toFloat())
+            displays = showing && Remote.link.displays.value.size >= 2, thumbs = PadLayout.thumbs(deck.dock), dockKeys = PadLayout.dockKeys(deck.dock),
+            withBoard = boardOpen && !typing && !(showing && Remote.prefs.fullScreen && fold == null), aspect = Remote.link.displayAspect.value.toFloat(), showing = showing)
         layout = l
         val onBoard = l.board != null
         val bigBoard = l.board?.quick?.isNotEmpty() == true
@@ -830,6 +876,19 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
         val lh = liveText.measuredHeight / d
         place(liveText, Frame(pw / 2 - wordsW / 2, chipsTop - 6 - lh, pw / 2 + wordsW / 2, chipsTop - 6))
         show(liveText, !liveText.text.isNullOrEmpty())
+        // the edit's card goes down to where the chips are, at the thumb's end: the talk key's
+        if (line.shown != null) {
+            val bottom = chipsBottom - padFrame.top
+            val lw = min(pw - 16, EditLine.MOST)
+            val right = if (talkFrame.isEmpty) !l.lefty else talkFrame.centerX >= padFrame.centerX
+            // under a whole picture there may be room of the stage's own
+            val v = Remote.screen.port.rect
+            val free = if (!showing) bottom else bottom - (ph * ((1 - v.minY) / v.height).toFloat()).coerceIn(0f, ph)
+            val size = PadLayout.editButton(talkFrame)
+            line.fit((lw * d).toInt(), right, (max(80f, bottom - 12) * d).toInt(), (free * d).toInt(), (size.width * d).toInt(), (size.height * d).toInt())
+            line.key.floating = line.shown?.kind == EditLine.Kind.ALONE && free < EditLine.INSET + size.height
+            place(line, Frame(if (right) pw - 8 - lw else 8f, bottom - line.measuredHeight / d, if (right) pw - 8 else 8 + lw, bottom))
+        }
         // the card: in the middle of the pad, a little above it as the eye expects; a pad too short for it keeps its top
         if (card.words != null) {
             val inset = Frame(16f, 12f, pw - 16, ph - 12)

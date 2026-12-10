@@ -8,7 +8,7 @@ import {
   type FeedEntry,
 } from './capabilities';
 
-const ACTIONS = ['record', 'menu', 'pause', 'snap', 'stop', 'pen', 'voice', 'project', 'cards', 'text', 'translate', 'reformat'];
+const ACTIONS = ['record', 'menu', 'pause', 'snap', 'stop', 'pen', 'voice', 'project', 'cards', 'text', 'translate', 'edit', 'reformat'];
 
 describe('capabilities', () => {
   it('every global shortcut but Open Blurt has exactly one owner', () => {

@@ -101,5 +101,19 @@
   "remote.public.limit": "Files over the public connection service are limited to 50 MB a day.",
   "remote.public.not_sent": "Not sent: files over the public connection service are limited to 50 MB a day.",
   "remote.public.send": "Send",
-  "remote.public.cancel": "Cancel"
+  "remote.public.cancel": "Cancel",
+  "dictation.edit.nothing_here": "Nothing to edit yet.",
+  "dictation.edit.not_found": "Couldn’t find the text to change.",
+  "dictation.edit.changed": "The text changed. Nothing was edited.",
+  "dictation.edit.undo_changed": "The text has changed. Can’t undo.",
+  "dictation.edit.unreadable": "Can’t read the text here. Select it first.",
+  "dictation.edit.terminal": "In a terminal, you can only edit what you just dictated.",
+  "dictation.edit.unsupported": "Voice editing isn’t available in this app.",
+  "dictation.edit.too_long": "That’s too much text. Select a shorter part.",
+  "dictation.edit.needs_cloud": "Voice editing needs a cloud service.",
+  "dictation.edit.offline": "Can’t reach the cloud service. Check your network.",
+  "dictation.edit.no_answer": "The model didn’t respond. Try again.",
+  "dictation.edit.failed": "Couldn’t edit the text. Try again.",
+  "dictation.edit.key": "The cloud service’s key isn’t valid.",
+  "dictation.edit.quota": "The cloud service is out of quota or busy."
 }

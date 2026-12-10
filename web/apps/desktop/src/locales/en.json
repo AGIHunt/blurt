@@ -349,7 +349,7 @@
   "welcome.models.failed": "Download interrupted. Check your connection and try again.",
   "welcome.models.retry": "Try Again",
   "welcome.models.checking": "Checking this PC…",
-  "welcome.models.later": "You can change this later in Settings → Models.",
+  "welcome.models.later": "You can change this later in Settings → Models & API.",
   "welcome.models.stop": "Stop",
   "welcome.models.needed": "You can dictate once it’s downloaded.",
   "models.disk_full": "{need} needed, {free} free",

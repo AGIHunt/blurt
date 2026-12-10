@@ -325,6 +325,95 @@ enum DictationInsert {
         }
     }
 
+    // MARK: voice edit (DictationEdit.swift)
+
+    /// The text view of ours the keyboard goes to, as a field (the note bubble, a sheet).
+    static func ownTextField() -> DictationField? { testMode ? nil : ownField().map { DictationField.of($0.1) } }
+
+    /// `replace`, where the new text may be nothing: the range goes.
+    static func overwrite(_ text: String, in field: DictationField, range: NSRange, done: @escaping (Bool) -> Void) {
+        guard text.isEmpty, range.length > 0 else { return replace(text, in: field, range: range, done: done) }
+        guard field.isFocused(), field.select(range) else { return done(false) }
+        deleteBack(1)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { done(true) }
+    }
+
+    /// Takes back the `deleting` characters before the cursor and types `typing` there.
+    static func retype(deleting n: Int, typing: String, done: @escaping (Bool) -> Void) {
+        let type = { typing.isEmpty ? done(true) : insert(typing) { done($0 == .pasted) } }
+        guard n > 0 else { return type() }
+        if testMode { deleteBack(n); return type() }
+        DispatchQueue.global(qos: .userInitiated).async {
+            deleteBack(n)
+            usleep(60_000)
+            DispatchQueue.main.async(execute: type)
+        }
+    }
+
+    /// `text` over what is selected in the app in front.
+    static func overSelection(_ text: String, done: @escaping (Bool) -> Void) {
+        guard text.isEmpty else { return insert(text) { done($0 == .pasted) } }
+        deleteBack(1)
+        done(true)
+    }
+
+    /// The selection of a field Accessibility can't read, by ⌘C; nothing selected: everything in it, by ⌘A ⌘C, kept only when it holds `said`, what
+    /// dictation put there last (else it may be a list of files or a page). The user's clipboard comes back. `done(text, all)`.
+    static func copySelection(all said: String?, done: @escaping (String?, Bool) -> Void) {
+        hold()
+        let finish = { (text: String?, all: Bool) in
+            release(ours: pasteboard.changeCount)
+            done(text, all)
+        }
+        copied { text in
+            if let t = text { return finish(t, false) }
+            guard let s = said, !s.isEmpty else { return finish(nil, false) }
+            press(kVK_ANSI_A, .maskCommand)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                copied { text in
+                    if let t = text, t.contains(s) { return finish(t, true) }
+                    press(kVK_RightArrow)       // the cursor where it was: at the end of what was typed
+                    finish(nil, false)
+                }
+            }
+        }
+    }
+
+    /// ⌘C, and what it put on the clipboard within 0.3 s.
+    private static func copied(_ then: @escaping (String?) -> Void) {
+        let was = pasteboard.changeCount, until = CACurrentMediaTime() + 0.3
+        press(kVK_ANSI_C, .maskCommand)
+        func look() {
+            if pasteboard.changeCount != was {
+                let t = pasteboard.string(forType: .string)
+                return then(t?.isEmpty == false ? t : nil)
+            }
+            guard CACurrentMediaTime() < until else { return then(nil) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { look() }
+        }
+        look()
+    }
+
+    private static func deleteBack(_ n: Int) {
+        if testMode {
+            for _ in 0..<n { DictationTestPad.textView?.deleteBackward(nil) }
+            return
+        }
+        for _ in 0..<n { press(kVK_Delete); usleep(4_000) }
+    }
+
+    /// One key of ours, marked so the listener doesn't take it for the user's (DictationKeys.fromPhone).
+    static func press(_ key: Int, _ flags: CGEventFlags = []) {
+        guard !testMode else { return }          // a test build never posts an event
+        let src = CGEventSource(stateID: .hidSystemState)
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: src, virtualKey: CGKeyCode(key), keyDown: down)
+            e?.flags = flags
+            e?.setIntegerValueField(.eventSourceUserData, value: RemoteInput.marker)
+            e?.post(tap: .cghidEventTap)
+        }
+    }
+
     private static func put(_ text: String, transient: Bool) {
         let pb = pasteboard
         pb.clearContents()

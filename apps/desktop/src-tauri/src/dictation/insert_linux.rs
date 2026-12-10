@@ -27,12 +27,20 @@ use ashpd::desktop::{CreateSessionOptions, PersistMode, Session};
 use futures_util::StreamExt;
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
+use super::edit::{Copy, Press};
+
 // evdev key codes (linux/input-event-codes.h)
 const KEY_LEFTCTRL: i32 = 29;
 const KEY_LEFTSHIFT: i32 = 42;
 const KEY_V: i32 = 47;
 const KEY_ENTER: i32 = 28;
 const KEY_F24: i32 = 194;
+const KEY_BACKSPACE: i32 = 14;
+const KEY_A: i32 = 30;
+const KEY_Z: i32 = 44;
+const KEY_C: i32 = 46;
+const KEY_RIGHT: i32 = 106;
+const KEY_INSERT: i32 = 110;
 
 // AT-SPI roles and states (atspi-constants.h)
 const ROLE_FRAME: u32 = 23;
@@ -40,7 +48,9 @@ const ROLE_DIALOG: u32 = 16;
 const ROLE_WINDOW: u32 = 69;
 const ROLE_PASSWORD_TEXT: u32 = 40;
 const ROLE_TERMINAL: u32 = 60;
+const STATE_ACTIVE: u32 = 1;
 const STATE_EDITABLE: u32 = 7;
+const STATE_FOCUSED: u32 = 12;
 
 /// The longest field read whole (as insert_win's FIELD_MAX).
 const FIELD_MAX: i32 = 20_000;
@@ -667,6 +677,169 @@ pub fn running_exes() -> Vec<String> {
     out.sort();
     out.dedup();
     out
+}
+
+// ------------------------------------------------------------------ voice edit (docs/design/voice-edit.md)
+
+/// A voice edit's keys. The portal's keyboard adds to the one under the user's hands: held modifiers are waited out first (where
+/// they can be read: evdev).
+pub fn press(p: Press) -> bool {
+    let until = Instant::now() + Duration::from_secs(1);
+    while [0x10, 0x11, 0x12, 0x5B, 0x5C].iter().any(|k| super::keys_linux::held(*k)) && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    let tap = |k: i32| vec![(k, true), (k, false)];
+    let ctrl = |k: i32| vec![(KEY_LEFTCTRL, true), (k, true), (k, false), (KEY_LEFTCTRL, false)];
+    let seq = match p {
+        Press::Copy(Copy::CtrlC) => ctrl(KEY_C),
+        Press::Copy(Copy::CtrlInsert) => ctrl(KEY_INSERT),
+        Press::SelectAll => ctrl(KEY_A),
+        Press::Undo => ctrl(KEY_Z),
+        Press::Right => tap(KEY_RIGHT),
+        Press::Back(n) => tap(KEY_BACKSPACE).repeat(n),
+    };
+    block(Duration::from_secs(20), async move {
+        let Ok(d) = desk(false).await else { return false };
+        keys(&d, &seq).await
+    })
+    .unwrap_or(false)
+}
+
+/// What a copy key put on the clipboard within 0.5 s; None: nothing (nothing was selected). Emptied first: there is no count of
+/// changes to read here, and the same text copied again would look like no copy at all.
+pub fn copied(how: Copy) -> Option<String> {
+    clipboard(|c| c.clear().ok())?;
+    if !press(Press::Copy(how)) {
+        return None;
+    }
+    let until = Instant::now() + Duration::from_millis(500);
+    loop {
+        if let Some(t) = clipboard(|c| c.get_text().ok()).filter(|t| !t.is_empty()) {
+            return Some(t);
+        }
+        if Instant::now() > until {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+/// The field in front, to tell that it is still the same one.
+pub fn front_key() -> String {
+    focused().map(|f| format!("{}:{}", f.pid, f.path.as_str())).unwrap_or_default()
+}
+
+/// The focus is a terminal (VTE's role), whatever the program around it is called.
+pub fn is_console() -> bool {
+    focused().is_some_and(|f| f.role == ROLE_TERMINAL)
+}
+
+/// Every key and click is heard: only when the keyboards are read directly (evdev). Through the portal's shortcuts nothing else is.
+pub fn hears_keys() -> bool {
+    super::keys_linux::mode() == "evdev"
+}
+
+/// The RemoteDesktop session a take holds for its paste: no paste comes, let it close.
+pub fn let_go() {
+    rt().spawn(release_hold());
+}
+
+/// Dictation's Ctrl+Shift+V lands in this terminal, for one whose screen can't be read: then nothing says so.
+pub fn terminal_pastes(_exe: &str) -> bool {
+    false
+}
+
+/// What a terminal shows now (the end of it).
+pub fn screen_text() -> Option<String> {
+    let f = focused().filter(|f| f.text)?;
+    block(Duration::from_millis(900), async move {
+        let conn = A11Y.get()?.clone();
+        let t = "org.a11y.atspi.Text";
+        let count = prop_i32(&conn, &f.bus, &f.path, t, "CharacterCount").await?;
+        call::<_, String>(&conn, &f.bus, &f.path, t, "GetText", &((count - FIELD_MAX / 2).max(0), count)).await
+    })
+    .flatten()
+}
+
+/// The last focus heard of still has it: an app without accessibility in front leaves the one before it standing, and what is
+/// read there is another window's. Its window must be the active one, where there is one to ask.
+pub fn focus_live() -> bool {
+    let Some(f) = focused() else { return false };
+    block(Duration::from_millis(900), async move {
+        let conn = A11Y.get()?.clone();
+        let is = |states: &[u32], bit: u32| states.first().is_some_and(|s| s & (1 << bit) != 0);
+        let (mut bus, mut path) = (f.bus.clone(), f.path.clone());
+        for i in 0..40 {
+            let st: Vec<u32> = call(&conn, &bus, &path, "org.a11y.atspi.Accessible", "GetState", &()).await?;
+            if i == 0 && !is(&st, STATE_FOCUSED) {
+                return Some(false);
+            }
+            let role: u32 = call(&conn, &bus, &path, "org.a11y.atspi.Accessible", "GetRole", &()).await?;
+            if matches!(role, ROLE_FRAME | ROLE_DIALOG | ROLE_WINDOW) {
+                return Some(is(&st, STATE_ACTIVE));
+            }
+            let v: OwnedValue = call(&conn, &bus, &path, "org.freedesktop.DBus.Properties", "Get", &("org.a11y.atspi.Accessible", "Parent")).await?;
+            let (b, p): (String, OwnedObjectPath) = v.try_into().ok()?;
+            if p.as_str() == "/org/a11y/atspi/null" {
+                return Some(true);
+            }
+            (bus, path) = (b, p);
+        }
+        None
+    })
+    .flatten()
+    .unwrap_or(false)
+}
+
+/// The focus as a voice edit needs it.
+pub fn edit_focus_read() -> super::edit::Focus {
+    use super::edit::Focus as F;
+    if !focus_live() {
+        return F::Closed;
+    }
+    let (Some(at), Some(f)) = (focused(), focus_read(true)) else { return F::Closed };
+    if f.password || f.editable != Some(true) || at.role == ROLE_TERMINAL {
+        return F::Closed;
+    }
+    match f.field {
+        Some(fd) if fd.cursor_known => F::Field { text: fd.text, sel_start: fd.sel_start, sel_len: fd.sel_len },
+        Some(_) => F::Hidden { all: true },
+        // it has text that wasn't read: a long document
+        None => F::Hidden { all: !at.text },
+    }
+}
+
+/// Select `len` UTF-16 units from `start` in the focused field, which reads `text`: `select_range` for a voice edit, where the same
+/// words may be there twice. The whole text must still be `text`, and the field must then say that this is selected.
+pub fn select_span(text: &str, start: usize, len: usize) -> bool {
+    let Some(f) = focused().filter(|f| f.text) else { return false };
+    if super::edit_target::slice(text, start, start + len).is_none() {
+        return false;
+    }
+    let text = text.to_string();
+    block(Duration::from_millis(1600), async move {
+        let conn = A11Y.get()?.clone();
+        if read_field(f.clone()).await?.text != text {
+            return Some(false);
+        }
+        let t = "org.a11y.atspi.Text";
+        let (a, b) = (chars_of(&text, start) as i32, chars_of(&text, start + len) as i32);
+        if len == 0 {
+            let _: Option<bool> = call(&conn, &f.bus, &f.path, t, "SetCaretOffset", &(a,)).await;
+        } else if !call(&conn, &f.bus, &f.path, t, "SetSelection", &(0i32, a, b)).await.unwrap_or(false) {
+            let _: Option<bool> = call(&conn, &f.bus, &f.path, t, "AddSelection", &(a, b)).await;
+        }
+        for _ in 0..20 {
+            let now = read_field(f.clone()).await?;
+            if now.cursor_known && now.text == text && now.sel_start == start && now.sel_len == len {
+                return Some(true);
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        Some(false)
+    })
+    .flatten()
+    .unwrap_or(false)
 }
 
 #[cfg(test)]

@@ -4,6 +4,8 @@
 pub mod apps;
 pub mod context;
 pub mod cue_eraser;
+pub mod edit;
+pub mod edit_target;
 pub mod fit;
 pub mod flow;
 pub mod learn;

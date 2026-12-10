@@ -667,10 +667,13 @@ extension App {
             if Capability.dictation.isOn { Dictation.shared.nudge("voice_key") }
         case .voiceEsc: if VoiceInput.shared.escCancels { VoiceInput.shared.cancel() }     // (held only while it cancels)
         case .dictationEsc: Dictation.shared.escFromHotkey()
+        case .editApply: Dictation.shared.applyEdit(via: "key")
+        case .editDiscard: Dictation.shared.discardEdit(via: "key")
         case .project: if resident, Capability.projectsShown { island.toggleSwitcher() }       // (projects: Recording & Items')
         // ⌥H: the main window in front on the Cards page; in front on it already, away again (toggleCards)
         case .cards: if resident { AppEnvironment.mainWindow?.toggleCards(via: "hotkey") }
         case .reformat: if resident { Dictation.shared.reformatLast(via: "hotkey") }      // ⌥L (dictation-styles.md)
+        case .edit: if resident { Dictation.shared.editKey(down: true, phone: false) }     // ⌥E (DictationEdit.swift)
         case .text: if resident { ScreenTextCopy.shared.hotkey(via: "hotkey") }           // ⌥C (ScreenTextCopy.swift)
         case .translateText: if resident { ScreenTextCopy.shared.hotkey(via: "hotkey", translate: true) }    // ⌥T
         case .translateEsc: ScreenTextCard.shared.close(why: "esc")                      // Esc while ⌥T's card shows

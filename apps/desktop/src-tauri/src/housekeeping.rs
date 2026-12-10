@@ -865,33 +865,43 @@ pub fn valid_app_id(s: &str) -> bool {
     !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
+/// The pair as its one stored item: the App ID with the token typed, else with the saved one. Err: the failure's code.
+pub fn speech_pair(app_id: &str, token: &str, saved: Option<&str>) -> Result<String, &'static str> {
+    let a = app_id.trim();
+    if !valid_app_id(a) {
+        return Err("app_id");
+    }
+    let t = match token.trim() {
+        "" => saved.and_then(crate::dictation::cloud::volc_split).map(|p| p.1).ok_or("no_token")?,
+        t => t.to_string(),
+    };
+    if t.chars().any(|c| !c.is_ascii_graphic()) {
+        return Err("token");
+    }
+    Ok(format!("{a}:{t}"))
+}
+
+/// The pair on a short clip.
+pub fn check_speech_pair(runner: &crate::scripts::Runner, pair: &str) -> Value {
+    let (a, t) = crate::dictation::cloud::volc_split(pair).unwrap_or_default();
+    crate::dictation::commands::check_speech(runner, "volcengine-seedasr", &json!({"app_id": a, "token": t}))
+}
+
 /// Test the pair on a short clip (`transcribe.py check-cloud --model-id volcengine-seedasr`, the pair on stdin — never
 /// on the command line or in a log), then save it. An empty token keeps the saved one (the App ID is no secret: shown
 /// again). {"ok", "ms", "summary"} or {"ok": false, "code"}: app_id, no_token, token, auth, quota, network, …
 #[tauri::command(async)]
 pub fn cloud_connect_speech(state: tauri::State<'_, AppState>, app_id: String, token: String) -> R<Value> {
     use crate::dictation::cloud;
-    let a = app_id.trim();
-    if !valid_app_id(a) {
-        return Ok(json!({"ok": false, "code": "app_id"}));
-    }
-    let typed = token.trim().to_string();
-    let t = if typed.is_empty() { cloud::key(VOLC_SPEECH).and_then(|k| cloud::volc_split(&k)).map(|p| p.1) } else { Some(typed) };
-    let Some(t) = t else { return Ok(json!({"ok": false, "code": "no_token"})) };
-    if t.chars().any(|c| !c.is_ascii_graphic()) {
-        return Ok(json!({"ok": false, "code": "token"}));
-    }
-    let body = json!({"app_id": a, "token": t}).to_string();
-    let args: Vec<String> = ["check-cloud", "--model-id", "volcengine-seedasr"].iter().map(|s| s.to_string()).collect();
-    let r = state.runner().run("transcribe.py", &args, Some(body.as_bytes()), Duration::from_secs(45));
-    let v = match r {
-        Ok(v) => v,
-        Err(e) => serde_json::from_str::<Value>(e.stdout.lines().last().unwrap_or("")).unwrap_or_else(|_| json!({"ok": false, "code": "error"})),
+    let pair = match speech_pair(&app_id, &token, cloud::key(VOLC_SPEECH).as_deref()) {
+        Ok(p) => p,
+        Err(code) => return Ok(json!({"ok": false, "code": code})),
     };
+    let v = check_speech_pair(&state.runner(), &pair);
     if v["ok"] != json!(true) {
-        return Ok(json!({"ok": false, "code": v["code"].as_str().unwrap_or("error")}));
+        return Ok(cloud::answer(&v));
     }
-    cloud::connect(VOLC_SPEECH, &format!("{a}:{t}"), None, None)?;
+    cloud::connect_service(cloud::added(VOLC_SPEECH, None, None), Some(&pair))?;
     // the speech server holds the keys it started with: the next take starts one with these
     let _ = crate::dictation::server::call(crate::dictation::server::ASR, &json!({"cmd": "exit"}), Duration::from_secs(2), None);
     Ok(json!({"ok": true, "ms": v["ms"], "summary": cloud::summary()}))
@@ -1242,6 +1252,17 @@ pub fn feedback_send(app: AppHandle, ids: Vec<String>, context: bool, preview: O
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_volcengine_pair_keeps_the_saved_token_when_none_is_typed() {
+        let saved = Some("123:abc:def");
+        assert_eq!(speech_pair(" 123 ", "", saved).as_deref(), Ok("123:abc:def"));
+        assert_eq!(speech_pair("456", " ", saved).as_deref(), Ok("456:abc:def"));
+        assert_eq!(speech_pair("123", "new", saved).as_deref(), Ok("123:new"));
+        assert_eq!(speech_pair("123", "", None), Err("no_token"));
+        assert_eq!(speech_pair("1 2", "new", saved), Err("app_id"));
+        assert_eq!(speech_pair("123", "a b", saved), Err("token"));
+    }
 
     #[test]
     fn a_card_dragged_out_a_week_ago_is_deleted_a_newer_one_stays() {

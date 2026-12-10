@@ -868,6 +868,34 @@ impl App for Desktop {
         let _ = (down, phone_mic);
     }
 
+    /// Voice edit is dictation's: only where that is built in.
+    fn voice_edit(&self) -> bool {
+        cfg!(dict)
+    }
+
+    fn edit_key(&self, down: bool, phone_mic: bool) {
+        #[cfg(dict)]
+        crate::dictation::engine::remote_command(crate::dictation::engine::Remote::Edit { down, phone_mic });
+        let _ = (down, phone_mic);
+    }
+
+    fn edit_gone(&self) {
+        #[cfg(dict)]
+        crate::dictation::engine::remote_command(crate::dictation::engine::Remote::EditGone);
+    }
+
+    /// The phone typed or clicked here: what a voice edit knew about a field it can't read is out of date.
+    fn touched(&self) {
+        #[cfg(dict)]
+        crate::dictation::edit::touch();
+    }
+
+    #[cfg(dict)]
+    fn escape(&self, held: u8) -> bool {
+        use blurt_remote::host::mods;
+        crate::dictation::engine::phone_escape(held & mods::CONTROL != 0, held & mods::SHIFT != 0)
+    }
+
     fn blurt(&self, c: BlurtCommand, phone_mic: bool) {
         let action = match c {
             BlurtCommand::Snap => "snap",
@@ -886,6 +914,12 @@ impl App for Desktop {
             BlurtCommand::DictationTranslate => return crate::dictation::engine::remote_command(crate::dictation::engine::Remote::Translate),
             #[cfg(dict)]
             BlurtCommand::DictationSend => return crate::dictation::engine::remote_command(crate::dictation::engine::Remote::Send),
+            #[cfg(dict)]
+            BlurtCommand::EditApply => return crate::dictation::engine::remote_command(crate::dictation::engine::Remote::EditApply),
+            #[cfg(dict)]
+            BlurtCommand::EditDiscard => return crate::dictation::engine::remote_command(crate::dictation::engine::Remote::EditDiscard),
+            #[cfg(dict)]
+            BlurtCommand::EditUndo => return crate::dictation::engine::remote_command(crate::dictation::engine::Remote::EditUndo),
             #[cfg(not(dict))]
             _ => return,
         };
@@ -1013,6 +1047,22 @@ pub fn live(committed: &str) {
 pub fn typed(text: &str) {
     if let Some(h) = host() {
         h.typed(text);
+    }
+}
+
+/// How a voice edit the phone started ended.
+#[cfg(dict)]
+pub fn edited(outcome: blurt_remote::wire::EditOutcome, changes: i64, text: Option<String>) {
+    if let Some(h) = host() {
+        h.edited(outcome, changes, text);
+    }
+}
+
+/// A line for the phone's own notice.
+#[cfg(dict)]
+pub fn notice(text: &str) {
+    if let Some(h) = host() {
+        h.notice(text);
     }
 }
 

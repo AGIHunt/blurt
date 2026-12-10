@@ -50,5 +50,21 @@
 			<string>This deletes all %ld saved dictations and their recordings.</string>
 		</dict>
 	</dict>
+	<key>dictation.edit.changes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>one</key>
+			<string>%ld change</string>
+			<key>other</key>
+			<string>%ld changes</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

@@ -45,7 +45,10 @@ enum class RemoteMouseButton(val raw: Int) {
 enum class RemoteBlurtCommand(val raw: String) {
     SNAP("snap"), RECORD("record"), VOICE_NOTE("voiceNote"), COPY_TEXT("copyText"), TRANSLATE("translate"), CARDS("cards"),
     DICTATION_CANCEL("dictationCancel"), DICTATION_STRUCTURED("dictationStructured"), DICTATION_TRANSLATE("dictationTranslate"),
-    DICTATION_SEND("dictationSend");
+    DICTATION_SEND("dictationSend"),
+    /** the answer to `ToPhone.Edited` (docs/design/voice-edit.md): write the rewrite it showed, drop it, or put the old text back. Only to a
+     *  host whose session lists `edit` */
+    EDIT_APPLY("editApply"), EDIT_DISCARD("editDiscard"), EDIT_UNDO("editUndo");
 
     companion object { fun from(raw: String?): RemoteBlurtCommand? = entries.firstOrNull { it.raw == raw } }
 }
@@ -62,6 +65,13 @@ enum class RemoteDictationPhase(val raw: String) {
     IDLE("idle"), LISTENING("listening"), TRANSCRIBING("transcribing"), POLISHING("polishing"), UNAVAILABLE("unavailable");
 
     companion object { fun from(raw: String?): RemoteDictationPhase? = entries.firstOrNull { it.raw == raw } }
+}
+
+/** How a voice edit ended (docs/design/voice-edit.md). `nothing`: no change came of it; `failed`: a `notice` says why. */
+enum class RemoteEditOutcome(val raw: String) {
+    APPLIED("applied"), PREVIEW("preview"), COPIED("copied"), UNDONE("undone"), NOTHING("nothing"), FAILED("failed");
+
+    companion object { fun from(raw: String?): RemoteEditOutcome? = entries.firstOrNull { it.raw == raw } }
 }
 
 /** The app in front: a bundle id on a Mac, the exe name on Windows, the desktop file id (or WM class) on Linux. */
@@ -203,6 +213,8 @@ object RemoteFeature {
     const val PUBLIC_RELAY = "publicRelay"
     /** in `hello.features`: this phone can send its voice as Opus (frame kind 9). In `session.features`: this host can hear it */
     const val OPUS = "opus"
+    /** in `session.features`: the host can change text by voice (`editKey`, `edited`): docs/design/voice-edit.md */
+    const val EDIT = "edit"
 }
 
 /** Phone → host. */
@@ -217,6 +229,9 @@ sealed class ToMac {
     /** the left button down for a drag: a click count of its own, so it isn't taken for a double click that selects words */
     data object DragBegin : ToMac()
     data class DictationKey(val down: Boolean) : ToMac()
+    /** the phone's Edit key: what is said next changes the text in the field (docs/design/voice-edit.md). A tap starts and a tap ends it, or it
+     *  is held, as the computer's own edit key. Only to a host whose session lists `edit` */
+    data class EditKey(val down: Boolean) : ToMac()
     data class Blurt(val command: RemoteBlurtCommand) : ToMac()
     data class System(val move: RemoteSystemMove) : ToMac()
     /** Mac only */
@@ -300,6 +315,7 @@ sealed class ToMac {
         is Button -> J.case("button", "_0" to J.int(button.raw), "down" to J.bool(down))
         DragBegin -> J.case("dragBegin")
         is DictationKey -> J.case("dictationKey", "down" to J.bool(down))
+        is EditKey -> J.case("editKey", "down" to J.bool(down))
         is Blurt -> J.case("blurt", "_0" to J.str(command.raw))
         is System -> J.case("system", "_0" to J.str(move.raw))
         is Activate -> J.case("activate", "bundle" to J.str(bundle))
@@ -354,6 +370,7 @@ sealed class ToMac {
                 "button" -> Button(RemoteMouseButton.from(J.int(o, "_0")) ?: return null, J.bool(o, "down") ?: return null)
                 "dragBegin" -> DragBegin
                 "dictationKey" -> DictationKey(J.bool(o, "down") ?: return null)
+                "editKey" -> EditKey(J.bool(o, "down") ?: return null)
                 "blurt" -> Blurt(RemoteBlurtCommand.from(J.str(o, "_0")) ?: return null)
                 "system" -> System(RemoteSystemMove.from(J.str(o, "_0")) ?: return null)
                 "activate" -> Activate(J.str(o, "bundle") ?: return null)
@@ -408,6 +425,9 @@ sealed class ToPhone {
     data class Level(val level: Float) : ToPhone()
     /** what a take typed, once it landed */
     data class Typed(val text: String) : ToPhone()
+    /** what a voice edit came to: `changes` places written (`applied`), or the whole new text waiting for editApply / editDiscard (`preview`,
+     *  `text`). Only answers `editKey` and the edit commands */
+    data class Edited(val outcome: RemoteEditOutcome, val changes: Int, val text: String? = null) : ToPhone()
     /** short message for the user, already localised on the host */
     data class Notice(val text: String) : ToPhone()
     data class Pong(val t: Double) : ToPhone()
@@ -481,6 +501,7 @@ sealed class ToPhone {
         is Live -> J.case("live", "committed" to J.str(committed), "pending" to J.str(pending))
         is Level -> J.case("level", "_0" to J.float(level))
         is Typed -> J.case("typed", "_0" to J.str(text))
+        is Edited -> J.case("edited", "outcome" to J.str(outcome.raw), "changes" to J.int(changes), "text" to J.str(text))
         is Notice -> J.case("notice", "_0" to J.str(text))
         is Pong -> J.case("pong", "_0" to J.double(t))
         UdpOK -> J.case("udpOK")
@@ -530,6 +551,7 @@ sealed class ToPhone {
                 "live" -> Live(J.str(o, "committed") ?: return null, J.str(o, "pending") ?: return null)
                 "level" -> Level(J.float(o, "_0") ?: return null)
                 "typed" -> Typed(J.str(o, "_0") ?: return null)
+                "edited" -> Edited(RemoteEditOutcome.from(J.str(o, "outcome")) ?: return null, J.int(o, "changes") ?: return null, J.str(o, "text"))
                 "notice" -> Notice(J.str(o, "_0") ?: return null)
                 "pong" -> Pong(J.double(o, "_0") ?: return null)
                 "udpOK" -> UdpOK

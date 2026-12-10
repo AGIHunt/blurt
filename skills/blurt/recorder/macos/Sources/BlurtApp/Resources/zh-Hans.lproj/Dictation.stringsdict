@@ -44,5 +44,19 @@
 			<string>将删除全部 %ld 条听写（含录音）。</string>
 		</dict>
 	</dict>
+	<key>dictation.edit.changes</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>ld</string>
+			<key>other</key>
+			<string>%ld 处改动</string>
+		</dict>
+	</dict>
 </dict>
 </plist>

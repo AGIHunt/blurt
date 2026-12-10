@@ -53,6 +53,8 @@ const MAX_HANDSHAKES: usize = 16;
 const HANDSHAKE_TIME: Duration = Duration::from_secs(6);
 const CODE_TRIES: u32 = 8;
 const MAX_STEPS: usize = 32;
+/// the wire's name for Esc (keys.rs)
+const ESCAPE: &str = "Escape";
 const MAX_WAIT_MS: i64 = 3000;
 const MAX_TEXT: usize = 64 * 1024;
 /// on the go-between: no datagram from the phone this long after `session`, and the host says `noDirect` and closes
@@ -99,6 +101,23 @@ pub trait App: Send + Sync + 'static {
     fn asking(&self, _device: &str, _digits: &str) {}
     /// The phone's talk key: the dictation key's down / up. `phone_mic`: the take should listen through the phone (`Host::mic`).
     fn dictation_key(&self, _down: bool, _phone_mic: bool) {}
+    /// This host can change text by voice (docs/design/voice-edit.md): `session` then lists `edit`. Asked once, when the host starts.
+    fn voice_edit(&self) -> bool {
+        false
+    }
+    /// The phone's 修改 key: the edit key's down / up, `phone_mic` as for `dictation_key`.
+    fn edit_key(&self, _down: bool, _phone_mic: bool) {}
+    /// The phone went away with that key held: half an instruction isn't one, so its take is dropped. (A dictation keeps what was
+    /// said: `dictation_key` goes up.)
+    fn edit_gone(&self) {}
+    /// A device pressed a key, typed, clicked or pasted here: a voice edit no longer knows what a field it can't read holds (the
+    /// app's own key listener leaves the phone's input out).
+    fn touched(&self) {}
+    /// A device's Esc goes down here. True: it was the app's (a take that listens, an edit waiting), so what is in front never gets
+    /// it. Called where the keys come in, to keep their order: it has to answer at once.
+    fn escape(&self, _mods: crate::wire::Mods) -> bool {
+        false
+    }
     /// Blurt's commands, as its hotkeys do them. `phone_mic`: a voice note may listen through the phone (`Host::listen`).
     fn blurt(&self, _c: BlurtCommand, _phone_mic: bool) {}
     /// The phone can't have its microphone after all (a call): what waits on it should use this computer's.
@@ -254,6 +273,9 @@ struct Sess {
     name: String,
     mic_on_phone: bool,
     key_down: bool,
+    edit_down: bool,
+    /// its Esc went down and was the app's (`App::escape`): the release is too
+    esc_kept: bool,
     udp_seen: bool,
     /// the code this session spent: the new key waits here for keyStored
     pairing_key: Option<[u8; 32]>,
@@ -369,6 +391,10 @@ struct Core {
     /// how far the host has got with the phone's numbered pointer instructions: the input thread writes, the screen's ticker reads
     told: Arc<Told>,
     app: std::sync::mpsc::Sender<Job>,
+    /// the same app, for the one question that can't wait its turn (`App::escape`)
+    asks: Arc<dyn App>,
+    /// `App::voice_edit`
+    voice_edit: bool,
     mic: Arc<MicFeed>,
     cfg: HostConfig,
     udp: Mutex<Option<Arc<UdpSocket>>>,
@@ -410,6 +436,9 @@ impl Host {
         let told = Arc::new(Told::default());
         let input = input::spawn(backend.clone(), told.clone());
         let (atx, arx) = std::sync::mpsc::channel::<Job>();
+        let app: Arc<dyn App> = Arc::from(app);
+        let asks = app.clone();
+        let voice_edit = app.voice_edit();
         std::thread::Builder::new()
             .name("blurt-remote-app".into())
             .spawn(move || {
@@ -467,6 +496,8 @@ impl Host {
             input,
             told,
             app: atx,
+            asks,
+            voice_edit,
             mic: Arc::new(MicFeed::new()),
             cfg,
             udp: Mutex::new(None),
@@ -853,6 +884,10 @@ impl Host {
     }
     pub fn typed(&self, t: &str) {
         self.core.to_phone(&ToPhone::Typed(t.into()));
+    }
+    /// What a voice edit the phone asked for came to (docs/design/voice-edit.md).
+    pub fn edited(&self, outcome: crate::wire::EditOutcome, changes: i64, text: Option<String>) {
+        self.core.to_phone(&ToPhone::Edited { outcome, changes, text });
     }
     pub fn notice(&self, t: &str) {
         self.core.to_phone(&ToPhone::Notice(t.into()));
@@ -1438,6 +1473,8 @@ impl Core {
                 name: String::new(),
                 mic_on_phone: true,
                 key_down: false,
+                edit_down: false,
+                esc_kept: false,
                 udp_seen: false,
                 pairing_key: None,
                 key_sent: false,
@@ -1673,9 +1710,14 @@ impl Core {
     fn let_go(&self, s: &mut State, sid: u64) {
         let _ = self.input.send(Cmd::ReleaseAll);
         if let Some(x) = s.sessions.get_mut(&sid) {
+            x.esc_kept = false;
             if x.key_down {
                 x.key_down = false;
                 self.post(|a| a.dictation_key(false, false));
+            }
+            if x.edit_down {
+                x.edit_down = false;
+                self.post(|a| a.edit_gone());
             }
         }
     }
@@ -1929,6 +1971,7 @@ impl Core {
                 | ToMac::Button { .. }
                 | ToMac::DragBegin
                 | ToMac::DictationKey { .. }
+                | ToMac::EditKey { .. }
                 | ToMac::Blurt(_)
                 | ToMac::System(_)
                 | ToMac::ScreenCrop(_)
@@ -2058,24 +2101,45 @@ impl Core {
                 }
             }
             ToMac::Key { chord, down } => {
+                if chord.key == ESCAPE {
+                    let x = s.sessions.get_mut(&sid).unwrap();
+                    if down == Some(false) {
+                        if std::mem::take(&mut x.esc_kept) {
+                            return;
+                        }
+                    } else if x.esc_kept || self.asks.escape(chord.mods) {
+                        x.esc_kept = down.is_some();
+                        return;
+                    }
+                }
                 // a modifier pressed on its own shows too: it may have switched the input method
                 // not what types a character: a password goes by one key after another
                 if down != Some(false) && !input::types(&chord) && (!chord.key.is_empty() || (down.is_none() && chord.mods != 0)) {
                     let l = input::label(&chord, windows);
                     self.post(move |a| a.hud(&l));
                 }
+                if down != Some(false) && !chord.key.is_empty() {
+                    self.post(|a| a.touched());
+                }
                 let _ = self.input.send(Cmd::Key(chord, down));
             }
             ToMac::Mods(m) => {
                 let _ = self.input.send(Cmd::Mods(m));
             }
-            ToMac::Run(steps) => {
+            ToMac::Run(mut steps) => {
                 if steps.len() > MAX_STEPS {
                     return;
                 }
                 let waits: i64 = steps.iter().map(|st| if let crate::wire::Step::Wait(ms) = st { (*ms).clamp(0, MAX_WAIT_MS + 1) } else { 0 }).sum();
                 if waits > MAX_WAIT_MS {
                     return;
+                }
+                // one of the deck's own keys that is Esc, or starts with it
+                if matches!(steps.first(), Some(crate::wire::Step::Key(c)) if c.key == ESCAPE && self.asks.escape(c.mods)) {
+                    steps.remove(0);
+                    if steps.is_empty() {
+                        return;
+                    }
                 }
                 let keys: Vec<String> = steps
                     .iter()
@@ -2085,17 +2149,23 @@ impl Core {
                     let l = keys.join(" ");
                     self.post(move |a| a.hud(&l));
                 }
+                self.post(|a| a.touched());
                 let _ = self.input.send(Cmd::Run(steps));
             }
             ToMac::Text(t) => {
                 if t.len() <= MAX_TEXT {
+                    self.post(|a| a.touched());
                     let _ = self.input.send(Cmd::Text(t));
                 }
             }
             ToMac::Button { button, down } => {
+                if down {
+                    self.post(|a| a.touched());
+                }
                 let _ = self.input.send(Cmd::Button(button, down));
             }
             ToMac::DragBegin => {
+                self.post(|a| a.touched());
                 let _ = self.input.send(Cmd::DragBegin);
             }
             ToMac::DictationKey { down } => {
@@ -2106,6 +2176,15 @@ impl Core {
                     self.mic.clear(); // the end of the last take isn't the start of this one
                 }
                 self.post(move |a| a.dictation_key(down, mic));
+            }
+            ToMac::EditKey { down } => {
+                let x = s.sessions.get_mut(&sid).unwrap();
+                x.edit_down = down;
+                let mic = x.mic_on_phone;
+                if down {
+                    self.mic.clear(); // as for the dictation key
+                }
+                self.post(move |a| a.edit_key(down, mic));
             }
             ToMac::Blurt(c) => {
                 let mic = s.sessions[&sid].mic_on_phone;
@@ -2238,6 +2317,7 @@ impl Core {
                     // onto the clipboard always; Ctrl+V only where typing would go: not at the lock or login screen, not where this
                     // host's input can't reach (the secure desktop, an elevated window), not in a password field
                     me.post(move |a| {
+                        a.touched();
                         let field_ok = a.may_paste();
                         let notice = a.not_pasted_notice();
                         let me3 = me2.clone();
@@ -2640,6 +2720,9 @@ impl Core {
                 f.extend([crate::wire::PUBLIC_RELAY, crate::wire::OPUS].map(String::from));
                 if self.downloads.lock().unwrap().is_some() {
                     f.extend([crate::wire::FILES, crate::wire::RESUME, crate::wire::CLIPBOARD].map(String::from));
+                }
+                if self.voice_edit {
+                    f.push(crate::wire::EDIT.to_string());
                 }
                 f
             }),

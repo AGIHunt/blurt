@@ -99,6 +99,8 @@ def test_errors_have_codes_and_never_the_key(api):
     api.status = 401
     r = C.check(cloud(api))
     assert r == {"ok": False, "code": "auth", "error": "HTTP 401"}
+    api.status = 402                                                    # DeepSeek with no balance: the key is fine
+    assert C.check(cloud(api))["code"] == "balance"
     api.status = 429
     assert C.check(cloud(api))["code"] == "rate_limited"
     r = C.check({**cloud(api), "base_url": "http://127.0.0.1:9/v1"})     # nothing listens

@@ -2,6 +2,7 @@
 // projects, a dozen items in every K3 state, a batch to review, an agent session waiting for an answer, a
 // terminal that prints what Claude Code would. Writes are kept in memory.
 import { INBOX_STATES, migrate, OPEN_STATES, targetOf, type State } from '@blurt/ui';
+import { endpointOf, isCustom, isRegional, textPreset } from './settings/cloudPresets';
 import { mockComputers } from './viewer/mock';
 
 /** The Words tab's list in the browser preview (vocabulary.json's shape). */
@@ -136,8 +137,8 @@ function doc(scope: { session?: string; project?: string }) {
 }
 
 const hotkeyRows = () =>
-  ['record', 'snap', 'text', 'translate', 'voice', 'pause', 'pen', 'stop', 'reformat', 'project', 'cards', 'menu'].map((a) => {
-    const k = ({ record: 'R', snap: 'A', text: 'C', translate: 'T', voice: 'V', project: 'O', cards: 'H', menu: 'B', pause: 'P', pen: 'D', stop: 'S', reformat: 'L' } as Record<string, string>)[a];
+  ['record', 'snap', 'text', 'translate', 'voice', 'pause', 'pen', 'stop', 'edit', 'reformat', 'project', 'cards', 'menu'].map((a) => {
+    const k = ({ record: 'R', snap: 'A', text: 'C', translate: 'T', voice: 'V', project: 'O', cards: 'H', menu: 'B', pause: 'P', pen: 'D', stop: 'S', edit: 'E', reformat: 'L' } as Record<string, string>)[a];
     const resident = !['pause', 'pen', 'stop'].includes(a);
     const spec = mockHotkeys[a] ?? `opt+shift+${k}`;
     const label = spec === 'off' ? '' : spec.replace('opt', 'Alt').replace('shift', 'Shift').replace('ctrl', 'Ctrl').replace(/\+(\w)$/, (_, c) => `+${c.toUpperCase()}`);
@@ -146,7 +147,7 @@ const hotkeyRows = () =>
     const result = spec === 'off' ? 'off' : disabled ? 'disabled' : param('taken') === a ? 'taken' : resident ? 'ok' : 'idle';
     return { action: a, spec, label, default: `opt+shift+${k}`, active: resident && !disabled, result };
   });
-const OWNER: Record<string, string> = { reformat: 'dictation', snap: 'cards', voice: 'cards', cards: 'cards', text: 'screen_text', translate: 'screen_text', record: 'recording', pause: 'recording', pen: 'recording', stop: 'recording', project: 'recording' };
+const OWNER: Record<string, string> = { edit: 'dictation', reformat: 'dictation', snap: 'cards', voice: 'cards', cards: 'cards', text: 'screen_text', translate: 'screen_text', record: 'recording', pause: 'recording', pen: 'recording', stop: 'recording', project: 'recording' };
 
 // the capability switches (capabilities.rs): ?off=cards,phone starts with those off
 const CAP_IDS = ['dictation', 'cards', 'screen_text', 'recording', 'phone'];
@@ -223,6 +224,7 @@ for (const c of (param('off') ?? '').split(',').filter((x) => CAP_IDS.includes(x
 }
 // ?pane=phone (with ?view=settings): Settings opens on that pane, as the remembered one would
 if (param('pane')) mockCfg.app = { ...(mockCfg.app ?? {}), settings_pane: param('pane') };
+if (param('refine') === '1') mockCfg.record = { ...(mockCfg.record ?? {}), screen_text: { ...(mockCfg.record?.screen_text ?? {}), refine: 'on' } };
 function mockMerge(patch: Record<string, any>) {
   for (const [k, v] of Object.entries(patch)) {
     if (v === null) delete mockCfg[k];
@@ -253,9 +255,13 @@ const mockDict: { use: string | null; ds: string | null } = { use: null, ds: nul
 /** Linux: GNOME's screenshot permission (?shots=1: given before) */
 const mockShots = { allowed: param('shots') === '1' };
 let mdl: { id: string; done: number } | null = null;
-// ?cloud=1: DeepSeek connected, polish and translate on it (the API id "deepseek-flash": Settings names it)
-/** services connected in this mock session (cloud_connect) */
-const mockServices: { id: string; preset: string; has_key: boolean; region?: string; base_url?: string; name?: string }[] = [
+/** services connected in this mock session (cloud_connect). ?cloud=1: DeepSeek, polish and translate on it (the API id
+ *  "deepseek-flash": Settings names it); ?nokey=1: without its key; ?own=1: a service at the user's own address; ?refine=1:
+ *  Copy Text from Screen's second reading on */
+type MService = { id: string; preset: string; has_key: boolean; region?: string; base_url?: string; name?: string };
+const mockServices: MService[] = [
+  ...(param('cloud') === '1' ? [{ id: 'deepseek', preset: 'deepseek', has_key: param('nokey') !== '1' }] : []),
+  ...(param('own') === '1' ? [{ id: 'custom-1', preset: 'custom-openai', has_key: true, base_url: 'https://llm.example.com/v1', name: L('Team gateway', '团队网关') }] : []),
   ...(param('dashscope') === '1' ? [{ id: 'dashscope', preset: 'dashscope', has_key: true }] : []),
   ...(param('volc') === '1' ? [{ id: 'volcengine-speech', preset: 'volcengine-speech', has_key: true }] : []),
 ];
@@ -270,16 +276,17 @@ const MOCK_CURATED: Record<string, { service: string; model: string; name: strin
   vision: [{ service: 'dashscope', model: 'qwen3.6-flash', name: 'Qwen3.6 Flash' }, { service: 'deepseek', model: 'deepseek-flash', name: 'DeepSeek V4.1 Flash' }],
   speech: [{ service: 'dashscope', model: 'qwen3-asr-flash', name: 'Qwen3-ASR Flash' }, { service: 'dashscope', model: 'qwen-audio-3.1-asr-flash', name: 'Qwen Audio 3.1 ASR' }, { service: 'volcengine-speech', model: 'volcengine-seedasr', name: 'Doubao Seed-ASR 2.0' }],
 };
+/** Blurt's measured model on a service (cloud.rs `measured_default`: DeepSeek reads no pictures) */
+const mockMeasured = (job: string, preset: string) => (job === 'vision' && preset === 'deepseek' ? undefined : MOCK_CURATED[job].find((x) => x.service === preset)?.model);
 const cloudSum = () => {
-  const base = param('cloud') === '1'
-    ? { services: [{ id: 'deepseek', preset: 'deepseek', has_key: true }, ...mockServices], routes: { polish: { service: 'deepseek', model: 'deepseek-flash' }, translate: null, vision: null } as Record<string, { service: string; model: string } | null> }
-    : { services: [...mockServices], routes: { polish: null, translate: null, vision: null } as Record<string, { service: string; model: string } | null> };
+  const can_test = (s: MService) => s.preset === 'volcengine-speech' || ['polish', 'translate', 'vision'].some((j) => mockMeasured(j, s.preset) || mockJobs[j]?.service === s.id);
+  const base = { services: mockServices.map((s) => ({ ...s, can_test: can_test(s) })), routes: { polish: null, translate: null, vision: null } as Record<string, { service: string; model: string } | null> };
   for (const [j, r] of Object.entries(mockJobs)) if (r) base.routes[j] = r;
   // a job left on Automatic runs on the first connected service Blurt measured for it (cloud.rs `route`)
   for (const j of ['polish', 'translate', 'vision']) {
     if (base.routes[j] || mockJobs[j] || (j === 'translate' && base.routes.polish)) continue; // translate follows polish
-    const o = MOCK_CURATED[j].map((x) => ({ x, s: base.services.find((s) => s.preset === x.service && s.has_key) })).find((y) => y.s);
-    if (o) base.routes[j] = { service: o.s!.id, model: o.x.model };
+    const s = base.services.find((x) => x.has_key && mockMeasured(j, x.preset));
+    if (s) base.routes[j] = { service: s.id, model: mockMeasured(j, s.preset)! };
   }
   return base;
 };
@@ -937,6 +944,28 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
       return r(undefined);
     case 'cloud_summary':
       return r(cloudSum());
+    // a service's sheet, as dictation/commands.rs: a key under 8 characters is refused, nothing is then saved
+    case 'cloud_edit': {
+      const i = mockServices.findIndex((x) => x.id === args.id);
+      const s = mockServices[i], k = String(args.key).trim(), p = textPreset(s.preset), pair = s.preset === 'volcengine-speech';
+      if (pair && !/^[\w-]{1,64}$/.test(String(args.appId ?? ''))) return r({ ok: false, code: 'app_id' });
+      if (!pair && !/^https:\/\/[^/\s]+/.test(String(args.baseUrl ?? ''))) return r({ ok: false, code: 'address' });
+      if (!k && !s.has_key) return r({ ok: false, code: pair ? 'no_token' : 'no_key' });
+      if (/\s/.test(k)) return r({ ok: false, code: pair ? 'token' : 'key_spaces' });
+      if (args.test || k) await new Promise((ok) => setTimeout(ok, 700));
+      if ((args.test || k) && k && k.length < 8) return r({ ok: false, code: 'auth' });
+      if (/^sk-empty/.test(k)) return r({ ok: false, code: 'balance' }); // a good key, its account with nothing left
+      if (args.test) return r({ ok: true, ms: 320 });
+      const { base_url: _b, name: _n, region: _r, ...kept } = s;
+      const region = p && isRegional(p) ? (args.region ?? s.region) : undefined;
+      mockServices[i] = { ...kept, has_key: true, ...(region ? { region } : {}),
+        ...(args.baseUrl && args.baseUrl !== (p && endpointOf(p, region ?? null)?.base) ? { base_url: args.baseUrl } : {}),
+        ...(p && isCustom(p) && args.name ? { name: args.name } : {}) };
+      return r({ ok: true, ...(k ? { ms: 320 } : {}), summary: cloudSum() });
+    }
+    case 'cloud_edit_speech':
+      await new Promise((ok) => setTimeout(ok, 1100));
+      return r(args.key && String(args.key).length < 8 ? { ok: false, code: 'auth' } : { ok: true, ms: 640 });
     case 'cloud_disconnect': {
       const i = mockServices.findIndex((x) => x.id === args.id);
       if (i >= 0) mockServices.splice(i, 1);
@@ -1095,8 +1124,10 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
       return r(undefined);
     case 'cloud_connect':
       await new Promise((ok) => setTimeout(ok, 600));
-      if (String(args.key).length < 8) return r({ ok: false, code: 'auth' });
-      if (!mockServices.some((s) => s.preset === args.preset)) mockServices.push({ id: args.preset, preset: args.preset, has_key: true });
+      // an international key ("sk-intl…") is refused at the mainland address, as Model Studio does
+      if (String(args.key).length < 8 || (/^sk-intl/.test(String(args.key)) && args.region !== 'global')) return r({ ok: false, code: 'auth' });
+      if (/^sk-empty/.test(String(args.key))) return r({ ok: false, code: 'balance' });
+      if (!mockServices.some((s) => s.preset === args.preset)) mockServices.push({ id: args.preset, preset: args.preset, has_key: true, ...(args.region ? { region: args.region } : {}) });
       return r({ ok: true, summary: cloudSum() });
     // Advanced → Custom Model… and Add Cloud Model's other services (`jobs`, checked in turn): a key under 8 characters
     // is refused, a model id with "nope" in it isn't found, one with "text" in it reads no pictures (Copy Text fails)
@@ -1127,7 +1158,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
       if (!mockServices.some((s) => s.preset === 'volcengine-speech')) mockServices.push({ id: 'volcengine-speech', preset: 'volcengine-speech', has_key: true });
       return r({ ok: true, ms: 480, summary: cloudSum() });
     case 'cloud_speech_app_id':
-      return r(null);
+      return r(mockServices.some((s) => s.preset === 'volcengine-speech') ? '8214097735' : null);
     case 'model_download_cancel':
       return r(true);
     case 'agent_setup_instruction':

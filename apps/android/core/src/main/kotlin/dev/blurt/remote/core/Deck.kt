@@ -5,7 +5,7 @@
 // same on both phones.
 //
 // Faces are "sf:<SF Symbol name>" for an icon, "mark:<name>" for one drawn by the app (apps, tabNext, tabPrevious, tabNew, tabClose,
-// selectAll), or any text or emoji. The Android app maps the icon names to its own. Hints and section names are English: the app localises.
+// selectAll, edit), or any text or emoji. The Android app maps the icon names to its own. Hints and section names are English: the app localises.
 package dev.blurt.remote.core
 
 import kotlinx.serialization.json.JsonElement
@@ -29,6 +29,8 @@ sealed class KeyAction {
     data object NextTab : KeyAction()
     data class Blurt(val command: RemoteBlurtCommand) : KeyAction()
     data class System(val move: RemoteSystemMove) : KeyAction()
+    /** Voice edit (docs/design/voice-edit.md): down and up go across, like the talk key's. In the picker, on a computer that can (RemoteFeature.EDIT). */
+    data object Edit : KeyAction()
 
     fun toJson(): JsonObject = when (this) {
         is Chord -> J.case("chord", "_0" to chord.toJson(), "cycle" to J.bool(cycle))
@@ -39,6 +41,7 @@ sealed class KeyAction {
         NextTab -> J.case("nextTab")
         is Blurt -> J.case("blurt", "_0" to J.str(command.raw))
         is System -> J.case("system", "_0" to J.str(move.raw))
+        Edit -> J.case("edit")
     }
 
     companion object {
@@ -53,6 +56,7 @@ sealed class KeyAction {
                 "nextTab" -> NextTab
                 "blurt" -> Blurt(RemoteBlurtCommand.from(J.str(o, "_0")) ?: return null)
                 "system" -> System(RemoteSystemMove.from(J.str(o, "_0")) ?: return null)
+                "edit" -> Edit
                 else -> null
             }
         }
@@ -92,6 +96,7 @@ data class KeySlot(
             action is KeyAction.Arrows -> "sf:arrow.up.and.down.and.arrow.left.and.right"
             action is KeyAction.Blurt -> "sf:bird"
             action is KeyAction.System -> "sf:macwindow"
+            action is KeyAction.Edit -> Deck.EDIT_GLYPH
             else -> keyName(host) ?: ""
         }
     }
@@ -206,19 +211,20 @@ data class Deck(val dock: List<KeySlot>, val sections: List<KeySection>) {
     /** Never the last one. */
     fun removeSection(id: String): Deck = if (sections.size <= 1) this else copy(sections = sections.filter { it.id != id })
 
-    fun toJson(): String = J.obj("dock" to J.list(dock) { it.toJson() }, "sections" to J.list(sections) { it.toJson() }).toString()
+    fun toJson(): String = J.obj("dock" to J.list(dock) { it.toJson() }, "sections" to J.list(sections) { it.toJson() }, "dockOrder" to J.int(DOCK_ORDER)).toString()
 
     /**
      * Brought up to this version's defaults where it's still as it shipped, keeping the keys' own faces: a dock in the old order gets the new
      * one, an untouched Main and More the new ones (Record and Voice Note move from Main to More). Anything the user changed stays as it is.
+     * `dockIsTheirs`: saved since the dock took its present order, so one that looks like an older order was put that way by its owner.
      */
-    fun updated(host: RemoteHost): Deck {
-        val k = Keys(host)
+    fun updated(host: RemoteHost, tablet: Boolean = false, dockIsTheirs: Boolean = false): Deck {
+        val k = Keys(host, tablet)
         fun same(a: List<KeySlot>, b: List<KeySlot>) = a.map { it.action } == b.map { it.action }
         /** `want`'s keys in its order, each the one already here where there is one */
         fun reuse(have: List<KeySlot>, want: List<KeySlot>) = want.map { w -> have.firstOrNull { it.action == w.action } ?: w }
         var d = this
-        if (same(dock, k.oldDock())) d = d.copy(dock = reuse(dock, k.dock()))
+        if (!dockIsTheirs && !same(dock, k.dock()) && k.oldDocks().any { same(dock, it) }) d = d.copy(dock = reuse(dock, k.dock()))
         val main = d.sections.indexOfFirst { same(it.slots, k.oldMain()) }
         var moved = emptyList<KeySlot>()
         if (main >= 0) {
@@ -235,33 +241,38 @@ data class Deck(val dock: List<KeySlot>, val sections: List<KeySection>) {
 
     companion object {
         const val COLUMNS = 6
-        /** the four modifiers, four that end or move things, and the space bar */
+        /** the four modifiers and ⇥, three that end things, and the space bar */
         const val DOCK_COUNT = 9
+        /** Saved with a deck: the dock order it was saved under. None: before 2026-12-10, when esc changed places with the space bar. */
+        private const val DOCK_ORDER = 2
         const val MAX_SECTIONS = 6
 
         /** Where the app keeps each platform's deck. */
         fun storeKey(host: RemoteHost): String = "deck.${host.raw}.v1"
 
+        private fun parse(json: String): JsonObject? = try {
+            J.format.parseToJsonElement(json) as? JsonObject
+        } catch (_: Exception) {
+            null
+        }
+
         fun fromJson(json: String): Deck? {
-            val o = try {
-                J.format.parseToJsonElement(json) as? JsonObject
-            } catch (_: Exception) {
-                null
-            } ?: return null
+            val o = parse(json) ?: return null
             return Deck(J.list(o, "dock") { KeySlot.fromJson(it) } ?: return null, J.list(o, "sections") { KeySection.fromJson(it) } ?: return null)
         }
 
         /** What was stored for this platform if it's whole, brought up to date where it's as it shipped (`updated`), else the defaults. */
-        fun restore(json: String?, host: RemoteHost): Deck {
+        fun restore(json: String?, host: RemoteHost, tablet: Boolean = false): Deck {
             val d = json?.let { fromJson(it) }
-            return if (d != null && d.sections.isNotEmpty() && d.dock.size == DOCK_COUNT) d.updated(host) else standard(host)
+            if (d == null || d.sections.isEmpty() || d.dock.size != DOCK_COUNT) return standard(host, tablet)
+            return d.updated(host, tablet, dockIsTheirs = (J.int(parse(json)!!, "dockOrder") ?: 1) >= DOCK_ORDER)
         }
 
         val spaceBar: KeySlot get() = KeySlot(KeyAction.Chord(RemoteChord(0, "Space")), glyph = "sf:space", caption = "", hint = "Space")
 
-        /** The defaults, per docs/design/remote-protocol.md §Default keys per host. */
-        fun standard(host: RemoteHost = RemoteHost.MAC): Deck {
-            val k = Keys(host)
+        /** The defaults, per docs/design/remote-protocol.md §Default keys per host. `tablet`: its dock is one row, space before esc. */
+        fun standard(host: RemoteHost = RemoteHost.MAC, tablet: Boolean = false): Deck {
+            val k = Keys(host, tablet)
             return Deck(k.dock(), listOf(
                 KeySection("Main", k.main()),
                 KeySection("Letters", letterKeys(), columns = 10),
@@ -273,8 +284,8 @@ data class Deck(val dock: List<KeySlot>, val sections: List<KeySection>) {
         /** A page to start from, for a kind of work: its keys, or none. */
         fun template(t: SectionTemplate, host: RemoteHost = RemoteHost.MAC): List<KeySlot> = Keys(host).template(t)
 
-        /** Everything the key picker offers, in groups. */
-        fun catalogue(host: RemoteHost = RemoteHost.MAC): List<KeyGroup> {
+        /** Everything the key picker offers, in groups. `edit`: the computer can change text by voice. */
+        fun catalogue(host: RemoteHost = RemoteHost.MAC, edit: Boolean = true): List<KeyGroup> {
             val k = Keys(host)
             return listOf(
                 KeyGroup("Main", k.editKeys() + k.switchKeys() + k.actionKeys()),
@@ -285,7 +296,7 @@ data class Deck(val dock: List<KeySlot>, val sections: List<KeySection>) {
                 KeyGroup("Edit", k.editingKeys()),
                 KeyGroup("Modifiers", k.modifierKeys()),
                 KeyGroup("Browser", listOf(chord(k.primary, "=", "Zoom In", icon = "plus.magnifyingglass"), chord(k.primary, "-", "Zoom Out", icon = "minus.magnifyingglass"))),
-                KeyGroup("Blurt", blurtKeys()),
+                KeyGroup("Blurt", blurtKeys() + if (edit) listOf(edit()) else emptyList()),
                 KeyGroup("Letters", letterKeys()),
                 KeyGroup("Symbols", symbolKeys() + functionKeys()),
             )
@@ -319,6 +330,10 @@ data class Deck(val dock: List<KeySlot>, val sections: List<KeySection>) {
         private fun copyText() = blurt(RemoteBlurtCommand.COPY_TEXT, "text.viewfinder", "Copy Text")
         private fun translate() = blurt(RemoteBlurtCommand.TRANSLATE, "character.bubble", "Translate")
         private fun cards() = blurt(RemoteBlurtCommand.CARDS, "rectangle.stack", "Cards")
+
+        const val EDIT_GLYPH = "mark:edit"
+        /** On no page as shipped: it comes with the words a dictation typed (talk/EditLine.kt). */
+        fun edit() = KeySlot(KeyAction.Edit, glyph = EDIT_GLYPH, caption = "Edit", hint = "Edit")
 
         private fun blurtKeys() = listOf(snap(), record(), voiceNote(), copyText(), translate(), cards())
 
@@ -354,7 +369,7 @@ data class Deck(val dock: List<KeySlot>, val sections: List<KeySection>) {
     }
 
     /** The keys that differ by platform. `primary` is what copy and paste are held with: ⌘ on a Mac, Ctrl elsewhere. */
-    private class Keys(val host: RemoteHost) {
+    private class Keys(val host: RemoteHost, val tablet: Boolean = false) {
         val mac = host == RemoteHost.MAC
         val primary = if (mac) W else C
         /** the Windows / Super key's own name */
@@ -366,15 +381,19 @@ data class Deck(val dock: List<KeySlot>, val sections: List<KeySection>) {
             } else {
                 listOf(sticky(C, "Control"), sticky(W, logo), sticky(A, "Alt"), sticky(S, "Shift"))
             }
-            // space beside tab, so return is the one by the talk key and esc is never next to it
-            return mods + listOf(
-                KeySlot(KeyAction.Chord(RemoteChord(0, "Tab")), glyph = "sf:arrow.right.to.line", caption = "", hint = "Autocomplete"),
-                spaceBar, chord(0, "Escape", "Stop"), chord(0, "Delete", "Delete"), chord(0, "Return", "Send"),
-            )
+            val esc = chord(0, "Escape", "Stop")
+            // esc has the lower row's outer corner, where a thumb finds it without looking; between space and ⌫ it was hit by mistake from both
+            // sides (docs/design/remote.md §Layout, 2026-12-10). A tablet's is as it was, space first
+            return mods + KeySlot(KeyAction.Chord(RemoteChord(0, "Tab")), glyph = "sf:arrow.right.to.line", caption = "", hint = "Autocomplete") +
+                (if (tablet) listOf(spaceBar, esc) else listOf(esc, spaceBar)) + listOf(chord(0, "Delete", "Delete"), chord(0, "Return", "Send"))
         }
 
-        /** The dock as it first shipped, space last: one still like that gets the new order. */
-        fun oldDock(): List<KeySlot> = dock().let { d -> d.take(5) + d.drop(6) + d[5] }
+        /** The dock as it shipped before: up to 2026-11-18 with space last, by the talk key; then, up to 2026-12-10, with space before esc. */
+        fun oldDocks(): List<List<KeySlot>> {
+            val five = dock().take(5)
+            val four = Keys(host, tablet = true).dock().drop(5)
+            return listOf(five + four.drop(1) + four[0], five + four)
+        }
 
         fun main() = editKeys() + switchKeys() + actionKeys() + listOf(
             snap(), copyText(), translate(), cards(),

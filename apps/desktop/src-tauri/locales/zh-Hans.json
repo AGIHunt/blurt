@@ -101,5 +101,19 @@
   "remote.public.limit": "通过公共连接服务每天最多可传输 50 MB 文件。",
   "remote.public.not_sent": "未发送：通过公共连接服务每天最多可传输 50 MB 文件。",
   "remote.public.send": "发送",
-  "remote.public.cancel": "取消"
+  "remote.public.cancel": "取消",
+  "dictation.edit.nothing_here": "没有可修改的内容。",
+  "dictation.edit.not_found": "未找到要修改的内容。",
+  "dictation.edit.changed": "文字有变动，已取消修改。",
+  "dictation.edit.undo_changed": "文字有变动，无法撤销。",
+  "dictation.edit.unreadable": "无法读取此处的文字。请先选中。",
+  "dictation.edit.terminal": "在终端中只能修改刚听写的文字。",
+  "dictation.edit.unsupported": "此 App 不支持语音修改。",
+  "dictation.edit.too_long": "文字过长，请选中较短的一段。",
+  "dictation.edit.needs_cloud": "语音修改需要连接云端服务。",
+  "dictation.edit.offline": "无法连接云端服务，请检查网络。",
+  "dictation.edit.no_answer": "模型没有响应，请重试。",
+  "dictation.edit.failed": "无法修改，请重试。",
+  "dictation.edit.key": "云端服务的 Key 无效。",
+  "dictation.edit.quota": "云端服务额度已用完或请求过多。"
 }

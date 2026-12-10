@@ -429,3 +429,7 @@
 "capture.drawer.hang_one" = "%@ · add a note after";
 "capture.drawer.hang_many" = "%@ · one card each";
 "capture.drawer.drop_here_title" = "Drop here";
+
+/* voice edit */
+"capture.action.edit" = "Edit by voice";
+"capture.action.edit.detail" = "Say what to change in the selected text or the text before the cursor.";

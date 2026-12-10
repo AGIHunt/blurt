@@ -58,7 +58,10 @@ Layout without a computer (debug builds): `SIMCTL_CHILD_BLURT_REMOTE_PRETEND_CAM
 camera (the Simulator has none). `SIMCTL_CHILD_BLURT_REMOTE_PRETEND=1` lights the keys as if connected, `=screen` also shows a
 made-up desktop where the picture goes, and `SIMCTL_CHILD_BLURT_REMOTE_PRETEND_DISPLAYS=1` adds a second display for the switcher.
 `SIMCTL_CHILD_BLURT_REMOTE_PRETEND_BOARD=1` opens the computer keyboard. `SIMCTL_CHILD_BLURT_REMOTE_PRETEND_TRANSFERS=1` fills the Transfer sheet's list
-(`=sheet` opens it, `=toast` shows the pad's toast; with `BLURT_REMOTE_TEST_HOST`). `TEST_RUNNER_BLURT_RENDER_DIR=<folder>` makes `RenderTests` draw the main screen at every iPad
+(`=sheet` opens it, `=toast` shows the pad's toast; with `BLURT_REMOTE_TEST_HOST`). `SIMCTL_CHILD_BLURT_REMOTE_PRETEND_EDIT=listening` (`words`,
+`working`, `applied`, `preview`, `typed`, `alone`, `old` …, `Pad/Pretend.swift`) shows a voice edit at that point, with `BLURT_REMOTE_TEST_HOST`.
+`BLURT_REMOTE_PRETEND=chat` shows a message being written as the computer's picture, and `BLURT_REMOTE_PRETEND_SIZE=375x667` lays the app out in that much of
+the screen. `TEST_RUNNER_BLURT_RENDER_DIR=<folder>` makes `RenderTests` draw the main screen at every iPad
 and iPhone Duo size and fold into that folder (docs/design/remote.md §iPad and iPhone Duo).
 
 What the pad says when the connection isn't there (docs/design/remote.md §What the pad says), without a Mac: Android's fake computer speaks the

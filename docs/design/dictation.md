@@ -939,6 +939,9 @@ prompts of the pack, one plain sentence:
 
 ## Live text (v0.9)
 
+A voice edit's take uses the same panel with a row of buttons under the words, and a landed dictation shows 修改 beside them for 6 s:
+`LiveFoot` / `LiveButton`, the rules in docs/design/voice-edit.md §What the island shows. The panel lets every click through but those on a button.
+
 The report: "When I press Fn and talk, the recognised text isn't shown live. Double-tapping Fn sends straight away,
 so seeing the text tells me whether to fix it by hand first or just send it." Before, the panel under the island
 (`LiveTranscript`, `record.live_text`) showed only the finished pieces' transcripts: a take without pauses showed

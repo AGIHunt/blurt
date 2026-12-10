@@ -57,7 +57,7 @@
 "settings.kit.not_set" = "Not set";
 "settings.kit.privacy" = "Privacy";
 "settings.kit.shortcuts" = "Shortcuts";
-"settings.kit.speech" = "Models";
+"settings.kit.speech" = "Models & API";
 "settings.kit.storage" = "Storage";
 "settings.kit.system_settings" = "System Settings…";
 
@@ -172,7 +172,7 @@
 "settings.storage.model.vad" = "Voice detection, for local models";
 "settings.storage.model.polish" = "Dictation polish";
 "settings.storage.model.none" = "No models downloaded";
-"settings.storage.model.footer" = "Chosen in Models.";
+"settings.storage.model.footer" = "Chosen in Models & API.";
 "settings.storage.videos" = "Videos";
 "settings.storage.videos.older" = "Older Than %ld Days";
 "settings.storage.videos.all" = "All Videos";
@@ -184,7 +184,7 @@
 "settings.storage.videos.auto_confirm_title" = "Delete videos after %ld days?";
 "settings.storage.videos.auto_confirm" = "Older videos move to the Trash now:";
 "settings.storage.videos.auto_on" = "Turn On";
-"settings.storage.model.footer_shared" = "Chosen in Models. Models that other apps use aren’t deleted.";
+"settings.storage.model.footer_shared" = "Chosen in Models & API. Models that other apps use aren’t deleted.";
 "settings.storage.videos.detail" = "From organized recordings · %@";
 "settings.storage.recordings" = "Recordings";
 "settings.storage.app_data" = "App data";
@@ -330,12 +330,12 @@
 "settings.kw.speech.recognition" = "speech recognition, speech model, switch model, automatic, recommended, Qwen, Whisper, SenseVoice";
 "settings.kw.speech.dictation" = "dictation model, speech model, download, Qwen";
 "settings.kw.speech.polish" = "polish model, tidy, punctuation, Gemma";
-"settings.kw.speech.services" = "cloud, API key, LLM, DeepSeek, Qwen, Model Studio, Doubao, Moonshot, GLM, MiniMax, MiMo, OpenAI, Anthropic, Gemini, OpenRouter, base URL, Groq, Whisper, speech recognition";
-"settings.kw.speech.translate" = "translate, translation model, cloud, DeepSeek";
+"settings.kw.speech.services" = "cloud, API key, secret key, token, LLM, provider, custom, proxy, DeepSeek, Qwen, Model Studio, Doubao, Moonshot, GLM, MiniMax, MiMo, OpenAI, Anthropic, Gemini, OpenRouter, base URL, Groq, Whisper, speech recognition";
+"settings.kw.speech.translate" = "translate, translation model, cloud";
 "settings.kw.speech.vision" = "OCR, screenshot, image, vision model, Copy Text from Screen";
 "settings.kw.speech.compare" = "compare, accuracy, mistakes, delay, latency, cost, price, privacy, cloud, recommended, which model";
-"settings.kw.dictation.translate_model" = "translation model, cloud, DeepSeek, API key";
-"settings.kw.screentext.translate_model" = "translation model, cloud, DeepSeek, API key";
+"settings.kw.dictation.translate_model" = "translation model, cloud";
+"settings.kw.screentext.translate_model" = "translation model, cloud";
 "settings.kw.speech.languages" = "language, languages, multilingual";
 "settings.kw.speech.models" = "manage models, benchmark, measure, accuracy, speed, memory, download, remove, Whisper, SenseVoice";
 "settings.kw.speech.more" = "resources, performance, cloud";
@@ -512,7 +512,7 @@
 "settings.privacy.perm.not_allowed" = "Not allowed";
 "settings.privacy.local_asr.auto" = "Automatic";
 "settings.privacy.local_asr.local" = "On Your Mac Only";
-"settings.privacy.local_asr.help" = "Cloud services are set up in Models.";
+"settings.privacy.local_asr.help" = "Cloud services are set up in Models & API.";
 "settings.kw.shortcuts.pen" = "pen, draw, hold to draw, circle, control, annotate";
 "settings.kw.agents.organize" = "model, effort, cheapest, tokens, cost, organize, cards, recordings, AI fill-in";
 "settings.search.title_query" = "“%@”";

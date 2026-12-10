@@ -258,7 +258,7 @@ export function SettingsView({ status: given, onToast, onLang, onWelcome, onBack
       ) : cur === 'dictation' ? (
         <DictationPane cfg={cfg} save={save} goModels={() => go('speech', 'speech.dictation')} goTranslate={() => go('speech', 'speech.translate')} keyOf={hk} portalKey={portalKey} />
       ) : cur === 'screentext' ? (
-        <ScreenTextPane cfg={cfg} save={save} goTranslate={() => go('speech', 'speech.translate')} openHistory={onGo && (() => onGo('screen_text'))} linux={status.platform === 'gnome'} />
+        <ScreenTextPane cfg={cfg} save={save} goModels={(row) => go('speech', row)} openHistory={onGo && (() => onGo('screen_text'))} linux={status.platform === 'gnome'} />
       ) : cur === 'speech' ? (
         <ModelsPane status={status} onToast={onToast} />
       ) : cur === 'shortcuts' ? (

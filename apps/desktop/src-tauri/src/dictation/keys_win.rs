@@ -9,9 +9,10 @@
 //!   0xE8, unassigned — AutoHotkey's `#MenuMaskKey`), so the app sees "Alt + something" and keeps its menu shut. That
 //!   is every key the setting names (trigger.rs `AltAlone`): with "either Alt", the left one too.
 //! * Our own injected input (the mask, Ctrl+V, Return) is marked with `INJECT_TAG` and never read back.
+//! * A second hook hears the mouse's buttons, only while a voice edit needs to know of a click (`watch_clicks`).
 //! * Every other key is reported, never eaten: the trigger reads Esc, Shift and Ctrl inside a take. Esc alone is
-//!   reported and kept from the app in front while a dictation listens (`ESC_DICTATION`) or in a voice note's first
-//!   seconds (`ESC_TAKEN`).
+//!   reported and kept from the app in front while a dictation listens or an edit is made (`ESC_DICTATION`) or in a
+//!   voice note's first seconds (`ESC_TAKEN`). Enter and Esc over a rewrite that is shown are its buttons (`PREVIEW`).
 
 use std::sync::mpsc::Sender;
 use std::sync::OnceLock;
@@ -22,11 +23,14 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, VIRTUAL_KEY, VK_LCONTROL, VK_RMENU,
 };
 
+use super::edit::{Kept, PreviewKeys};
 use super::trigger::{vk, AltAlone, Key};
+use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, GetMessageW, SetWindowsHookExW, TranslateMessage,
-    KBDLLHOOKSTRUCT, LLKHF_INJECTED, MSG, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN,
-    WM_SYSKEYUP,
+    CallNextHookEx, DispatchMessageW, GetAncestor, GetForegroundWindow, GetMessageW, GetWindowThreadProcessId, PostThreadMessageW,
+    SetWindowsHookExW, TranslateMessage, UnhookWindowsHookEx, WindowFromPoint, GA_ROOT, HHOOK, KBDLLHOOKSTRUCT,
+    LLKHF_INJECTED, MSG, MSLLHOOKSTRUCT, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_APP, WM_KEYDOWN, WM_KEYUP, WM_LBUTTONDOWN,
+    WM_MBUTTONDOWN, WM_RBUTTONDOWN, WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN,
 };
 
 /// dwExtraInfo of every key Blurt sends itself
@@ -62,7 +66,8 @@ pub static EITHER_ALT: std::sync::atomic::AtomicBool = std::sync::atomic::Atomic
 pub static ESC_TAKEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// Esc is Blurt's while a dictation listens (the Mac's Esc hotkey, held from the start to the stop): it cancels the
 /// take and never reaches the app in front. Once the take stops it goes back to the app, as on the Mac — Esc then
-/// still cancels the take on its way, with Undo, because it was likely meant for the app.
+/// still cancels the take on its way, with Undo, because it was likely meant for the app. (A voice edit on its way keeps it: the
+/// island's Cancel says Esc.)
 pub static ESC_DICTATION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// The cancel key's modifier (record.dictation.cancel_key): 0 Esc alone, 1 Ctrl+Esc, 2 Shift+Esc — only that Esc is
 /// kept from the app while a dictation listens.
@@ -107,8 +112,22 @@ pub fn start(tx: Sender<KeyEvent>) -> Result<(), String> {
                     return;
                 }
             }
+            THREAD.store(GetCurrentThreadId(), std::sync::atomic::Ordering::SeqCst);
+            let mut mouse: Option<HHOOK> = None;
             let mut msg = MSG::default();
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                if msg.hwnd.0.is_null() && msg.message == WM_WATCH_CLICKS {
+                    match (msg.wParam.0 != 0, mouse.take()) {
+                        (true, None) => mouse = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), None, 0).ok(),
+                        (true, on) => mouse = on,
+                        (false, Some(h)) => {
+                            let _ = UnhookWindowsHookEx(h);
+                        }
+                        (false, None) => {}
+                    }
+                    CLICKS.store(mouse.is_some(), std::sync::atomic::Ordering::SeqCst);
+                    continue;
+                }
                 let _ = TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
@@ -131,6 +150,9 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
             let up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
             if down || up {
                 use std::sync::atomic::Ordering::SeqCst;
+                if preview_key(k, down) {
+                    return LRESULT(1);
+                }
                 let key = if EITHER_ALT.load(SeqCst) { Key::EitherAlt } else { Key::RightAlt };
                 let lone_release = ALONE.lock().map(|mut a| a.key(key, k.vkCode, down)).unwrap_or(false);
                 if let Some(h) = HOOK.get() {
@@ -158,6 +180,107 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
         }
     }
     CallNextHookEx(None, code, wparam, lparam)
+}
+
+/// Enter and Esc while a voice edit's rewrite is shown (edit.rs `PreviewKeys`).
+static PREVIEW: std::sync::Mutex<PreviewKeys> = std::sync::Mutex::new(PreviewKeys::new());
+
+fn front_window() -> isize {
+    unsafe { GetForegroundWindow() }.0 as isize
+}
+
+/// Enter applies and Esc discards from now on, until something else is typed or clicked or another window comes to the front.
+/// `touches`: when the window in front and its text were last known to be the edit's.
+pub fn hold_preview(touches: u64) -> bool {
+    PREVIEW.lock().map(|mut p| p.hold(front_window(), touches)).is_ok()
+}
+
+pub fn preview_held() -> bool {
+    PREVIEW.lock().is_ok_and(|p| p.holds(front_window(), super::edit::touches()))
+}
+
+pub fn release_preview() {
+    if let Ok(mut p) = PREVIEW.lock() {
+        p.release();
+    }
+}
+
+/// The key is the preview's: it doesn't reach the app, nor the trigger.
+fn preview_key(k: &KBDLLHOOKSTRUCT, down: bool) -> bool {
+    let alone = || ![0x10, 0x11, 0x12, vk::LWIN as i32, vk::RWIN as i32].into_iter().any(held);
+    let Ok(mut p) = PREVIEW.lock() else { return false };
+    match p.key(k.vkCode, down, alone(), k.time, front_window(), super::edit::touches()) {
+        Kept::No => false,
+        Kept::Yes => true,
+        Kept::Apply => super::engine::preview_key(true),
+        Kept::Discard => super::engine::preview_key(false),
+    }
+}
+
+/// The hook's thread, for `watch_clicks`, and whether clicks are heard now.
+static THREAD: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+static CLICKS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+const WM_WATCH_CLICKS: u32 = WM_APP + 1;
+
+/// Hear the mouse's buttons too, or stop: only while a voice edit could take back what is at the cursor (a click moves it). A
+/// mouse hook sees every move of the pointer, so it isn't left standing.
+pub fn watch_clicks(on: bool) {
+    static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    use std::sync::atomic::Ordering::SeqCst;
+    let thread = THREAD.load(SeqCst);
+    if thread == 0 || ASKED.swap(on, SeqCst) == on {
+        return;
+    }
+    if unsafe { PostThreadMessageW(thread, WM_WATCH_CLICKS, WPARAM(on as usize), LPARAM(0)) }.is_err() {
+        ASKED.store(!on, SeqCst);
+    }
+}
+
+pub fn hears_clicks() -> bool {
+    CLICKS.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code >= 0 && matches!(wparam.0 as u32, WM_LBUTTONDOWN | WM_RBUTTONDOWN | WM_MBUTTONDOWN | WM_XBUTTONDOWN) {
+        let m = &*(lparam.0 as *const MSLLHOOKSTRUCT);
+        // a button on the island isn't a click into the app (the window under it is the web view's: its root is ours)
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(GetAncestor(WindowFromPoint(m.pt), GA_ROOT), Some(&mut pid));
+        if pid != std::process::id() {
+            super::edit::click();
+        }
+    }
+    CallNextHookEx(None, code, wparam, lparam)
+}
+
+/// A shortcut's key (hotkeys.rs) as the hook reports it.
+pub fn code_of(key: &str) -> Option<u32> {
+    let one = |c: char| match c {
+        'A'..='Z' | '0'..='9' => Some(c as u32),
+        ';' => Some(0xBA),
+        '=' => Some(0xBB),
+        ',' => Some(0xBC),
+        '-' => Some(0xBD),
+        '.' => Some(0xBE),
+        '/' => Some(0xBF),
+        '`' => Some(0xC0),
+        '[' => Some(0xDB),
+        '\\' => Some(0xDC),
+        ']' => Some(0xDD),
+        '\'' => Some(0xDE),
+        _ => None,
+    };
+    match key {
+        "Space" => Some(0x20),
+        "Tab" => Some(0x09),
+        "Return" => Some(0x0D),
+        "Left" => Some(0x25),
+        "Up" => Some(0x26),
+        "Right" => Some(0x27),
+        "Down" => Some(0x28),
+        _ if key.chars().count() == 1 => one(key.chars().next()?),
+        _ => key.strip_prefix('F')?.parse::<u32>().ok().filter(|n| (1..=24).contains(n)).map(|n| 0x6F + n),
+    }
 }
 
 /// Send (vk, key_up, extended) presses, tagged so the hook skips them.

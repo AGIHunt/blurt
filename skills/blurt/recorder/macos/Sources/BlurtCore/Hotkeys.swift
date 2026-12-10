@@ -315,6 +315,8 @@ public final class HotkeyCenter {
         case cards
         /// ⌥L: reformat the last dictation — verbatim → light → structured, with undo (macOS only; dictation-styles.md)
         case reformat
+        /// ⌥E: say what to change in the text (docs/design/voice-edit.md)
+        case edit
         /// ⌥C: copy the text in an area of the screen (macOS only; ScreenText, docs/design/screen-text.md)
         case text
         /// ⌥T: the same, translated (zh ↔ en; the cloud polish model or the local one)
@@ -334,6 +336,7 @@ public final class HotkeyCenter {
             case .project: return "O"
             case .cards: return "H"
             case .reformat: return "L"
+            case .edit: return "E"
             case .text: return "C"
             case .translateText: return "T"
             }
@@ -351,13 +354,24 @@ public final class HotkeyCenter {
             case .project: return Loc.t("capture.action.project", table: "Capture")
             case .cards: return Loc.t("capture.action.cards", table: "Capture")
             case .reformat: return Loc.t("capture.action.reformat", table: "Capture")
+            case .edit: return Loc.t("capture.action.edit", table: "Capture")
             case .text: return Loc.t("capture.action.text", table: "Capture")
             case .translateText: return Loc.t("capture.action.translate", table: "Capture")
             }
         }
         /// Only the menu-bar app registers these (a recording started from the chat has no menu or window to open).
-        public var residentOnly: Bool { [.toggleRecord, .openMenu, .openMain, .voice, .project, .cards, .reformat, .text, .translateText].contains(self) }
-        public var defaultCombo: KeyCombo? { defaultKey.flatMap { KeyCombo(mods: defaultHotkeyMods, key: $0) } }
+        public var residentOnly: Bool { [.toggleRecord, .openMenu, .openMain, .voice, .project, .cards, .reformat, .edit, .text, .translateText].contains(self) }
+        public var defaultCombo: KeyCombo? {
+            // ⌥E is how é is typed on a US keyboard
+            let mods = self == .edit && defaultHotkeyMods == optionKey && Action.typesAccents(Locale.preferredLanguages) ? optionKey | shiftKey : defaultHotkeyMods
+            return defaultKey.flatMap { KeyCombo(mods: mods, key: $0) }
+        }
+        /// é may be needed: one of the user's languages writes it, or none of them is one whose writers hardly do (an English speaker types a colleague's name)
+        static func typesAccents(_ languages: [String]) -> Bool {
+            let used = Set(languages.map { String($0.prefix { $0 != "-" && $0 != "_" }) })
+            let accented: Set = ["fr", "es", "pt", "it", "ca", "gl", "nl", "cs", "sk", "hu", "is", "ga", "vi", "sv", "da", "nb", "nn", "no"]
+            return used.isDisjoint(with: ["zh", "ja", "ko"]) || !used.isDisjoint(with: accented)
+        }
         var carbonID: UInt32 { 100 + UInt32(Action.allCases.firstIndex(of: self)!) }
     }
 
@@ -700,9 +714,9 @@ public final class HotkeyCenter {
     /// ⌥⇧ defaults); a younger one is still starting and about to publish its own.
     public static let legacyAfter: TimeInterval = 5
 
-    /// The ⌥⇧ defaults an older build holds (it had no "cards" or "reformat" action yet).
+    /// The ⌥⇧ defaults an older build holds (it had no "cards", "reformat" or "edit" action yet).
     static var legacyKeys: Set<KeyCombo> {
-        Set(Action.allCases.filter { $0 != .cards && $0 != .reformat }.compactMap { a in a.defaultKey.flatMap { KeyCombo(mods: optionKey | shiftKey, key: $0) } })
+        Set(Action.allCases.filter { $0 != .cards && $0 != .reformat && $0 != .edit }.compactMap { a in a.defaultKey.flatMap { KeyCombo(mods: optionKey | shiftKey, key: $0) } })
     }
 
     /// Every other running Blurt: the registry's live entries (any bundle id; `isLive` — the pid still runs the Blurt

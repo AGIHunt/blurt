@@ -15,7 +15,7 @@ export const offSet = (ids: readonly string[] | null | undefined): Set<Capabilit
 
 /** The global shortcuts that are a capability's (hotkeys.rs action names; "menu" — Open Blurt — is nobody's). */
 export const HOTKEYS: Record<Capability, readonly string[]> = {
-  dictation: ['reformat'],
+  dictation: ['edit', 'reformat'],
   cards: ['snap', 'voice', 'cards'],
   screen_text: ['text', 'translate'],
   recording: ['record', 'pause', 'pen', 'stop', 'project'],

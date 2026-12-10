@@ -1182,6 +1182,12 @@ pub fn type_on_remote(text: &str) -> bool {
     true
 }
 
+/// A computer's window has the keyboard, connected: a voice edit leaves it alone (its text is on that computer, and so is its
+/// edit key).
+pub fn remote_in_front() -> bool {
+    viewers().is_some_and(|v| v.windows.lock().unwrap().values().any(|w| w.focused && w.link == Link::Connected))
+}
+
 /// Send Files… (and files dropped on the picture): to the host's Downloads/Blurt, in order, folders zipped. The window hears each
 /// one as it goes (`{"type": "transfer"}`); a drop pauses it, and it goes on from where the host has it once the session is back.
 #[tauri::command]

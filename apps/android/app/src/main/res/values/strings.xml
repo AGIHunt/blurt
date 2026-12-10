@@ -29,6 +29,21 @@
     <string name="talk_off">Off</string>
     <string name="mic_unavailable">Phone microphone unavailable</string>
     <string name="mic_taken">Stopped listening: another app took the microphone.</string>
+    <!-- voice edit: the Mac's words (Dictation.strings, dictation.edit.*) -->
+    <string name="edit_say">Say what to change</string>
+    <string name="edit_working">Editing</string>
+    <string name="edit_preview">Rewrite · Not applied</string>
+    <string name="edit_apply">Apply</string>
+    <string name="edit_discard">Discard</string>
+    <string name="edit_undo">Undo</string>
+    <string name="edit_undone">Undone</string>
+    <string name="edit_copied">Can’t edit here. The edited text was copied on your computer.</string>
+    <string name="edit_no_change">Nothing changed</string>
+    <string name="edit_failed">Couldn’t edit the text. Try again.</string>
+    <plurals name="edit_changes">
+        <item quantity="one">%1$d change</item>
+        <item quantity="other">%1$d changes</item>
+    </plurals>
     <string name="paste_from_phone">Paste from This Device</string>
     <string name="unsent_q">Send what you typed while disconnected?</string>
     <string name="send">Send</string>

@@ -429,3 +429,7 @@
 "capture.drawer.hang_one" = "%@ · 之后可以加备注";
 "capture.drawer.hang_many" = "%@ · 各存为一张卡片";
 "capture.drawer.drop_here_title" = "放到这里";
+
+/* voice edit */
+"capture.action.edit" = "语音修改";
+"capture.action.edit.detail" = "说出要改的地方，即可修改选中的文字或光标前的文字。";

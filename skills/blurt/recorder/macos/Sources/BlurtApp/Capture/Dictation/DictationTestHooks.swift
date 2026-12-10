@@ -155,6 +155,18 @@ extension App {
             }
             emit(["event": "dictation_translate_status", "on": d.translating.on, "source": d.translating.source,
                   "toggles": d.translating.toggles, "engine": d.translateEngine.rawValue, "config": Dictation.translateConfig.json ?? [:]])
+        case "edit":                // edit down|up|phone-down|phone-up|apply|discard|undo|touch: ⌥E and the island's buttons
+            switch rest {
+            case "down", "up": d.editKey(down: rest == "down", phone: false)
+            case "phone-down", "phone-up": d.editKey(down: rest == "phone-down", phone: true)
+            case "apply": d.applyEdit(via: "test")
+            case "discard": d.discardEdit(via: "test")
+            case "undo": d.undoEdit(via: "test")
+            case "touch": d.touched()
+            case let t where t.hasPrefix("press "): emit(["event": "live_press", "ok": LiveTranscript.shared.press(String(t.dropFirst(6)))])
+            case "click": if let t = island.currentToast { island.dismissToast(); t.action?() }     // the line's button, as a click does it
+            default: break
+            }
         case "style":
             // style status | toggle [island] | reformat | chip | undo | set CATEGORY|BUNDLE STYLE|- | suggest BUNDLE |
             // answer yes|no (the island's open question) | reset — dictation styles (DictationStyles.swift)
@@ -309,6 +321,12 @@ enum DictationTestPad {
                 tv.didChangeText()
             }
             return emit(["event": "dictation_testpad", "replaced": r.location != NSNotFound, "text": tv.string])
+        }
+        // select TEXT: the last TEXT in the pad is selected
+        if arg.hasPrefix("select "), let tv = textView {
+            let r = (tv.string as NSString).range(of: String(arg.dropFirst(7)), options: .backwards)
+            if r.location != NSNotFound { tv.setSelectedRange(r) }
+            return emit(["event": "dictation_testpad", "selected": r.location != NSNotFound])
         }
         // at X,Y: the pad's top-left corner there (global top-left points) — e.g. under the island, where the live
         // transcript has to make way for its caret

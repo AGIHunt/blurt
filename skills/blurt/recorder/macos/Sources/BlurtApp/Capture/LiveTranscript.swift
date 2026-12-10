@@ -67,6 +67,11 @@ final class LiveTranscript {
     private var heldWidth: CGFloat?
     /// tests: `live caret …`
     var testCaret: NSRect?
+    /// A voice edit's take shows also with the live words off: without them nothing would say what listens, or how it ends.
+    private var always = false
+    private var allowed: Bool { always || LiveTranscript.enabled }
+    /// lets the pointer through but over the buttons
+    private var pointer: Timer?
 
     // MARK: a take
 
@@ -81,6 +86,8 @@ final class LiveTranscript {
         hideToken += 1
         ending = false
         heldWidth = nil
+        always = false
+        setFoot(nil, session: session)
         view.reset()
         view.setListening(true)
         view.setTyped(false)
@@ -99,7 +106,7 @@ final class LiveTranscript {
     /// The words so far: `committed` (transcribed pieces) then `pending` (dictation's piece still being said,
     /// provisional — shown quieter).
     func update(_ committed: String, pending p: String = "", session s: Int) {
-        guard s == session, LiveTranscript.enabled else { return }
+        guard s == session, allowed else { return }
         var c = String(committed.drop { $0.isWhitespace || $0.isNewline })
         var q = c.isEmpty ? String(p.drop { $0.isWhitespace || $0.isNewline }) : p
         q = String(q.reversed().drop { $0.isWhitespace || $0.isNewline }.reversed())
@@ -144,12 +151,78 @@ final class LiveTranscript {
         let tok = hideToken
         let go = { [weak self] in
             guard let self = self, tok == self.hideToken, s == self.session else { return }
+            if after > 0, self.view.foot != nil, let p = self.panel, p.frame.contains(NSEvent.mouseLocation) {
+                return self.end(session: s, after: 0.5)         // the pointer is on its way to the button
+            }
+            self.setFoot(nil, session: s)
             self.session += 1               // as islandMoved: nothing more for this take lands here
             self.source = nil
             self.hide(animated: true)
         }
         if after > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + after, execute: go) } else { go() }
     }
+
+    /// A voice edit's instruction, whole, while its answer is on the way: no caret and no ✓, nothing was typed.
+    func hold(_ said: String, session s: Int) {
+        guard s == session, allowed else { return }
+        view.setListening(false)
+        update(said, session: s)
+    }
+
+    /// The row under the words: what listens (“修改”) and its buttons; or one button beside the words that went in.
+    func setFoot(_ f: LiveFoot?, session s: Int) {
+        guard s == session else { return }
+        view.foot = f
+        pointer?.invalidate()
+        pointer = nil
+        panel?.ignoresMouseEvents = true
+        if let f = f {
+            if f.label != nil { always = true }
+            let t = Timer(timeInterval: 0.04, repeats: true) { [weak self] _ in
+                guard let self = self, let p = self.panel else { return }
+                let on = self.overButtons
+                if p.ignoresMouseEvents == on { p.ignoresMouseEvents = !on }
+                self.view.hover(on ? p.convertPoint(fromScreen: NSEvent.mouseLocation) : nil)
+            }
+            RunLoop.main.add(t, forMode: .common)
+            pointer = t
+        }
+        if shown { place(animated: false) }
+        emit(["event": "live_foot", "label": f?.label ?? NSNull(), "buttons": f?.buttons.map(\.title) ?? []])
+    }
+
+    /// The pointer is on one of the row's buttons: a click there is Blurt's, not one into the app behind.
+    var overButtons: Bool {
+        guard shown, let p = panel else { return false }
+        return view.button(at: p.convertPoint(fromScreen: NSEvent.mouseLocation)) != nil
+    }
+
+    /// The words went in: a button beside them for `seconds`, and for as long as the pointer is on the panel.
+    @discardableResult
+    func offer(_ b: LiveButton, session s: Int, seconds: Double) -> Bool {
+        guard s == session, LiveTranscript.enabled, shown, view.typed else { return false }
+        setFoot(LiveFoot(label: nil, buttons: [b]), session: s)
+        ending = false
+        end(session: s, after: seconds)
+        return true
+    }
+
+    /// The user went on typing or clicked elsewhere: the button beside the words goes.
+    func dropOffer() {
+        guard let f = view.foot, f.label == nil else { return }
+        setFoot(nil, session: session)
+        endNow()
+    }
+
+    /// tests: the button called `title`, as a click does it
+    func press(_ title: String) -> Bool {
+        guard let b = view.foot?.buttons.first(where: { $0.title == title }) else { return false }
+        b.run()
+        return true
+    }
+
+    /// Whatever it shows goes now (a voice edit cancelled while its answer was on the way).
+    func endNow() { end(session: session) }
 
     /// The island grew, shrank or moved: the panel follows its bottom edge — or, under an open island that has just
     /// closed, goes now (IslandLayout.livePanelGoes).
@@ -307,6 +380,18 @@ private extension CGFloat {
     func clamped(_ lo: CGFloat, _ hi: CGFloat) -> CGFloat { hi < lo ? lo : Swift.min(Swift.max(self, lo), hi) }
 }
 
+/// A button in the live line: its name, the key that does the same, and what it does.
+struct LiveButton {
+    var title: String
+    var key: String?
+    var primary = false
+    var run: () -> Void
+}
+struct LiveFoot {
+    var label: String?
+    var buttons: [LiveButton]
+}
+
 /// The panel's face: the island's own black (#000), rounded like the island's bottom corners, the
 /// text on top — neutral white (92 % committed, 60 % pending) and a flat mint caret after the words while the take
 /// listens. No blur, no border, no rule or underline: it is the island's lower half, and the island's level bars
@@ -323,11 +408,37 @@ final class LiveTextView: NSView {
         layer?.masksToBounds = true
         layer?.backgroundColor = NSColor.black.cgColor
         text.frame = bounds
-        text.autoresizingMask = [.width, .height]
         addSubview(text)
+        addSubview(row)
+        row.isHidden = true
     }
     required init?(coder: NSCoder) { fatalError() }
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func hitTest(_ point: NSPoint) -> NSView? { button(at: convert(point, from: superview)) == nil ? nil : self }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { button(at: convert(event.locationInWindow, from: nil))?.run() }
+
+    // MARK: the row of buttons
+
+    private let row = LiveFootRow()
+    var foot: LiveFoot? {
+        didSet { row.foot = foot; row.isHidden = foot == nil; needsLayout = true }
+    }
+    static let rowH: CGFloat = 32
+    /// One button and a last line with room for it: beside the words, no row of its own.
+    private func inline(width: CGFloat) -> Bool {
+        guard let f = foot, f.label == nil, text.typed else { return false }
+        return text.lastLineEnd(width: width) + row.width + 14 <= width
+    }
+    private func layoutRow(width: CGFloat, height: CGFloat) {
+        let beside = inline(width: width), extra = foot == nil || beside ? 0 : LiveTextView.rowH
+        text.frame = NSRect(x: 0, y: extra, width: width, height: max(0, height - extra))
+        row.frame = beside ? NSRect(x: width - row.width - 10, y: (LiveTextLines.pad.height * 2 + LiveTextLines.lineH - 24) / 2 - 4, width: row.width + 10, height: 32)
+            : NSRect(x: 0, y: 4, width: width, height: 32)
+    }
+    override func layout() { super.layout(); layoutRow(width: bounds.width, height: bounds.height) }
+    override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); layoutRow(width: s.width, height: s.height) }
+    func button(at p: NSPoint) -> LiveButton? { foot == nil ? nil : row.button(at: convert(p, to: row)) }
+    func hover(_ p: NSPoint?) { row.pointer = p.map { convert($0, to: row) } }
 
     /// The take listens (the caret shows) or its line has committed (the caret goes).
     func setListening(_ on: Bool) {
@@ -344,10 +455,58 @@ final class LiveTextView: NSView {
     /// the lines drawn now (tests)
     var shownLines: [String] { text.lines }
     func reset() { text.reset() }
-    func fittingHeight(width: CGFloat) -> CGFloat { text.fittingHeight(width: width) }
+    func fittingHeight(width: CGFloat) -> CGFloat {
+        text.fittingHeight(width: width) + (foot == nil || inline(width: width) ? 0 : LiveTextView.rowH)
+    }
     /// the text's lines at this width (the typed text: all of them)
     func lineCount(width: CGFloat) -> Int { text.lineCount(width: width) }
     func show(committed: String, pending: String, animated: Bool) { text.show(committed: committed, pending: pending, animated: animated) }
+}
+
+/// What listens, at the left in the island's mint; the buttons at the right, each with its key in the quiet colour.
+private final class LiveFootRow: NSView {
+    var foot: LiveFoot? { didSet { needsDisplay = true } }
+    var pointer: NSPoint? { didSet { if pointer != oldValue { needsDisplay = true } } }
+    private static let font = NSFont.systemFont(ofSize: 12, weight: .medium), gap: CGFloat = 6, inset: CGFloat = 10
+    override var isFlipped: Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    private func label(_ b: LiveButton) -> NSAttributedString {
+        let s = NSMutableAttributedString(string: b.title, attributes: [.font: Self.font, .foregroundColor: b.primary ? BrandColor.Island.on : NSColor(white: 1, alpha: 0.92)])
+        if let k = b.key {
+            s.append(NSAttributedString(string: "  " + k, attributes: [.font: Self.font, .foregroundColor: b.primary ? BrandColor.Island.on.withAlphaComponent(0.85) : NSColor(white: 1, alpha: 0.75)]))
+        }
+        return s
+    }
+    private func wide(_ b: LiveButton) -> CGFloat { ceil(label(b).size().width) + Self.inset * 2 }
+    /// the buttons' width
+    var width: CGFloat { (foot?.buttons ?? []).reduce(-Self.gap) { $0 + wide($1) + Self.gap } }
+    private var frames: [(NSRect, LiveButton)] {
+        var x = bounds.width - 10
+        return (foot?.buttons ?? []).reversed().map { b in
+            let w = wide(b)
+            x -= w
+            defer { x -= Self.gap }
+            return (NSRect(x: x, y: 4, width: w, height: 24), b)
+        }
+    }
+    func button(at p: NSPoint) -> LiveButton? { frames.first { $0.0.insetBy(dx: -3, dy: -4).contains(p) }?.1 }
+
+    override func draw(_ dirty: NSRect) {
+        if let t = foot?.label {
+            let im = BlurtIcon.pencil.image(size: 13, color: BrandColor.Island.ink)
+            im.draw(in: NSRect(x: LiveTextLines.pad.width, y: 9.5, width: 13, height: 13), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            let s = NSAttributedString(string: t, attributes: [.font: Self.font, .foregroundColor: BrandColor.Island.ink])
+            s.draw(at: NSPoint(x: LiveTextLines.pad.width + 18, y: 16 - s.size().height / 2))
+        }
+        for (r, b) in frames {
+            let over = pointer.map { r.insetBy(dx: -3, dy: -4).contains($0) } ?? false
+            (b.primary ? BrandColor.Island.fill.withAlphaComponent(over ? 1 : 0.9) : NSColor(white: 1, alpha: over ? 0.24 : 0.14)).setFill()
+            NSBezierPath(roundedRect: r, xRadius: 12, yRadius: 12).fill()
+            let s = label(b)
+            s.draw(at: NSPoint(x: r.minX + Self.inset, y: r.midY - s.size().height / 2))
+        }
+    }
 }
 
 /// The last three lines of the text, newest at the bottom: the committed words 92 % white, the pending ones (the piece
@@ -408,6 +567,12 @@ final class LiveTextLines: NSView {
     }
 
     func lineCount(width: CGFloat) -> Int { layout(width: width).count }
+    /// where the only line ends, its ✓ included; the whole width when there are more
+    func lastLineEnd(width: CGFloat) -> CGFloat {
+        let l = layout(width: width)
+        guard l.count == 1 else { return width }
+        return LiveTextLines.pad.width + ceil((l[0].1 as NSString).size(withAttributes: [.font: LiveTextLines.font]).width) + 18
+    }
 
     /// `committed` then `pending` (provisional: the piece still being said).
     func show(committed: String, pending: String, animated: Bool) {

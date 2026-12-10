@@ -68,6 +68,20 @@ export const isRegional = (p: TextPreset) => p.endpoints.length > 1;
 export const endpointOf = (p: TextPreset, region: Region | null): Endpoint | undefined =>
   p.endpoints.find((e) => region && e.region === region) ?? p.endpoints[0];
 
+/** What a connected service's sheet starts with (the Mac's CloudServiceSheetModel.init): its region and the address it is
+ *  at. An address of the preset's other region, kept without one (an agent connected it), is that region. */
+export function editStart(s: { preset: string; region?: string; base_url?: string }): { region: Region | null; baseUrl: string } {
+  const p = textPreset(s.preset);
+  const own = s.base_url?.trim() ?? '';
+  if (!p || isCustom(p)) return { region: null, baseUrl: own };
+  const at = (own && p.endpoints.find((e) => e.base === own)) || endpointOf(p, (s.region as Region | undefined) ?? null)!;
+  return { region: isRegional(p) ? at.region : null, baseUrl: own || at.base };
+}
+
+/** The address after another region is picked: that region's, unless the user typed their own. */
+export const regionAddress = (p: TextPreset, baseUrl: string, r: Region): string =>
+  !baseUrl.trim() || p.endpoints.some((e) => e.base === baseUrl.trim()) ? (endpointOf(p, r)?.base ?? '') : baseUrl;
+
 /** The service a pasted key belongs to, when its start says so (sk-cp-, sk-ant-, sk-or-, AIza…); null when it
  *  doesn't — most keys start with a bare "sk-", and a key is never tried on a service to find out. */
 export function detectKey(key: string): string | null {
@@ -131,6 +145,21 @@ export const dictatesOn = (preset: string, d: Dict) => !!d?.selected_cloud && !!
  *  letting recognition leave the computer, and dictation not on it already. */
 export function offersDictation(preset: string, hasKey: boolean, dictationBuilt: boolean, d: Dict): boolean {
   return hasKey && dictationBuilt && !!RECOGNISER[preset] && !!d && d.cloud_allowed !== false && !dictatesOn(preset, d);
+}
+
+/** Copy Text from Screen asks its model only while the second reading is on (record.screen_text.refine, as
+ *  screen_text/flow.rs reads it): off, every picture is read on this computer, whatever model the job has. */
+export const readsInCloud = (cfg: { record?: { screen_text?: { refine?: unknown } } } | null | undefined): boolean => {
+  const v = cfg?.record?.screen_text?.refine;
+  return v === true || v === 'on';
+};
+
+/** record.screen_text with the second reading switched on or off (the Mac's ScreenTextRefine.setOn): off is the key
+ *  gone, and nothing left is null, which removes the whole entry. */
+export function withReading(st: Record<string, unknown> | null | undefined, on: boolean): Record<string, unknown> | null {
+  const { refine: _, ...rest } = st ?? {};
+  const o = on ? { ...rest, refine: 'on' } : rest;
+  return Object.keys(o).length ? o : null;
 }
 
 /** What uses a connected service, in the rows' order: dictation first when it recognises there, then the text jobs

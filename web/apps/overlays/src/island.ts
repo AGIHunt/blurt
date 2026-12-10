@@ -50,6 +50,7 @@ import {
 } from './cards';
 import { meterBars } from './clock';
 import { extTargets, extWhatOf, hangSubtitle, pageDrop, refName, type ExtWhat } from './extdrop';
+import { changeLine, nextWords, type LiveFoot, type LiveWords } from './livewords';
 import { CardSelection, COPY_AFTER_MS, KEEP_MS } from './selection';
 import {
   EV,
@@ -191,7 +192,10 @@ const linuxDrops = document.documentElement.dataset.platform === 'gnome';
 let cardsWereDown = false;
 let cardsCheckedAt = -1e9;
 let confirmDiscard = false;
-let liveText: null | { text: string; partial: string; typed: boolean } = null;
+let liveText: LiveWords | null = null;
+let liveFoot: LiveFoot | null = null; // a voice edit's buttons under them
+let offerLeft = 0; // how long the button beside typed words stays
+let offerOver = false;
 let liveTop = 0; // where the live panel sits once its text has gone in (it doesn't move any more)
 let peekUntil = 0;
 let hovering = false;
@@ -239,10 +243,10 @@ interface Toast {
   /** whose line it is: a dictation line with no mark leads with the grey Peep */
   src?: 'dictation';
   /** one quiet button (an Undo, Open, Show): sent back as an action with `extra`; `vars` fill its label ("Download (230 MB)") */
-  action?: { a: string; label: string; extra?: Record<string, unknown>; vars?: Record<string, string> };
+  action?: { a: string; label: string; extra?: Record<string, unknown>; vars?: Record<string, string>; key?: string | null };
   /** a second, quieter choice left of it (the Mac's Toast.second: "Download (950 MB)" · "Use Cloud…"); the first is
    *  then the filled one */
-  second?: { a: string; label: string; vars?: Record<string, string> };
+  second?: { a: string; label: string; vars?: Record<string, string>; key?: string | null };
   /** a third, as quiet, left of the second (a take saved with no agent: Set Up an Agent…, Copy Phrase, Show in File
    *  Explorer) */
   third?: { a: string; label: string; vars?: Record<string, string> };
@@ -251,6 +255,12 @@ interface Toast {
   /** shown over the open island too (an Undo for what was just done on the cards under it) */
   overOpen?: boolean;
   ms?: number;
+  /** a question's text, under it */
+  quote?: string;
+  /** up until it is answered: no clock, and it comes back after a line that covers it */
+  sticky?: boolean;
+  /** the action sent when it goes with no answer (replaced, dropped) */
+  gone?: string;
 }
 let toastNow: (Toast & { left: number }) | null = null;
 const toastWait: (Toast & { left: number; posted: number })[] = [];
@@ -270,6 +280,16 @@ function parkWaiting() {
   }
 }
 
+/** A line goes without an answer. */
+function wentUnanswered(tt: Toast | null) {
+  if (tt?.gone) void host.emit(EV.action, { action: tt.gone });
+}
+/** The line up now goes, for something else (a capture, the open island): one that needs an answer comes back after it. */
+function coverToast() {
+  if (toastNow?.sticky) toastWait.unshift({ ...toastNow, posted: performance.now() });
+  toastNow = null;
+}
+
 function postToast(tt: Toast) {
   if (tt.passive && busyNow()) {
     heldLines.push(tt);
@@ -277,7 +297,9 @@ function postToast(tt: Toast) {
   }
   if (S.recording && !tt.overOpen && tt.mark !== 'warning') return; // K4: nothing while recording
   const left = Math.max(TOAST_MIN, tt.ms ?? TOAST_MIN);
+  for (let i = toastWait.length - 1; i >= 0; i--) if (toastWait[i].sticky && tt.key === toastWait[i].key) wentUnanswered(toastWait.splice(i, 1)[0]);
   if (toastNow && tt.key && toastNow.key === tt.key) {
+    wentUnanswered(toastNow);
     toastNow = { ...tt, left }; // replaced, not repeated: its text, its action, a fresh clock
   } else if (toastNow && tt.passive) {
     toastWait.push({ ...tt, left, posted: performance.now() });
@@ -308,7 +330,7 @@ function dismissToast() {
   // stale ones go: a reply that waited over 10 s describes something that is over
   while (toastWait.length) {
     const n = toastWait.shift()!;
-    if (n.passive || performance.now() - n.posted < 10000) {
+    if (n.passive || n.sticky || performance.now() - n.posted < 10000) {
       toastNow = n;
       break;
     }
@@ -323,9 +345,14 @@ setInterval(() => {
   const now = performance.now();
   const dt = now - toastTick;
   toastTick = now;
-  if (toastNow && toastShows() && !hovering) {
+  if (toastNow && toastShows() && !hovering && !toastNow.sticky) {
     toastNow.left -= dt;
     if (toastNow.left <= 0) dismissToast();
+  }
+  if (liveText?.offer && !offerOver && (offerLeft -= dt) <= 0) {
+    liveText = null;
+    void host.emit(EV.action, { action: 'dictation.edit_offer_gone' });
+    render();
   }
   if (moment && now > moment.until) (moment = null), render();
   if (news && now > news.until) (news = null), render();
@@ -397,7 +424,7 @@ const cardsEar = () =>
  *  mint, 14 px, 6 px apart; the translate target is said with the clock (dictClockHtml), never as a second mint label. */
 function dictMarks(): string {
   const d = S.dictation!;
-  const m = (d.style === 'structured' ? ic('list', 14, 'mint') : '') + (d.translate ? ic('languages', 14, 'mint') : '');
+  const m = (d.edit ? ic('pencil', 14, 'mint') : d.style === 'structured' ? ic('list', 14, 'mint') : '') + (d.translate ? ic('languages', 14, 'mint') : '');
   return m ? `<span class="dmarks">${m}</span>` : '';
 }
 
@@ -498,7 +525,8 @@ function ears(): { l: string; r: string } {
     // Peep thinking and its count, its hop and "+n", the inbox's news: one thing, on the left
     return { l: lr.l + lr.r, r: cardsEar() };
   }
-  return lr ?? { l: '', r: '' };
+  // Edit is offered beside the words that went in: Peep over them, not an empty capsule
+  return lr ?? { l: liveText?.offer ? mascotHtml('done', { size: 24 }) : '', r: '' };
 }
 
 function pillHtml(): string {
@@ -506,6 +534,9 @@ function pillHtml(): string {
   if (!e.l && !e.r) return '';
   return `<span class="ear l">${e.l}</span><span class="ear r">${e.r}</span>`;
 }
+
+/** The key that does what a button does, in it. */
+const keyHtml = (k?: string | null) => (k ? `<span class="k">${esc(k)}</span>` : '');
 
 // ------------------------------------------------------------------ toasts in the island (IslandContent.buildToast)
 function toastHtml(): string {
@@ -536,14 +567,14 @@ function toastHtml(): string {
           ? `<span class="slot mark-${tt.mark}">${ic(tt.mark as IconName, 15)}</span>`
           : `<span class="slot quiet-peep">${mascotHtml('idle', { size: 18 })}</span>`;
   const third = tt.action && tt.second && tt.third ? `<button class="quiet" data-a="toast.third">${esc(t(tt.third.label, tt.third.vars))}</button>` : '';
-  const second = tt.action && tt.second ? `${third}<button class="quiet" data-a="toast.second">${esc(t(tt.second.label, tt.second.vars))}</button>` : '';
-  const act = tt.action ? `${second}<button class="quiet${second ? ' fill' : ''}" data-a="toast.act">${esc(t(tt.action.label, tt.action.vars))}</button>` : '';
+  const second = tt.action && tt.second ? `${third}<button class="quiet" data-a="toast.second">${esc(t(tt.second.label, tt.second.vars))}${keyHtml(tt.second.key)}</button>` : '';
+  const act = tt.action ? `${second}<button class="quiet${second ? ' fill' : ''}" data-a="toast.act">${esc(t(tt.action.label, tt.action.vars))}${keyHtml(tt.action.key)}</button>` : '';
   // two answers: a question (IslandContent.buildQuestion) — the text on its own line at the open width, the answers
   // on a row of their own under it, right-aligned on the 14 px edge
   const q = !!second;
-  return `<div class="toastrow${tt.peep ? ' has-art' : ''}${q ? ' question' : ''}">${lead}<span class="ttext"><span class="hl">${headHtml}</span>${
+  return `<div class="toastrow${tt.peep ? ' has-art' : ''}${q ? ' question' : ''}${tt.quote ? ' quoting' : ''}">${lead}<span class="ttext"><span class="hl">${headHtml}</span>${
     detail ? `<span class="detail">${esc(detail)}</span>` : ''
-  }</span>${act ? (q ? `<span class="answers">${act}</span>` : act) : ''}</div>`;
+  }${tt.quote ? `<span class="quote">${esc(tt.quote)}</span>` : ''}</span>${act ? (q ? `<span class="answers">${act}</span>` : act) : ''}</div>`;
 }
 
 /** Project names in a line are one unbreakable run ("api-server" never splits at its hyphen). */
@@ -767,24 +798,47 @@ function bodyHtml() {
 }
 
 // ------------------------------------------------------------------ the live text (LiveTranscript)
+let lastLive = '';
+const liveBtn = (a: string, label: string, key?: string | null, cls = '') => `<button class="lbtn${cls}" data-a="${a}">${esc(t(label))}${keyHtml(key)}</button>`;
+
+/** What listens, or is being made, at the left; the buttons at the right, each with its key (the Mac's LiveFootRow). */
+const footHtml = (f: LiveFoot) =>
+  `<div class="live-foot"><span class="what">${ic('pencil', 13)}${esc(t(f.done ? 'dictation.edit.title' : 'dictation.edit.working'))}</span>${liveBtn('dictation.edit_cancel', 'dictation.edit.cancel', f.cancel)}${
+    f.done ? liveBtn('dictation.edit_done', 'dictation.edit.done', f.done.key, ' main') : ''
+  }</div>`;
+
+livePanel.addEventListener('click', (e) => {
+  const a = (e.target as HTMLElement).closest<HTMLElement>('.lbtn')?.dataset.a;
+  if (a) void host.emit(EV.action, { action: a });
+});
+livePanel.addEventListener('pointerover', (e) => (offerOver = !!(e.target as HTMLElement).closest('.offer .lbtn')));
+livePanel.addEventListener('pointerleave', () => (offerOver = false));
+
 function renderLive() {
   const lt = liveText;
   livePanel.classList.toggle('shown', !!lt);
   if (!lt) {
-    livePanel.innerHTML = '';
+    livePanel.innerHTML = lastLive = '';
     liveTop = 0;
+    offerOver = false;
     return;
   }
   livePanel.classList.toggle('typed', lt.typed);
   livePanel.classList.toggle('under-open', island.classList.contains('open'));
+  livePanel.classList.toggle('buttons', !!(liveFoot || lt.offer));
   // the last three lines while it listens (newest at the bottom); once typed, from the top, up to eight
   // typed: the ok check goes with the last few characters (one unbreakable run), so it never wraps onto a line alone
   const tail = lt.typed ? (/\S{1,4}$/u.exec(lt.text)?.[0] ?? '') : '';
   const head = tail ? lt.text.slice(0, lt.text.length - tail.length) : lt.text;
-  livePanel.innerHTML = `<div class="live-in" style="--lines:${lt.typed ? 8 : 3}"><span class="done">${esc(head)}${
-    lt.typed ? `<span class="tail">${esc(tail)}${ic('check', 13, 'ok in')}</span>` : ''
-  }</span>${lt.partial ? `<span class="partial">${esc(lt.partial)}</span>` : ''}${lt.typed ? '' : '<i class="caret" aria-hidden="true"></i>'}</div>`;
-  const inner = livePanel.firstElementChild as HTMLElement;
+  const words = `<span class="done">${esc(head)}${
+    lt.typed ? `<span class="tail">${esc(tail)}${lt.held ? '' : ic('check', 13, 'ok in')}</span>` : ''
+  }</span>${lt.partial ? `<span class="partial">${esc(lt.partial)}</span>` : ''}${lt.typed ? '' : '<i class="caret" aria-hidden="true"></i>'}`;
+  const foot = liveFoot ? footHtml(liveFoot) : lt.offer ? liveBtn('dictation.edit_offer', 'dictation.edit.title', lt.offer.key) : '';
+  const lines = `style="--lines:${lt.typed ? 8 : 3}"`;
+  const html = foot ? `<div class="live-in footed${liveFoot ? '' : ' offer'}"><div class="live-words" ${lines}>${words}</div>${foot}</div>` : `<div class="live-in" ${lines}>${words}</div>`;
+  // not drawn again for nothing: a button must still be the one that was pressed when it is let go
+  if (html !== lastLive) livePanel.innerHTML = lastLive = html;
+  const inner = livePanel.querySelector<HTMLElement>(foot ? '.live-words' : '.live-in')!;
   if (!lt.typed) inner.scrollTop = inner.scrollHeight;
   inner.classList.toggle('above', !lt.typed && inner.scrollTop > 0);
   inner.classList.toggle('more', lt.typed && inner.scrollHeight > inner.clientHeight + 2);
@@ -876,7 +930,8 @@ function rowWidth(content: HTMLElement): number {
   const held = content.style.width;
   content.style.width = '';
   content.classList.add('measuring');
-  const w = Math.ceil(tr.getBoundingClientRect().width);
+  // not getBoundingClientRect: the island grows from 96 % as it appears, and a line measured then was cut ("Applie"). Rounded, so one more
+  const w = tr.offsetWidth + 1;
   content.classList.remove('measuring');
   content.style.width = held;
   return w;
@@ -1002,7 +1057,7 @@ function hoverIn() {
     if (toastNow && toastShows()) {
       // a toast under the pointer holds for a moment; resting longer is asking for the island
       const giveWay = () => {
-        if (!hovering) return;
+        if (!hovering || toastNow?.sticky) return;
         if (island.querySelector('button:hover')) return void (hoverTimer = window.setTimeout(giveWay, 300));
         dismissToast();
         setOpen(true);
@@ -1261,7 +1316,7 @@ island.addEventListener('click', (e) => {
       void host.emit(EV.action, { action });
   }
   if (['open.inbox', 'open.job', 'record', 'snap', 'voice', 'project.open'].includes(action)) {
-    toastNow = null;
+    coverToast();
     open = false;
     closeSwitcher();
   }
@@ -1284,7 +1339,7 @@ function showToastOp(op: Extract<IslandOp, { op: 'toast' }>) {
       // column); "Sent" is the ears' moment, not a line
       if (op.moment) return earMoment(t(op.msg ?? '', op.vars), op.moment);
       {
-        const text = keepUnits(t(op.msg ?? '', op.vars)) + (op.more ? `\n${t(op.more)}` : '');
+        const text = keepUnits(op.change ? changeLine(op.change, t, plural) : t(op.msg ?? '', op.vars)) + (op.more ? `\n${t(op.more)}` : '');
         // a short done line with nothing to do about it ("✓ Copied", "✓ 已复制 · Ctrl+V 粘贴") is a moment in the ears,
         // like "Sent" (the Mac's Island.toast: icon check, no action, no " · ", one line, at most earMomentMaxText —
         // 130 px here, as Windows' key names are longer than ⌘V)
@@ -1293,7 +1348,7 @@ function showToastOp(op: Extract<IslandOp, { op: 'toast' }>) {
           dropToasts(op.key);
           return earMoment(text);
         }
-        return postToast({ key: op.key ?? 'dictation', text, mark: op.mark, src: 'dictation', project: op.project, action: op.action, second: op.second, ms: op.ms, passive: op.passive });
+        return postToast({ key: op.key ?? 'dictation', text, mark: op.mark, src: 'dictation', project: op.project, action: op.action, second: op.second, ms: op.ms, passive: op.passive, quote: op.quote, sticky: op.sticky, gone: op.gone });
       }
     case 'capture':
       // a snap's, a screen text's, a recording's line: its own mark or none — never the mic (the Mac's toastMark)
@@ -2699,6 +2754,7 @@ function reportHits(force = false) {
     if (!panelEl.hidden) add(panelEl);
     if (!previewEl.hidden) add(previewEl);
     if (!selPill.hidden) add(selPill);
+    for (const b of livePanel.querySelectorAll('.lbtn')) add(b);
   }
   // nothing showing: the window may follow the pointer to another screen (Island.swift poll)
   const idle =
@@ -3372,6 +3428,7 @@ function apply(op: IslandOp) {
         const b = el.getBoundingClientRect();
         return b.width > 0 && op.x >= b.left && op.x < b.right && op.y >= b.top && op.y < b.bottom;
       };
+      offerOver = !op.out && !!liveText?.offer && inside(livePanel.querySelector('.lbtn')!);
       if (op.out) hoverOut(); // off everything the island draws (cards and menus included)
       else if ((island.classList.contains('shown') && inside(island)) || inside(hot)) hoverIn();
       break;
@@ -3387,7 +3444,12 @@ function apply(op: IslandOp) {
     case 'caption':
       return showCaption(op.text ?? '');
     case 'live':
-      liveText = op.text || op.partial ? { text: op.text, partial: op.partial ?? '', typed: !!op.typed } : null;
+      liveText = nextWords(liveText, op, offerOver, op.hint && t(op.hint));
+      if (op.offer) offerLeft = op.offer.ms;
+      if (!liveText) liveFoot = null;
+      break;
+    case 'live_foot':
+      liveFoot = op.foot;
       break;
     case 'level':
       level = op.rms;
@@ -3416,7 +3478,7 @@ function apply(op: IslandOp) {
       if (op.on) {
         // a new capture: the last one's line is over ("Snap discarded · Undo" over the next picker); a question waits
         parkWaiting();
-        if (toastNow && !toastNow.passive && toastNow.mark !== 'warning') toastNow = null;
+        if (toastNow && !toastNow.passive && toastNow.mark !== 'warning') coverToast();
       }
       break;
     case 'working':
@@ -3594,6 +3656,48 @@ await ready(host, 'island', (push) => {
     showCardMenu(l, r.left + 20, r.bottom - 10);
   }, 900);
   if (demo === 'switch') setTimeout(openSwitcher, 50);
+  // a voice edit, as it goes: ?demo=offer (offer-long), edit, edit-words, edit-working, changed, changed-more, applied, rewrite (rewrite-keys), edit-error
+  const editKey = 'Alt+Shift+E';
+  const dictating = (phase: string) => push(EV.island, { op: 'state', state: { ...base, dictation: { phase, elapsed: 2, at: Date.now() / 1000, edit: true } } });
+  const done = (change?: { old: string; new: string; n: number }) =>
+    push(EV.island, {
+      op: 'toast', kind: 'dictation', msg: 'dictation.edit.applied', key: 'dictation.take', mark: 'check', ms: 60000, change,
+      action: { a: 'dictation.edit_undo', label: 'dictation.toast.undo', key: 'Ctrl+Z' },
+    });
+  if (demo === 'offer' || demo === 'offer-long') {
+    const long = zh ? '明天下午三点在二楼会议室开评审，请大家提前看一遍附件里的方案，有问题直接在文档里留言。' : 'The review is tomorrow at three in the second-floor room. Please read the attached plan beforehand and leave questions in the document.';
+    const text = demo === 'offer-long' ? long : zh ? '明天下午三点开会' : 'Let’s meet at three';
+    push(EV.island, { op: 'live', text, typed: true, offer: { key: editKey, ms: 60000 } });
+  }
+  if (demo === 'edit' || demo === 'edit-words') {
+    dictating('listening');
+    push(EV.island, { op: 'live', text: '', hint: 'dictation.edit.say' });
+    push(EV.island, { op: 'live_foot', foot: { cancel: 'Esc', done: { key: editKey } } });
+    if (demo === 'edit-words') push(EV.island, { op: 'live', text: zh ? '把三点改成四点' : 'Make it four, not three' });
+  }
+  if (demo === 'edit-working') {
+    dictating('polishing');
+    push(EV.island, { op: 'live_foot', foot: { cancel: 'Esc', done: null } });
+    push(EV.island, { op: 'live', text: zh ? '把三点改成四点' : 'Make it four, not three', held: true });
+  }
+  if (demo === 'changed') done(zh ? { old: '三点', new: '四点', n: 1 } : { old: 'three', new: 'four', n: 1 });
+  if (demo === 'changed-more') done(zh ? { old: '三点', new: '四点', n: 3 } : { old: 'three', new: 'four', n: 3 });
+  if (demo === 'applied') done();
+  // ?demo=edit-error&why=terminal: a line that says why nothing was edited (those about the service lead to Settings)
+  if (demo === 'edit-error') {
+    const why = params.get('why') ?? 'failed';
+    push(EV.island, {
+      op: 'toast', kind: 'dictation', msg: `dictation.edit.${why}`, key: 'dictation.take', mark: 'warning', ms: 60000,
+      ...(['key', 'quota', 'needs_cloud'].includes(why) ? { action: { a: 'dictation.cloud', label: 'dictation.cloud.hint.setup' } } : {}),
+    });
+  }
+  if (demo === 'rewrite' || demo === 'rewrite-keys')
+    push(EV.island, {
+      op: 'toast', kind: 'dictation', msg: 'dictation.edit.preview', key: 'dictation.take', sticky: true, mark: 'pencil', gone: 'dictation.edit_gone:1',
+      quote: zh ? '各位好，\n\n本周五的评审改到下周一上午十点，会议室不变。请提前看一遍附件里的方案，有问题直接在文档里留言。' : 'Hi all,\n\nFriday’s review moves to Monday at 10 am, same room. Please read the attached plan beforehand and leave questions in the document.',
+      action: { a: 'dictation.edit_apply', label: 'dictation.edit.apply', key: demo === 'rewrite-keys' ? 'Enter' : null },
+      second: { a: 'dictation.edit_discard', label: 'dictation.edit.discard', key: demo === 'rewrite-keys' ? 'Esc' : null },
+    });
   if (demo === 'toast') setTimeout(() => push(EV.island, { op: 'toast', kind: 'sorted', n: 5, job: 'j1' }), 300);
   if (demo === 'undo') {
     push(EV.island, { op: 'cards', cards: [shot(1, 210, null)] });

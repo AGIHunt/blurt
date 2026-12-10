@@ -144,7 +144,7 @@ final class Dictation {
     /// `pending` follow.
     func updatePhase() {
         let first = queue.ids.first { $0 != queue.delivering }.flatMap { takes[$0]?.stage }
-        phase = listening ? .listening : first ?? .idle
+        phase = listening ? .listening : editWork != nil ? .polishing : first ?? .idle
         trigger.pending = !queue.isEmpty || inserting
     }
     /// pieces transcribed and polished while the user talks (DictationStream)
@@ -205,6 +205,23 @@ final class Dictation {
     var styleBundle: String?
     /// tests (`dictation style app BUNDLE`): the app a take counts as going into (the pad is always the field)
     var testStyleBundle: String?
+    // voice edit (DictationEdit.swift; docs/design/voice-edit.md)
+    /// the take in hand is an instruction for an edit, not text; and it came from the phone's key
+    private(set) var editTake = false
+    private(set) var editFromPhone = false
+    private var startingEdit = false
+    var editListening: Bool { listening && editTake }
+    var editDownAt: CFTimeInterval?
+    /// the edit being made, the rewrite waiting for Apply, the last one written (its Undo)
+    var editWork: DictationEdit?
+    var editPreview: DictationEdit?
+    var lastEdit: DictationEdit?
+    /// a rewrite's preview has ↩ and Esc (holdPreviewKeys), and when ↩ was last taken
+    var previewKeys: NSObjectProtocol?
+    var previewReturnAt: CFTimeInterval = -1
+    /// what dictation typed last
+    var lastTyped: DictationTyped?
+    var hearsKeys: Bool { keys.installed }
     /// what reformat-last works on: the last paste, its versions and where it went
     var lastPaste: DictationLastPaste?
     /// the style the island's ear shows while listening (nil: light, the quiet default)
@@ -857,7 +874,14 @@ final class Dictation {
             if CACurrentMediaTime() - escAt < Dictation.escTwin { return }
             escAt = CACurrentMediaTime()
         }
-        if case let .keyDown(code, _) = event, code != DictationTrigger.escape { keyAfterCopy = true }
+        if case let .keyDown(code, _) = event, code != DictationTrigger.escape {
+            keyAfterCopy = true
+            if code == kVK_ANSI_Z, NSEvent.modifierFlags.intersection([.command, .shift]) == .command { undoneByApp() }
+            // ↩ over a rewrite's preview is Blurt's (holdPreviewKeys): nothing reached the field
+            let ours = code == kVK_Return && (previewKeys != nil || CACurrentMediaTime() - previewReturnAt < 0.3)
+            if !ours, HotkeyCenter.shared.binding(.edit)?.code != code || NSEvent.modifierFlags.intersection([.option, .control, .command]).isEmpty { touched() }
+        }
+        if case .mouseDown = event, !island.frameOnScreen.contains(NSEvent.mouseLocation), !LiveTranscript.shared.overButtons { touched() }
         var e = event
         // a click on Blurt's own island while dictating is the style chip, not "a click joined in" (it never cancels
         // push-to-talk; the island itself ignores it then): its left half (Peep's ear) translates, the rest Structured
@@ -972,7 +996,7 @@ final class Dictation {
     func warm() {
         guard !speechModelMissing, !speechToolsMissing else { return }
         if speechModels?.selected != AppleSpeech.modelID { VoiceInput.warmSpeechModel(dictation: true) }
-        guard Dictation.polishOn else { return }
+        guard Dictation.polishOn || startingEdit else { return }
         warmPolish()
     }
 
@@ -980,7 +1004,7 @@ final class Dictation {
     /// switched to Structured (its words go through the same structuring pass). Nothing without a polish model.
     func warmPolish() {
         // the server runs cloud polish too: with no local model it is the cloud's alone (polish.py never downloads one)
-        guard polishModel != nil || DictationCloud.ready else { return }
+        guard polishModel != nil || DictationCloud.ready || startingEdit else { return }     // (an edit asks its own service)
         if WarmServer.running("polish-serve") {
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 // the polish server's run file can name a stuck process too (VoiceInput.replaceIfStuck): replaced
@@ -1018,7 +1042,7 @@ final class Dictation {
             if oursStuck, let s = self.polishServer, s.isRunning { kill(s.processIdentifier, SIGKILL) }
             // a server of ours still starting stays (it writes the run file in a moment)
             guard oursStuck || self.polishServer?.isRunning != true else { return }
-            guard self.polishModel != nil || DictationCloud.ready else { return }
+            guard self.polishModel != nil || DictationCloud.editPayload() != nil else { return }
             self.polishServer = WarmSpawn.start("polish.py", ["serve", "--preload"], server: "polish-serve")
         }
     }
@@ -1055,6 +1079,22 @@ final class Dictation {
         }
     }
 
+    /// A take whose words say what to change (DictationEdit.swift). false: it couldn't start (said already).
+    func startEdit(phone: Bool) -> Bool {
+        dropPrecapture()
+        startingEdit = true
+        remotePress = phone
+        armedAt = CACurrentMediaTime()
+        warm(); trigger.reset(active: true); start()
+        remotePress = false
+        startingEdit = false
+        guard listening else { return false }
+        editFromPhone = phone
+        LiveTranscript.shared.setFoot(editFoot(listening: true), session: liveSession)
+        LiveTranscript.shared.update("", pending: Loc.t("dictation.edit.say", table: "Dictation"), session: liveSession)
+        return true
+    }
+
     /// Not while recording (it owns the mic) or while a voice note listens. (Without a speech model the key-down and the
     /// start already refused: `speechModelMissing`.)
     private func canListen(toast: Bool) -> Bool {
@@ -1071,6 +1111,7 @@ final class Dictation {
 
     /// The mic (or the test wav) → the wav file and the stream. On the key-down (pre-capture) or at the start.
     private func beginCapture() {
+        editTake = startingEdit
         front = DictationFrontApp.current          // never a background agent (UserNotificationCenter): DictationFrontApp
         frontKey = currentFrontKey
         runaway = DictationRunaway()
@@ -1113,6 +1154,7 @@ final class Dictation {
         // island can still make it Structured — the structuring pass runs once at key-up, on the stitched text
         beginStyle(bundle: DictationInsert.testMode ? testStyleBundle ?? front?.bundleIdentifier : front?.bundleIdentifier)
         beginTranslate(bundle: styleBundle)
+        if editTake { translating = TranslateState() }
         let base = styleDecision?.base ?? .light
         var opt = DictationStream.Options()
         opt.language = Config.shared["asr.language"] as? String ?? "auto"
@@ -1126,7 +1168,7 @@ final class Dictation {
         // the user's cloud model polishes when it is set up (the local one is its fall-back); without a local model
         // it is the only one
         opt.cloud = DictationCloud.payload()
-        opt.polish = Dictation.polishOn && (polishModel != nil || opt.cloud != nil) && base.polishes
+        opt.polish = Dictation.polishOn && (polishModel != nil || opt.cloud != nil) && base.polishes && !editTake     // an instruction is taken as it was heard
         if opt.cloud != nil, Dictation.contextOn {
             opt.recent = DictationCloud.recent(bundle: DictationInsert.testMode ? testStyleBundle ?? front?.bundleIdentifier : front?.bundleIdentifier)
         }
@@ -1284,6 +1326,7 @@ final class Dictation {
         // Esc also as a system hotkey, whatever the listener (escFromHotkey) — never in a test build (a scripted take
         // would take the real user's Esc in every app; scripts reach Esc through `dictation keys`), unless
         // BLURT_TEST_REAL_HOTKEYS=1
+        dropPreview(phoneKnows: false)      // it holds Esc itself
         if !escRegistered, !DictationInsert.testMode || ProcessInfo.processInfo.environment["BLURT_TEST_REAL_HOTKEYS"] == "1" {
             escRegistered = registerHotkey(.dictationEsc, key: kVK_Escape, mods: Dictation.cancelKey.carbonMods) == noErr
             if !escRegistered { emit(["event": "dictation_esc_hotkey_failed"]) }
@@ -1347,6 +1390,7 @@ final class Dictation {
     func cancel(quietly: Bool = false) {
         guard listening else {
             dropPrecapture()
+            if cancelEdit() { return }
             let stopped = cancelPending()
             if !stopped.isEmpty, !quietly { toastCancelled(stopped) }
             return
@@ -1357,7 +1401,7 @@ final class Dictation {
         // been, typed where the user is (the founder, 2026-11-21). Its recording waits that long — then goes, unless
         // the history keeps it (with Retry)
         var undo: DictationTake?
-        if heardSpeech, !quietly, let v = voice, let url = wav, let s = stream {
+        if heardSpeech, !quietly, !editTake, let v = voice, let url = wav, let s = stream {
             let duration = v.elapsed
             v.stop(keep: true)
             voice = nil         // discard() below ends the rest: the live text — not this recording, nor its stream
@@ -1382,6 +1426,7 @@ final class Dictation {
         }
         emit(["event": "dictation_cancel", "id": entryID, "phase": phase.rawValue, "kept": kept, "undo": undo != nil])
         discard(quietly: true)
+        if editTake, !quietly { editEnded(.nothing, phone: editFromPhone) }
         if !quietly { DictationSound.cancel.play() }
         if let t = undo { toastCancelled([t.id]) } else if !quietly {
             toast("dictation.toast.cancelled", key: Dictation.cancelToastKey, seconds: 1.2)
@@ -1423,6 +1468,7 @@ final class Dictation {
     func pressReturn(after: String) {
         sendAttempts += 1
         let r = DictationInsert.pressReturn()
+        touched()                       // sent: what was dictated isn't at the cursor any more
         emit(["event": "dictation_send", "result": r.result, "why": r.why ?? NSNull(), "after": after])
         if r.pressed {
             noteUsed(.send)
@@ -1462,7 +1508,10 @@ final class Dictation {
         listening = false
         LiveTranscript.shared.end(session: liveSession)
         updatePhase()
-        if !quietly { toastNothing() }
+        if !quietly {
+            toastNothing()
+            if editTake { editEnded(.nothing, phone: editFromPhone) }
+        }
     }
 
     /// The silence watch while a take listens: a reminder after 20 s without speech, the countdown from 4:30.
@@ -1557,6 +1606,7 @@ final class Dictation {
             try? FileManager.default.removeItem(at: url)
             LiveTranscript.shared.end(session: liveSession)
             updatePhase()
+            if editTake { editEnded(.nothing, phone: editFromPhone) }
             return toastNothing()
         }
         let take = self.take(duration: duration, wav: url, stream: s, keyUp: keyUp,
@@ -1571,7 +1621,7 @@ final class Dictation {
                       switches: DictationSwitches?) -> DictationTake {
         let polish = Dictation.polishOn && polishModel != nil
         // Structured / Auto (the style as the take ends: ⇧ and the island may have changed it): one structuring pass
-        let structure = (styleDecision?.style == .structured || styleDecision?.style == .auto) && polish
+        let structure = !editTake && (styleDecision?.style == .structured || styleDecision?.style == .auto) && polish
         let take = DictationTake(id: entryID, front: front, frontKey: frontKey, started: startedAt, duration: duration,
                                  wav: url, context: context, polishTried: polish, keyUp: keyUp,      // the speech model's too
                                  style: styleDecision, explicit: explicitStyle, toggles: styleToggles,
@@ -1579,7 +1629,9 @@ final class Dictation {
         take.levels = levels
         take.mic = micName
         take.switches = switches
-        take.translate = translateJob(style: styleDecision?.style ?? .light)
+        take.edit = editTake
+        take.editFromPhone = editFromPhone
+        take.translate = editTake ? nil : translateJob(style: styleDecision?.style ?? .light)
         return take
     }
 

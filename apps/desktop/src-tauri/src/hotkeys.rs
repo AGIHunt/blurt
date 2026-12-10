@@ -26,9 +26,10 @@ use crate::settings;
 /// be opened from a key), the Mac's "Open the Blurt window". docs/design/windows-parity/settings.md.
 /// `reformat`: reformat the last dictation (Verbatim → Light → Structured, with Undo; the Mac's ⌥L, Alt+Shift+L here).
 /// `pen` (recording.md §4.6): latches the recording pen on / off, the Mac's ⌥D — registered only while recording.
-pub const ACTIONS: [&str; 12] = ["record", "menu", "pause", "snap", "stop", "pen", "voice", "project", "cards", "text", "translate", "reformat"];
+/// `edit`: say what to change in the selected text or before the cursor (docs/design/voice-edit.md): tapped, or held and let go.
+pub const ACTIONS: [&str; 13] = ["record", "menu", "pause", "snap", "stop", "pen", "voice", "project", "cards", "text", "translate", "reformat", "edit"];
 /// Registered whenever the app runs; the others only while recording (they'd steal keys from other apps otherwise).
-pub const RESIDENT: [&str; 9] = ["record", "menu", "snap", "voice", "project", "cards", "text", "translate", "reformat"];
+pub const RESIDENT: [&str; 10] = ["record", "menu", "snap", "voice", "project", "cards", "text", "translate", "reformat", "edit"];
 
 fn default_key(a: &str) -> &'static str {
     match a {
@@ -44,6 +45,7 @@ fn default_key(a: &str) -> &'static str {
         "translate" => "T",
         "cards" => "H",
         "reformat" => "L",
+        "edit" => "E",
         _ => "S",
     }
 }
@@ -607,6 +609,7 @@ pub fn wayland_url(action: &str) -> &'static str {
         "marker" => "blurt://marker",
         "voice" => "blurt://voice",
         "project" => "blurt://project",
+        "edit" => "blurt://edit",
         _ => "blurt://record",
     }
 }
@@ -642,6 +645,7 @@ pub mod portal {
             "text" => "Copy text from the screen",
             "translate" => "Translate text on the screen",
             "reformat" => "Reformat the last dictation",
+            "edit" => "Edit by voice",
             "cards" => "Show cards",
             "pen" => "Pen",
             // an action added later without a name here: its id, never another action's name
@@ -730,6 +734,11 @@ pub mod portal {
                             if a == "dictate" {
                                 #[cfg(dict)]
                                 crate::dictation::keys::portal_key(false);
+                            }
+                            // held to talk: letting go ends it
+                            #[cfg(dict)]
+                            if a == "edit" {
+                                crate::dictation::engine::edit_key(false);
                             }
                         }
                         else => break,

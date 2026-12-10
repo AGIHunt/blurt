@@ -513,6 +513,9 @@ pub mod toast_keys {
             "dictation.style.reformatted",
             "dictation.remember.saved.",
         ];
+        if let Some(why) = msg.strip_prefix("dictation.edit.") {
+            return crate::dictation::edit::mark(why);
+        }
         const WORKING: [&str; 2] = ["dictation.toast.model_downloading", "dictation.toast.model_started"];
         if WARN.iter().any(|w| msg.starts_with(w))
             || msg == "dictation.toast.mic"
@@ -842,6 +845,9 @@ mod tests {
         assert_eq!(mark("dictation.toast.nothing.silent"), Some("warning"));
         assert_eq!(mark("dictation.toast.nothing.named"), None);
         assert_eq!(mark("dictation.style.reformatted"), Some("check"));
+        assert_eq!(mark("dictation.edit.changes"), Some("check"));
+        assert_eq!(mark("dictation.edit.no_change"), Some("pencil"));
+        assert_eq!(mark("dictation.edit.unreadable"), Some("warning"));
         assert_eq!(mark("dictation.remember.saved.both"), Some("check"));
         assert_eq!(mark("dictation.remember.kept.both"), None);
         assert_eq!(mark("dictation.toast.model_started.size"), Some("spinner"));

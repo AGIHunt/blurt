@@ -134,6 +134,12 @@ pub fn dispatch(app: &AppHandle, action: &str) {
             dictation::engine::reformat_last();
             Ok(())
         }
+        // say what to change in the text (Alt+Shift+E); let go: `edit_key(false)` where the key is heard
+        #[cfg(dict)]
+        "edit" => {
+            dictation::engine::edit_key(true);
+            Ok(())
+        }
         #[cfg(any(windows, target_os = "linux"))]
         "text" | "translate" => {
             screen_text::start(app, action == "translate");
@@ -1068,6 +1074,8 @@ pub fn run() {
                         ShortcutState::Pressed => hotkeys::fire(app, &a),
                         // K7: the voice key held past 0.35 s is push-to-talk — letting go ends the note
                         ShortcutState::Released if a == "voice" => capture::voice_released(app),
+                        #[cfg(dict)]
+                        ShortcutState::Released if a == "edit" => dictation::engine::edit_key(false),
                         ShortcutState::Released => {}
                     }
                 })
@@ -1207,6 +1215,8 @@ pub fn run() {
             dictation::commands::cloud_connect,
             dictation::commands::cloud_custom_connect,
             dictation::commands::cloud_disconnect,
+            dictation::commands::cloud_edit,
+            dictation::commands::cloud_edit_speech,
             dictation::history::dictation_history,
             dictation::history::dictation_history_edit,
             dictation::history::dictation_history_item,

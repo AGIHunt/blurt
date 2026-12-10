@@ -464,8 +464,8 @@ function FixLine({ text, quiet, children }: { text: string; quiet?: boolean; chi
   );
 }
 
-/** Dictation's own shortcut besides its key (Reformat the last dictation): said when it's taken too. */
-const HOTKEYS_DICT = ['reformat'];
+/** Dictation's own shortcuts besides its key (Edit by voice, Reformat the last dictation): said when one is taken too. */
+const HOTKEYS_DICT = ['edit', 'reformat'];
 
 /** "Press [Alt]+[Shift]+[A] to snap…": the key drawn as caps where {a} is (no key: the sentence without it). */
 function tryLine(key: string, label: string): ReactNode {

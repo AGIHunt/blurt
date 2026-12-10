@@ -93,7 +93,7 @@ export interface IslandState {
    *  left in its last minute) */
   voice: { elapsed: number; at: number; hold?: boolean; ends?: 'hold' | 'pause' | 'key'; structured?: boolean; limit?: number } | null;
   /** dictation (apps/desktop/src-tauri/src/dictation): listening while the take listens, else the oldest take's stage */
-  dictation?: { phase: 'listening' | 'transcribing' | 'polishing'; elapsed: number; at: number; style?: 'light' | 'structured'; translate?: boolean; /** the translate target's ear label: EN, 中, ⇄ … */ target?: string } | null;
+  dictation?: { phase: 'listening' | 'transcribing' | 'polishing'; elapsed: number; at: number; style?: 'light' | 'structured'; translate?: boolean; /** the translate target's ear label: EN, 中, ⇄ … */ target?: string; /** it says what to change (voice edit) */ edit?: boolean } | null;
   /** process jobs under way: the hatching egg */
   hatching: number;
   jobs: JobRow[];
@@ -112,8 +112,13 @@ export interface IslandState {
 export type IslandOp =
   | { op: 'state'; state: IslandState }
   /** dictation's live text under the island: the finished pieces, then the piece still being said (quieter);
-   *  `typed`: the text actually typed, shown ~1.5 s after the stop; empty text hides it */
-  | { op: 'live'; text: string; partial?: string; typed?: boolean }
+   *  `typed`: the text actually typed, shown ~1.5 s after the stop; empty text hides it. A voice edit: `hint` (a catalog
+   *  key) until the first word, then `held`: its words, whole, while the answer is on the way (no ✓: nothing was typed).
+   *  `offer`: 修改 beside the typed words, `ms` long. Empty with `typed`: those words are over and no others; with a button
+   *  beside them only when the user went on (`now`; false: with a click, which may have been on that button) */
+  | { op: 'live'; text: string; partial?: string; typed?: boolean; held?: boolean; hint?: string; offer?: { key: string | null; ms: number }; now?: boolean }
+  /** a voice edit's row under the live words, until they go: Cancel and its key, and Done while it listens (`null`: the answer is on its way) */
+  | { op: 'live_foot'; foot: { cancel: string; done: { key: string | null } | null } | null }
   | { op: 'cards'; cards: Card[] }
   /** a new capture flies up and a thread catches it; pull = straight on into the island (a project is current) */
   /** `from`: where the capture was taken (the island page's CSS px; island.rs screen_to_css) — it flies from there */
@@ -124,7 +129,7 @@ export type IslandOp =
   /** a dictation line: `msg` a catalog key, `vars` its values, `action` one button (sent back as `data-a`); `key` what
    *  it is about (a newer line with the same key replaces it; dictation/flow.rs `toast_keys`), `passive` a tip or a
    *  reminder that never covers another line, `mark` the ok check for a done line */
-  | { op: 'toast'; kind: 'dictation'; msg: string; vars?: Record<string, string>; /** a catalog key said on a second line ("You can retry it later from the tray menu") */ more?: string; action?: { a: string; label: string; vars?: Record<string, string>; extra?: Record<string, unknown> }; second?: { a: string; label: string; vars?: Record<string, string> }; ms?: number; key?: string; passive?: boolean; mark?: 'mic' | 'check' | 'warning' | 'spinner' | 'folder'; moment?: 'keyboard'; project?: string }
+  | { op: 'toast'; kind: 'dictation'; msg: string; vars?: Record<string, string>; /** a catalog key said on a second line ("You can retry it later from the tray menu") */ more?: string; action?: { a: string; label: string; vars?: Record<string, string>; extra?: Record<string, unknown>; /** the key that does the same now */ key?: string | null }; second?: { a: string; label: string; vars?: Record<string, string>; key?: string | null }; ms?: number; key?: string; passive?: boolean; mark?: 'mic' | 'check' | 'warning' | 'spinner' | 'folder' | 'pencil' | 'copy'; moment?: 'keyboard'; project?: string; /** what a voice edit changed (the first of `n`), said in place of `msg` */ change?: { old: string; new: string; n: number }; /** the text a question is about, its line breaks kept (a rewrite to judge) */ quote?: string; /** up until it is answered */ sticky?: boolean; /** sent back when it goes without an answer */ gone?: string }
   /** dictation: what the island says under these keys is over */
   | { op: 'toast_drop'; keys: string[] }
   | { op: 'switcher'; open: boolean }

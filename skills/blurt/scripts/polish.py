@@ -1775,7 +1775,7 @@ def _server_call(req: dict, timeout: float) -> dict | None:
 
 def cmd_serve(a):
     """One warm polish model per machine. Protocol: one JSON line in ({"token","cmd":"ping"|"load"|"polish"|
-    "structure"|"case"|"guard"|"exit",…}), one JSON line out — the same as transcribe.py serve, and it ends the same way
+    "structure"|"translate"|"edit"|"case"|"guard"|"exit",…}), one JSON line out — the same as transcribe.py serve, and it ends the same way
     (serve_exit_reason: the model unused for --idle s, the --parent app gone, "exit")."""
     if (r := _server_call({"cmd": "ping"}, timeout=2)) and r.get("ok"):
         return emit({"ok": True, "already": True, "pid": r.get("pid"), "model": r.get("model")})
@@ -1866,6 +1866,16 @@ def cmd_serve(a):
                         resp = eng.translate(str(req.get("text") or ""), str(req.get("target") or "auto"),
                                              req.get("model"), req.get("timeout"), req.get("cloud"), req.get("vocab"),
                                              bool(req.get("spoken")), bool(req.get("check")))
+                    elif req.get("cmd") == "edit":        # ⌥E: a spoken instruction changes text in the field
+                        last = time.time()
+                        import polish_cloud
+                        import voice_edit
+                        try:
+                            resp = voice_edit.edit(req)
+                        except polish_cloud.CloudError as e:
+                            # 402 (DeepSeek: no balance left): the key is fine, so it's the quota's line
+                            resp = {"ok": False, "error": str(e),
+                                    "code": "cloud_rate_limited" if str(e) == "HTTP 402" else "cloud_" + e.code}
                     elif req.get("cmd") == "cloud_check":  # Settings' Test: one tiny request to the user's cloud model
                         import polish_cloud
                         resp = polish_cloud.check(req.get("cloud") or {})

@@ -179,10 +179,12 @@ THINKING_OFF = {
 NO_TEMPERATURE = ("api.openai.com", "moonshot", "minimax")      # fixed at 1 there (some refuse any other value)
 OPTIONAL = ("temperature", "thinking", "enable_thinking", "reasoning_effort", "reasoning")
 _bare: set = set()      # (base URL, model) that refused an optional field: sent without them
+_no_json: set = set()   # … that refused JSON mode alone: the prompt asks for JSON anyway, and the rest stays as it was
 
 
-def request(cfg: dict, msgs: list[dict], max_tokens: int) -> tuple[str, dict, dict]:
-    """(url, body, headers) for one request. The key goes in a header only."""
+def request(cfg: dict, msgs: list[dict], max_tokens: int, json_object: bool = False) -> tuple[str, dict, dict]:
+    """(url, body, headers) for one request. The key goes in a header only. `json_object`: JSON mode where the service
+    has one (the OpenAI-compatible ones)."""
     base = cfg["base_url"].rstrip("/")
     bare = (base, cfg["model"]) in _bare
     if cfg["protocol"] == "anthropic":
@@ -205,17 +207,28 @@ def request(cfg: dict, msgs: list[dict], max_tokens: int) -> tuple[str, dict, di
             if host == h or host.endswith("." + h) or (h == "dashscope" and h in host):
                 body.update(extra)
                 break
+    if json_object and (base, cfg["model"]) not in _no_json:
+        body["response_format"] = {"type": "json_object"}
     headers = {"Authorization": "Bearer " + cfg["key"], "Content-Type": "application/json"}
     return url, body, headers
 
 
-def complete(cfg: dict, msgs: list[dict], timeout: float, max_tokens: int, allow_empty: bool = False) -> dict:
+def complete(cfg: dict, msgs: list[dict], timeout: float, max_tokens: int, allow_empty: bool = False,
+             json_object: bool = False) -> dict:
     """One request → {"text", "usage", "ms"}. Raises CloudError. The key goes in a header only. `allow_empty`: an
     answer with no text still counts (Test: a model that only thought within the few tokens it was given)."""
-    url, body, headers = request(cfg, msgs, max_tokens)
+    url, body, headers = request(cfg, msgs, max_tokens, json_object)
     t0 = time.perf_counter()
     try:
-        j = _send(url, body, headers, timeout)
+        try:
+            j = _send(url, body, headers, timeout)
+        except urllib.error.HTTPError as e:
+            if e.code != 400 or "response_format" not in body:
+                raise
+            # JSON mode refused: that field alone is dropped first (the others may be fine), and remembered
+            del body["response_format"]
+            j = _send(url, body, headers, timeout)
+            _no_json.add((cfg["base_url"].rstrip("/"), cfg["model"]))
     except urllib.error.HTTPError as e:
         if e.code == 400 and any(k in body for k in OPTIONAL):
             # a field this model doesn't take: once more without the optional ones, and remember it
@@ -325,7 +338,8 @@ def check(cloud: dict, timeout: float = 15, job: str | None = None) -> dict:
             return {"ok": False, "code": "vision", "error": "the answer doesn't say what the picture says"}
         return {"ok": True, "ms": r["ms"], "model": cfg["model"]}
     except CloudError as e:
-        return {"ok": False, "code": e.code, "error": str(e)}
+        # 402 (DeepSeek: no balance left) is "auth" to the jobs; the one testing a good key is told what is wrong
+        return {"ok": False, "code": "balance" if str(e) == "HTTP 402" else e.code, "error": str(e)}
 
 
 def main() -> None:

@@ -226,6 +226,9 @@
   color: var(--mute);
   margin: 6px 0 0;
 }
+.st-foot.st-warn {
+  color: var(--attn-ink);
+}
 .st-badge {
   font-size: 11px;
   font-weight: 600;
@@ -1569,6 +1572,22 @@
 }
 .cs-get {
   font-size: 12px;
+}
+/* Edit…: Test at the left, the others at the right (the Mac's sheet); what it said above them */
+.cs-edit-foot {
+  margin-top: 16px;
+}
+.cs-edit-foot .cs-test {
+  margin-inline-end: auto;
+}
+.cs-said > .st-foot {
+  margin-top: 12px;
+}
+.cs-said > .st-foot + .st-foot {
+  margin-top: 4px;
+}
+.cs-ok {
+  color: var(--ok);
 }
 /* Add Cloud Model's 用于: one checkbox per job, stacked beside the label */
 .cs-jobs {

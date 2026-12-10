@@ -342,7 +342,7 @@
   "welcome.models.failed": "下载已中断，请检查网络后重试。",
   "welcome.models.retry": "重试",
   "welcome.models.checking": "正在检查本机…",
-  "welcome.models.later": "之后可在“设置 → 模型”中更改。",
+  "welcome.models.later": "之后可在“设置 → 模型与 API”中更改。",
   "welcome.models.stop": "停止",
   "welcome.models.needed": "下载后即可听写。",
   "models.disk_full": "需要 {need}，可用 {free}",

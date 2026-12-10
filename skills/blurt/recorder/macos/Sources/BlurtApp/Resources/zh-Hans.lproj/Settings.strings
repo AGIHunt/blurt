@@ -57,7 +57,7 @@
 "settings.kit.not_set" = "未设置";
 "settings.kit.privacy" = "隐私";
 "settings.kit.shortcuts" = "快捷键";
-"settings.kit.speech" = "模型";
+"settings.kit.speech" = "模型与 API";
 "settings.kit.storage" = "存储";
 "settings.kit.system_settings" = "系统设置…";
 
@@ -172,7 +172,7 @@
 "settings.storage.model.vad" = "语音检测，用于本机模型";
 "settings.storage.model.polish" = "听写润色";
 "settings.storage.model.none" = "未下载模型";
-"settings.storage.model.footer" = "在“模型”里选择。";
+"settings.storage.model.footer" = "在“模型与 API”中选择。";
 "settings.storage.videos" = "视频";
 "settings.storage.videos.older" = "%ld 天前的";
 "settings.storage.videos.all" = "全部视频";
@@ -184,7 +184,7 @@
 "settings.storage.videos.auto_confirm_title" = "%ld 天后自动删除视频？";
 "settings.storage.videos.auto_confirm" = "超过期限的视频将立即移到废纸篓：";
 "settings.storage.videos.auto_on" = "打开";
-"settings.storage.model.footer_shared" = "在“模型”中选择。其他 App 也在使用的模型不会被删除。";
+"settings.storage.model.footer_shared" = "在“模型与 API”中选择。其他 App 也在使用的模型不会被删除。";
 "settings.storage.videos.detail" = "来自已整理的录屏 · %@";
 "settings.storage.recordings" = "录屏";
 "settings.storage.app_data" = "App 数据";
@@ -328,12 +328,12 @@
 "settings.kw.speech.recognition" = "语音识别, 识别模型, 切换模型, 自动, 推荐, Qwen, Whisper, SenseVoice";
 "settings.kw.speech.dictation" = "听写模型, 识别模型, 下载, Qwen";
 "settings.kw.speech.polish" = "润色模型, 整理, 标点, Gemma";
-"settings.kw.speech.services" = "云端模型, 云服务, 云端, API Key, 大模型, DeepSeek, 千问, 百炼, 豆包, 火山方舟, 月之暗面, 智谱, GLM, MiniMax, MiMo, OpenAI, Anthropic, Gemini, OpenRouter, 接口地址, Groq, Whisper, 语音识别";
-"settings.kw.speech.translate" = "翻译, 翻译模型, 云端, DeepSeek";
+"settings.kw.speech.services" = "云端模型, 云服务, 云端, API Key, 密钥, 大模型, 服务商, 自定义, 中转, 网址, DeepSeek, 千问, 百炼, 豆包, 火山方舟, 月之暗面, 智谱, GLM, MiniMax, MiMo, OpenAI, Anthropic, Gemini, OpenRouter, 接口地址, Groq, Whisper, 语音识别";
+"settings.kw.speech.translate" = "翻译, 翻译模型, 云端";
 "settings.kw.speech.vision" = "OCR, 截图, 图片, 看图模型, 截图取字";
 "settings.kw.speech.compare" = "对比, 比较, 准确, 准确率, 错字, 延迟, 速度, 费用, 价格, 隐私, 云端, 推荐, 哪个模型";
-"settings.kw.dictation.translate_model" = "翻译模型, 云端, DeepSeek, API Key";
-"settings.kw.screentext.translate_model" = "翻译模型, 云端, DeepSeek, API Key";
+"settings.kw.dictation.translate_model" = "翻译模型, 云端";
+"settings.kw.screentext.translate_model" = "翻译模型, 云端";
 "settings.kw.speech.languages" = "语言, 多语言, 方言";
 "settings.kw.speech.models" = "管理模型, 测速, 准确率, 速度, 内存, 下载, 移除, Whisper, SenseVoice";
 "settings.kw.speech.more" = "资源, 性能, 云端";
@@ -509,7 +509,7 @@
 "settings.privacy.perm.not_allowed" = "未允许";
 "settings.privacy.local_asr.auto" = "自动";
 "settings.privacy.local_asr.local" = "仅本机";
-"settings.privacy.local_asr.help" = "云端服务在“模型”中设置。";
+"settings.privacy.local_asr.help" = "云端服务在“模型与 API”中设置。";
 "settings.kw.shortcuts.pen" = "画笔, 画图, 按住画图, 圈出, Control, 标注";
 "settings.kw.agents.organize" = "模型, 强度, 最省, token, 费用, 整理, 卡片, 录屏, AI 补全";
 "settings.search.title_query" = "“%@”";

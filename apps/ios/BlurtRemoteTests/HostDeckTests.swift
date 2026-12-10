@@ -2,10 +2,11 @@ import BlurtRemoteKit
 import XCTest
 @testable import BlurtRemote
 
-/// The deck as JSON with every id the same, so two decks compare by what they hold.
+/// The deck as JSON with every id the same, so two decks compare by the keys they hold.
 func stableJSON(_ deck: Deck) throws -> Data {
     let zero = UUID(uuidString: "00000000-0000-0000-0000-000000000000")!
     var d = deck
+    d.dockOrder = nil
     for i in d.dock.indices { d.dock[i].id = zero }
     for s in d.sections.indices {
         d.sections[s].id = zero
@@ -168,7 +169,7 @@ final class HostDeckTests: XCTestCase {
         XCTAssertEqual(w.sections[0].slots[10].detail, "Ctrl+Shift+Tab")
         XCTAssertEqual(w.dock[1].face, "mark:win")
         XCTAssertEqual(w.dock[1].detail, "Win")
-        XCTAssertEqual(w.dock[6].face, "Esc")
+        XCTAssertEqual(w.dock[5].face, "Esc")
         XCTAssertEqual(w.sections[3].slots.first { $0.hint == String(localized: "Close Window") }?.detail, "Alt+F4")
         XCTAssertEqual(KeySlot(.nextTab).title, "Ctrl+Tab")
         RemoteHost.shown = .linux
@@ -217,9 +218,9 @@ final class DeckRoundTests: XCTestCase {
     /// A deck as 1.0.25 shipped it: the space bar last in the dock, the whole Blurt row on 常用, nothing of it on 更多.
     private func before(_ h: RemoteHost) -> Deck {
         var d = Deck.standard(for: h)
-        let space = d.dock.remove(at: 5)
-        d.dock.append(space)
-        d.sections[0].slots = Array(d.sections[0].slots.prefix(18)) + blurtRow(h)
+        d.dockOrder = nil
+        d.dock.append(d.dock.remove(at: 6))
+        d.sections[0].slots = Array(d.sections[0].slots.prefix(18)) + blurtRow(h).filter { $0.action != .edit }
         d.sections[3].slots.removeAll { $0.action == Deck.findPointer.action }
         d.sections[3].slots.removeLast(2)
         if h == .windows { d.sections[3].slots.append(KeySlot(.chord(RemoteChord([.command, .shift], "S"), cycle: false))) }    // Snip was there
@@ -229,7 +230,41 @@ final class DeckRoundTests: XCTestCase {
     func testTheDockEndsWithReturnByTheTalkKey() {
         for h in RemoteHost.allCases {
             let keys = Deck.standard(for: h).dock.suffix(4).compactMap { if case let .chord(c, _) = $0.action { c.key } else { nil } }
-            XCTAssertEqual(keys, ["Space", "Escape", "Delete", "Return"], "\(h)")
+            XCTAssertEqual(keys, ["Escape", "Space", "Delete", "Return"], "\(h)")
+        }
+    }
+
+    /// The dock as it was until 2026-12-10, space before esc: one nobody touched takes the new order, whatever was done to the pages; one
+    /// rearranged, by as little as one key, stays. An iPad's keeps space first.
+    func testOnlyAnUntouchedDockTakesTheNewOrder() {
+        defer { Deck.onTablet = false }
+        for h in RemoteHost.allCases {
+            Deck.onTablet = true
+            var was = Deck.standard(for: h)
+            was.dockOrder = nil
+            XCTAssertEqual(was.dock.suffix(4).compactMap { if case let .chord(c, _) = $0.action { c.key } else { nil } }, ["Space", "Escape", "Delete", "Return"], "\(h)")
+            var tablet = was
+            Deck.modernise(&tablet, for: h)
+            XCTAssertEqual(tablet.dock, was.dock, "\(h): an iPad's stays")
+            XCTAssertEqual(tablet.sections, was.sections, "\(h)")
+            Deck.onTablet = false
+            let now = Deck.standard(for: h)
+            var d = was
+            d.sections[0].slots.swapAt(0, 1)
+            XCTAssertTrue(Deck.modernise(&d, for: h))
+            XCTAssertEqual(d.dock.map(\.action), now.dock.map(\.action), "\(h)")
+            XCTAssertEqual(d.sections, was.sections.enumerated().map { i, s in
+                var s = s
+                if i == 0 { s.slots.swapAt(0, 1) }
+                return s
+            }, "\(h): the pages as they were")
+            for (a, b) in [(0, 1), (5, 8), (6, 7), (4, 5)] {
+                var mine = was
+                mine.dock.swapAt(a, b)
+                let kept = mine
+                Deck.modernise(&mine, for: h)
+                XCTAssertEqual(mine.dock, kept.dock, "\(h) \(a) \(b)")
+            }
         }
     }
 
@@ -238,11 +273,13 @@ final class DeckRoundTests: XCTestCase {
         for h in RemoteHost.allCases {
             let now = Deck.standard(for: h)
             var d = now
+            d.dockOrder = nil
             d.sections[3].slots.removeAll { $0.action == Deck.findPointer.action }
-            XCTAssertEqual(Deck.modernise(&d, for: h), h != .windows, "\(h)")
+            Deck.modernise(&d, for: h)
             XCTAssertEqual(d.sections[3].slots.map(\.action), now.sections[3].slots.map(\.action), "\(h)")
             if h != .linux { XCTAssertEqual(now.sections[3].slots.count % Deck.columns, 0, "\(h): no row left half empty") }
             var mine = now
+            mine.dockOrder = nil
             mine.sections[3].slots.removeAll { $0.action == Deck.findPointer.action }
             mine.sections[3].slots.removeFirst()
             let kept = mine
@@ -267,24 +304,32 @@ final class DeckRoundTests: XCTestCase {
         d.dock.swapAt(0, 1)
         d.sections[0].slots.removeLast()
         let was = d
-        XCTAssertFalse(Deck.modernise(&d, for: .mac))
-        XCTAssertEqual(d, was)
+        Deck.modernise(&d, for: .mac)
+        XCTAssertEqual(d.dock, was.dock)
+        XCTAssertEqual(d.sections, was.sections)
     }
 
     func testTheThumbColumnFindsItsKeysWhereverTheyAre() {
         let d = Deck.standard.dock
         let t = Deck.thumbSlots(d)
-        XCTAssertEqual([t.esc, t.delete, t.enter], [6, 7, 8])
+        XCTAssertEqual([t.esc, t.delete, t.enter], [5, 7, 8])
         // an old dock, left as its owner had it: esc ⌫ ↩ are still the column, the space bar in the drawer
         var old = d
-        old.append(old.remove(at: 5))
+        old.append(old.remove(at: 6))
         let o = Deck.thumbSlots(old)
         XCTAssertEqual([o.esc, o.delete, o.enter], [5, 6, 7])
         // ⌫ taken out of the dock: what's in its place goes by the thumb
         var mine = d
         mine[7] = KeySlot(.chord(RemoteChord(.command, "Z"), cycle: false))
         let m = Deck.thumbSlots(mine)
-        XCTAssertEqual([m.esc, m.delete, m.enter], [6, 7, 8])
+        XCTAssertEqual([m.esc, m.delete, m.enter], [5, 7, 8])
+        // esc taken out: what's in its place, in a dock of today's order and in one of the order before
+        let undo = KeySlot(.chord(RemoteChord(.command, "Z"), cycle: false))
+        var none = d
+        none[5] = undo
+        XCTAssertEqual(Deck.thumbSlots(none).esc, 5)
+        none.swapAt(5, 6)
+        XCTAssertEqual(Deck.thumbSlots(none).esc, 6)
     }
 
     func testEveryDefaultPageFitsFourRows() {

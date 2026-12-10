@@ -69,7 +69,7 @@ languages.
   anything else you give it.
 - No account. Network use is limited to downloads of models and the Python runtime, update checks (on Windows and Linux
   also from Blurt's dl.blurt.work), a cloud speech key if you add one (such as Alibaba Cloud Model Studio or Volcengine
-  Speech, set in Settings → Models), cloud polish if you turn it on (the dictated text, never the recording, goes
+  Speech, set in Settings → Models & API), cloud polish if you turn it on (the dictated text, never the recording, goes
   to the cloud model you chose), translation with the cloud model if you turn it on (the text), the cloud second
   reading in Screen Text if you choose it (the picture of the area you dragged over), what your agent sends to its provider,
   Remote Control on different networks (end-to-end encrypted; Blurt's public connection service helps the two devices
@@ -114,9 +114,9 @@ review. A real 5-minute, 12-item session was ready in 51 s.
 
 In use, the 1.7B and Gemma take about 3.1 and 2.3 GB of memory. Idle models unload after 10 minutes, and sooner when
 macOS runs short of memory. On macOS 26, dictation starts with macOS's own speech recognition, and nothing downloads
-until you choose a model in Settings → Models. On macOS 13–15, download a model or add a cloud key first.
+until you choose a model in Settings → Models & API. On macOS 13–15, download a model or add a cloud key first.
 
-Cloud models are optional: Settings → Models → Add Cloud Model… lists about a dozen services, such as DeepSeek, Alibaba
+Cloud models are optional: Settings → Models & API → Add Cloud Model… lists about a dozen services, such as DeepSeek, Alibaba
 Cloud Model Studio, Volcengine, Kimi, OpenAI, Anthropic, Gemini and OpenRouter, or any compatible API. Cloud dictation
 can use Model Studio or Volcengine Speech.
 

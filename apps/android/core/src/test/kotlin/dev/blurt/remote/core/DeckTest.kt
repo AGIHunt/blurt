@@ -30,7 +30,7 @@ class DeckTest {
             assertEquals(setOf(W, A, C, S), held, "all four, side by side")
             assertTrue(d.dock.any { (it.action as? KeyAction.Chord)?.chord?.key == "Escape" }, "Esc wherever the list is")
             assertEquals(KeyAction.Chord(RemoteChord(0, "Return")), d.dock.last().action, "return by the talk key")
-            assertEquals(Deck.spaceBar.action, d.dock[5].action, "space after tab")
+            assertEquals(KeyAction.Chord(RemoteChord(0, "Escape")), d.dock[5].action, "esc in the lower row's corner")
         }
     }
 
@@ -138,7 +138,7 @@ class DeckTest {
             {"id":"C","action":{"sticky":{"_0":3}}},
             {"id":"D","action":{"text":{"_0":"hi","enter":true}},"span":2},
             {"id":"E","action":{"sequence":{"_0":[{"key":{"_0":{"mods":0,"key":"Escape"}}},{"wait":{"_0":90}}]}}},
-            {"id":"F","action":{"nextTab":{}}},{"id":"G","action":{"blurt":{"_0":"cards"}}},{"id":"H","action":{"system":{"_0":"spaceLeft"}}}]}]}"""
+            {"id":"F","action":{"nextTab":{}}},{"id":"G","action":{"blurt":{"_0":"cards"}}},{"id":"H","action":{"system":{"_0":"spaceLeft"}}},{"id":"I","action":{"edit":{}}}]}]}"""
         val d = assertNotNull(Deck.fromJson(json))
         val s = d.sections[0].slots
         assertEquals(KeyAction.Chord(RemoteChord(W, "C"), false), s[0].action)
@@ -150,6 +150,7 @@ class DeckTest {
         assertEquals(KeyAction.NextTab, s[5].action)
         assertEquals(KeyAction.Blurt(RemoteBlurtCommand.CARDS), s[6].action)
         assertEquals(KeyAction.System(RemoteSystemMove.SPACE_LEFT), s[7].action)
+        assertEquals(KeyAction.Edit, s[8].action)
         assertEquals("⇧⌘", s[2].face())
         assertEquals("Win+Shift", s[2].face(RemoteHost.WINDOWS))
         assertEquals("Ctrl+Tab", s[5].keyName(RemoteHost.LINUX))
@@ -175,7 +176,7 @@ class DeckTest {
             chords(d, 2).map { it.chord })
         assertEquals(listOf(C, A, W, S), d.dock.take(4).map { (it.action as KeyAction.Sticky).mods })
         assertEquals(listOf("⌃", "⌥", "⌘", "⇧"), d.dock.take(4).map { it.face(RemoteHost.MAC) })
-        assertEquals(listOf("Tab", "Space", "Escape", "Delete", "Return"), d.dock.drop(4).map { (it.action as KeyAction.Chord).chord.key })
+        assertEquals(listOf("Tab", "Escape", "Space", "Delete", "Return"), d.dock.drop(4).map { (it.action as KeyAction.Chord).chord.key })
         val last = d.sections[0].slots.drop(18).map { it.action }
         assertEquals(listOf(RemoteBlurtCommand.SNAP, RemoteBlurtCommand.COPY_TEXT, RemoteBlurtCommand.TRANSLATE, RemoteBlurtCommand.CARDS).map { KeyAction.Blurt(it) },
             last.take(4))
@@ -196,7 +197,7 @@ class DeckTest {
             chords(d, 2).map { it.chord })
         assertEquals("Start", d.sections[0].slots[14].hint)
         assertEquals(listOf("Ctrl", "Win", "Alt", "Shift"), d.dock.take(4).map { it.face(h) })
-        assertEquals(listOf("Tab", "Space", "Escape", "Delete", "Return"), d.dock.drop(4).map { (it.action as KeyAction.Chord).chord.key })
+        assertEquals(listOf("Tab", "Escape", "Space", "Delete", "Return"), d.dock.drop(4).map { (it.action as KeyAction.Chord).chord.key })
         assertEquals(listOf(KeyAction.Chord(RemoteChord(C, "R")), KeyAction.Chord(RemoteChord(S, "Tab"))), d.sections[0].slots.drop(22).map { it.action })
         val more = d.sections[3].slots.mapNotNull { (it.action as? KeyAction.Chord)?.chord }
         for (c in listOf(RemoteChord(W, "D"), RemoteChord(W, "E"), RemoteChord(W, "L"), RemoteChord(A, "F4"), RemoteChord(C or S, "Escape"),
@@ -228,7 +229,7 @@ class DeckTest {
     /** A deck as stored by the version before: dock with space last, Record and Voice Note on Main, More without them. */
     private fun old(h: RemoteHost): Deck {
         val d = Deck.standard(h)
-        val dock = d.dock.take(5) + d.dock.drop(6) + d.dock[5]
+        val dock = d.dock.take(6) + d.dock.drop(7) + d.dock[6]
         val blurt = { c: RemoteBlurtCommand -> d.sections.flatMap { it.slots }.first { it.action == KeyAction.Blurt(c) } }
         val main = d.sections[0].slots.take(18) + listOf(RemoteBlurtCommand.SNAP, RemoteBlurtCommand.RECORD, RemoteBlurtCommand.VOICE_NOTE,
             RemoteBlurtCommand.COPY_TEXT, RemoteBlurtCommand.TRANSLATE, RemoteBlurtCommand.CARDS).map(blurt)
@@ -238,10 +239,49 @@ class DeckTest {
         return Deck(dock, listOf(d.sections[0].copy(slots = main), d.sections[1], d.sections[2], d.sections[3].copy(slots = more)))
     }
 
+    /** As a version before 2026-12-10 wrote it: without the dock's order. */
+    private fun Deck.oldJson() = toJson().replace(Regex(""","dockOrder":\d+"""), "").also { assertTrue("dockOrder" !in it) }
+
+    private fun last(d: Deck) = d.dock.drop(5).map { (it.action as KeyAction.Chord).chord.key }
+
+    /** The dock as it was until 2026-12-10, space before esc: one nobody touched takes the new order, whatever was done to the pages; one
+     *  rearranged, by as little as one key, stays. A tablet's keeps space first. */
+    @Test fun onlyAnUntouchedDockTakesTheNewOrder() {
+        for (h in hosts) {
+            val was = Deck.standard(h, tablet = true)
+            val now = Deck.standard(h)
+            assertEquals(listOf("Space", "Escape", "Delete", "Return"), last(was))
+            assertEquals(listOf("Escape", "Space", "Delete", "Return"), last(now))
+            assertEquals(was, Deck.restore(was.oldJson(), h, tablet = true), "$h: a tablet's stays")
+            assertEquals(last(was), last(Deck.restore(old(h).oldJson(), h, tablet = true)), "$h: and takes it from the order before")
+            val pages = was.remove(was.sections[0].slots[0].id)
+            val d = Deck.restore(pages.oldJson(), h)
+            assertEquals(now.dock.map { it.action }, d.dock.map { it.action }, "$h")
+            assertEquals(was.dock.map { it.id }.toSet(), d.dock.map { it.id }.toSet(), "$h: the same keys, moved")
+            assertEquals(pages.sections, d.sections, "$h: the pages as they were")
+            for ((a, b) in listOf(0 to 1, 5 to 8, 6 to 7, 4 to 5)) {
+                val mine = was.move(was.dock[a].id, was.dock[b].id)
+                assertEquals(mine, Deck.restore(mine.oldJson(), h), "$h $a $b")
+            }
+            val swapped = was.replace(was.dock[4].id, was.sections[0].slots[0])
+            assertEquals(swapped, Deck.restore(swapped.oldJson(), h), "$h: another key in it")
+        }
+    }
+
+    /** Space put back before esc on the version that changed them is the owner's order, though it's one that shipped. */
+    @Test fun theOldOrderPutBackByHandStays() {
+        for (h in hosts) {
+            val now = Deck.restore(Deck.standard(h, tablet = true).oldJson(), h)
+            val mine = now.move(now.dock[5].id, now.dock[6].id)
+            assertEquals(listOf("Space", "Escape", "Delete", "Return"), last(mine))
+            assertEquals(mine, Deck.restore(mine.toJson(), h), "$h")
+        }
+    }
+
     @Test fun anUntouchedOldDeckGetsTheNewLayout() {
         for (h in hosts) {
             val o = old(h)
-            val d = Deck.restore(o.toJson(), h)
+            val d = Deck.restore(o.oldJson(), h)
             val n = Deck.standard(h)
             assertEquals(n.dock.map { it.action }, d.dock.map { it.action }, "the new dock order on $h")
             assertEquals(o.dock.map { it.id }.toSet(), d.dock.map { it.id }.toSet(), "the same keys, moved")
@@ -253,6 +293,15 @@ class DeckTest {
         }
     }
 
+    /** It comes with the words a dictation typed; as a key it's for whoever adds it (docs/design/voice-edit.md). */
+    @Test fun theEditKeyIsOnlyInThePicker() {
+        for (h in hosts) {
+            assertTrue(Deck.standard(h).let { it.dock + it.sections.flatMap { s -> s.slots } }.none { it.action == KeyAction.Edit })
+            assertEquals(1, Deck.catalogue(h).flatMap { it.slots }.count { it.action == KeyAction.Edit })
+            assertTrue(Deck.catalogue(h, edit = false).flatMap { it.slots }.none { it.action == KeyAction.Edit }, "nor there for a computer that can't")
+        }
+    }
+
     private fun n(h: RemoteHost) = Deck.standard(h)
 
     @Test fun anEditedDeckIsLeftAlone() {
@@ -261,7 +310,7 @@ class DeckTest {
             // the dock with two keys swapped, Main with a key taken off
             val dock = o.dock.toMutableList().also { val t = it[0]; it[0] = it[1]; it[1] = t }
             val edited = o.copy(dock = dock).let { it.remove(it.sections[0].slots[0].id) }
-            val d = Deck.restore(edited.toJson(), h)
+            val d = Deck.restore(edited.oldJson(), h)
             assertEquals(edited.dock, d.dock, "a dock the user changed keeps its order")
             assertEquals(edited.sections[0], d.sections[0], "and so does a Main the user changed")
             assertEquals(edited.sections[3], d.sections[3], "with Main changed, More too stays: Record and Voice Note are still on Main")
@@ -269,7 +318,7 @@ class DeckTest {
         // a More the user changed keeps what it has
         val o = old(RemoteHost.MAC)
         val more = o.sections[3].let { it.copy(slots = it.slots.drop(1)) }
-        val d = Deck.restore(o.copy(sections = o.sections.mapIndexed { i, s -> if (i == 3) more else s }).toJson(), RemoteHost.MAC)
+        val d = Deck.restore(o.copy(sections = o.sections.mapIndexed { i, s -> if (i == 3) more else s }).oldJson(), RemoteHost.MAC)
         assertEquals(more, d.sections[3])
         // a deck already as it ships now: nothing changes
         val now = Deck.standard(RemoteHost.LINUX)

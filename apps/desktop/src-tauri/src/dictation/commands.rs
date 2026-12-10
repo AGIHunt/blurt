@@ -355,21 +355,117 @@ pub fn cloud_summary() -> Value {
     cloud::summary()
 }
 
+/// `region`: "china" or "global", for a service with two addresses (Model Studio): a key works only at its own region's,
+/// so it is tried there and the service saved with it.
 #[tauri::command(async)]
 pub fn cloud_connect(
     app: AppHandle,
     preset: String,
     key: String,
+    region: Option<String>,
     base_url: Option<String>,
 ) -> R<Value> {
+    let svc = cloud::added(&preset, region.as_deref(), base_url.as_deref());
     // test before saving: a wrong key never becomes the one polish uses
-    let test = cloud_check(&app, &preset, &key, base_url.as_deref())?;
+    let test = cloud_check_service(&app, &svc, &key)?;
     if test["ok"] != json!(true) {
         return Ok(test);
     }
-    cloud::connect(&preset, &key, base_url.as_deref(), None)?;
+    cloud::connect_service(svc, Some(&key))?;
     restart_asr();
     Ok(json!({"ok": true, "ms": test["ms"], "summary": cloud::summary()}))
+}
+
+/// A connected service's sheet, Edit… (the Mac's CloudServiceSheet(editing:)): its region, address or name, and a new
+/// key. `test`: only tries what the sheet says, with the saved key when none is typed, and saves nothing. Saving goes to
+/// the same service, so the jobs on it stay (cloud.rs `save_edit`: a new key only when it works). Volcengine Speech:
+/// `app_id`, and its Access Token as the key. The key is never in the answer.
+/// {"ok", "ms"?, "summary"?} or {"ok": false, "code"}: the codes of `cloud_custom_connect` and `cloud_connect_speech`
+#[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
+pub fn cloud_edit(
+    app: AppHandle,
+    id: String,
+    region: Option<String>,
+    base_url: Option<String>,
+    name: Option<String>,
+    app_id: Option<String>,
+    key: String,
+    test: bool,
+) -> R<Value> {
+    use crate::housekeeping as pair;
+    let setup = cloud::setup();
+    let old = setup["services"].as_array().into_iter().flatten().find(|s| s["id"] == json!(id)).cloned().ok_or("no such service")?;
+    let new = cloud::edited(&old, region.as_deref(), base_url.as_deref(), name.as_deref());
+    let typed = key.trim();
+    let saved = cloud::key(&id);
+    let refused = |code: &str| Ok(json!({"ok": false, "code": code}));
+    // the key to try, and whether it is a new one
+    let secret = if old["preset"] == json!(pair::VOLC_SPEECH) {
+        match pair::speech_pair(app_id.as_deref().unwrap_or(""), typed, saved.as_deref()) {
+            Ok(p) => p,
+            Err(code) => return refused(code),
+        }
+    } else {
+        if !cloud::valid_address(&cloud::address(&new).0) {
+            return refused("address");
+        }
+        if let Some(code) = cloud::key_problem(typed, saved.is_some()) {
+            return refused(code);
+        }
+        if typed.is_empty() { saved.clone().unwrap_or_default() } else { typed.to_string() }
+    };
+    let check = || {
+        if old["preset"] == json!(pair::VOLC_SPEECH) {
+            return Ok(Some(pair::check_speech_pair(&app.state::<AppState>().runner(), &secret)));
+        }
+        match cloud::check_model(&setup, &new) {
+            Some(m) => ask(&app, &cloud::request(&new, &m, &secret)).map(Some),
+            None => Ok(None),
+        }
+    };
+    if test {
+        return Ok(check()?.map_or_else(|| json!({"ok": false, "code": "no_model"}), |v| cloud::answer(&v)));
+    }
+    let fresh = (saved.as_deref() != Some(secret.as_str())).then_some(secret.as_str());
+    let mut out = cloud::save_edit(&old, new.clone(), fresh, check, |svc, k| {
+        cloud::connect_service(svc, k)?;
+        restart_asr();
+        Ok(())
+    })?;
+    if out["ok"] == json!(true) {
+        out["summary"] = cloud::summary();
+    }
+    Ok(out)
+}
+
+/// The sheet's second line after Test for a service that also recognises speech (the Mac's checkSpeech): a short clip on
+/// Model Studio's or OpenAI's recogniser, with what the sheet says. {"ok", "ms"} or {"ok": false, "code"}
+#[tauri::command(async)]
+pub fn cloud_edit_speech(app: AppHandle, id: String, region: Option<String>, base_url: Option<String>, key: String) -> R<Value> {
+    let setup = cloud::setup();
+    let old = setup["services"].as_array().into_iter().flatten().find(|s| s["id"] == json!(id)).cloned().ok_or("no such service")?;
+    let svc = cloud::edited(&old, region.as_deref(), base_url.as_deref(), None);
+    let (model_id, model) = match svc["preset"].as_str() {
+        Some("dashscope") => ("qwen3-asr-flash", cloud::dashscope_speech_model()),
+        Some("openai") => ("openai-compatible", None),
+        _ => return Err("not a speech service".into()),
+    };
+    let typed = key.trim();
+    let Some(k) = (if typed.is_empty() { cloud::key(&id) } else { Some(typed.to_string()) }) else {
+        return Ok(json!({"ok": false, "code": "no_key"}));
+    };
+    let body = json!({"key": k, "base_url": cloud::address(&svc).0, "model": model});
+    Ok(cloud::answer(&check_speech(&app.state::<AppState>().runner(), model_id, &body)))
+}
+
+/// `transcribe.py check-cloud`: one small clip to a cloud recogniser; the key on stdin, never on the command line or in a log.
+pub(crate) fn check_speech(runner: &scripts::Runner, model_id: &str, body: &Value) -> Value {
+    let args: Vec<String> = ["check-cloud", "--model-id", model_id].iter().map(|s| s.to_string()).collect();
+    match runner.run("transcribe.py", &args, Some(body.to_string().as_bytes()), Duration::from_secs(45)) {
+        Ok(v) => v,
+        Err(e) => serde_json::from_str::<Value>(e.stdout.lines().last().unwrap_or("")).unwrap_or_else(|_| json!({"ok": false, "code": "error"})),
+    }
 }
 
 #[tauri::command]
@@ -469,12 +565,13 @@ pub fn cloud_custom_connect(
     Ok(json!({"ok": true, "ms": ms, "service": id, "summary": cloud::summary()}))
 }
 
-pub(crate) fn cloud_check(app: &AppHandle, preset: &str, key: &str, base_url: Option<&str>) -> R<Value> {
-    let model = cloud::measured_default(preset, "polish").ok_or("pick a model for this service")?;
-    let mut c = json!({"provider": preset, "model": model, "key": key});
-    if let Some(b) = base_url.filter(|b| !b.trim().is_empty()) {
-        c["base_url"] = json!(b);
-    }
+/// One tiny request to a service, at its own address (its region's).
+pub(crate) fn cloud_check_service(app: &AppHandle, svc: &Value, key: &str) -> R<Value> {
+    let model = cloud::check_model(&cloud::setup(), svc).ok_or("pick a model for this service")?;
+    ask(app, &cloud::request(svc, &model, key))
+}
+
+fn ask(app: &AppHandle, c: &Value) -> R<Value> {
     let runner = app.state::<AppState>().runner();
     server::ensure(&runner, server::POLISH, "polish.py", &[])?;
     if !server::wait_ready(server::POLISH, Duration::from_secs(30)) {
@@ -542,15 +639,34 @@ pub fn dictation_words_edit(op: String, term: String, to: Option<String>) -> R<V
         _ => return Err(format!("unknown op {op}")),
     };
     if changed {
-        let p = vocab_path();
-        if let Some(dir) = p.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        }
-        let tmp = p.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_string_pretty(&d).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &p).map_err(|e| e.to_string())?;
+        save_vocab(&d)?;
     }
     Ok(json!({"changed": changed, "terms": words::listed(&d)}))
+}
+
+fn save_vocab(d: &Value) -> R<()> {
+    let p = vocab_path();
+    if let Some(dir) = p.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let tmp = p.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_string_pretty(d).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &p).map_err(|e| e.to_string())
+}
+
+/// What a voice edit put right (`words::learn`): (what stood there, the name).
+#[cfg_attr(not(dict), allow(dead_code))]
+pub(super) fn learn_words(fixes: &[(String, String)]) -> Vec<(String, super::words::Learned)> {
+    let mut d = vocab_doc();
+    let now = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+    let out: Vec<_> = fixes.iter().filter_map(|(h, f)| Some((f.clone(), super::words::learn(&mut d, h, f, &now)?))).collect();
+    if !out.is_empty() {
+        if let Err(e) = save_vocab(&d) {
+            eprintln!("dictation: words: {e}");
+            return vec![];
+        }
+    }
+    out
 }
 
 /// An app's icon as Windows shows it (the Dictation page's rows; the Mac shows the app's icon there), a PNG data URL, or

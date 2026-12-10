@@ -25,11 +25,12 @@ use windows::Win32::System::Threading::{
     PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, VK_CONTROL, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_RETURN, VK_RMENU, VK_RSHIFT,
-    VK_RWIN, VK_V,
+    GetAsyncKeyState, VK_A, VK_BACK, VK_C, VK_CONTROL, VK_INSERT, VK_LMENU, VK_LSHIFT, VK_LWIN, VK_RETURN, VK_RIGHT,
+    VK_RMENU, VK_RSHIFT, VK_RWIN, VK_V, VK_Z,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
+use super::edit::{Copy, Focus, Press};
 use super::keys_win::send_keys;
 
 const CF_UNICODETEXT: u32 = 13;
@@ -457,9 +458,14 @@ fn held(vk: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY) -> bool {
     unsafe { (GetAsyncKeyState(vk.0 as i32) as u16 & 0x8000) != 0 }
 }
 
-/// Ctrl+V into the window in front. Modifiers the user still holds (Shift, Alt, Win) are let go first — Win+V would
-/// open the clipboard history, Alt+V a menu — and pressed again afterwards so the keyboard stays as they hold it.
+/// Ctrl+V into the window in front.
 pub fn paste_keys() -> bool {
+    send_chord(&[(VK_CONTROL.0, false, false), (VK_V.0, false, false), (VK_V.0, true, false), (VK_CONTROL.0, true, false)])
+}
+
+/// Keys of ours. Modifiers the user still holds (Shift, Alt, Win) are let go first — Win+V would open the clipboard
+/// history, Alt+V a menu — and pressed again afterwards so the keyboard stays as they hold it.
+fn send_chord(chord: &[(u16, bool, bool)]) -> bool {
     let mut keys: Vec<(u16, bool, bool)> = Vec::new();
     let mods = [
         (VK_LSHIFT, false),
@@ -473,12 +479,7 @@ pub fn paste_keys() -> bool {
     for (vk, ext) in &down {
         keys.push((vk.0, true, *ext));
     }
-    keys.extend([
-        (VK_CONTROL.0, false, false),
-        (VK_V.0, false, false),
-        (VK_V.0, true, false),
-        (VK_CONTROL.0, true, false),
-    ]);
+    keys.extend(chord);
     for (vk, ext) in &down {
         keys.push((vk.0, false, *ext));
     }
@@ -762,4 +763,209 @@ pub fn running_exes() -> Vec<String> {
     }
     pids.truncate(got as usize / 4);
     pids.into_iter().filter(|&p| p > 4).filter_map(exe_name).collect()
+}
+
+// ------------------------------------------------------------------ voice edit (docs/design/voice-edit.md)
+
+/// A voice edit's keys.
+pub fn press(p: Press) -> bool {
+    let ctrl = |k: u16, ext: bool| send_chord(&[(VK_CONTROL.0, false, false), (k, false, ext), (k, true, ext), (VK_CONTROL.0, true, false)]);
+    match p {
+        Press::Copy(Copy::CtrlC) => ctrl(VK_C.0, false),
+        Press::Copy(Copy::CtrlInsert) => ctrl(VK_INSERT.0, true),
+        Press::SelectAll => ctrl(VK_A.0, false),
+        Press::Undo => ctrl(VK_Z.0, false),
+        Press::Right => send_chord(&[(VK_RIGHT.0, false, true), (VK_RIGHT.0, true, true)]),
+        Press::Back(n) => send_chord(&[(VK_BACK.0, false, false), (VK_BACK.0, true, false)].repeat(n)),
+    }
+}
+
+/// What a copy key put on the clipboard within 0.35 s; None: nothing (nothing was selected).
+pub fn copied(how: Copy) -> Option<String> {
+    let was = sequence();
+    if !press(Press::Copy(how)) {
+        return None;
+    }
+    let until = std::time::Instant::now() + Duration::from_millis(350);
+    while sequence() == was {
+        if std::time::Instant::now() > until {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    // an app empties the clipboard first and fills it a moment later
+    (0..8).find_map(|_| {
+        std::thread::sleep(Duration::from_millis(20));
+        clipboard_text()
+    })
+}
+
+fn clipboard_text() -> Option<String> {
+    if !open_clipboard() {
+        return None;
+    }
+    unsafe {
+        let text = GetClipboardData(CF_UNICODETEXT).ok().and_then(|h| {
+            let g = HGLOBAL(h.0);
+            let p = GlobalLock(g) as *const u16;
+            if p.is_null() {
+                return None;
+            }
+            let u = std::slice::from_raw_parts(p, GlobalSize(g) / 2);
+            let t = String::from_utf16_lossy(&u[..u.iter().position(|c| *c == 0).unwrap_or(u.len())]);
+            let _ = GlobalUnlock(g);
+            Some(t)
+        });
+        let _ = CloseClipboard();
+        text.filter(|t| !t.is_empty())
+    }
+}
+
+/// The window in front, to tell that it is still the same one.
+pub fn front_key() -> String {
+    front().map(|f| format!("{}:{}", f.pid, f.hwnd)).unwrap_or_default()
+}
+
+/// The window in front is a console: one that a program opened itself is that program's window (python.exe, ssh.exe), not a
+/// terminal's by name.
+pub fn is_console() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::GetClassNameW;
+    let mut buf = [0u16; 64];
+    let n = unsafe { GetClassNameW(GetForegroundWindow(), &mut buf) };
+    let class = String::from_utf16_lossy(&buf[..n.max(0) as usize]);
+    ["ConsoleWindowClass", "PseudoConsoleWindow", "CASCADIA_HOSTING_WINDOW_CLASS", "mintty", "PuTTY", "VirtualConsoleClass"].contains(&class.as_str())
+}
+
+/// Every key and click into the app in front is heard (`keys_win`): not while one of Blurt's own windows has the keyboard, nor into
+/// an app that runs as administrator.
+pub fn hears_keys() -> bool {
+    front().is_some_and(|f| f.pid != std::process::id() && !blocks_input(f.pid)) && super::keys_win::hears_clicks()
+}
+
+/// The focus is the window in front's own (Linux: not one left standing by an app without accessibility).
+pub fn focus_live() -> bool {
+    true
+}
+
+/// Nothing to let go of (Linux: the RemoteDesktop session held for the paste).
+pub fn let_go() {}
+
+/// Dictation's Ctrl+V lands in this terminal, for one whose screen can't be read: the others (mintty, PuTTY, Alacritty) paste with
+/// other keys.
+pub fn terminal_pastes(exe: &str) -> bool {
+    ["windowsterminal", "wt", "openconsole", "conhost", "cmd", "powershell", "pwsh"].contains(&super::apps::stem(exe).as_str())
+}
+
+/// What a terminal shows now.
+pub fn screen_text() -> Option<String> {
+    use windows::Win32::UI::Accessibility::*;
+    let a = automation()?;
+    unsafe {
+        let e = a.GetFocusedElement().ok()?;
+        let tp: IUIAutomationTextPattern = e.GetCurrentPatternAs(UIA_TextPatternId).ok()?;
+        let r = tp.GetVisibleRanges().ok()?;
+        let parts: Vec<String> =
+            (0..r.Length().ok()?).filter_map(|i| r.GetElement(i).ok()?.GetText(FIELD_MAX).ok().map(|t| t.to_string())).collect();
+        (!parts.is_empty()).then(|| parts.concat())
+    }
+}
+
+/// The focus as a voice edit needs it.
+pub fn edit_focus_read() -> Focus {
+    let Some(f) = focus_read(true) else { return Focus::Closed };
+    if f.password || f.editable == Some(false) {
+        return Focus::Closed;
+    }
+    let (read_only, has_text) = text_kind();
+    match f.field {
+        // a document that doesn't say whether it can be written (a page in a browser reads as text too) must say so in its text
+        Some(fd) if fd.cursor_known && (f.editable == Some(true) || read_only == Some(false)) => {
+            Focus::Field { text: fd.text, sel_start: fd.sel_start, sel_len: fd.sel_len }
+        }
+        _ if f.editable.is_none() && read_only == Some(true) => Focus::Closed,
+        Some(_) => Focus::Hidden { all: true },
+        // it has text that wasn't read: a long document
+        None => Focus::Hidden { all: !has_text },
+    }
+}
+
+/// The focused element's text: read-only at the cursor (its value, else its text's own attribute; None: it doesn't say), and whether
+/// it has a text to read at all.
+fn text_kind() -> (Option<bool>, bool) {
+    use windows::Win32::UI::Accessibility::*;
+    let Some(a) = automation() else { return (None, false) };
+    unsafe {
+        let Ok(e) = a.GetFocusedElement() else { return (None, false) };
+        let value: Option<bool> = e
+            .GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId)
+            .ok()
+            .and_then(|v| v.CurrentIsReadOnly().ok())
+            .map(|r| r.as_bool());
+        let Ok(tp) = e.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId) else { return (value, false) };
+        let of = |r: IUIAutomationTextRange| r.GetAttributeValue(UIA_IsReadOnlyAttributeId).ok().and_then(|v| bool::try_from(&v).ok());
+        let said = || {
+            let at_cursor = tp.GetSelection().ok().and_then(|s| s.GetElement(0).ok()).and_then(of);
+            at_cursor.or_else(|| tp.DocumentRange().ok().and_then(of))
+        };
+        (value.or_else(said), true)
+    }
+}
+
+/// Select `len` UTF-16 units from `start` in the focused field, which reads `text`: `select_range` for a voice edit, where the same
+/// words may be there twice. What is before it must read the same too, and the field must then say that this is selected.
+pub fn select_span(text: &str, start: usize, len: usize) -> bool {
+    use super::edit_target::slice;
+    let (Some(before), Some(span)) = (slice(text, 0, start), slice(text, start, start + len)) else { return false };
+    let by_message = || {
+        let h = edit_focus(front().map_or(0, |f| f.pid))?;
+        (edit_read(h)?.text == text).then(|| send_msg(h, EM_SETSEL, start, (start + len) as isize))?
+    };
+    if !select_by_pattern(before, span) && by_message().is_none() {
+        return false;
+    }
+    let until = std::time::Instant::now() + Duration::from_millis(400);
+    loop {
+        match focus_read(true).and_then(|f| f.field) {
+            Some(f) if f.cursor_known && f.text == text && f.sel_start == start && f.sel_len == len => return true,
+            _ if std::time::Instant::now() > until => return false,
+            _ => std::thread::sleep(Duration::from_millis(20)),
+        }
+    }
+}
+
+/// The span after `before`, through the field's TextPattern. Fields count its characters their own way (an emoji as one or two, a line
+/// break too): each way is tried, and only the one that reads exactly these two texts is taken.
+fn select_by_pattern(before: &str, span: &str) -> bool {
+    use unicode_segmentation::UnicodeSegmentation;
+    use windows::Win32::UI::Accessibility::*;
+    let Some(a) = automation() else { return false };
+    let ways: [fn(&str) -> usize; 3] = [super::edit_target::units, |s| s.chars().count(), |s| s.graphemes(true).count()];
+    let mut tried = vec![];
+    unsafe {
+        let range = |skip: usize, take: usize| -> Option<IUIAutomationTextRange> {
+            let e = a.GetFocusedElement().ok()?;
+            if e.CurrentIsPassword().ok()?.as_bool() {
+                return None;
+            }
+            let doc = e.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId).ok()?.DocumentRange().ok()?;
+            let r = doc.Clone().ok()?;
+            r.MoveEndpointByRange(TextPatternRangeEndpoint_End, &doc, TextPatternRangeEndpoint_Start).ok()?;
+            r.MoveEndpointByUnit(TextPatternRangeEndpoint_End, TextUnit_Character, (skip + take) as i32).ok()?;
+            r.MoveEndpointByUnit(TextPatternRangeEndpoint_Start, TextUnit_Character, skip as i32).ok()?;
+            let pre = doc.Clone().ok()?;
+            pre.MoveEndpointByRange(TextPatternRangeEndpoint_End, &r, TextPatternRangeEndpoint_Start).ok()?;
+            (r.GetText(FIELD_MAX).ok()?.to_string() == span && pre.GetText(FIELD_MAX).ok()?.to_string() == before).then_some(r)
+        };
+        for way in ways {
+            let n = (way(before), way(span));
+            if tried.contains(&n) {
+                continue;
+            }
+            tried.push(n);
+            if let Some(r) = range(n.0, n.1) {
+                return r.Select().is_ok();
+            }
+        }
+    }
+    false
 }
