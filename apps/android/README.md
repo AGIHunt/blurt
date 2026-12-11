@@ -40,7 +40,7 @@ config.
 3. Both show the same six digits; say yes on the computer.
 
 From then on the phone connects by itself whenever the app opens, on the same network, or from anywhere through the public connection service or your own relay
-(Settings → Remote Control → Relay Address on the computer). Several computers: Settings → Add Computer on the phone; hold the settings button on the
+(Remote Control → Options → Relay Address on the computer). Several computers: Settings → Add Computer on the phone; hold the settings button on the
 main screen to switch.
 
 No camera, or the code won't read: copy the pairing link shown under the code on the computer and paste it into the field under the camera.
