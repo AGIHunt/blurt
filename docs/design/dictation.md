@@ -1359,6 +1359,8 @@ already said most of it (`draft` in the request: the pieces' text and the last i
 | structuring, the same 60 | 647 / 1587 / 2124 ms | 109 / 211 / 915 ms |
 | a window heard again, 50: p50 / p90 / max | 766 / 1213 / 1539 ms | 579 / 739 / 1139 ms |
 | the app, stop → text, 23 takes of 4–122 s: p50 / p90 / max | 470 / 1114 / 1195 ms | 369 / 514 / 705 ms |
+| the same on the merged build, the old and the new taking turns while iOS simulator tests of another project ran: p50 / p90 / max | 613 / 1244 / 1478 ms | 656 / 1044 / 1564 ms |
+| the merged build again, once those had ended | — | 375 / 556 / 652 ms |
 
 The words: recognition identical in 50 of 50; Light in 55 of 60 and structuring in 59 of 60, the others a word or a comma
 apart (a pass over several tokens rounds differently from one over one). mlx-lm's sliding-window cache can't give tokens
