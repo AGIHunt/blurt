@@ -107,6 +107,6 @@ OpenCode、WorkBuddy。之后在 Agent 里说“开始 Blurt”，或者让它�
 
 ## 交流群
 
-使用问题、反馈和新版本消息都在微信群“口喷鸡狂喷群”。在微信公众号“AGI Hunt”回复“口喷”即可进群。Bug 和建议也可以提 [GitHub Issue](https://github.com/AGIHunt/blurt/issues)。
+使用问题、反馈和新版本消息都在微信群“Blurt 用户群”。在微信公众号“AGI Hunt”回复“blurt”即可进群。Bug 和建议也可以提 [GitHub Issue](https://github.com/AGIHunt/blurt/issues)。
 
 <p align="center"><sub>MIT · <a href="https://github.com/AGIHunt">AGI Hunt</a> 出品</sub></p>

@@ -51,8 +51,8 @@ How Apple and Figma do it:
 - **The app is Blurt in every language** (founder, 2026-12-11). Its old Chinese name, 口喷鸡, is gone: readers found 口喷 vulgar, and one put
   off trying the app because the name made it look careless. One space between Blurt and the Chinese next to it, none before punctuation or a
   quote mark: 打开 Blurt 后重试，在 Blurt“设置”中. Peep, the chick, stays. `tools/copy-check.py` and `tests/test_ui_copy.py` fail on the old
-  name; it stays only in records of the past (measurements, release notes, old/new tables) and, until the founder renames them, as the name of
-  the WeChat group and the word that gets you in.
+  name; it stays only in records of the past (measurements, release notes, old/new tables). The WeChat group is Blurt 用户群; the account lets people
+  in on blurt, and still on the old word, which is not written anywhere.
 - **No product name inside status or error text.** 未经测试, not 未经 Blurt 测试.
 - **Never:** 这台 Mac (use 本机, or leave it out); counts phrased as 有 5 个 (write 已下载 5 个); fillers (好了, 换上, 认得, 都会, 再加, 随手,
   递给, 就出字); anthropomorphic lines about the system; 一键, 赋能, 丝滑, seamless, supercharge, unleash, magic.
