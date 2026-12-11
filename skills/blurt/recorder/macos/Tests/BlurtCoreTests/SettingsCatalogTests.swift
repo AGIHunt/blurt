@@ -308,7 +308,8 @@ final class SettingsCatalogTests: XCTestCase {
                 if kind == "SettingsGroup" { groups[id, default: 0] += 1 } else { rows[id, default: 0] += 1 }
             }
             for m in anchors.matches(in: code, range: NSRange(code.startIndex..., in: code)) {
-                for id in code[Range(m.range(at: 1), in: code)!].split(separator: ",").map({ $0.trimmingCharacters(in: CharacterSet(charactersIn: " \"")) }) {
+                for arg in code[Range(m.range(at: 1), in: code)!].split(separator: ",") where arg.contains("\"") {
+                    let id = arg.trimmingCharacters(in: CharacterSet(charactersIn: " \""))
                     XCTAssertEqual(SettingsCatalog.place(of: id)?.tab, .main, "\(id) is anchored on a page's own tab")
                     if SettingsCatalog.section(id) != nil { groups[id, default: 0] += 1 } else { rows[id, default: 0] += 1 }
                 }

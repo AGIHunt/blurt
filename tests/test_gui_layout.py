@@ -3,7 +3,8 @@ isolated copy of the app and asks its `layoutcheck` hook (BlurtApp/System/Layout
 lies outside its window, under the traffic lights, on top of another control, or truncated — in English and Chinese, and
 at each resizable window's minimum size. Any problem fails the test, with the screen, window and element named.
 
-Settings panes are also held to one grid (`settingsgrid`, SettingsKit's SettingsGrid; system.md §3.4): every box shares
+The settings' pages and the features' Options tabs are also held to one grid (`settingsgrid`, SettingsKit's SettingsGrid;
+system.md §3.4): every box shares
 one left and one right edge, every row's text starts at the box's inset (or at one icon gutter after it), headings, lead
 lines and footnotes start at that same text column, every trailing control, value, size and keycap ends at the box's
 inset on the right, and every pane's first thing starts at the same height.
@@ -40,10 +41,10 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "skills" / "blurt" / "scripts"
 MACOS = ROOT / "skills" / "blurt" / "recorder" / "macos"
 BUNDLE_ID = "dev.blurt.recorder.layouttest"
-SETTINGS_PANES = ["general", "dictation", "cards", "screentext", "recording", "projects", "remote", "speech", "shortcuts", "agents",
-                  "privacy", "storage"]
+# Settings' own pages, then the features' Options tabs (SettingsCatalog.panes): `settings <id>` goes to either
+SETTINGS_PANES = ["general", "speech", "shortcuts", "recording", "agents", "privacy", "storage", "dictation", "cards", "screentext", "remote"]
 ONBOARDING_STEPS = 4
-MAIN_SCOPES = ["home", "dictation", "cards", "phone", "inbox", "progress", "unassigned", "all"]
+MAIN_SCOPES = ["home", "dictation", "cards", "screen_text", "phone", "inbox", "progress", "unassigned", "all"]
 EMPTY_STATES = ["first", "inbox_zero", "project", "no_results", "no_index", "failed", "missing", "scanning", "discarded"]
 
 
@@ -207,7 +208,11 @@ def screens(app: App) -> list[tuple[str, str, list[tuple[str, str]]]]:
     s.append(("settings", "settings search", [("wp6", "settingssearch dictation")]))
     s.append(("settings", "settings search cleared", [("wp6", "settingssearch")]))
     for sc in MAIN_SCOPES:
-        s.append(("main", f"main {sc}", [("wp6", f"main {sc}")]))
+        # (a feature's page is left on its Options tab by the settings above: its own tab here)
+        s.append(("main", f"main {sc}", [("wp6", f"main {sc}"), ("wp6", "settingstab main")]))
+    # Home with a feature off (one card fewer, the line that says so), and before anything was used (what each does)
+    s.append(("main", "main home, one off", [("wp6", "main home"), ("shell", "capability recording off")]))
+    s.append(("main", "main home, first use", [("shell", "capability recording on"), ("shell", "home used none")]))
     s.append(("main", "main selection", [("wp6", "main all"), ("wp6", "mainsel 0")]))
     s.append(("main", "main job", [("wp6", "main inbox"), ("wp6", "mainfakejob process")]))
     s.append(("main", "main job done", [("wp6", "mainfakejob clear")]))
@@ -245,7 +250,7 @@ def screens(app: App) -> list[tuple[str, str, list[tuple[str, str]]]]:
 
 
 # SettingsKit's grid (SettingsMetrics): the box inset, the icon gutter (slot + gap) and the first thing's height
-GRID_INSET, GRID_ICON, GRID_FIRST, GRID_TOL = 12.0, 28.0, 26.0, 1.5
+GRID_INSET, GRID_ICON, GRID_FIRST, GRID_TOL = 12.0, 28.0, 14.0, 1.5
 
 
 def grid_problems(app: "App", pane: str) -> list[dict]:
@@ -280,8 +285,9 @@ def grid_problems(app: "App", pane: str) -> list[dict]:
 
 
 MIN_SIZE_SCREENS = {"settings general", "settings dictation", "settings speech", "settings shortcuts", "settings agents",
-                    "settings privacy", "settings storage", "main inbox", "main all", "main dictation", "main selection",
-                    "main empty first", "sessions window"}
+                    "settings privacy", "settings storage", "settings recording", "settings cards", "settings screentext", "settings remote",
+                    "settings search", "main home", "main home, one off", "main home, first use", "main cards", "main screen_text", "main phone",
+                    "main inbox", "main all", "main dictation", "main selection", "main empty first", "sessions window"}
 
 
 def run_lint(app: App, only: set[str] | None = None, verbose: bool = True) -> list[dict]:

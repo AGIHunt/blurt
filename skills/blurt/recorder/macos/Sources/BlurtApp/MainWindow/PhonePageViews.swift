@@ -39,7 +39,7 @@ struct PhonePageView: View {
                 controllers
                 app
             }
-            .settingAnchor("remote.devices")
+            .settingAnchor("remote.devices", wash: .section)
             PhoneSection(T("phone.section.computers")) { computers }
             if !log.isEmpty { PhoneSection(T("phone.log")) { connections } }
             // what to try, closed at the page's foot (Settings' Advanced): one line until it's wanted

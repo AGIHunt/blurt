@@ -550,8 +550,6 @@
 "dictation.words.info.added" = "添加时间";
 "dictation.style.default" = "风格";
 "dictation.style.by_app.detail" = "聊天、代码、邮件和笔记可分别设置风格。";
-"dictation.history.saved" = "听写历史";
-"dictation.history.saved.detail" = "保存每次听写润色前后的文字。";
 
 /* takes in flight (DictationTakes.swift): cancel, the limit, no model, failures, notices, tips */
 "dictation.style.toast.structured.first" = "%@已开启，要点会整理成列表 · 再双击 ⇧ 关闭";

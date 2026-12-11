@@ -550,8 +550,6 @@
 "dictation.words.info.added" = "Added";
 "dictation.style.default" = "Style";
 "dictation.style.by_app.detail" = "Chat, code, mail and notes can each have their own.";
-"dictation.history.saved" = "History";
-"dictation.history.saved.detail" = "Every dictation, before and after polish.";
 
 /* takes in flight (DictationTakes.swift): cancel, the limit, no model, failures, notices, tips */
 "dictation.style.toast.structured.first" = "%@ is on: points become a list · double-tap ⇧ to turn off";

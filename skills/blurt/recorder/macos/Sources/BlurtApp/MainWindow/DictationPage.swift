@@ -763,63 +763,64 @@ struct DictationPageHeader: View {
     }
 }
 
-/// The system's segmented control with a neutral selected segment (raised white in light mode, a lighter grey in dark),
-/// not the accent fill: a view switch is not a primary action, and the list's mint wash stays the one coloured
-/// selection on the page (system.md §1, §3.3). Text on it stays the label colour, never white on mint. Every segment
-/// is as wide as the widest, so the control is the same shape in both languages.
-struct NeutralSegments<V: Hashable>: NSViewRepresentable {
+/// A segmented control with a neutral selected segment: a quiet track, the selected segment raised in white (a lighter
+/// grey in dark), the same in a key window and behind another one. Drawn here: the system's fills the selected segment
+/// with the accent in a key window whatever bezel colour it is given (macOS 27), and a view switch is not a primary action
+/// (system.md §1, §3.3: the page's one coloured mark is the list's selection). Every segment is as wide as the widest, so
+/// the control is the same shape in both languages.
+struct NeutralSegments<V: Hashable>: View {
     let items: [(value: V, title: String)]
     @Binding var selection: V
     var small = false
     var label: String
     /// a segment that can't be picked now (the detail's views while a correction is being edited)
     var enabled = true
+    @State private var hovered: V?
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    final class Coordinator: NSObject {
-        var pick: ((Int) -> Void)?
-        @objc func changed(_ c: NSSegmentedControl) { pick?(c.selectedSegment) }
+    private var width: CGFloat {
+        let font = NSFont.systemFont(ofSize: small ? 11 : 13, weight: .medium)
+        let widest = items.map { ($0.title as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        // four of them (Dictation with the Lab on) still fit the list's narrowest column, with the command beside them
+        let tight = small || items.count > 3
+        return ceil(max(widest + (tight ? 18 : 24), tight ? 56 : 68))
     }
-    func makeCoordinator() -> Coordinator { Coordinator() }
 
-    static var selectedFill: NSColor {
-        NSColor(name: nil) { ap in
-            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 0.42, alpha: 1) : NSColor.white
+    var body: some View {
+        let h: CGFloat = small ? 20 : 26, r: CGFloat = small ? 5 : 7
+        HStack(spacing: 0) {
+            ForEach(items, id: \.value) { i in
+                let on = i.value == selection
+                Button { selection = i.value } label: {
+                    Text(i.title).font(.system(size: small ? 11 : 13, weight: on ? .medium : .regular)).lineLimit(1)
+                        .foregroundStyle(on || hovered == i.value ? .primary : .secondary)
+                        .frame(width: width, height: h)
+                        .background {
+                            if on {
+                                RoundedRectangle(cornerRadius: r - 2, style: .continuous)
+                                    .fill(scheme == .dark ? Color(white: 0.4) : Color.white)
+                                    .shadow(color: .black.opacity(scheme == .dark ? 0.3 : 0.16), radius: 1, y: 0.5)
+                                    .padding(2)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { inside in
+                    if inside { hovered = i.value } else if hovered == i.value { hovered = nil }
+                }
+                .accessibilityLabel(i.title)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
         }
-    }
-
-    func makeNSView(context: Context) -> NSSegmentedControl {
-        let c = NSSegmentedControl(labels: [], trackingMode: .selectOne, target: context.coordinator,
-                                   action: #selector(Coordinator.changed(_:)))
-        c.controlSize = small ? .small : .regular
-        c.font = .systemFont(ofSize: NSFont.systemFontSize(for: c.controlSize))
-        c.selectedSegmentBezelColor = Self.selectedFill
-        c.setContentHuggingPriority(.required, for: .horizontal)
-        c.setContentCompressionResistancePriority(.required, for: .horizontal)
-        return c
-    }
-
-    func updateNSView(_ c: NSSegmentedControl, context: Context) {
-        let items = self.items, sel = $selection
-        context.coordinator.pick = { i in if items.indices.contains(i) { sel.wrappedValue = items[i].value } }
-        let titles = items.map(\.title)
-        if c.segmentCount != titles.count || titles.indices.contains(where: { c.label(forSegment: $0) != titles[$0] }) {
-            c.segmentCount = titles.count
-            let font = c.font ?? .systemFont(ofSize: NSFont.systemFontSize)
-            let widest = titles.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-            // four of them (Dictation with the Lab on) still fit the list's narrowest column, with the command beside them
-            let tight = small || titles.count > 3
-            let w = ceil(max(widest + (tight ? 18 : 24), tight ? 56 : 72))
-            for (i, t) in titles.enumerated() { c.setLabel(t, forSegment: i); c.setWidth(w, forSegment: i) }
-            c.invalidateIntrinsicContentSize()
-        }
-        c.selectedSegment = items.firstIndex { $0.value == selection } ?? -1
-        if c.isEnabled != enabled { c.isEnabled = enabled }
-        c.setAccessibilityLabel(label)
-    }
-
-    @available(macOS 13.0, *)
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
-        nsView.intrinsicContentSize
+        .background(RoundedRectangle(cornerRadius: r, style: .continuous).fill(Color.primary.opacity(scheme == .dark ? 0.1 : 0.07)))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: selection)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.5)
+        .fixedSize()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
     }
 }
 
@@ -831,6 +832,8 @@ struct DictationPageList: View {
     var body: some View {
         VStack(spacing: 0) {
             DictationPageHeader(m: m, lab: lab, words: words)
+                // the options are on one ground with their tabs, as on the other features' pages
+                .background(m.tab == .options ? SettingsMetrics.ground : .clear)
             switch m.tab {
             case .lab: LabListView(lab: lab)
             case .words: DictationWordsList(w: words)

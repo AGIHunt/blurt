@@ -136,10 +136,10 @@ enum SettingsMetrics {
     static let boxStroke = Color.clear
     static let topFade: CGFloat = 10            // under the titlebar: rows scrolled up fade out instead of being cut
     static let bottomFade: CGFloat = 18
-    /// Where every page's first thing starts under the toolbar — a lead line, a notice, a heading or a box alike: clear
-    /// of the toolbar's own fade, so nothing is washed out at rest. Each group adds its gap above itself, so the page
-    /// pads the rest.
-    static let firstTop: CGFloat = 26
+    /// Where every page's first thing starts under the page's title (or its tabs) — a lead line, a notice, a heading or a
+    /// box alike: clear of the fade there, so nothing is washed out at rest. Each group adds its gap above itself, so the
+    /// page pads the rest.
+    static let firstTop: CGFloat = 14
     static var pageTop: CGFloat { firstTop - groupGap }
     /// a list of even rows: one height for a one-line row and a row with a description line
     static let evenRow: CGFloat = 46

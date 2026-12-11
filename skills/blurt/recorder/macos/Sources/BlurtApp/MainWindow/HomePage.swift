@@ -108,6 +108,8 @@ struct HomeCard: Equatable, Identifiable {
     /// connected, a download runs, items wait), or the one thing standing in its way (attention ink)
     var tone = Tone.what
     var text = ""
+    /// a second fact, after the first or under it where the card is narrow ("8 new" · "2 to verify")
+    var more: String?
     /// the count of new items, in the mint pill before the words (system.md §3.3: the one "new" mark)
     var pill: Int?
     /// the one button under the words, and what it does (HomeModel.fix)
@@ -281,11 +283,14 @@ final class HomeModel: ObservableObject {
     /// The shown keys that don't work (taken by another app or another Blurt, a macOS shortcut, set twice): the
     /// card says so with the way to Settings → Shortcuts.
     private func conflict(_ actions: [HotAction], into r: inout HomeCard) {
-        let bad = actions.filter { Hotkeys.shared.state($0).isConflict }
+        // (screenshots beside the user's own Blurt, which holds the real keys: as if this one were alone)
+        let bad = HotkeySettings.solo ? [] : actions.filter { Hotkeys.shared.state($0).isConflict }
         guard let first = bad.first else { return }
         let labels = bad.map { hk($0) }.filter { !$0.isEmpty }
         guard !labels.isEmpty else { return }
         r.tone = .trouble
+        r.pill = nil
+        r.more = nil
         // (a card shows two keys at most: "⌥A and ⌥V")
         r.text = labels.count == 1 ? T("home.keys.taken", labels[0])
             : T("home.keys.taken_many", labels.dropFirst().reduce(labels[0]) { T("home.keys.and", $0, $1) })
@@ -372,7 +377,9 @@ final class HomeModel: ObservableObject {
             if n.new > 0 || n.toVerify > 0 {
                 r.tone = .note
                 r.pill = n.new > 0 ? n.new : nil
-                r.text = ((n.new > 0 ? [T("home.waiting.new")] : []) + (n.toVerify > 0 ? [T("main.inbox.verify", n.toVerify)] : [])).joined(separator: " · ")
+                let parts = (n.new > 0 ? [T("home.waiting.new")] : []) + (n.toVerify > 0 ? [T("main.inbox.verify", n.toVerify)] : [])
+                r.text = parts[0]
+                r.more = parts.count > 1 ? parts[1] : nil
             }
             if agentReady == false, used.contains(.recording) {
                 // no agent CLI to organize in the background: the way to set one up, quietly (recording itself works); the
@@ -772,7 +779,7 @@ final class HomeModel: ObservableObject {
     var state: [String: Any] {
         ["event": "home_state",
          "cards": cards.map { r -> [String: Any] in
-             ["id": r.id, "tone": r.tone.rawValue, "text": r.text, "pill": r.pill ?? NSNull(), "fix": r.fix ?? NSNull(), "fix_kind": r.fixKind ?? NSNull(),
+             ["id": r.id, "tone": r.tone.rawValue, "text": [r.text, r.more].compactMap { $0 }.joined(separator: " · "), "pill": r.pill ?? NSNull(), "fix": r.fix ?? NSNull(), "fix_kind": r.fixKind ?? NSNull(),
               "keys": r.keys.map { $0.caps.joined() + ($0.dim ? "?" : "") }]
          },
          "off": off.map(\.rawValue), "columns": columns,

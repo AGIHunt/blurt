@@ -132,18 +132,18 @@ struct HomeCardView: View {
                 .padding(.top, 9)
             // (a key that doesn't work is named in the words under it, not shown as if it did)
             if !card.keys.isEmpty, card.tone != .trouble {
-                HStack(spacing: 6) {
-                    ForEach(Array(card.keys.enumerated()), id: \.offset) { _, k in
-                        KeyCaps(k.caps, size: 11).opacity(k.dim ? 0.4 : 1)
-                            .help(k.tip)
-                            .accessibilityLabel(k.caps.joined(separator: " ") + ", " + k.tip)
-                    }
+                // two keys side by side; longer ones (⌥⇧A, the keys before 1.0.5, or the user's own) one under the other
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { keycaps }
+                    VStack(alignment: .leading, spacing: 5) { keycaps }
                 }
                 .padding(.top, 7)
             }
             if !card.text.isEmpty || card.pill != nil { words.padding(.top, 7) }
             if let f = card.fix {
-                Button(f) { m.fix(c) }
+                // (a size never parts from its unit at the end of a line: "· 2.5 GB")
+                Button(f.replacingOccurrences(of: #" (?=[0-9.]+ [KMG]B)"#, with: "\u{a0}", options: .regularExpression)
+                        .replacingOccurrences(of: #" (?=[KMG]B)"#, with: "\u{a0}", options: .regularExpression)) { m.fix(c) }
                     .buttonStyle(HomeLinkStyle())
                     .multilineTextAlignment(.leading)
                     .font(.system(size: SettingsMetrics.detailSize))
@@ -171,10 +171,27 @@ struct HomeCardView: View {
         .accessibilityAction { m.open(c) }
     }
 
-    private var words: some View {
+    private var keycaps: some View {
+        ForEach(Array(card.keys.enumerated()), id: \.offset) { _, k in
+            KeyCaps(k.caps, size: 11).fixedSize().opacity(k.dim ? 0.4 : 1)
+                .help(k.tip)
+                .accessibilityLabel(k.caps.joined(separator: " ") + ", " + k.tip)
+        }
+    }
+
+    @ViewBuilder private var words: some View {
+        if let more = card.more {
+            ViewThatFits(in: .horizontal) {
+                fact(card.text + " · " + more, pill: card.pill).fixedSize()
+                VStack(alignment: .leading, spacing: 3) { fact(card.text, pill: card.pill); fact(more, pill: nil) }
+            }
+        } else { fact(card.text, pill: card.pill) }
+    }
+
+    private func fact(_ text: String, pill: Int?) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
-            if let n = card.pill { NewPill(count: n) }
-            Text(card.text).font(.system(size: SettingsMetrics.detailSize))
+            if let n = pill { NewPill(count: n) }
+            Text(text).font(.system(size: SettingsMetrics.detailSize))
                 .foregroundStyle(card.tone == .trouble ? AnyShapeStyle(Color.brandAttnInk) : AnyShapeStyle(.secondary))
                 .fixedSize(horizontal: false, vertical: true)
                 .help(card.tip ?? "")

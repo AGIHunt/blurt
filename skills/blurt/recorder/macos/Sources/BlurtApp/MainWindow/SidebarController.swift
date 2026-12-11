@@ -123,6 +123,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         outline.dataSource = self
         outline.delegate = self
         outline.backgroundColor = .clear
+        outline.selectionHighlightStyle = .none         // the rows draw it (BrandSourceRowView)
         outline.setAccessibilityLabel(T("main.sidebar.label"))
         outline.menu = NSMenu()
         outline.menu?.delegate = self
@@ -145,6 +146,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         foot.indentationPerLevel = 0
         foot.autoresizesOutlineColumn = false
         foot.backgroundColor = .clear
+        foot.selectionHighlightStyle = .none
         foot.dataSource = self
         foot.delegate = self
         foot.target = self
@@ -392,7 +394,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 
     /// The brand selection (a rounded tint, text stays `labelColor`), not the source list's accent-coloured one.
     func outlineView(_ o: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
-        BrandRowView()
+        BrandSourceRowView()
     }
 
     func outlineViewSelectionDidChange(_ notification: Notification) {

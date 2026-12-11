@@ -183,15 +183,20 @@ struct FlashLanding: ViewModifier {
 
 /// Something on a feature's own page that search and links land on (catalogue ids): the wash behind it when they do.
 struct SettingAnchor: ViewModifier {
+    /// the wash's reach: a line's control has its own padding; a section's starts under the gap above its heading
+    enum Wash { case control, section }
     let ids: [String]
+    var wash = Wash.control
     @ObservedObject private var flash = SettingsFlash.shared
     func body(content: Content) -> some View {
         content
-            .background(FlashWash(on: flash.row.map(ids.contains) ?? false))
+            .background(FlashWash(on: flash.row.map(ids.contains) ?? false)
+                .padding(.horizontal, wash == .control ? 10 : 0)
+                .padding(.top, wash == .section ? SettingsMetrics.groupGap - 8 : 0).padding(.bottom, wash == .section ? -6 : 0))
             .id(ids.first ?? "")
     }
 }
 
 extension View {
-    func settingAnchor(_ ids: String...) -> some View { modifier(SettingAnchor(ids: ids)) }
+    func settingAnchor(_ ids: String..., wash: SettingAnchor.Wash = .control) -> some View { modifier(SettingAnchor(ids: ids, wash: wash)) }
 }
