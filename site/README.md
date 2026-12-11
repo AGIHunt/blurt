@@ -109,7 +109,7 @@ on hover; no other gradient on the page. Text set straight on the wallpaper uses
   `https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg`. `scripts/release-mac.sh` writes the disk image
   twice, `Blurt-$VERSION.dmg` and `Blurt.dmg`: attach both to every release. **The link works only once the v1.0.0
   release is published.**
-- **Film**: the v1 film (1:42) with its poster (`assets/poster-v1.jpg`, the title card: Peep in the notch) and chapter
+- **Film**: the v1.2 film (2:02) with its poster (`assets/poster-v1.jpg`, the title card: Peep in the notch) and chapter
   links that open the film at that time. Chapter times are the beat starts in `blurt-media/film/v3/src/timeline.json`,
   rounded up to 0.1 s; `python3 build_pages9.py film` re-encodes the web copy and rewrites them.
 - **Speed**: talk for a minute, stop, until it's done: Blurt 0.39 s (own test on an Apple M5 Max with the local model, median of 3 takes, both said under the chart) next to Wispr Flow about 1.5 s and Typeless about 3.0 s (VoiceDash, a competing
@@ -142,7 +142,7 @@ desktop and phone, differ by under one level of mean brightness. Other browsers 
 
 ## Assets
 
-- `assets/promo.mp4`: the v1 film, one file for both pages (English voice-over, Chinese and English subtitles), H.264
+- `assets/promo.mp4`: the v1.2 film, one file for both pages (English voice-over, Chinese and English subtitles), H.264
   1080p with faststart, about 9 MB, loaded on click; `assets/film.json` records its length and poster. The v0.9
   poster `assets/poster-6.jpg` is no longer on the page.
 - `assets/wall/light.webp`, `dark.webp` (+ `-m` crops for phones; WebP q80 of the `.jpg` masters, about 45 KB): the desktop wallpaper, morning fog and dusk, made with
