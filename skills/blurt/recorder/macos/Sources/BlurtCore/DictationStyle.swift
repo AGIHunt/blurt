@@ -30,8 +30,17 @@ public enum DictationStyle: String, CaseIterable, Hashable {
     public func pick(light: String, structured: String?) -> (text: String, list: Bool) {
         guard structures, let s = structured?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return (light, false) }
         let list = DictationStitch.listLines(s) >= 2
-        if self == .auto && !list { return (light, false) }
+        if self == .auto && (!list || DictationStyle.frayed(s)) { return (light, false) }
         return (s, list)
+    }
+
+    /// The local model made a list and went on cutting the sentences after it into lines (one of 220 ordinary takes,
+    /// 2026-12-11): nobody asked for a list here, so a doubtful one isn't typed. One closing line is usual.
+    static func frayed(_ text: String) -> Bool {
+        let lines = text.split(separator: "\n").map(String.init)
+        guard let first = lines.firstIndex(where: { DictationStitch.listLines($0) > 0 }),
+              let last = lines.lastIndex(where: { DictationStitch.listLines($0) > 0 }) else { return false }
+        return lines[first...].count - (last - first + 1) > 1
     }
     /// Reformat-last's cycle: verbatim → light → structured → verbatim (auto reformats as structured)
     public var next: DictationStyle {

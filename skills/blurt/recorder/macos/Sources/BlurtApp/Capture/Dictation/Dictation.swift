@@ -429,6 +429,8 @@ final class Dictation {
         // (a cloud service too: macOS's recogniser gives its live text)
         if m.selected == AppleSpeech.modelID || m.selectedCloud || Dictation.selectedHasNoLiveText, was?.selected != m.selected {
             AppleSpeech.prepare(via: "dictation")
+        } else {
+            AppleSpeech.look()
         }
     }
 

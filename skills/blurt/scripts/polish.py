@@ -737,14 +737,45 @@ def structure_light_system() -> str:
 # the model gets the window's title and the line the cursor is on, and a prompt of its own: the note inside Light's
 # prompt got 6 of 14 test commands right, this one 12. Its answer is checked by terminal_verdict: a command may only use
 # what was said (both prompts made options up now and then).
-SYSTEM_TERMINAL = """Someone dictates into a terminal window. You get the window's title, the last line before the cursor, and what a speech recognizer typed. Write what they meant to type there. Reply with that only.
+SYSTEM_TERMINAL = """Someone dictates into a terminal window. You get the window's title, the last line before the cursor, and what a speech recognizer typed; when names of symbols were said, "Symbols:" has the same words with the symbols in place. Write what they meant to type there. Reply with that only.
 
-At a shell prompt they usually say a command. Write exactly that command: spoken symbols become symbols (点 or dot is ., 竖线 or pipe is |, 杠 or dash is -, 斜杠 or slash is /, 波浪线 or tilde is ~, 引号 or quote is ", 星号 or star is *, dollar is $, 大于号 is >, and and is &&), misheard names become the real ones (get is git, grip is grep), and the recognizer's capitals, spaces and full stops go. A full stop in front of a file type is the dot they said (。MD is .md). Add no option, path or command that was not said.
+At a shell prompt they usually say a command. Write exactly that command: spoken symbols become symbols (点 or dot is ., 竖线 or pipe is |, 杠 or dash is -, 斜杠 or slash is /, 波浪线 or tilde is ~, 引号 or quote is ", 星号 or star is *, dollar is $, 大于号 is >, and and is &&), misheard names become the real ones (get is git, grip is grep), and the recognizer's capitals, spaces and full stops go. A full stop in front of a file type is the dot they said (。MD is .md). Keep every option, letter and dot that was said; add no option, path or command that was not.
 When they say a sentence, or a program such as a coding agent has the input, keep it a sentence: only tidy it. Never turn a sentence into a command, and never answer it."""
 
 
+# the names of symbols, as they are said; a run of Chinese characters counts only when it is nothing but these (点 in 点击
+# is no dot)
+SPOKEN_SYMBOLS = {"反斜杠": "\\", "双引号": '"', "单引号": "'", "反引号": "`", "波浪线": "~", "波浪号": "~", "下划线": "_", "大于号": ">",
+                  "小于号": "<", "美元符": "$", "左括号": "(", "右括号": ")", "竖线": "|", "管道": "|", "杠杠": "--", "横杠": "-", "减号": "-",
+                  "斜杠": "/", "引号": '"', "星号": "*", "等号": "=", "冒号": ":", "分号": ";", "井号": "#", "艾特": "@", "空格": " ",
+                  "点": ".", "杠": "-"}
+_EN_SYMBOLS = {"dot": ".", "pipe": "|", "dash": "-", "slash": "/", "tilde": "~", "quote": '"', "star": "*", "dollar": "$",
+               "underscore": "_", "equals": "="}
+_SYMBOL_RUN = re.compile("(?:" + "|".join(sorted(map(re.escape, SPOKEN_SYMBOLS), key=len, reverse=True)) + ")+")
+
+
+def spoken_symbols(text: str) -> str | None:
+    """The dictation with the names of symbols written as the symbols, for the model to start from (it decides what the
+    command is; a 2B model lost a "-a" or a dot when it had to do both). None when there are none in it."""
+    def run(m: re.Match) -> str:
+        if not _SYMBOL_RUN.fullmatch(m[0]):
+            return m[0]
+        return " " + " ".join(SPOKEN_SYMBOLS[w] for w in re.findall(_SYMBOL_RUN.pattern[3:-2], m[0])) + " "
+    out = re.sub(r"[一-鿿]+", run, text)
+    out = re.sub(r"(?i)\b(" + "|".join(_EN_SYMBOLS) + r")\b", lambda m: _EN_SYMBOLS[m[1].lower()], out)
+    # the recognizer's own full stop in front of Latin letters, and the one at the end
+    out = re.sub(r"\s*。\s*(?=[A-Za-z])", " .", out).rstrip("。 ")
+    if out.rstrip() == text.rstrip("。 "):
+        return None
+    # a dash goes with the option after it, whose one or two letters the recognizer wrote as capitals
+    out = re.sub(r"(--?) +([A-Za-z]+)", lambda m: m[1] + (m[2].lower() if len(m[2]) <= 2 else m[2][0].lower() + m[2][1:]), " ".join(out.split()))
+    return out
+
+
 def terminal_message(text: str, title: str, line: str, terms: list[str] | None = None) -> str:
-    return "".join(f"{k}: {v}\n" for k, v in (("Window", title), ("Line", line), ("Words", ", ".join(terms or []))) if v) + "Dictation: " + text
+    head = "".join(f"{k}: {v}\n" for k, v in (("Window", title), ("Line", line), ("Words", ", ".join(terms or []))) if v)
+    sym = spoken_symbols(text)
+    return head + "Dictation: " + text + (f"\nSymbols: {sym}" if sym else "")
 
 
 _SH = ("app — -zsh", "(base) ➜  app git:(main) ✗")
@@ -757,6 +788,9 @@ TERMINAL_EXAMPLES = [(terminal_message(t, *w), a) for w, t, a in (
     (("api — bash", "$"), "Get checkout dash B feature slash login", "git checkout -b feature/login"),
     (_CC, "斜杠 clear。", "/clear"),
     (_SH, "LS 竖线 Grip。PY Dollar。", "ls | grep .py$"),
+    (_SH, "Find 点竖线 grip 杠 V 点 git。", "find . | grep -v .git"),
+    (("srv — -bash", "root@srv:~#"), "Docker image LS 杠 A 竖线 head 杠 N 二十。", "docker image ls -a | head -n 20"),
+    (_SH, "NPM install 杠杠 save 杠 dev vitest。", "npm install --save-dev vitest"),
     (_SH, "Echo 引号 hello 引号 大于号 A 点 TXT。", 'echo "hello" > a.txt'))]
 
 
@@ -794,6 +828,14 @@ def terminal_verdict(raw: str, out: str, known: set[str] | None = None) -> str |
         elif r not in said and not any(_sounds_like(r, w) for w in words) and not (
                 r in (known or set()) and any(w[:1] == r[:1] for w in words)):
             return "added"
+    # and nothing that was said is gone: an option left out changes what the command does
+    typed = re.sub(r"[^a-z0-9]", "", out.lower())
+    runs = [x.lower() for x in _RUN.findall(out)]
+    for w in words:
+        if w in _EN_SYMBOLS or w in _EN_DIGITS or w in ("and", "at", "space"):
+            continue
+        if w not in typed and not any(_sounds_like(w, x) or (known and x in known and x[:1] == w[:1]) for x in runs):
+            return "lost"
     return None
 
 
@@ -1175,7 +1217,8 @@ SAVED_EXAMPLES = [("把合同发到【工作邮箱】，抄送给小王", "inser
                   ("收件地址写【公司地址】", "insert"), ("我现在从【公司地址】出发，大概半小时到", "keep"),
                   ("You can reach me at 【my phone】 after six", "insert"), ("I forgot 【my phone】 at the office", "keep"),
                   ("我的联系方式是【手机号】，有事打给我", "insert"), ("【手机号】是不是该换个套餐了", "keep"),
-                  ("帮我把登录页里的【官网链接】改成可以点击的", "keep"), ("详情看【官网链接】", "insert")]
+                  ("帮我把登录页里的【官网链接】改成可以点击的", "keep"), ("详情看【官网链接】", "insert"),
+                  ("我的【手机号】收不到验证码，你看看是不是欠费了", "keep"), ("注册页要加一个【手机号】的输入框", "keep")]
 
 
 def saved_message(item: dict) -> str:
@@ -1651,6 +1694,8 @@ class Engine:
             return None
         self.last = time.time()
         out = " ".join(clean_output(reply).split())
+        if spoken_symbols(raw):
+            out = re.sub(r"(?<=\w)[.。]$", "", out)      # the recognizer's full stop, not a dot that was said
         why = terminal_check(raw, out, use, context)
         if cut or why:
             return None

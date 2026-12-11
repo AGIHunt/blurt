@@ -39,6 +39,10 @@ final class DictationStyleTests: XCTestCase {
         // Auto: only a list
         XCTAssertEqual(DictationStyle.auto.pick(light: light, structured: listed).text, listed)
         XCTAssertEqual(DictationStyle.auto.pick(light: "我们周五交，哦不，下周一交。", structured: "我们下周一交。").text, "我们周五交，哦不，下周一交。")
+        // a list that goes on as loose lines: not in Auto, only where Structured was asked for
+        let frayed = "要定的几个地方：\n1. 会话怎么说\n2. 录音还有吗\n那不是会跳 app 吗\n这是不能接受的"
+        XCTAssertEqual(DictationStyle.auto.pick(light: light, structured: frayed).text, light)
+        XCTAssertEqual(DictationStyle.structured.pick(light: light, structured: frayed).text, frayed)
         // no structured text (the pass refused, or never ran): Light's
         XCTAssertEqual(DictationStyle.structured.pick(light: light, structured: nil).text, light)
         XCTAssertEqual(DictationStyle.structured.pick(light: light, structured: "  ").text, light)

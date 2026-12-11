@@ -26,6 +26,17 @@ class Verdict(unittest.TestCase):
         self.assertEqual(polish.terminal_verdict("LS", "ls\npwd"), "lines")
         self.assertEqual(polish.terminal_verdict("LS", " "), "empty")
 
+    def test_nothing_that_was_said_is_left_out(self):
+        for said, out in (("Docker PS 杠 A 竖线 grip redis。", "docker ps | grep redis"), ("Git log 杠杠 one line 杠 N 五。", "git log -n 5")):
+            self.assertEqual(polish.terminal_verdict(said, out), "lost", (said, out))
+
+    def test_symbols_by_name(self):
+        for said, out in (("find 点竖线Grip。MD Dollar。", "find . | Grip .MD $"), ("LS 杠 LA。", "LS -la"), ("Docker PS 杠 A", "Docker PS -a"), ("Claude 杠杠 Continue。", "Claude --continue"), ("cat dot env pipe head", "cat . env | head"),
+                          ("SRC 斜杠星号点 TS。", "SRC / * . TS")):
+            self.assertEqual(" ".join(polish.spoken_symbols(said).split()), out)
+        for said in ("点击登录按钮没有反应", "git status", "这条竖线太粗了"):
+            self.assertIsNone(polish.spoken_symbols(said), said)
+
     def test_a_name_on_the_screen_may_stand_for_a_misheard_one(self):
         self.assertEqual(polish.terminal_verdict("cd Coperni", "cd copilot"), "added")
         self.assertIsNone(polish.terminal_verdict("cd Coperni", "cd copilot", {"copilot"}))
