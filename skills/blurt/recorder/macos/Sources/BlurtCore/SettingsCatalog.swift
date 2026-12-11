@@ -427,7 +427,7 @@ public enum SettingsCatalog {
             // the line over the history: how long it is kept and, last in the same menu, clearing it; keeping the audio
             // is a row of the options
             row("dictation.history_keep", "dictation.history", D("dictation.history.keep")),
-            row("dictation.history_saved", "dictation.history", D("dictation.history.clear"), fold: "dictation.history_keep"),
+            row("dictation.history_saved", "dictation.history", D("dictation.history.clear.confirm"), fold: "dictation.history_keep"),
             row("dictation.keep_audio", "dictation.data", D("dictation.history.keep_audio"), detail: D("dictation.history.keep_audio.detail")),
             // chosen and listed in Settings → Speech
             row("dictation.models", "dictation.data", D("dictation.models.section"), detail: D("dictation.models.detail")),

@@ -392,12 +392,9 @@ WIN_ID = {"remote": "phone"}
 
 def test_windows_settings_panes_use_the_macs_metaphors():
     """Each Settings pane on Windows / Linux shows the glyph drawn for the SF Symbol the Mac's sidebar shows
-    (SettingsCatalog.panes; SettingsWindow overrides Agents with a terminal) — docs/design/windows-parity/icons.md."""
+    (SettingsCatalog.panes) — docs/design/windows-parity/icons.md."""
     cat = (ROOT / "skills/blurt/recorder/macos/Sources/BlurtCore/SettingsCatalog.swift").read_text()
     mac = {WIN_ID.get(k, k): v for k, v in re.findall(r'pane\("(\w+)", "[^"]+", "\w+", "([\w.]+)"', cat)}
-    win_src = (ROOT / "skills/blurt/recorder/macos/Sources/BlurtApp/Settings/SettingsWindow.swift").read_text()
-    if 'self == .agents ? "terminal"' in win_src:
-        mac["agents"] = "terminal"
     ts = (ROOT / "web/apps/desktop/src/settings/catalog.ts").read_text()
     win = dict(re.findall(r"\{ id: '(\w+)', title: '[^']+', icon: '([\w-]+)'", ts))
     assert set(win) == set(mac), (set(win) ^ set(mac))

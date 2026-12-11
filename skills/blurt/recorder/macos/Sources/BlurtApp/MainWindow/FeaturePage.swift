@@ -14,8 +14,8 @@ enum PageHeaderMetrics {
     static let titleSize: CGFloat = 22
     static let top: CGFloat = 14
     static let row: CGFloat = 28
-    /// under the line, before what scrolls
-    static let bottom: CGFloat = 12
+    /// under the line, before what scrolls (which starts with its own gap: SettingsMetrics.firstTop)
+    static let bottom: CGFloat = 2
     /// a full page's column and its margins (FullPageFrame)
     static let column: CGFloat = 760
     static let margin: CGFloat = 32
@@ -138,7 +138,7 @@ struct FeaturePage<Content: View>: View {
                         VStack(alignment: .leading, spacing: 0) { content() }
                             .frame(maxWidth: PageHeaderMetrics.column, alignment: .leading)
                             .padding(.horizontal, PageHeaderMetrics.margin)
-                            .padding(.top, 8).padding(.bottom, 32)
+                            .padding(.top, 18).padding(.bottom, 32)
                             .frame(maxWidth: .infinity)
                     }
                     .overlay(alignment: .top) { EdgeFade() }

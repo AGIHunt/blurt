@@ -250,7 +250,7 @@ def screens(app: App) -> list[tuple[str, str, list[tuple[str, str]]]]:
 
 
 # SettingsKit's grid (SettingsMetrics): the box inset, the icon gutter (slot + gap) and the first thing's height
-GRID_INSET, GRID_ICON, GRID_FIRST, GRID_TOL = 12.0, 28.0, 14.0, 1.5
+GRID_INSET, GRID_ICON, GRID_FIRST, GRID_TOL = 12.0, 28.0, 26.0, 1.5
 
 
 def grid_problems(app: "App", pane: str) -> list[dict]:

@@ -16,6 +16,10 @@ changed in *Settings → Shortcuts*. Settings (`⌘,`) is a page of the main win
 with its own column of pages. A feature's options are on the feature's own page, in its *Options* tab: Dictation, Cards,
 Text & Translation and Remote Control. The search field in Settings finds both: type what you are looking for (`⌘F`), in
 English or Chinese — "login", "mirror", "快捷键" — and pick a result (or press `↩`) to jump to that setting.
+On a Mac, `⌘[` goes back to the page you came from.
+
+**Home** (`⌘0`) has a card for each feature: its shortcut or who is connected, and what needs you. Features you don't use
+can be turned off in *Settings → General*; Home says in one line which are off, with *Manage…* to get there.
 
 **First minute.** Blurt lives in the menu bar (Peep, the little round chick). The first launch walks you through what dictation
 needs — the Microphone and Accessibility (Input Monitoring only if your key needs it); Screen Recording is asked for the
@@ -797,6 +801,9 @@ Blurt 把你说的、截的、录的整理成事项——问题、想法、笔�
 所有快捷键都能在“设置 → 快捷键”里改。设置（`⌘,`）是主窗口里的一页，放的是整个 App 的选项，
 左边一列是各个页面。某个功能自己的选项在那个功能页的“选项”标签里：听写、卡片、取字与翻译、远程控制都有。设置里的搜索框两边都能找：按 `⌘F` 输入想找的设置，中文英文都行
 ——“开机”“镜像”“hotkey”——点一个结果（或按 `↩`）就跳到那一项。
+在 Mac 上按 `⌘[` 可以回到刚才的页面。
+
+**主页**（`⌘0`）每个功能一张卡片：快捷键或连接状态，和需要你处理的事。用不到的功能可以在“设置 → 通用”里关闭；主页上有一行写着哪些已关闭，点“管理…”就到那里。
 
 **第一分钟。** Blurt 住在菜单栏里（那只圆圆的小鸡 Peep）。第一次打开会带你开好听写要用的权限（麦克风、辅助功能；你选的按键需要时才有输入监控）；
 屏幕录制等你第一次截图或录屏时再开。不用下载模型：macOS 26 上听写直接用系统自带的语音识别；再填一个 AI 服务的 key（可选，润色推荐 DeepSeek，

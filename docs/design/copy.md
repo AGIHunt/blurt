@@ -132,6 +132,10 @@ release (`python3 tools/copy-check.py v<last release>`), and the founder reads t
 | Copying (Apple's word on every platform; Duplicate stays 复制一份) | 拷贝 · 已拷贝 · 全部拷贝 · 拷贝指令给 Agent | Copy · Copied · Copy All · Copy instruction for agent |
 | The list of names and terms, and a word going into it (the toast after a fix, History's Save, the Words page; same as Blurt Keyboard). Was *Learned “%@”* / 记住了“%@” until 2026-12-03 | 词库 · 加入词库 · 已把“%@”加入词库 · “%@”已在词库里 · 来自你的改正 | Words · Add to Words · Added “%@” to Words · “%@” is already in Words · From your corrections |
 | A feature page's tab with the feature's own options (Dictation, Cards, Text & Translation, Remote Control; 2026-12-11) | 选项 | Options |
+| Where a feature's setting is, in a sentence (2026-12-11): the page, then the tab | 听写 > 选项 · 卡片 > 选项 | Dictation > Options · Cards > Options |
+| A feature page's first tab, beside Options | 听写、取字与翻译：历史 · 卡片：全部 · 远程控制：设备 | Dictation, Text & Translation: History · Cards: All · Remote Control: Devices |
+| Home's line for features that are off, and the way to their switches | 已关闭：录屏与事项 · 管理… | Off: Recording & Items · Manage… |
+| How long dictations are kept, on the line over the history (a menu, Clear History… last in it) | 保留 30 天 · 清空历史… | Keep for 30 days · Clear History… |
 | Settings' page for recordings and the projects items are filed in | 录屏与项目 | Recording & Projects |
 | Text typed when its name is said in a dictation, and one of them | 常用信息 · 名称 · 内容 | Saved info · Name · Text |
 | The dictation styles (Auto is the default: laid out by what was said) | 自动 · 轻度润色 · 结构化 · 原话 | Auto · Light · Structured · Verbatim |

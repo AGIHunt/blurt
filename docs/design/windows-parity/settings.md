@@ -7,7 +7,7 @@
 范围：设置（窗口骨架、搜索、九个面板里除 Agents 细节外的每一行）、菜单栏菜单 → 托盘菜单、全局快捷键、开机启动、
 应用级时刻（LaunchMessages、BrandMoments、Housekeeping、Updater、Support）。
 
-规格是 Mac 源码：`Settings/SettingsWindow.swift`、`SettingsSearch.swift`、`SettingsKit.swift`、`GeneralPane.swift`、
+规格是 Mac 源码：`Settings/SettingsScreen.swift`（2026-12-11 前叫 `SettingsWindow.swift`）、`SettingsSearch.swift`、`SettingsKit.swift`、`GeneralPane.swift`、
 `DictationPane.swift`、`ScreenTextPane.swift`、`SpeechPane.swift`、`CloudServicesPane.swift`、`ProjectsPane.swift`、
 `PrivacyStoragePanes.swift`、`TranslateTargets.swift`，`App/AppDelegate.swift` 的 `menuNeedsUpdate`、`SnapApp.swift` 的
 `addSnapMenuItems` / `addWaitingMenuItems`、`Hotkeys.swift`、`HotkeySettings.swift`，BlurtCore 的 `SettingsCatalog.swift`、

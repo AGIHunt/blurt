@@ -800,13 +800,13 @@ struct DictationPane: View {
             summary = summary + Text(" · ") + Text(T("dictation.vocab.summary.suggested", m.wordCounts.suggested)).foregroundColor(.brandAttnInk)
         }
         return SettingRow("dictation.word_list", richDetail: summary, hosts: ["dictation.context", "dictation.learn"]) {
-            Menu {
-                SettingMenuToggle("dictation.context", isOn: Binding(get: { m.contextOn }, set: { m.setContext($0) }))
-                SettingMenuToggle("dictation.learn", isOn: Binding(get: { m.learnOn }, set: { m.setLearn($0) }))
-            } label: {
-                Text(T("dictation.vocab.manage"))
-            } primaryAction: { DictationHistoryWindow.shared.showWords() }
-            .fixedSize()
+            HStack(spacing: 6) {
+                RowMenu(label: T("settings.projects.more"), visible: true) {
+                    SettingMenuToggle("dictation.context", isOn: Binding(get: { m.contextOn }, set: { m.setContext($0) }))
+                    SettingMenuToggle("dictation.learn", isOn: Binding(get: { m.learnOn }, set: { m.setLearn($0) }))
+                }
+                Button(T("dictation.vocab.manage")) { DictationHistoryWindow.shared.showWords() }.fixedSize()
+            }
         }
     }
 
