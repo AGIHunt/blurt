@@ -1,4 +1,4 @@
-/* 主页（MainWindow/HomePage.swift、HomeViews.swift）和各项能力的名字（BlurtCore/Capabilities.swift）：口喷鸡做的五件事，
+/* 主页（MainWindow/HomePage.swift、HomeViews.swift）和各项能力的名字（BlurtCore/Capabilities.swift）：Blurt 做的五件事，
    在侧栏、主页、设置、菜单栏菜单和引导里都叫同一个名字。 */
 
 "home.title" = "主页";
@@ -64,7 +64,7 @@
 "home.try.cards" = "按 %@ 截图，卡片可拖入任何 App";
 "home.try.screen_text" = "按 %@ 框选屏幕上的文字";
 "home.try.recording" = "按 %@ 开始录屏";
-"home.try.phone" = "在手机上安装口喷鸡，扫码配对";
+"home.try.phone" = "在手机上安装 Blurt，扫码配对";
 
 /* 取字与翻译页（ScreenTextPage.swift） */
 "home.all.screen_text" = "查看全部取字与翻译";

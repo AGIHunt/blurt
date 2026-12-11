@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Blurt 口喷鸡</string>
+	<string>Blurt</string>
 	<key>CFBundleDocumentTypes</key>
 	<array>
 		<dict>

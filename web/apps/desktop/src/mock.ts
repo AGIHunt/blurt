@@ -394,7 +394,7 @@ const remote: MockRemote = {
   service: param('platform') === 'win' ? phoneStart === 'serviceold' : null,
   serviceOld: phoneStart === 'serviceold',
   canControl: phoneStart !== 'nocontrol',
-  problem: phoneStart === 'problem' ? L('Blurt can’t listen on this network: port 41833 is taken by another app.', '口喷鸡无法在这个网络上监听：端口 41833 已被其他应用占用。') : null,
+  problem: phoneStart === 'problem' ? L('Blurt can’t listen on this network: port 41833 is taken by another app.', 'Blurt 无法在这个网络上监听：端口 41833 已被其他应用占用。') : null,
   firewall: phoneStart === 'firewall' ? 'blocked' : 'ok',
 };
 const remoteNow = () => JSON.parse(JSON.stringify(remote)) as MockRemote;
@@ -1067,7 +1067,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
       const uv = `${H}/.blurt/bin/uv`, server = `${H}/.blurt/skill/scripts/mcp_server.py`, skill = `${H}/.blurt/skill`;
       const args = ['run', '--script', server];
       return r({ ok: true, skill, skill_ok: true, server, command: uv, args, mcp_json: JSON.stringify({ mcpServers: { blurt: { command: uv, args } } }, null, 2),
-        prompt: zh() ? `请为你自己装上口喷鸡（Blurt）。口喷鸡的 skill 是文件夹 ${skill}（里面有 SKILL.md）：把它链接或复制到你自己的 skills 文件夹，名字叫 blurt。再添加一个名为 blurt 的 MCP 服务器，命令是 ${uv}，参数是 run --script ${server}。两样都装好后，调用 blurt 的 MCP 工具 hello 检查连接，并告诉我你改了哪些设置。`
+        prompt: zh() ? `请为你自己装上 Blurt。Blurt 的 skill 是文件夹 ${skill}（里面有 SKILL.md）：把它链接或复制到你自己的 skills 文件夹，名字叫 blurt。再添加一个名为 blurt 的 MCP 服务器，命令是 ${uv}，参数是 run --script ${server}。两样都装好后，调用 blurt 的 MCP 工具 hello 检查连接，并告诉我你改了哪些设置。`
           : `Set up Blurt for yourself. The Blurt skill is the folder ${skill} (SKILL.md is in it): link or copy it into your own skills folder under the name blurt. Then add an MCP server named blurt that runs ${uv} with the arguments run --script ${server}. When both are in place, call the blurt MCP tool hello to check the connection, and tell me what you changed.` });
     }
     case 'agents_custom': {

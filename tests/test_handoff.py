@@ -129,7 +129,7 @@ def test_prompt_work_points_at_the_note(p2):
     assert p2.get(it["uid"])["state"] == "new"  # a prompt marks nothing
     zh = p2.run("agents.py", "prompt", "work", "--items", it["uid"], "--handoff", out["handoff"], "--lang", "zh")
     zt, _, zrest = zh["prompt"].split("\n", 2)
-    assert zt == f"{it['id']} · The login button does nothing（口喷鸡交接）"
+    assert zt == f"{it['id']} · The login button does nothing（Blurt 交接）"
     assert zh["handoff"] == out["handoff"] and zrest.startswith(f"读 {out['path']}，") and "不要推送" in zh["prompt"]
     two = p2.item(proj["id"], title="Second\nline")
     many = p2.run("agents.py", "prompt", "work", "--items", it["uid"], two["uid"], "--lang", "en")
@@ -141,14 +141,14 @@ def test_work_title_rules():
     import agents
     one = {"id": "AW-12", "uid": "u1", "title": "  Login\n button   does nothing  "}
     assert agents.work_title([one], "Atlas", "en") == "AW-12 · Login button does nothing (Blurt hand-off)"
-    assert agents.work_title([one], "Atlas", "zh-Hans") == "AW-12 · Login button does nothing（口喷鸡交接）"
+    assert agents.work_title([one], "Atlas", "zh-Hans") == "AW-12 · Login button does nothing（Blurt 交接）"
     # a long title is cut, never the id or the suffix; the whole line stays one line within TITLE_MAX
     long = agents.work_title([{**one, "title": "x" * 400}], None, "en")
     assert long.startswith("AW-12 · xxx") and long.endswith("… (Blurt hand-off)") and len(long) <= agents.TITLE_MAX
     assert "\n" not in long
     assert agents.work_title([{"uid": "abcdef0123", "title": ""}], None, "en") == "abcdef01 (Blurt hand-off)"
     assert agents.work_title([one, {**one, "id": "AW-13"}], "Atlas Web", "en") == "2 items · Atlas Web (Blurt hand-off)"
-    assert agents.work_title([one, one, one], "口喷鸡 iOS", "zh") == "3 个事项 · 口喷鸡 iOS（口喷鸡交接）"
+    assert agents.work_title([one, one, one], "Blurt iOS", "zh") == "3 个事项 · Blurt iOS（Blurt 交接）"
     assert agents.work_title([one, one], None, "en") == "2 items (Blurt hand-off)"
 
 

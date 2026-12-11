@@ -826,7 +826,7 @@ final class Snapper {
         let full = p?.name ?? project
         let ids = (id ?? "") + (uids.count > 1 ? " +\(uids.count - 1)" : "")
         // a long name loses its middle so the line stays one line at the open island's width, as the sidebar shows it
-        // ("口喷鸡 i…试截断）"): wrapped, it left "断）" alone on a line and the ID on a third
+        // ("示例项目 i…试截断）"): wrapped, it left "断）" alone on a line and the ID on a third
         let font = NSFont.systemFont(ofSize: 13, weight: .medium), small = NSFont.systemFont(ofSize: 12, weight: .medium)
         let change = Loc.t("capture.change", table: "Capture")
         let room = Island.openW - IslandLayout.textColumn - IslandLayout.toastInset - 16

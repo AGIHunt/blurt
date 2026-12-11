@@ -23,7 +23,7 @@
 | # | Mac | Windows 之前 | 处理 | 结果 |
 |---|-----|-------------|------|------|
 | 1.1 | 入口：⌥R、菜单「开始录屏」、岛的录屏按钮、`blurt://record` | Alt+Shift+R、托盘、岛、`blurt://record` | 对齐（已有） | 不变 |
-| 1.2 | `blurt://record` / `blurt://snap` 从别处来的链接先在岛上问一句「一个链接想开始录屏 · 开始录屏」（口喷鸡本来就在前台除外） | 直接开始 | 对齐（Windows）：`lib.rs handle_url` 在主窗口不在前台、也没在录时不直接开始，岛上一条带按钮的提示（`rec.url:record`），点了才开始；不点就过去。快捷键不走链接，不受影响。保留不同（Linux）：Wayland 上用户把系统快捷键绑到 `blurt://record`，每次都问就没法用 | 已做（*Windows 未验证*） |
+| 1.2 | `blurt://record` / `blurt://snap` 从别处来的链接先在岛上问一句「一个链接想开始录屏 · 开始录屏」（Blurt 本来就在前台除外） | 直接开始 | 对齐（Windows）：`lib.rs handle_url` 在主窗口不在前台、也没在录时不直接开始，岛上一条带按钮的提示（`rec.url:record`），点了才开始；不点就过去。快捷键不走链接，不受影响。保留不同（Linux）：Wayland 上用户把系统快捷键绑到 `blurt://record`，每次都问就没法用 | 已做（*Windows 未验证*） |
 | 1.3 | 开始前：开着的备注气泡先保存（`NoteBubble.commit`） | 无 | 归截图那位（备注气泡）；录屏这边不另做 | 不变 |
 | 1.4 | 磁盘可用空间不到 2 GB：岛上说「磁盘可用空间仅剩 X，可能不够长时间录屏」，照样录 | 无 | 对齐：`record.py` 开录前看会话目录所在盘（`shutil.disk_usage`），发 `{"ev":"low_space","free":…}`，岛上一句 || 已做（*Windows 未验证*） |
 | 1.5 | 没有屏幕录制权限 / 旧授权：岛上说并给权限向导，不开始 | — | 保留不同：Windows 录屏不需要权限 | 不变 |
@@ -74,7 +74,7 @@
 | 5.6 | 菜单录屏时的顺序：完成录屏 · 只保存视频 · 暂停/继续 · 重新录屏 · 丢弃录屏 — 截图 · 实时字幕（勾） | 完成录屏 · 暂停/继续 · 丢弃录屏 — 截图 | 对齐：补「只保存视频」「重新录屏」「实时字幕」（`tray.rs` 小改） || 已做（*Windows 未验证*） |
 | 5.7 | 录屏中退出 App：录完的保留 | `stop_and_wait` | 对齐（已有） | 不变 |
 | 5.8 | 录屏中 ⌥A（和岛的截图按钮）= 截图那套流程：选区、原地备注、卡片挂在线上，写进这次录制（t = 视频时间），录制不停 | 热键只截录制区域一帧；岛的按钮 = 暂停 + 截一帧 + 岛下打字 | 对齐：两者都调 `snap::run_in_take`（截图那位，snap-and-note §11）；这边给 `shoot(region)`：`record.py` 新命令 `snap-region:x,y,w,h`（用它自己的编号、写 shots/NNN.png + shots.jsonl 行 + events.jsonl `snap` via=picker、状态行 `snap`），`Capture::shoot_in_take` 等这条状态行，失败或 20 s 返回 None；录制结束 `island::refresh_cards` 让这些卡片下线 | 已做（*Windows 未验证*） |
-| 5.9 | 录屏里看得见口喷鸡自己的窗口（主窗口、岛、卡片、备注气泡、截图流程、画笔）；只排除倒计时、录制框，以及「不录刘海」时的岛和字幕 | Windows 的浮层（岛、卡片、选择器、备注气泡、字幕）一律 content-protected，录不进去；主窗口能录进去 | 保留不同：Windows 上视频和截图都是同一种整屏抓取（gdigrab / ddagrab），浮层一旦可被捕获，录制中截图的那张静帧里也会带上选择器的暗罩和气泡；Mac 的 ScreenCaptureKit 能按窗口过滤，这里不能。所以录制中这些浮层仍不进视频 | 不变 |
+| 5.9 | 录屏里看得见 Blurt 自己的窗口（主窗口、岛、卡片、备注气泡、截图流程、画笔）；只排除倒计时、录制框，以及「不录刘海」时的岛和字幕 | Windows 的浮层（岛、卡片、选择器、备注气泡、字幕）一律 content-protected，录不进去；主窗口能录进去 | 保留不同：Windows 上视频和截图都是同一种整屏抓取（gdigrab / ddagrab），浮层一旦可被捕获，录制中截图的那张静帧里也会带上选择器的暗罩和气泡；Mac 的 ScreenCaptureKit 能按窗口过滤，这里不能。所以录制中这些浮层仍不进视频 | 不变 |
 
 ## 6. 结束之后
 
@@ -99,8 +99,8 @@
 
 | # | Mac | Windows 之前 | 处理 | 结果 |
 |---|-----|-------------|------|------|
-| 8.1 | `record.system_audio`（设置「录制系统声音」，默认关）：电脑播放的声音（通话对方、演示声）作为视频的第二条音轨；不录口喷鸡自己的声音；转写时分开，标出是谁说的 | 无 | 对齐：WASAPI loopback，不要装驱动——`cpal` 在默认输出设备上开输入流就是 loopback（`capture/sysaudio.rs`，cfg(windows)）。写 `<session>/system.pcm`（48 kHz 单声道 s16le）+ `system.json`（第一帧的墙钟时间）；没有声音播放时 WASAPI 不给数据，按墙钟补静音。`record.py --system-audio` 收尾时按每段视频第一帧的墙钟时间切出对应的一段，作为第 2 条音轨（`transcribe.py` 已经认第 2 条 = system） || 已做（*Windows 未验证*） |
-| 8.2 | 不录口喷鸡自己的声音（`excludesCurrentProcessAudio`） | — | 做不到：loopback 录的是整个输出设备的混音；按进程排除要 Windows 10 2004+ 的 process loopback（`ActivateAudioInterfaceAsync`），cpal 没有。口喷鸡录屏时本来不出声（听写的提示音录屏时不响） | 不变 |
+| 8.1 | `record.system_audio`（设置「录制系统声音」，默认关）：电脑播放的声音（通话对方、演示声）作为视频的第二条音轨；不录 Blurt 自己的声音；转写时分开，标出是谁说的 | 无 | 对齐：WASAPI loopback，不要装驱动——`cpal` 在默认输出设备上开输入流就是 loopback（`capture/sysaudio.rs`，cfg(windows)）。写 `<session>/system.pcm`（48 kHz 单声道 s16le）+ `system.json`（第一帧的墙钟时间）；没有声音播放时 WASAPI 不给数据，按墙钟补静音。`record.py --system-audio` 收尾时按每段视频第一帧的墙钟时间切出对应的一段，作为第 2 条音轨（`transcribe.py` 已经认第 2 条 = system） || 已做（*Windows 未验证*） |
+| 8.2 | 不录 Blurt 自己的声音（`excludesCurrentProcessAudio`） | — | 做不到：loopback 录的是整个输出设备的混音；按进程排除要 Windows 10 2004+ 的 process loopback（`ActivateAudioInterfaceAsync`），cpal 没有。Blurt 录屏时本来不出声（听写的提示音录屏时不响） | 不变 |
 
 ## 9. 设置（后端）
 
@@ -197,7 +197,7 @@
 - **超时。** 45 分钟，或视频长度的 3 倍，最多 4 小时；到了停掉整棵进程树，任务 `timeout`。Mac 没有超时（未改）。
 - **结束时马上说话。** 详细 detect 的结果缓存（就绪 10 分钟，否则 1 分钟，同 AgentHub）。有缓存说能用：马上「正在整理到 X」+
   更改 + 在文件资源管理器中显示；没有：先「正在整理…」，检测完替换成上面那句，或 **「录屏已保存 · 未找到可在后台整理的 Agent\n
-  可在装有口喷鸡 skill 的 Agent 中说「处理我录的视频」」+ 设置 Agent… + 复制说法 + 在文件资源管理器中显示**（Linux：在“文件”中
+  可在装有 Blurt skill 的 Agent 中说「处理我录的视频」」+ 设置 Agent… + 复制说法 + 在文件资源管理器中显示**（Linux：在“文件”中
   显示）。没有 Agent 时不建任务（不再出一条失败任务，也不再说「还没有可用的编程 agent」）。只保存视频 / 整理关掉时的「录屏已保存」
   也带显示按钮。岛的提示支持第三个按钮（`third`，Mac 的 Island.Toast.thirdTitle 同）。
 - **Mac 同样。** 宣布前先查 Agent（AgentHub 缓存里有能用的就不等），没有就说同一句、同三个按钮、不建任务；「正在整理到 X」多一个

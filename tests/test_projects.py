@@ -25,16 +25,16 @@ class Keys(TmpCase):
         self.assertEqual(k("BlurtDesktop", set()), "BD")
         self.assertEqual(k("HTTPServer", set()), "HS")
         self.assertEqual(k("a-b-c-d", set()), "ABC")
-        self.assertEqual(k("口喷鸡", set()), "P01")
-        self.assertEqual(k("口喷鸡", {"P01"}), "P02")
+        self.assertEqual(k("泡泡机", set()), "P01")
+        self.assertEqual(k("泡泡机", {"P01"}), "P02")
         self.assertEqual(k("bug-agent", {"BA"}), "BA2")
         self.assertEqual(k("bug-agent", {"BA", "BA2"}), "BA3")
         self.assertEqual(k("in", set()), "IN2")  # IN is the inbox's
         self.assertEqual(k("3d-viewer", set()), "DVI")  # must start with a letter
-        for name in ("bug-agent", "airank", "口喷鸡", "x", "2048", "über-app"):
+        for name in ("bug-agent", "airank", "泡泡机", "x", "2048", "über-app"):
             self.assertRegex(k(name, set()), r"^[A-Z][A-Z0-9]{1,4}$", name)
         self.assertEqual(projects.default_slug("Bug Agent!", "abc123def456", set()), "bug-agent")
-        self.assertEqual(projects.default_slug("口喷鸡", "abc123def456", set()), "p-abc123")
+        self.assertEqual(projects.default_slug("泡泡机", "abc123def456", set()), "p-abc123")
         self.assertEqual(projects.default_slug("bug-agent", "x", {"bug-agent"}), "bug-agent-2")
 
 

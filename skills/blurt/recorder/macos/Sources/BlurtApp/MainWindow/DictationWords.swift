@@ -30,7 +30,7 @@ final class DictationWordsModel: ObservableObject {
     @Published var selected: String?
 
     /// One order in every language: by name, the way the words are spelled (not the reader's locale's collation, so
-    /// "口喷鸡" doesn't move between first and last when the app's language changes).
+    /// "云端润色" doesn't move between first and last when the app's language changes).
     static func byName(_ a: VocabTerm, _ b: VocabTerm) -> Bool {
         a.term.compare(b.term, options: [.caseInsensitive, .numeric], range: nil, locale: Locale(identifier: "en_US_POSIX")) == .orderedAscending
     }
@@ -546,7 +546,7 @@ struct WordChip: View {
 
 /// The projects' words, one chip per project, as one keyboard stop like the other chips (← → move, ⌫ removes the
 /// project's words). Each chip has one grammar: the project's name first (truncated at its end), then its key always,
-/// small, monospaced and secondary, as stored (keys are capitals: "IOS" is the key of "口喷鸡 iOS 客户端", made from
+/// small, monospaced and secondary, as stored (keys are capitals: "IOS" is the key of "示例项目 iOS 客户端", made from
 /// its name). A part dictation isn't told about (a long name, a word removed) is struck through, with the tooltip
 /// saying so — the emphasis never swaps. The context menu edits or removes one word of it.
 struct ProjectChips: View {

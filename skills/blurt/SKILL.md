@@ -7,9 +7,9 @@ description: >-
   a hand-off bundle (.zip), or any tracker or chat through the tools you already have) or start fixing. Use when the user
   wants to record feedback / QA / ideas by talking while using their screen, hands over such a video, wants to
   process recordings from the Blurt app, or wants their Blurt items packed up and sent somewhere.
-  Triggers: "blurt", "/blurt", "start blurt", "开始口喷", "口喷鸡", "开始录", "录屏提 bug", "录一下我的想法", "record feedback",
+  Triggers: "blurt", "/blurt", "start blurt", "开始 Blurt", "开始录", "录屏提 bug", "录一下我的想法", "record feedback",
   "turn this recording into issues", "处理我录的视频", "process my recordings", "把这些问题打包发给…",
-  "bundle these items for…", "set up Blurt's models", "帮我设置口喷鸡的模型", "配置听写模型 / API Key".
+  "bundle these items for…", "set up Blurt's models", "帮我设置 Blurt 的模型", "配置听写模型 / API Key".
 ---
 
 # blurt — show it, say it, get structured work back

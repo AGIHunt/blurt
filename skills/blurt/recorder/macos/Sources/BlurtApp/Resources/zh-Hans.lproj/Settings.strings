@@ -11,39 +11,39 @@
 
 "onboarding.permissions" = "权限";
 
-"onboarding.set_up_blurt" = "设置口喷鸡";
+"onboarding.set_up_blurt" = "设置 Blurt";
 
 "onboarding.skip_setup" = "跳过设置";
 "onboarding.skip_step" = "跳过这一步";
 
-"onboarding.welcome_blurt" = "欢迎使用口喷鸡";
+"onboarding.welcome_blurt" = "欢迎使用 Blurt";
 
 "settings.general.after_recording" = "录屏结束后";
 "settings.general.app" = "App";
 "settings.general.capture_into" = "新截图和语音备注归入";
 "settings.general.language" = "语言";
-"settings.general.language.restart" = "下次打开口喷鸡时生效。";
+"settings.general.language.restart" = "下次打开 Blurt 时生效。";
 "settings.general.language.system" = "跟随系统";
-"settings.general.login" = "登录时打开口喷鸡";
+"settings.general.login" = "登录时打开 Blurt";
 "settings.general.none" = "未归类，之后再选项目";
 "settings.general.open_unassigned" = "在访达中显示未归类";
 "settings.general.projects.hint" = "每个项目对应一个文件夹，事项保存在该文件夹中。";
 "settings.general.recording" = "录屏";
-"settings.general.remove.help" = "从口喷鸡移除（文件夹和事项保留）";
+"settings.general.remove.help" = "从 Blurt 移除（文件夹和事项保留）";
 "settings.general.system_audio" = "录制系统声音";
 "settings.general.hide_notch" = "录屏时不录刘海";
-"settings.general.hide_notch.detail" = "口喷鸡的其他窗口照常出现在录屏里。";
+"settings.general.hide_notch.detail" = "Blurt 的其他窗口照常出现在录屏里。";
 "settings.general.snap_sound" = "截图时播放快门声";
 "settings.general.collect" = "将 macOS 截图添加为卡片";
 "settings.general.collect.hint" = "适用于 ⇧⌘3、⇧⌘4 和 ⇧⌘5。";
 "settings.general.drag_copy_note" = "无法添加备注时，拷贝到剪贴板";
-"settings.general.drag_copy_note.hint" = "口喷鸡没法把备注贴在图片后面时（没有“辅助功能”权限、上面的开关关了、App 没到前台，或者拖进了访达），备注会放进剪贴板，⌘V 就能贴上。会替换剪贴板里原来的内容；点刘海下方的“撤销”可以还原。";
+"settings.general.drag_copy_note.hint" = "Blurt 没法把备注贴在图片后面时（没有“辅助功能”权限、上面的开关关了、App 没到前台，或者拖进了访达），备注会放进剪贴板，⌘V 就能贴上。会替换剪贴板里原来的内容；点刘海下方的“撤销”可以还原。";
 "settings.general.drag_note_file.hint" = "适用于聊天 App 和访达。";
 "settings.general.drag_note_file" = "同时附上备注的 Markdown 文件";
 "settings.general.drag_caption" = "拖出图片时把备注印在图片下方";
 "settings.general.drag_caption.hint" = "打开后，拖出去的是一份在下方加了备注条的副本，给只收一张图片的 App 用；原来的截图不变。";
 "settings.general.smart_paste" = "聊天 App：先放图片，再贴备注";
-"settings.general.smart_paste.hint" = "浏览器、Claude、ChatGPT、Slack、飞书、微信这类聊天 App，拖入或粘贴的内容里只要有图片，就只收图片。打开后，把卡片拖进去时先放下图片，口喷鸡接着把备注贴进同一个输入框；点卡片拷贝后的 2 分钟内，在这些 App 里按 ⌘V 会先贴图片、再贴备注（多张卡片就一张图一段备注依次贴上），之后剪贴板里还是这份卡片，可以再贴。备忘录、邮件、文本编辑这类 App 一次就能连图带字收下。在终端里按 ⌘V，每张卡片贴一行：图片路径，后面跟它的备注，Claude Code、Codex 拿到的每张图都带着自己的那段话。访达保持原样。需要“辅助功能”权限。";
+"settings.general.smart_paste.hint" = "浏览器、Claude、ChatGPT、Slack、飞书、微信这类聊天 App，拖入或粘贴的内容里只要有图片，就只收图片。打开后，把卡片拖进去时先放下图片，Blurt 接着把备注贴进同一个输入框；点卡片拷贝后的 2 分钟内，在这些 App 里按 ⌘V 会先贴图片、再贴备注（多张卡片就一张图一段备注依次贴上），之后剪贴板里还是这份卡片，可以再贴。备忘录、邮件、文本编辑这类 App 一次就能连图带字收下。在终端里按 ⌘V，每张卡片贴一行：图片路径，后面跟它的备注，Claude Code、Codex 拿到的每张图都带着自己的那段话。访达保持原样。需要“辅助功能”权限。";
 "settings.general.about" = "关于";
 "settings.general.version" = "版本";
 "settings.general.help" = "使用指南";
@@ -73,7 +73,7 @@
 "settings.privacy.items_appear_spotlight" = "在 Spotlight 中显示事项";
 "settings.privacy.keep_raw_live_caption" = "转写后保留麦克风音频";
 "settings.privacy.local_speech_recognition_only" = "语音识别";
-"settings.privacy.macos_applies_screen_recording" = "重新打开口喷鸡后生效。";
+"settings.privacy.macos_applies_screen_recording" = "重新打开 Blurt 后生效。";
 "settings.privacy.move_trash" = "移到废纸篓";
 "settings.privacy.permissions_live" = "权限";
 "settings.privacy.prompts" = "提示词";
@@ -87,8 +87,8 @@
 "settings.perm.accessibility" = "辅助功能";
 "settings.perm.input_monitoring" = "输入监控";
 "settings.perm.fn_key" = "macOS 的 Fn 键设置";
-"settings.perm.screen.readd" = "使用列表下方的减号按钮移除口喷鸡";
-"settings.perm.screen.readd_why" = "列表中的授权可能属于旧版本。移除口喷鸡后，把当前版本重新加入列表。";
+"settings.perm.screen.readd" = "使用列表下方的减号按钮移除 Blurt";
+"settings.perm.screen.readd_why" = "列表中的授权可能属于旧版本。移除 Blurt 后，把当前版本重新加入列表。";
 "settings.perm.screen.readd_action" = "已开启但仍无效？重新添加…";
 "settings.perm.screen.why" = "用于录屏、截图、截图取字和截图翻译。";
 "settings.perm.microphone.why" = "用于录屏讲解、语音备注和听写。";
@@ -99,8 +99,8 @@
 "settings.perm.step_done" = "%@已开启";
 "settings.perm.drag_hint" = "拖到“系统设置”的列表里";
 "settings.perm.open_settings" = "打开系统设置";
-"settings.perm.restart" = "重新打开口喷鸡";
-"settings.perm.restart_hint" = "已打开开关但仍显示未开启？屏幕录制权限在重新打开口喷鸡后生效。";
+"settings.perm.restart" = "重新打开 Blurt";
+"settings.perm.restart_hint" = "已打开开关但仍显示未开启？屏幕录制权限在重新打开 Blurt 后生效。";
 "settings.perm.close" = "关闭";
 "settings.perm.now" = "正在设置";
 "settings.perm.setup" = "设置权限…";
@@ -188,7 +188,7 @@
 "settings.storage.videos.detail" = "来自已整理的录屏 · %@";
 "settings.storage.recordings" = "录屏";
 "settings.storage.app_data" = "App 数据";
-"settings.storage.uses" = "口喷鸡占用 %@";
+"settings.storage.uses" = "Blurt 占用 %@";
 "settings.storage.available" = "%@ 可用";
 "settings.storage.counting" = "正在计算…";
 "settings.storage.none_yet" = "暂无";
@@ -260,10 +260,10 @@
 "settings.general.section.voice" = "语音备注";
 "settings.general.section.cards" = "卡片";
 "settings.general.section.developer" = "高级";
-"settings.general.login.detail" = "口喷鸡运行时才能使用听写和快捷键。";
+"settings.general.login.detail" = "Blurt 运行时才能使用听写和快捷键。";
 "settings.general.island_idle.detail" = "关闭后，仅在录屏、听写或录语音备注时显示。";
 "settings.general.island_idle" = "空闲时显示刘海";
-"settings.general.menu_bar_icon.detail" = "隐藏后，可从“聚焦搜索”或访达打开口喷鸡。";
+"settings.general.menu_bar_icon.detail" = "隐藏后，可从“聚焦搜索”或访达打开 Blurt。";
 "settings.general.menu_bar_icon" = "在菜单栏显示";
 "settings.general.voice_end_on_pause.detail" = "关闭时，语音备注录到再次按下快捷键或点按“完成”为止；打开后，静音 1.5 秒自动结束。";
 "settings.general.live_text.detail" = "听写或录语音备注时，已识别的文字显示在刘海下方。";
@@ -401,7 +401,7 @@
 "onboarding.use.key.record" = "录屏";
 "onboarding.use.keys_note" = "快捷键可在“%@”中更改。";
 "onboarding.use.keys_note.link" = "设置 → 快捷键";
-"onboarding.use.phone.help" = "在手机上安装口喷鸡 App 后，在“%@”页配对。";
+"onboarding.use.phone.help" = "在手机上安装 Blurt App 后，在“%@”页配对。";
 "onboarding.cap.right_option" = "右 ⌥";
 "onboarding.dictation.title" = "设置听写";
 "onboarding.dictation.detail" = "选择听写键，然后允许麦克风和辅助功能权限。";
@@ -447,11 +447,11 @@
 "onboarding.guide.stop" = "停止设置";
 "onboarding.guide.skip" = "跳过";
 "onboarding.guide.now" = "正在设置";
-"onboarding.guide.turn_on" = "在列表里打开口喷鸡";
+"onboarding.guide.turn_on" = "在列表里打开 Blurt";
 "onboarding.guide.mic_prompt" = "在 macOS 的对话框里点“允许”";
 "onboarding.guide.mic_where" = "对话框在屏幕中间。";
 "onboarding.guide.fn_headline" = "把地球仪键设为“不执行任何操作”";
-"onboarding.guide.drag" = "列表中没有？将口喷鸡图标拖到列表中。";
+"onboarding.guide.drag" = "列表中没有？将 Blurt 图标拖到列表中。";
 "onboarding.guide.why.microphone" = "用于听写和语音备注。";
 "onboarding.guide.why.accessibility" = "用于在任何 App 中输入听写文字。";
 "onboarding.guide.why.input_monitoring" = "用于在任何 App 中检测%@，仅检测这个键。";
@@ -479,7 +479,7 @@
 "settings.general.agent_apps.add_prompt" = "添加";
 "settings.general.agent_apps.remove" = "移除";
 "settings.general.agent_apps.done" = "完成";
-"settings.general.about.version" = "口喷鸡 %@";
+"settings.general.about.version" = "Blurt %@";
 "settings.general.assistant.link" = "设置助手…";
 "settings.projects.add" = "添加项目文件夹…";
 "settings.projects.key_help" = "这个项目的事项编号以 %@ 开头。";
@@ -582,10 +582,10 @@
 "onboarding.section.local" = "本机";
 "settings.storage.model.with_vad" = "含语音检测";
 "onboarding.models.connecting" = "正在连接…";
-"settings.perm.screen.readd_title" = "把口喷鸡重新加进列表";
-"settings.perm.screen.readd_step1" = "在列表里选中口喷鸡，再点列表下方的减号按钮";
-"settings.perm.screen.readd_step2" = "把口喷鸡拖回列表";
-"settings.perm.screen.readd_step3" = "打开它的开关，再重新打开口喷鸡";
+"settings.perm.screen.readd_title" = "把 Blurt 重新加进列表";
+"settings.perm.screen.readd_step1" = "在列表里选中 Blurt，再点列表下方的减号按钮";
+"settings.perm.screen.readd_step2" = "把 Blurt 拖回列表";
+"settings.perm.screen.readd_step3" = "打开它的开关，再重新打开 Blurt";
 "settings.perm.screen.minus_button" = "减号按钮";
 "onboarding.models.resume" = "继续下载";
 "onboarding.upgrade.resume" = "继续下载（还剩 %@）";
@@ -602,7 +602,7 @@
 "settings.remote.add" = "添加设备…";
 "settings.kw.remote.add" = "配对, 二维码, 连接, 触摸板";
 "settings.remote.scan" = "用手机扫描";
-"settings.remote.scan.detail" = "用手机上的口喷鸡或相机 App 扫描，然后在本机上点“允许”。";
+"settings.remote.scan.detail" = "用手机上的 Blurt 或相机 App 扫描，然后在本机上点“允许”。";
 "settings.remote.connected" = "已连接";
 "settings.remote.not_connected" = "未连接";
 "settings.remote.copy_link" = "拷贝链接";

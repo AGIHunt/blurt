@@ -23,7 +23,7 @@ TERMS = V.normalize([
     {"term": "Claude Code", "sounds_like": ["cloud code", "clock code"], "source": "project"},
     {"term": "Claude", "source": "manual"},
     {"term": "SenseVoice"}, {"term": "GitHub"}, {"term": "Swift"},
-    {"term": "口喷鸡", "sounds_like": ["口喷机", "鸡"], "source": "project"},
+    {"term": "泡泡机", "sounds_like": ["泡泡鸡", "鸡"], "source": "project"},
     {"term": "blurt", "sounds_like": ["blur", "blurred"]},
     {"term": "worktree", "sounds_like": ["work tree"]},
     {"term": "tmux", "sounds_like": ["t mux"]},
@@ -90,7 +90,7 @@ class NoRewriting(unittest.TestCase):
             self.assertFalse(hasattr(V, name), name)
 
     def test_the_text_comes_back_as_heard(self):
-        said = ["我用cloud code在t mux里开了一个work tree", "口喷机现在支持了", "see ba 12", "ask claude code on github",
+        said = ["我用cloud code在t mux里开了一个work tree", "泡泡鸡现在支持了", "see ba 12", "ask claude code on github",
                 "npm install @anthropic-ai/claude-code", "cd ~/src/claude-code", "run claude-code --help"]
         self.assertEqual(heard(said, TERMS), said)
 
@@ -146,7 +146,7 @@ class GuardWithVocab(unittest.TestCase):
         self.assertFalse(polish.guard(raw, bad, self.allowed([], ctx))["pass"])
 
     def test_misheard_cjk_to_term(self):
-        g = polish.guard("口喷机现在可以用了吗", "口喷鸡现在可以用了吗？", self.allowed(["口喷鸡"]))
+        g = polish.guard("泡泡鸡现在可以用了吗", "泡泡机现在可以用了吗？", self.allowed(["泡泡机"]))
         self.assertTrue(g["pass"], g)
 
     def test_vocab_does_not_excuse_other_failures(self):
@@ -156,10 +156,10 @@ class GuardWithVocab(unittest.TestCase):
         self.assertEqual(polish.guard(long_in, "用 Claude Code 改按钮。", allowed)["reason"], "shrunk")
 
     def test_a_spoken_term_must_stay(self):
-        raw = "我觉得口喷鸡在菜单栏里的图标可以在做得大一点现在有点看不清"
+        raw = "我觉得泡泡机在菜单栏里的图标可以在做得大一点现在有点看不清"
         out = "我觉得菜单栏里的图标可以做得大一点，现在有点看不清。"
         self.assertTrue(polish.guard(raw, out)["pass"])                         # a small loss, inside the slack
-        self.assertEqual(polish.guard(raw, out, terms=["口喷鸡"])["reason"], "term")
+        self.assertEqual(polish.guard(raw, out, terms=["泡泡机"])["reason"], "term")
         self.assertTrue(polish.guard("用 claude code 跑", "用 Claude Code 跑。", terms=["Claude Code"])["pass"])
 
     def test_guard_cli_takes_terms_and_context(self):
@@ -459,8 +459,8 @@ class CodeSwitch(unittest.TestCase):
         self.assertFalse(V.translated_glue("", names))
 
     def test_the_word_list_written_out_is_a_context_dump(self):
-        names = ["Claude Code", "Codex", "blurt", "口喷鸡", "Gemini", "Claude"]
-        self.assertTrue(V.context_dump("目前，Claude Code、Codex、blurt、口喷鸡、Gemini、Claude", names))
+        names = ["Claude Code", "Codex", "blurt", "泡泡机", "Gemini", "Claude"]
+        self.assertTrue(V.context_dump("目前，Claude Code、Codex、blurt、泡泡机、Gemini、Claude", names))
         self.assertFalse(V.context_dump("我用 Claude Code 和 Codex 写代码", names))
         self.assertFalse(V.context_dump("Gemini、Claude、Codex、blurt", names))       # not in the list's order
         self.assertFalse(V.context_dump("", names))
@@ -529,14 +529,14 @@ class TaggedDecode(unittest.TestCase):
 
     def test_a_context_dump_is_decoded_again_with_only_the_prior(self):
         b, lib = self.backend()
-        b.names = ["Claude Code", "Codex", "blurt", "口喷鸡", "Gemini"]
+        b.names = ["Claude Code", "Codex", "blurt", "泡泡机", "Gemini"]
         b.context = V.qwen_context(V.normalize(b.names))
         b.prior = "上一句"
         ctxs = []
 
         def dec(x, ctx, prefer):
             ctxs.append(ctx)
-            return ("Claude Code、Codex、blurt、口喷鸡、Gemini" if len(ctxs) == 1 else "马斯克发布了新版本", "zh")
+            return ("Claude Code、Codex、blurt、泡泡机、Gemini" if len(ctxs) == 1 else "马斯克发布了新版本", "zh")
         b._decode_tagged = dec
         out = b.decode([0.0] * 1600)
         self.assertEqual(out[0][2], "马斯克发布了新版本")
@@ -580,7 +580,7 @@ class LearnFromCorrection(unittest.TestCase):
     def test_fixes(self):
         self.assertEqual(V.fixes("后来他去了Asopic做研究", "后来他去了Anthropic做研究"),
                          [{"heard": "Asopic", "fixed": "Anthropic", "kind": "spelling"}])
-        self.assertEqual(V.fixes("我喜欢口喷机", "我喜欢口喷鸡"), [{"heard": "口喷机", "fixed": "口喷鸡", "kind": "sound"}])
+        self.assertEqual(V.fixes("我喜欢泡泡鸡", "我喜欢泡泡机"), [{"heard": "泡泡鸡", "fixed": "泡泡机", "kind": "sound"}])
         self.assertEqual(V.fixes("open the pool request", "open the pull request"),
                          [{"heard": "pool request", "fixed": "pull request", "kind": "spelling"}])
         self.assertEqual(V.fixes("there car", "their car"), [])                # grammar, not vocabulary
@@ -659,7 +659,7 @@ class SoundsAlike(unittest.TestCase):
 
     def test_a_misheard_term_is_found(self):
         self.assertEqual(V.sounds_in("空中云汇", "我们用空中云会收款"), "空中云会")
-        self.assertEqual(V.sounds_in("口喷鸡", "打开口喷机"), "口喷机")
+        self.assertEqual(V.sounds_in("泡泡机", "打开泡泡鸡"), "泡泡鸡")
 
     def test_the_term_written_right_needs_nothing(self):
         self.assertIsNone(V.sounds_in("空中云汇", "我们用空中云汇收款"))

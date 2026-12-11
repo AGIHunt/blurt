@@ -1,5 +1,5 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/peep-readme-dark.png"><img src="assets/peep-readme.png" width="132" alt="口喷鸡"></picture></p>
-<h1 align="center">口喷鸡 Blurt</h1>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/peep-readme-dark.png"><img src="assets/peep-readme.png" width="132" alt="Blurt"></picture></p>
+<h1 align="center">Blurt</h1>
 <p align="center"><b>Agent 时代的输入法</b><br>
 用说话、截图和录屏，把你想要的交给 Agent。本地运行，免费开源。<br>
 <a href="https://blurt.work">官网</a> · <a href="README.md">English</a> · <a href="docs/guide.md#中文">使用指南</a> · <a href="https://github.com/AGIHunt/blurt/issues">Issues</a> · <a href="#交流群">微信交流群</a></p>
@@ -9,7 +9,7 @@
 
 ---
 
-口喷鸡配合你在用的 Agent，比如 Claude Code、Codex、Cursor、Claude 和 ChatGPT。它把你说的、看到的、录下的，放进 Agent 的输入框。
+Blurt 配合你在用的 Agent，比如 Claude Code、Codex、Cursor、Claude 和 ChatGPT。它把你说的、看到的、录下的，放进 Agent 的输入框。
 它不是 Agent，也不取代你的 Agent。
 
 ## 亮点
@@ -64,12 +64,12 @@ macOS 13–15 上要先下载模型，或添加云端模型的 Key。本机模�
 
 ## 配合 Agent
 
-在“设置 → Agent”里点“连接…”，口喷鸡会把 skill 和 MCP 装进你的 Agent，比如 Claude Code、Codex、Cursor、Gemini CLI、Kimi Code、
-OpenCode、WorkBuddy。之后在 Agent 里说“开始口喷”，或者让它查你的事项。
+在“设置 → Agent”里点“连接…”，Blurt 会把 skill 和 MCP 装进你的 Agent，比如 Claude Code、Codex、Cursor、Gemini CLI、Kimi Code、
+OpenCode、WorkBuddy。之后在 Agent 里说“开始 Blurt”，或者让它查你的事项。
 
 - 审核完的事项可以拷贝成一条指令（`⌘↩`）粘贴给 Agent。Agent 通过 MCP 回报进度，你确认后事项才算完成。
 - 整理录屏使用你自己 Agent 的额度，每段约 2 美元。
-- 口喷鸡只写文件，没有 Slack、Linear、GitHub 这类连接器。要发到这些地方，请让你的 Agent 去做。
+- Blurt 只写文件，没有 Slack、Linear、GitHub 这类连接器。要发到这些地方，请让你的 Agent 去做。
 
 不装 App 也能用 skill：`npx skills add AGIHunt/blurt -g`。
 
@@ -87,7 +87,7 @@ OpenCode、WorkBuddy。之后在 Agent 里说“开始口喷”，或者让它�
 若要连接更快、更稳定，请在电脑上设置[自建中转](tools/remote-relay/README.md)。
 
 **安全。** 只有配对过、并在电脑上点过“允许”的设备能连接。画面、按键、语音和文件端到端加密，密钥只保存在配对的两台设备上，
-任何中转（包括口喷鸡的服务器）都无法读取或篡改。中转能看到两台设备的 IP 地址、连接时间和数据量，口喷鸡的服务器不把这些写入磁盘。
+任何中转（包括 Blurt 的服务器）都无法读取或篡改。中转能看到两台设备的 IP 地址、连接时间和数据量，Blurt 的服务器不把这些写入磁盘。
 被控的电脑会一直显示是哪台设备在控制它，随时可以断开。不要把配对二维码或链接发给别人。原理见
 [remote-protocol.md](docs/design/remote-protocol.md)。
 
@@ -97,7 +97,7 @@ OpenCode、WorkBuddy。之后在 Agent 里说“开始口喷”，或者让它�
 - 不用注册账号。
 - 截图、录屏和事项存在你的文件夹里（`~/Blurt`，或项目里的 `.blurt/`）。听写历史保留 30 天，可在设置里更改，也可以不保留录音。
 - 你的 Agent 整理录屏时，文字稿和几张截图会发给这个 Agent 的服务商，和你交给它的其他内容一样。
-- “发送反馈”只发送你勾选的听写。只有口喷鸡的开发者能看到，14 天内删除。
+- “发送反馈”只发送你勾选的听写。只有 Blurt 的开发者能看到，14 天内删除。
 
 更多：
 

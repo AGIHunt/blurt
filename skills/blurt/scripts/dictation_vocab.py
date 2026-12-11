@@ -275,7 +275,7 @@ _SEP = re.compile(r"[\s,，、;；/|·]*")
 
 def context_dump(text: str, names, run: int = 4) -> bool:
     """The speech model wrote its word list out: ≥ `run` of the listed names one after another, in the list's order,
-    with only separators between them ("Claude Code、Codex、blurt、口喷鸡…"). Nobody dictates four names in exactly
+    with only separators between them ("Claude Code、Codex、blurt、Gemini…"). Nobody dictates four names in exactly
     that order."""
     if not text or not names:
         return False
@@ -378,7 +378,7 @@ _PINYIN_CF = None
 
 
 def pinyin(s: str) -> str:
-    """Mandarin → toneless pinyin, no spaces ("口喷鸡" → "koupenji"), Latin kept in lower case: macOS's own transform
+    """Mandarin → toneless pinyin, no spaces ("登机牌" → "dengjipai"), Latin kept in lower case: macOS's own transform
     (CFStringTransform, what the app uses), else pypinyin when installed, else the text unchanged."""
     global _PINYIN_CF
     if not _CJK_RE.search(s or ""):

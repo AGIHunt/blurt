@@ -8,6 +8,6 @@ final class AppIdentityTests: XCTestCase {
         XCTAssertFalse(AppIdentity.looksLikeBundleID("TextEdit"))
         XCTAssertFalse(AppIdentity.looksLikeBundleID("Visual Studio Code"))
         XCTAssertFalse(AppIdentity.looksLikeBundleID("Node.js"))
-        XCTAssertFalse(AppIdentity.looksLikeBundleID("口喷鸡"))
+        XCTAssertFalse(AppIdentity.looksLikeBundleID("泡泡机"))
     }
 }

@@ -286,7 +286,7 @@ final class SettingsCatalogTests: XCTestCase {
         XCTAssertEqual(ids("快捷").first, "shortcuts.record")
         XCTAssertEqual(ids("short").first, "shortcuts.record")
         XCTAssertEqual(top("codex"), "agents.list")
-        XCTAssertEqual(SettingsCatalog.title(SettingsCatalog.entry("general.login")!), "登录时打开口喷鸡")
+        XCTAssertEqual(SettingsCatalog.title(SettingsCatalog.entry("general.login")!), "登录时打开 Blurt")
     }
 
     /// Links to rows that moved (v0.9: Projects got its own pane, the Lab went to Dictation, the drag switches became one

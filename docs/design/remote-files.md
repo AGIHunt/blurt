@@ -145,7 +145,7 @@ Android says 分享 where iOS says 共享, and 相册 / Gallery where iOS says �
 | A received file's buttons (iPhone: a tap opens it, touch and hold has Share… and Save to Photos, as in Files) | 打开 · 共享… · 存储到照片 · 在访达中显示 / 在文件夹中显示（Windows）/ 在「文件」中显示（Linux） | Open · Share… · Save to Photos · Show in Finder / Show in Folder (Windows) / Show in Files (Linux) |
 | A transfer's buttons | 停止 · 继续 | Stop · Continue |
 | What came from the clipboard (a row each: ✓, this title, the first words or Save to Photos / Gallery on the right) | 已拷贝 · 已拷贝图片 | Copied · Image Copied |
-| Nothing came | %@ 上没有拷贝的内容。 · %@ 已锁屏。 · %@ 上拷贝的文件太多。一次最多 1,000 个。 · %@ 上拷贝的文件超过 4 GB。（`too_large`）· 无法从 %@ 获取此类内容。 · 若要使用此功能，请更新 %@ 上的口喷鸡。 | Nothing is copied on %@. · %@ is locked. · Too many files are copied on %@. Copy up to 1,000 at a time. · A file copied on %@ is larger than 4 GB. (`too_large`) · Can't get this kind of item from %@. · To use this, update Blurt on %@. |
+| Nothing came | %@ 上没有拷贝的内容。 · %@ 已锁屏。 · %@ 上拷贝的文件太多。一次最多 1,000 个。 · %@ 上拷贝的文件超过 4 GB。（`too_large`）· 无法从 %@ 获取此类内容。 · 若要使用此功能，请更新 %@ 上的 Blurt。 | Nothing is copied on %@. · %@ is locked. · Too many files are copied on %@. Copy up to 1,000 at a time. · A file copied on %@ is larger than 4 GB. (`too_large`) · Can't get this kind of item from %@. · To use this, update Blurt on %@. |
 | Not sent (exist, viewer.file.failed.*) | 未发送：对方空间不足。 · 未发送：文件超过 4 GB。 · 未发送：对方已锁屏。 · 未发送。 | Not sent: not enough space on that computer. · Not sent: larger than 4 GB. · Not sent: that computer is locked. · Not sent. |
 | Not received | 未接收：本机空间不足。 · 未接收。 | Not received: not enough space on this device (on a computer: this computer). · Not received. |
 | Mobile data (title · buttons) | 使用移动网络发送 %@？ · 使用移动网络接收 %@？ · 发送 · 接收 · 取消 | Send %@ over mobile data? · Get %@ over mobile data? · Send · Get · Cancel |
@@ -285,7 +285,7 @@ Built in `apps/android` (details and numbers: [remote-android.md](remote-android
 
 Android-only words, beyond the Copy table: **发送文件夹… / Send Folder…** (its own row under Send Files…, with a folder icon, since the
 Android document picker can't pick a folder with files), and the share sheet's "nothing paired" line names the Android app as it's installed:
-请先在口喷鸡中配对电脑。 / Pair a computer in Blurt first. Android opens the app itself after a share with no session, so it doesn't need
+请先在 Blurt 中配对电脑。 / Pair a computer in Blurt first. Android opens the app itself after a share with no session, so it doesn't need
 "Open Blurt Remote to send."
 
 The share dialog (Android): the title **发送到 %@ / Send to %@** names the computer, the body lists the items as name · size (four, then

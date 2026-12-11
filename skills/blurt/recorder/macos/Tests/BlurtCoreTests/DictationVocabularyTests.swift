@@ -80,6 +80,24 @@ final class DictationVocabularyTests: XCTestCase {
         XCTAssertTrue(DictationVocabulary.retiredSeed.isDisjoint(with: d))
     }
 
+    /// A word that has left the built-in list goes from a file that was seeded with it, unless the user used it.
+    func testAWordNoLongerBuiltInGoesUnlessUsed() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        func t(_ term: String, _ state: String = "active", hits: Int = 0) -> [String: Any] {
+            ["term": term, "sounds_like": [String](), "source": "default", "state": state, "hits": hits, "seen": 0, "added": "2026-11-01T10:00:00Z"]
+        }
+        try JSONSerialization.data(withJSONObject: ["schema": 2, "terms": [
+            t("旧名字"), t("用过的旧名字", hits: 3), t("删掉的旧名字", "removed"), t("Claude"),
+        ]] as [String: Any]).write(to: v.url)
+        v.seed(projects: [])
+        let all = v.load()
+        XCTAssertFalse(all.contains { $0.term == "旧名字" })
+        XCTAssertEqual(all.first { $0.term == "用过的旧名字" }?.source, .learned)
+        XCTAssertEqual(all.first { $0.term == "用过的旧名字" }?.hits, 3)
+        XCTAssertEqual(all.first { $0.term == "删掉的旧名字" }?.state, .removed)
+        XCTAssertEqual(all.first { $0.term == "Claude" }?.source, .builtIn)
+    }
+
     /// An install seeded by schema 1 (the long seed with people's names and shipped sounds-likes) is migrated once:
     /// untouched retired words go, the user's own words and what they taught stay.
     func testSchemaOneIsMigrated() throws {
@@ -280,7 +298,7 @@ final class DictationLearnTests: XCTestCase {
 
     func testChineseFixes() {
         // one changed character is learned with the unchanged ones before it
-        XCTAssertEqual(fixes("口喷机现在支持了", "口喷鸡现在支持了"), [.init(heard: "口喷机", fixed: "口喷鸡", kind: .sound)])
+        XCTAssertEqual(fixes("泡泡鸡现在支持了", "泡泡机现在支持了"), [.init(heard: "泡泡鸡", fixed: "泡泡机", kind: .sound)])
         XCTAssertEqual(fixes("我用克劳德写代码", "我用Claude写代码").first?.fixed, "Claude")
     }
 
@@ -316,8 +334,8 @@ final class DictationLearnTests: XCTestCase {
         XCTAssertEqual(DictationLearn.similarity("claude", "Claude"), .caseOrSpacing)
         XCTAssertEqual(DictationLearn.similarity("kodex", "Codex"), .spelling)
         XCTAssertNil(DictationLearn.similarity("table", "desk"))
-        XCTAssertEqual(DictationLearn.pinyin("口喷鸡"), "koupenji")
-        XCTAssertEqual(DictationLearn.similarity("口喷机", "口喷鸡"), .sound)
+        XCTAssertEqual(DictationLearn.pinyin("泡泡机"), "paopaoji")
+        XCTAssertEqual(DictationLearn.similarity("泡泡鸡", "泡泡机"), .sound)
     }
 
     func testLocateTheTypedText() {
@@ -337,8 +355,8 @@ final class DictationLearnTests: XCTestCase {
     }
 
     func testLongChineseProjectNamesAreNotSeeded() {
-        XCTAssertTrue(DictationVocabulary.seedable(project: "口喷鸡"))
+        XCTAssertTrue(DictationVocabulary.seedable(project: "泡泡机"))
         XCTAssertTrue(DictationVocabulary.seedable(project: "Bug Agent"))
-        XCTAssertFalse(DictationVocabulary.seedable(project: "口喷鸡 iOS 客户端（第二版重构和设计稿整理）"))
+        XCTAssertFalse(DictationVocabulary.seedable(project: "泡泡机 iOS 客户端（第二版重构和设计稿整理）"))
     }
 }

@@ -28,11 +28,11 @@
 "app.menu.discard" = "丢弃录屏";
 "app.menu.finish" = "完成录屏";
 "app.menu.video_only" = "只保存视频";
-"app.menu.open" = "打开口喷鸡";
+"app.menu.open" = "打开 Blurt";
 "app.menu.pause" = "暂停";
 "app.menu.project" = "当前项目：%@";
 "app.menu.project.none_tip" = "未设置当前项目，录屏将存入未归类。";
-"app.menu.quit" = "退出口喷鸡";
+"app.menu.quit" = "退出 Blurt";
 "app.menu.record" = "开始录屏";
 "app.menu.record_last" = "按上次的区域录屏";
 "app.menu.restart" = "重新录屏";
@@ -40,19 +40,19 @@
 "app.menu.selecting" = "正在选择区域…";
 "app.menu.shortcuts" = "快捷键…";
 "app.menu.updates" = "检查更新…";
-"app.menu.update_to" = "更新到口喷鸡 %@…";
-"app.update.found" = "口喷鸡 %@ 现已推出";
+"app.menu.update_to" = "更新到 Blurt %@…";
+"app.update.found" = "Blurt %@ 现已推出";
 "app.update.found.action" = "更新…";
-"app.update.ready" = "口喷鸡 %@ 已下载 · 退出时安装";
+"app.update.ready" = "Blurt %@ 已下载 · 退出时安装";
 "app.update.ready.action" = "立即重启";
 
 "app.migrate.ask" = "截图和语音备注继续归入 %@ 吗？";
 "app.migrate.keep" = "继续放进 %@";
-"app.name" = "口喷鸡";
+"app.name" = "Blurt";
 
 "app.record.failed" = "录屏未保存";
 "app.record.failed.disk_full" = "磁盘已满，录屏未保存。请释放空间后重新录屏。";
-"app.record.failed.permission" = "口喷鸡没有屏幕录制权限。请在“系统设置”中为口喷鸡打开“屏幕录制”。";
+"app.record.failed.permission" = "Blurt 没有屏幕录制权限。请在“系统设置”中为 Blurt 打开“屏幕录制”。";
 "app.record.failed.stopped" = "macOS 在中途停止了录屏，录屏未保存。";
 "app.record.failed.no_frames" = "未录到内容，请重新录屏。";
 "app.record.failed.unknown" = "无法完成视频写入，录屏未保存。";
@@ -77,10 +77,10 @@
 "app.record.video_only_detail" = "未整理 · 已在访达中显示";
 "app.record.show_in_finder" = "在访达中显示";
 
-"app.status.ax_count" = "口喷鸡 · %@";
+"app.status.ax_count" = "Blurt · %@";
 
 "app.toast.saved" = "录屏已保存 · %@";
-"app.toast.welcome" = "口喷鸡在菜单栏中 · 按%1$@ 听写 · %2$@ 截图";
+"app.toast.welcome" = "Blurt 在菜单栏中 · 按%1$@ 听写 · %2$@ 截图";
 
 "main.project.removed_name" = "已移除的项目";
 "app.url.no_item" = "找不到该事项，它可能已被删除或移动。";
@@ -143,10 +143,10 @@
 "main.empty.inbox_zero" = "没有待处理的事项";
 "main.empty.inbox_zero.detail" = "新事项和 Agent 完成的事项会显示在这里。";
 "main.empty.no_index" = "尚未加载事项";
-"main.empty.no_index.detail" = "口喷鸡读取本机的项目文件夹，不会上传任何内容。";
+"main.empty.no_index.detail" = "Blurt 读取本机的项目文件夹，不会上传任何内容。";
 "main.empty.no_match" = "没有符合筛选的事项";
 "main.empty.no_results" = "没有找到“%@”";
-"main.empty.no_scripts" = "口喷鸡的安装不完整";
+"main.empty.no_scripts" = "Blurt 的安装不完整";
 "main.empty.no_scripts.detail" = "请从 blurt.work 重新安装，然后重新打开此窗口。";
 "main.empty.nothing_in_progress" = "没有进行中的事项";
 "main.empty.nothing_in_progress.detail" = "标为要做和已交给 Agent 的事项显示在此处，直到完成。";
@@ -173,14 +173,14 @@
 "main.error.key_in_use" = "项目中已有事项，前缀无法更改。";
 "main.error.key_taken" = "此前缀已被其他项目使用。";
 "main.error.needs_project" = "请先将事项移到项目中。";
-"main.error.no_scripts" = "口喷鸡的安装不完整。请从 blurt.work 重新安装。";
+"main.error.no_scripts" = "Blurt 的安装不完整。请从 blurt.work 重新安装。";
 "main.error.no_uv" = "缺少所需组件。请在设置助手中安装。";
 "main.error.not_found" = "找不到该项。";
-"main.error.no_project" = "该项目已从口喷鸡中移除。";
-"main.error.exists" = "该文件夹已添加到口喷鸡。";
+"main.error.no_project" = "该项目已从 Blurt 中移除。";
+"main.error.exists" = "该文件夹已添加到 Blurt。";
 "main.error.folder_missing" = "找不到该项目的文件夹，请先定位它。";
 "main.error.not_a_folder" = "这不是文件夹。";
-"main.error.reserved" = "口喷鸡正在使用此文件夹，请选择其他文件夹。";
+"main.error.reserved" = "Blurt 正在使用此文件夹，请选择其他文件夹。";
 "main.error.save_title" = "无法保存";
 "main.error.timeout" = "操作超时，请稍后重试。";
 "main.error.unparseable" = "事项文件的格式无法识别，请先修正该文件。";
@@ -235,10 +235,10 @@
 "main.job.error.io" = "无法读写所需的文件。请重试，如仍然失败，请查看日志。";
 "main.job.error.model.named" = "%@ 使用的模型当前不可用。";
 "main.job.error.network.named" = "无法连接 %@ 的服务，请检查网络或代理后重试。";
-"main.job.error.skill" = "口喷鸡技能不可用，请重新打开口喷鸡后重试。";
+"main.job.error.skill" = "Blurt 技能不可用，请重新打开 Blurt 后重试。";
 "main.job.error.unknown" = "整理未完成就停止了。请重试；如果问题持续，详情见日志。";
 "main.job.error.unknown.named" = "%@ 未完成整理就停止了。请重试；如果问题持续，详情见日志。";
-"main.job.hint.interrupted" = "口喷鸡在整理完成前退出了。请重试。";
+"main.job.hint.interrupted" = "Blurt 在整理完成前退出了。请重试。";
 "main.job.show_log" = "查看日志";
 "main.job.skipped" = "跳过";
 "main.job.step_state.done" = "完成";
@@ -274,7 +274,7 @@
 "main.keys.sidebar" = "显示或隐藏侧栏";
 "main.keys.detail" = "显示或隐藏详情";
 "main.keys.close_window" = "关闭窗口";
-"main.keys.close_window.note" = "口喷鸡继续在菜单栏里运行";
+"main.keys.close_window.note" = "Blurt 继续在菜单栏里运行";
 "main.keys.this" = "键盘快捷键";
 "main.keys.or" = "或";
 "main.keys.search_field" = "搜索快捷键";
@@ -347,9 +347,9 @@
 "main.project.key.locked" = "已有事项使用此前缀，无法更改。";
 "main.project.name" = "名称";
 "main.project.open_as" = "作为项目打开";
-"main.project.remove" = "从口喷鸡移除";
-"main.project.remove.undo_name" = "从口喷鸡移除";
-"main.project.removed" = "已从口喷鸡移除“%@”，文件夹及其中的事项保持不变";
+"main.project.remove" = "从 Blurt 移除";
+"main.project.remove.undo_name" = "从 Blurt 移除";
+"main.project.removed" = "已从 Blurt 移除“%@”，文件夹及其中的事项保持不变";
 "main.project.rename" = "重命名";
 "main.project.rename.undo_name" = "重命名项目";
 "main.project.reorder.undo_name" = "调整项目顺序";
@@ -404,7 +404,7 @@
 "main.toolbar.record.tip" = "录屏，同时录下你的讲解 %@";
 "main.toolbar.snap.tip" = "截图并添加备注 %@";
 
-"main.window.label" = "口喷鸡";
+"main.window.label" = "Blurt";
 
 "menu.close" = "关闭窗口";
 
@@ -422,8 +422,8 @@
 
 "menu.help" = "帮助";
 
-"menu.hide" = "隐藏口喷鸡";
-"menu.about" = "关于口喷鸡";
+"menu.hide" = "隐藏 Blurt";
+"menu.about" = "关于 Blurt";
 "menu.about.credits" = "免费开源 · blurt.work";
 
 "menu.item" = "事项";
@@ -437,7 +437,7 @@
 
 "menu.paste" = "粘贴";
 
-"menu.quit" = "退出口喷鸡";
+"menu.quit" = "退出 Blurt";
 
 "menu.redo" = "重做";
 
@@ -461,7 +461,7 @@
 
 "menu.undo" = "撤销";
 
-"menu.website" = "口喷鸡使用指南";
+"menu.website" = "Blurt 使用指南";
 
 "menu.window" = "窗口";
 
@@ -539,13 +539,13 @@
 "main.dictation.info.polish.short" = "内容太短，未润色";
 "main.dictation.info.polish.no_model" = "未设置润色模型";
 "main.dictation.info.polish.get" = "下载…";
-"app.toast.welcome_no_dictation" = "口喷鸡在菜单栏中 · %1$@ 截图 · %2$@ 录屏";
+"app.toast.welcome_no_dictation" = "Blurt 在菜单栏中 · %1$@ 截图 · %2$@ 录屏";
 "app.toast.change_shortcut" = "更换…";
 "app.config.unreadable" = "无法读取设置，更改不会保存";
 "app.config.unreadable_kept" = "无法读取设置，更改不会保存";
 "app.config.not_saved" = "无法读取设置，更改未保存";
-"app.contract.skill_older" = "需要更新口喷鸡技能";
-"app.contract.app_older" = "需要更新口喷鸡";
+"app.contract.skill_older" = "需要更新 Blurt 技能";
+"app.contract.app_older" = "需要更新 Blurt";
 "app.contract.how" = "如何更新";
 "app.models.background" = "模型正在后台下载 · 剩余 %@";
 "app.models.menu" = "正在下载语音模型 · %1$@ / %2$@";
@@ -557,32 +557,32 @@
 "app.models.disk_full" = "需要 %1$@，可用 %2$@";
 "app.models.show_storage" = "查看存储";
 "app.models.started" = "正在后台下载语音模型（%@）";
-"app.toast.welcome_dictation_only" = "口喷鸡在菜单栏中 · 按%@ 听写";
-"app.toast.welcome_no_model" = "口喷鸡在菜单栏中 · 未下载语音模型";
+"app.toast.welcome_dictation_only" = "Blurt 在菜单栏中 · 按%@ 听写";
+"app.toast.welcome_no_model" = "Blurt 在菜单栏中 · 未下载语音模型";
 "app.toast.welcome_no_model.action" = "下载";
-"app.toast.welcome_plain" = "口喷鸡在菜单栏中";
-"app.toast.welcome_setup" = "口喷鸡在菜单栏中 · 听写未开启";
+"app.toast.welcome_plain" = "Blurt 在菜单栏中";
+"app.toast.welcome_setup" = "Blurt 在菜单栏中 · 听写未开启";
 "app.toast.welcome_setup.action" = "开启…";
-"app.toast.welcome_taken" = "口喷鸡在菜单栏中 · %@ 已被占用";
-"app.toast.welcome_taken_many" = "口喷鸡在菜单栏中 · %@ 个快捷键已被占用";
-"app.toast.welcome_snap_only" = "口喷鸡在菜单栏中 · %@ 截图";
+"app.toast.welcome_taken" = "Blurt 在菜单栏中 · %@ 已被占用";
+"app.toast.welcome_taken_many" = "Blurt 在菜单栏中 · %@ 个快捷键已被占用";
+"app.toast.welcome_snap_only" = "Blurt 在菜单栏中 · %@ 截图";
 "app.url.ask_record" = "要允许此链接开始录屏吗？";
 "app.url.ask_snap" = "要允许此链接截图吗？";
 "app.url.snap" = "截图";
 
 /* 没整理完就结束的任务（v0.9 dogfood） */
 "main.job.dismiss" = "忽略";
-"main.job.hint.stopped_at_quit" = "退出口喷鸡时停止了整理。点“重试”重新整理。";
-"app.quit.organizing.title" = "口喷鸡还在整理“%@”。";
-"app.quit.organizing.title_at" = "口喷鸡还在整理%@ 的内容。";
-"app.quit.organizing.title_n" = "口喷鸡还在整理 %ld 批内容。";
+"main.job.hint.stopped_at_quit" = "退出 Blurt 时停止了整理。点“重试”重新整理。";
+"app.quit.organizing.title" = "Blurt 还在整理“%@”。";
+"app.quit.organizing.title_at" = "Blurt 还在整理%@ 的内容。";
+"app.quit.organizing.title_n" = "Blurt 还在整理 %ld 批内容。";
 "app.quit.organizing.detail" = "退出会停止整理，之后可以在列表上方的“正在运行”里重试。";
 "app.quit.organizing.quit" = "仍然退出";
 
 // dogfood v0.9 review
-"app.toast.welcome_not_set_up" = "口喷鸡在菜单栏中 · 听写未设置";
+"app.toast.welcome_not_set_up" = "Blurt 在菜单栏中 · 听写未设置";
 "app.toast.welcome_not_set_up.action" = "设置…";
-"app.toast.welcome_unreadable" = "口喷鸡在菜单栏中 · 无法读取语音模型";
+"app.toast.welcome_unreadable" = "Blurt 在菜单栏中 · 无法读取语音模型";
 "app.toast.welcome_unreadable.action" = "重试";
 "app.config.show" = "显示文件";
 "app.models.offline" = "联网后将继续下载语音模型";
@@ -590,7 +590,7 @@
 "app.menu.cards" = "显示卡片";
 "app.menu.project_header" = "项目";
 "app.menu.key_off" = "%@ 无法使用";
-"app.menu.key_taken" = "%@ 被另一个口喷鸡占用";
+"app.menu.key_taken" = "%@ 被另一个 Blurt 占用";
 "app.alert.not_now" = "以后再说";
 "app.record.again" = "重新录屏";
 
@@ -696,7 +696,7 @@
 "main.missing.detail_named" = "可能被移走、改了名，或在没有连接的磁盘上。找到它，就能再看到里面的事项。";
 "main.missing.detail_current" = "可能被移走或改了名。找到它之前，新的录屏会放进未归类。";
 "main.missing.locate_folder" = "定位文件夹…";
-"main.missing.remove" = "从口喷鸡移除";
+"main.missing.remove" = "从 Blurt 移除";
 "main.search.title" = "“%@”的搜索结果";
 "main.items.of" = "%2$@ 条中的 %1$@ 条";
 "main.items.of_in" = "%2$@ · %1$@";

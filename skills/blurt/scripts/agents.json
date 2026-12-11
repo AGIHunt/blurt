@@ -166,7 +166,7 @@
       "drop": "composer", "site": "https://qoder.com",
       "install": {"zh": "见 qoder.com", "en": "see qoder.com"},
       "skill_dir": "~/.qoderwork/skills",
-      "fix": {"zh": "在口喷鸡“设置 > Agent > 其他 Agent…”中拷贝 MCP 服务的配置，添加到 QoderWork 的设置中", "en": "Copy the MCP server setup from Blurt Settings > Agents > Other Agent…, then add it in QoderWork's settings"}
+      "fix": {"zh": "在 Blurt“设置 > Agent > 其他 Agent…”中拷贝 MCP 服务的配置，添加到 QoderWork 的设置中", "en": "Copy the MCP server setup from Blurt Settings > Agents > Other Agent…, then add it in QoderWork's settings"}
     },
     {
       "id": "trae", "name": "Trae", "bins": [], "verified": "local", "headless": false,
@@ -174,7 +174,7 @@
       "drop": "terminal", "site": "https://www.trae.ai",
       "install": {"zh": "见 trae.ai", "en": "see trae.ai"},
       "skill_dir": "~/.trae/skills",
-      "fix": {"zh": "在口喷鸡“设置 > Agent > 其他 Agent…”中拷贝 MCP 服务的配置，粘贴到 Trae 的“设置”→“MCP”→“手动添加”", "en": "Copy the MCP server setup from Blurt Settings > Agents > Other Agent…, then paste it in Trae under Settings > MCP > Add Manually"}
+      "fix": {"zh": "在 Blurt“设置 > Agent > 其他 Agent…”中拷贝 MCP 服务的配置，粘贴到 Trae 的“设置”→“MCP”→“手动添加”", "en": "Copy the MCP server setup from Blurt Settings > Agents > Other Agent…, then paste it in Trae under Settings > MCP > Add Manually"}
     },
     {
       "id": "trae-cn", "name": "Trae CN", "bins": [], "verified": "local", "headless": false,
@@ -182,7 +182,7 @@
       "drop": "terminal", "site": "https://www.trae.cn",
       "install": {"zh": "见 trae.cn", "en": "see trae.cn"},
       "skill_dir": "~/.trae-cn/skills", "skill_verified": "unverified",
-      "fix": {"zh": "在口喷鸡“设置 > Agent > 其他 Agent…”中拷贝 MCP 服务的配置，粘贴到 Trae CN 的“设置”→“MCP”→“手动添加”", "en": "Copy the MCP server setup from Blurt Settings > Agents > Other Agent…, then paste it in Trae CN under Settings > MCP > Add Manually"}
+      "fix": {"zh": "在 Blurt“设置 > Agent > 其他 Agent…”中拷贝 MCP 服务的配置，粘贴到 Trae CN 的“设置”→“MCP”→“手动添加”", "en": "Copy the MCP server setup from Blurt Settings > Agents > Other Agent…, then paste it in Trae CN under Settings > MCP > Add Manually"}
     },
     {
       "id": "windsurf", "name": "Windsurf", "bins": [], "verified": "docs", "headless": false,
@@ -219,13 +219,13 @@
     {
       "id": "zcode", "name": "ZCode", "bins": [], "verified": "unverified", "headless": false,
       "app": {"macos": ["/Applications/ZCode.app"]},
-      "fix": {"zh": "在口喷鸡“设置 > Agent > 其他 Agent…”中拷贝口喷鸡技能和 MCP 服务的配置，添加到 ZCode 的“设置”→“Skills / MCP”", "en": "Copy the Blurt skill and MCP server setup from Blurt Settings > Agents > Other Agent…, then add them in ZCode under Settings > Skills / MCP"},
+      "fix": {"zh": "在 Blurt“设置 > Agent > 其他 Agent…”中拷贝 Blurt 技能和 MCP 服务的配置，添加到 ZCode 的“设置”→“Skills / MCP”", "en": "Copy the Blurt skill and MCP server setup from Blurt Settings > Agents > Other Agent…, then add them in ZCode under Settings > Skills / MCP"},
       "install": {"zh": "见 zcode.z.ai", "en": "see zcode.z.ai"}
     }
   ],
   "failures": [
     {"id": "skill", "short": {"zh": "找不到技能", "en": "skill not found"},
-     "reason": {"zh": "{name} 找不到口喷鸡技能。请重新打开口喷鸡后重试", "en": "{name} couldn't find the Blurt skill. Reopen Blurt, then try again"},
+     "reason": {"zh": "{name} 找不到 Blurt 技能。请重新打开 Blurt 后重试", "en": "{name} couldn't find the Blurt skill. Reopen Blurt, then try again"},
      "patterns": ["unknown skill", "skill[^\\n]{0,40}(not found|not available|not installed|doesn't exist|does not exist)", "no such skill",
                   "SKILL\\.md[^\\n]{0,60}(no such file|not found|does not exist)", "找不到[^\\n]{0,12}skill"]},
     {"id": "model", "short": {"zh": "模型不可用", "en": "model unavailable"},

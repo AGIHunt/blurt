@@ -244,11 +244,11 @@ def test_structure_uses_the_structuring_prompt(api):
     ("我们公司现在在用一点云来租电脑，但它资源太少了，经常选不到合适的配置。", "Our company rents computers.", "en", "short"),
     ("帮我看一下这个报错是什么意思？", "This error means the port is already in use by another process, so the server "
      "can't bind to it. To fix it, find the process with lsof and kill it, then start the server again.", "en", "grew"),
-    ("口喷鸡的菜单栏图标要改一下", "Blurt's menu bar icon needs to change", "en", None),   # a Chinese name may change
+    ("泡泡机的菜单栏图标要改一下", "Blurt's menu bar icon needs to change", "en", None),   # a Chinese name may change
     ("用 tmux 开两个窗口跑一下测试", "Open two windows in a terminal multiplexer and run the tests", "en", "term"),
 ])
 def test_the_translate_guard_catches_what_is_plainly_not_a_translation(src, out, target, why):
-    terms = ["口喷鸡", "tmux"]
+    terms = ["泡泡机", "tmux"]
     assert polish.translate_guard(src, out, target, terms) == why
 
 
@@ -300,11 +300,11 @@ def test_screen_translate_sends_the_fixed_language_as_asked(api):
 
 def test_dictation_sends_its_words_and_says_it_was_spoken(api):
     api.reply = "Blurt's menu bar icon needs to change"
-    r = polish.Engine().translate("口喷鸡的菜单栏图标要改一下", "en", cloud=cloud(api), terms=[{"term": "口喷鸡"}, {"term": "tmux"}],
+    r = polish.Engine().translate("泡泡机的菜单栏图标要改一下", "en", cloud=cloud(api), terms=[{"term": "泡泡机"}, {"term": "tmux"}],
                                   spoken=True, check=True)
     assert r["text"] == "Blurt's menu bar icon needs to change" and not r["fell_back"]
     sys_, user = api.seen[-1]["body"]["messages"]
-    assert user["content"] == "Words: 口喷鸡\nText: 口喷鸡的菜单栏图标要改一下"      # only the words in it
+    assert user["content"] == "Words: 泡泡机\nText: 泡泡机的菜单栏图标要改一下"      # only the words in it
     assert "Words:" in sys_["content"] and "hesitations" in sys_["content"]
     # ⌥⇧T's prompt is untouched: no Words line, no hesitations
     assert polish.translate_messages("x", "auto") == [{"role": "system", "content": polish.translate_system("auto")},

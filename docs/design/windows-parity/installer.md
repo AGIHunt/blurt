@@ -1,6 +1,6 @@
 # Windows 安装程序（NSIS）和 Mac 的 DMG
 
-Mac 装口喷鸡是一个 DMG 窗口：一张图，把它拖进「应用程序」。Windows 用 Tauri 的 NSIS 向导（安装到 `%LOCALAPPDATA%\Blurt`，
+Mac 装 Blurt 是一个 DMG 窗口：一张图，把它拖进「应用程序」。Windows 用 Tauri 的 NSIS 向导（安装到 `%LOCALAPPDATA%\Blurt`，
 只给当前用户，不要管理员权限）。页面顺序由 Tauri 的模板定（欢迎 → 已安装时的维护页 → 文件夹 → 进度 → 完成），我们只能通过
 `installer/hooks.nsh` 改字、改图和行为。
 

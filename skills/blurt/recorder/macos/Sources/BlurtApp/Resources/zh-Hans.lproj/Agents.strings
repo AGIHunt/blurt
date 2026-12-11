@@ -43,7 +43,7 @@
 "agents.state.installed" = "已安装";
 "agents.state.unchecked" = "无法确认登录";
 "agents.state.unchecked.help" = "首次使用时检查是否已登录。";
-"agents.state.manual.help" = "若要在 %@ 中使用口喷鸡，请点“连接…”。";
+"agents.state.manual.help" = "若要在 %@ 中使用 Blurt，请点“连接…”。";
 "agents.state.chat" = "在对话中整理";
 "agents.state.chat.help" = "在 %@ 的对话中说“处理我录的视频”，即可整理录屏。";
 "agents.request" = "处理我录的视频";
@@ -53,17 +53,17 @@
 "agents.connected.help" = "已连接，可以查找、读取和更新事项。";
 "agents.not_connected.help" = "未连接。点“连接…”可查看要更改的内容。";
 "agents.ask.header" = "可以这样跟 Agent 说";
-"agents.ask.footer" = "Agent 可以读取口喷鸡中的事项。";
+"agents.ask.footer" = "Agent 可以读取 Blurt 中的事项。";
 "agents.ask.copy" = "拷贝";
 
 /* 安装确认 */
-"install.title" = "把口喷鸡连接到 %@";
-"install.title.applied" = "口喷鸡已连接到 %@";
+"install.title" = "把 Blurt 连接到 %@";
+"install.title.applied" = "Blurt 已连接到 %@";
 "install.title.failed" = "未能完全连接到 %@";
-"install.title.nothing" = "口喷鸡已安装在 %@ 中";
-"install.benefit" = "连接后，%@ 就能查找、读取和更新你的口喷鸡事项。";
-"install.benefit.applied" = "现在 %@ 能查找、读取和更新你的口喷鸡事项了。";
-"install.benefit.nothing" = "%@ 已经能查找、读取和更新你的口喷鸡事项。";
+"install.title.nothing" = "Blurt 已安装在 %@ 中";
+"install.benefit" = "连接后，%@ 就能查找、读取和更新你的 Blurt 事项。";
+"install.benefit.applied" = "现在 %@ 能查找、读取和更新你的 Blurt 事项了。";
+"install.benefit.nothing" = "%@ 已经能查找、读取和更新你的 Blurt 事项。";
 "install.benefit.failed" = "部分步骤未完成，需要处理的步骤已在下方标出。";
 "install.footnote" = "点“连接”后才会更改。";
 "install.next" = "在 %@ 里新开会话后生效。";
@@ -72,29 +72,29 @@
 "install.details" = "详细信息";
 "install.copied" = "已拷贝";
 "install.group.in_place" = "已安装";
-"install.row.add.skill" = "添加口喷鸡技能";
-"install.row.add.mcp" = "添加口喷鸡 MCP 服务";
-"install.row.added.skill" = "已添加口喷鸡技能";
-"install.row.added.mcp" = "已添加口喷鸡 MCP 服务";
-"install.row.failed.skill" = "无法添加口喷鸡技能";
-"install.row.failed.mcp" = "无法添加口喷鸡 MCP 服务";
+"install.row.add.skill" = "添加 Blurt 技能";
+"install.row.add.mcp" = "添加 Blurt MCP 服务";
+"install.row.added.skill" = "已添加 Blurt 技能";
+"install.row.added.mcp" = "已添加 Blurt MCP 服务";
+"install.row.failed.skill" = "无法添加 Blurt 技能";
+"install.row.failed.mcp" = "无法添加 Blurt MCP 服务";
 "install.row.failed.detail" = "%@ 发生错误。可在“详细信息”中查看运行的命令。";
-"install.row.about.skill" = "%@ 可以在所有项目中处理口喷鸡的事项";
+"install.row.about.skill" = "%@ 可以在所有项目中处理 Blurt 的事项";
 "install.row.about.mcp" = "让 %@ 能读取你的事项、汇报进度，所有项目都生效";
 "install.row.add.approve" = "允许直接读取和标记事项";
 "install.row.added.approve" = "已允许直接读取和标记事项";
 "install.row.in_place.approve" = "可直接读取和标记事项";
 "install.row.about.approve" = "%@ 可直接标记、读取和搜索事项，其他操作仍会先询问。";
-"install.row.in_place.skill" = "口喷鸡技能";
-"install.row.in_place.mcp" = "口喷鸡 MCP 服务";
+"install.row.in_place.skill" = "Blurt 技能";
+"install.row.in_place.mcp" = "Blurt MCP 服务";
 "install.row.exists" = "已安装";
 "install.row.other_copy" = "已安装，来自 %@";
-"install.row.conflict.title" = "未添加口喷鸡技能";
+"install.row.conflict.title" = "未添加 Blurt 技能";
 "install.row.conflict" = "%@ 是另一个同名的技能。把它改名或移走后，再连接一次。";
-"install.row.manual.skill" = "需要你自己添加口喷鸡技能";
-"install.row.manual.mcp" = "需要你自己添加口喷鸡 MCP 服务";
+"install.row.manual.skill" = "需要你自己添加 Blurt 技能";
+"install.row.manual.mcp" = "需要你自己添加 Blurt MCP 服务";
 "install.row.manual.none" = "无法在此更改 %@ 的这项设置，请参照其说明文档操作。";
-"agents.install.help" = "在此 Agent 中安装口喷鸡技能和 MCP";
+"agents.install.help" = "在此 Agent 中安装 Blurt 技能和 MCP";
 "agents.state.checking" = "正在检查…";
 "agents.state.unknown" = "已安装 · 无法确认是否登录";
 "agents.state.configured" = "已安装 · 无法确认是否登录";
@@ -106,7 +106,7 @@
 "agents.test.failed" = "%@ 未通过测试。请在终端中运行它，确认能正常响应。";
 
 /* Settings → Agents (v0.9 redesign) */
-"agents.lead" = "口喷鸡按从上到下的顺序，使用第一个可用的 Agent。";
+"agents.lead" = "Blurt 按从上到下的顺序，使用第一个可用的 Agent。";
 "agents.in_use" = "使用中";
 "agents.use" = "使用 %@";
 "agents.use.on.help" = "打开后，可用于整理录屏和卡片。";
@@ -115,8 +115,8 @@
 "agents.install_cli" = "安装…";
 "agents.get_app" = "获取 %@…";
 "agents.more.named" = "%@ 的更多操作";
-"agents.connect.menu" = "连接口喷鸡技能和 MCP…";
-"agents.connected.menu" = "已连接口喷鸡技能和 MCP";
+"agents.connect.menu" = "连接 Blurt 技能和 MCP…";
+"agents.connected.menu" = "已连接 Blurt 技能和 MCP";
 "agents.move_down" = "下移";
 "agents.fix.sign_in_title" = "登录 %@";
 "agents.fix.install_title" = "安装 %@";
@@ -127,7 +127,7 @@
 "agents.details.model" = "模型";
 "agents.details.no_models" = "请在此 Agent 的设置中选择模型。";
 "agents.details.models.note" = "强度越高，用时越长，消耗的 token 越多。";
-"agents.details.skill" = "口喷鸡技能和 MCP";
+"agents.details.skill" = "Blurt 技能和 MCP";
 "agents.details.connected" = "已连接";
 "agents.details.test" = "试运行";
 "agents.ask.line" = "Agent 会用它自己的工具把事项发到别处，比如 Slack、Linear。";
@@ -156,7 +156,7 @@
 "agents.status.organizing" = "录屏由 %@ 整理";
 "agents.status.none" = "后台整理未设置。录屏会保存，可在已连接的 Agent 中说“处理我录的视频”。";
 "agents.status.off" = "录屏只保存，不整理。";
-"agents.use.header" = "在 Agent 中使用口喷鸡";
+"agents.use.header" = "在 Agent 中使用 Blurt";
 "agents.use.footer" = "连接后，在 Agent 中说“处理我录的视频”。";
 "agents.conn.connected" = "已连接 · %@ 使用过";
 "agents.conn.linked" = "已添加，未使用";
@@ -167,10 +167,10 @@
 "agents.other.detail" = "手动设置";
 "agents.manual.title" = "其他 Agent";
 "agents.manual.lead" = "在 Agent 的设置中添加以下内容，或拷贝提示词让 Agent 自行安装。";
-"agents.manual.skill" = "口喷鸡技能";
+"agents.manual.skill" = "Blurt 技能";
 "agents.manual.open" = "打开文件夹";
 "agents.manual.zip" = "存为 .zip…";
-"agents.manual.mcp" = "口喷鸡 MCP 服务";
+"agents.manual.mcp" = "Blurt MCP 服务";
 "agents.manual.command" = "命令";
 "agents.manual.args" = "参数";
 "agents.manual.prompt" = "让 Agent 自行安装";

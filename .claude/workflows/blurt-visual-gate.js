@@ -72,7 +72,7 @@ const RESHOT = { type: 'object', properties: { shots: { type: 'array', items: { 
   layout_problems: { type: 'array', items: { type: 'string' } }, why: { type: 'string' } }, required: ['shots', 'shows_state', 'layout_problems', 'why'] }
 
 phase('Inventory')
-const inv = await agent(`${ONLY ? `List the screens and states of Blurt (口喷鸡), the macOS app at ${REPO}/skills/blurt/recorder/macos, whose id starts with one of ${JSON.stringify(ONLY)} — ONLY those — and screenshot each one in light/dark and zh/en.` : `List EVERY screen and state of Blurt (口喷鸡), the macOS app at ${REPO}/skills/blurt/recorder/macos, and screenshot each one in light/dark and zh/en.
+const inv = await agent(`${ONLY ? `List the screens and states of Blurt, the macOS app at ${REPO}/skills/blurt/recorder/macos, whose id starts with one of ${JSON.stringify(ONLY)} — ONLY those — and screenshot each one in light/dark and zh/en.` : `List EVERY screen and state of Blurt, the macOS app at ${REPO}/skills/blurt/recorder/macos, and screenshot each one in light/dark and zh/en.
 It must include every Settings pane and its states, the main window views (lists, item detail, Dictation page, Lab, empty states, banners),
 the island and toast states, hanging cards and their overview, the note bubble, the picker, the recording chrome, the panels (Recently Dragged Out,
 palette, project switcher, keyboard shortcuts), onboarding steps and the permission guide, the menu-bar menu (via test hooks if possible), and alerts.`}
@@ -90,7 +90,7 @@ const screens = all.filter(s => inScope(s.id))
 if (screens.length < all.length) log(`dropped ${all.length - screens.length} screens outside ${JSON.stringify(ONLY)}: ${all.filter(s => !inScope(s.id)).map(s => s.id).join(', ')}`)
 log(`${screens.length} screens`)
 
-const judge = (s, shots, round, k) => agent(`You are independent design judge #${k} (round ${round}) for one screen of Blurt (口喷鸡), a premium, restrained macOS app.
+const judge = (s, shots, round, k) => agent(`You are independent design judge #${k} (round ${round}) for one screen of Blurt, a premium, restrained macOS app.
 Read docs/design/system.md in ${REPO}.
 Screen: ${s.id}, ${s.what}. Screenshots: ${JSON.stringify(shots)}. Owner files: ${JSON.stringify(s.owner_files)}.
 First: do the shots show this screen in this state? If not, set shows_state=false, overall 0, one problem saying what the shots show instead, and stop.
@@ -142,7 +142,7 @@ const redesigned = await pipeline(Object.entries(pages), async ([page, items]) =
     round++
     const brief = cur.map(({ s, p }) => `## ${s.id}: ${s.what} (avg ${p.avg.toFixed(1)})\nOwner files: ${JSON.stringify(s.owner_files)}\n` +
       p.verdicts.map(v => `- (${v.overall}) ${v.problems.join('; ')} → ${v.redesign}`).join('\n')).join('\n\n')
-    const b = await agent(`Improve one page of Blurt (口喷鸡), ${page}, as a senior macOS product designer and engineer: ONE coherent design for all its states below, not a different look per state.
+    const b = await agent(`Improve one page of Blurt, ${page}, as a senior macOS product designer and engineer: ONE coherent design for all its states below, not a different look per state.
 ${wt ? `Continue in the EXISTING worktree ${wt.worktree} (branch ${wt.branch}); cd there.` : `You are in your own git worktree. First \`git reset --hard ${A.base || 'HEAD'}\`.`}
 Judges' problems and directions (round ${round}):
 ${brief}
