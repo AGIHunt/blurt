@@ -339,6 +339,23 @@ let dictations: any[] = param('dictations') === '0' ? [] : [
   dEntry('d-7', 30, 'Notion', L('three things for the launch one the press kit two the demo video three the faq', '发布要准备三件事 一是新闻稿 二是演示视频 三是常见问题'), L('Three things for the launch:\n1. The press kit\n2. The demo video\n3. The FAQ', '发布要准备三件事：\n1. 新闻稿\n2. 演示视频\n3. 常见问题'), { style: 'structured' }),
 ];
 
+/** a recording to play: `s` seconds of a faint tone, 8 kHz 8-bit mono */
+function mockWav(s: number): ArrayBuffer {
+  const n = s * 8000;
+  const v = new DataView(new ArrayBuffer(44 + n));
+  const str = (at: number, x: string) => [...x].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  str(0, 'RIFF'), v.setUint32(4, 36 + n, true), str(8, 'WAVEfmt '), v.setUint32(16, 16, true), v.setUint16(20, 1, true), v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true), v.setUint32(28, 8000, true), v.setUint16(32, 1, true), v.setUint16(34, 8, true), str(36, 'data'), v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128 + Math.round(2 * Math.sin(i / 6)));
+  return v.buffer;
+}
+
+/** saved info in memory; ?saved=0: none yet */
+let mockSaved: { id: string; name: string; text: string }[] = param('saved') === '0' ? [] : [
+  { id: 's1', name: L('work email', '工作邮箱'), text: 'ann@example.com' },
+  { id: 's2', name: L('office address', '公司地址'), text: L('1 Example Street, Floor 5\nSpringfield', '上海市示例路 1 号 5 楼') },
+];
+
 // Settings → Remote Control (remote.rs): Add Phone… shows a code good for two minutes (?phone_code=<seconds> to watch it run
 // out sooner); a few seconds later a phone uses it over the relay and asks with six digits (?phone_scan=0: nobody
 // scans); Allow pairs it and it connects over the relay, then finds a direct path. ?phone= paired | asking | nocontrol |
@@ -836,9 +853,16 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
         export_targets: [{ id: 'markdown', name: 'Markdown', configured: true }, { id: 'csv', name: 'CSV', configured: true }, { id: 'github', name: 'GitHub Issues', configured: true, needs: 'gh auth login' }, { id: 'feishu', name: 'Feishu / Lark Bitable', configured: false }] });
     case 'shortcut_set': {
       if (String(args.combo).toLowerCase().includes('cmd+shift+s')) return r({ result: 'system', name: 'Snipping Tool' });
+      const own = { dictation_key: 'key', dictation_cancel: 'cancel_key' }[args.action as string];
+      if (own && String(args.combo) === 'ctrl+C') return r({ result: 'common', name: 'copy', spec: args.combo, label: args.combo });
       const dup = hotkeyRows().find((x) => x.action !== args.action && x.spec !== 'off' && x.spec.toLowerCase() === String(args.combo).toLowerCase());
       if (dup) return r({ result: 'duplicate', action: dup.action, spec: dup.spec, label: dup.label });
-      mockHotkeys[args.action] = args.combo;
+      if (own) {
+        const d = { ...(mockCfg.record?.dictation ?? {}) };
+        if (args.combo === 'off') delete d[own];
+        else d[own] = args.combo;
+        mockCfg.record = { ...mockCfg.record, dictation: d };
+      } else mockHotkeys[args.action] = args.combo;
       return r({ result: 'ok', spec: args.combo, label: args.combo });
     }
     case 'settings_set': {
@@ -892,7 +916,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
     // ?mic=denied|none, ?uv=failed for the other states
     case 'onboarding_get':
       return r({ ...onb, uv: param('uv') !== 'failed' || onb.uvRetried, uv_state: param('uv') === 'failed' && !onb.uvRetried ? 'failed' : 'done', first_download_pending: false,
-        dictation: { available: param('dictation') !== '0', key: 'right_option', mode: 'auto', enabled: !mockOff().includes('dictation') }, off: mockOff() });
+        dictation: { available: param('dictation') !== '0', key: mockCfg.record?.dictation?.key ?? 'right_option', mode: 'auto', enabled: !mockOff().includes('dictation') }, off: mockOff() });
     case 'onboarding_step':
       onb.step = args.step;
       return r(undefined);
@@ -1105,6 +1129,43 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
     }
     case 'app_icon':
       return r(null);
+    case 'dictation_key_rows': {
+      const d = mockCfg.record?.dictation ?? {};
+      const row = (action: string, spec: unknown) => (typeof spec === 'string' && /\+|^F\d/.test(spec) ? { action, spec, label: spec, result: 'ok' } : null);
+      return r({ key: row('dictation_key', d.key), cancel: row('dictation_cancel', d.cancel_key) });
+    }
+    case 'dictation_saved':
+      return r(mockSaved);
+    case 'dictation_saved_put': {
+      const a = args as { id: string; name: string; text: string; at: number | null };
+      const [name, text] = [a.name.trim(), a.text.trim()];
+      const key = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+      if (!key(name) || !text) return r({ ok: false, code: 'empty' });
+      if (mockSaved.some((x) => x.id !== a.id && key(x.name) === key(name))) return r({ ok: false, code: 'name_taken' });
+      const i = mockSaved.findIndex((x) => x.id === a.id);
+      const next = [...mockSaved];
+      next.splice(i >= 0 ? i : a.at ?? next.length, i >= 0 ? 1 : 0, { id: a.id, name, text });
+      mockSaved = next;
+      return r({ ok: true, items: mockSaved });
+    }
+    case 'dictation_saved_remove': {
+      const at = mockSaved.findIndex((x) => x.id === args.id);
+      mockSaved = mockSaved.filter((x) => x.id !== args.id);
+      return r({ ok: true, at, items: mockSaved });
+    }
+    case 'dictation_apps': {
+      const kinds: Record<string, string> = { slack: 'chat', teams: 'chat', code: 'code', windowsterminal: 'code', outlook: 'mail', notion: 'notes', winword: 'notes' };
+      const stem = (x: string) => (x.split(/[\\/]/).pop() ?? x).toLowerCase().replace(/\.exe$/, '');
+      const info = (app: string, takes: number) => ({ app, name: null, exe_path: null, takes, category: kinds[app] ?? 'other', terminal: app === 'windowsterminal' });
+      const used = param('dictations') === '0' ? [] : [info('slack', 41), info('code', 33), info('windowsterminal', 20), info('chrome', 12), info('outlook', 9), info('notion', 4), info('winword', 3), info('teams', 1)];
+      return r([...used, ...(args.more as string[]).map(stem).filter((a) => !used.some((u) => u.app === a)).map((a) => info(a, 0))]);
+    }
+    case 'dictation_app_pick':
+      return r('C:\\Program Files\\Obsidian\\Obsidian.exe');
+    case 'dictation_audio':
+      return r(mockWav(8));
+    case 'mic_in_use':
+      return r(param('listening') === '1');
     case 'voiceprint_status':
       return r({ enrolled: param('vp') === '1', stale: param('vp') === 'stale', model_ready: true, recording: false });
     case 'voiceprint_prepare':

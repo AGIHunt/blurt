@@ -8,7 +8,8 @@
 //! A server that stopped answering (the Mac's WarmServer.health / DictationASRFailure.hung): at key-down `ensure` pings
 //! it and looks at its CPU time — no answer and no CPU while the ping waited is stuck, and it is ended and started
 //! again; no answer but CPU moving is a model loading or a long decode, left alone. A request in flight is given up on
-//! once it has waited 3 s while the server's CPU stood still for 2 s (`call`); the server is then ended too.
+//! once it has waited 3 s while the server's CPU stood still for 2 s (`call`); the server is then ended too. Not a request
+//! that waits for a cloud service: the polish server answers pings meanwhile (polish.py `answer_beside`).
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -253,8 +254,9 @@ pub fn call(
     s.set_read_timeout(Some(slice.min(timeout))).ok()?;
     let t0 = Instant::now();
     let deadline = t0 + timeout;
-    // the hang check (not for a ping: `health` judges those)
-    let watch = r.pid.filter(|_| req["cmd"] != json!("ping"));
+    // the hang check (not for a ping: `health` judges those; nor for a request a cloud service answers: waiting for it
+    // takes no CPU, and the request has its own time limit)
+    let watch = r.pid.filter(|_| req["cmd"] != json!("ping") && req["cloud"].is_null());
     let mut cpu_last = watch.and_then(cpu_seconds);
     let mut still_since = Instant::now();
     let mut rd = BufReader::new(s);
@@ -273,6 +275,8 @@ pub fn call(
                 if Instant::now() >= deadline || give_up.is_some_and(|g| g()) {
                     return None;
                 }
+                let left = deadline.saturating_duration_since(Instant::now()).max(Duration::from_millis(1));
+                let _ = rd.get_ref().set_read_timeout(Some(slice.min(left)));
                 if let Some(pid) = watch {
                     match cpu_seconds(pid) {
                         Some(c) if cpu_last.is_none_or(|l| c - l >= 0.005) => {

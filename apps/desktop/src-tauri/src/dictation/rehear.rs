@@ -17,7 +17,7 @@
 //!     take down the safety path (the whole recording), as a failed piece does.
 //! Pure: tests below.
 
-use std::ops::RangeInclusive;
+use std::ops::{Range, RangeInclusive};
 
 use super::stitch;
 
@@ -121,10 +121,15 @@ impl Planner {
 /// has none — the covered last piece); `windows`: the windows heard again with their answer (None: not back, or
 /// failed); `pauses[i]`: the pause after piece i. None when some piece has no text of its own nor a window's.
 pub fn typed(pieces: &[Option<String>], windows: &[(Window, Option<String>)], pauses: &[Option<f64>]) -> Option<String> {
+    typed_in(pieces, windows, pauses, 0..pieces.len())
+}
+
+/// `typed` for the pieces `of` alone, which no window crosses the ends of (a long take's part: sections.rs).
+pub fn typed_in(pieces: &[Option<String>], windows: &[(Window, Option<String>)], pauses: &[Option<f64>], of: Range<usize>) -> Option<String> {
     let mut units: Vec<String> = vec![];
     let mut gaps: Vec<Option<f64>> = vec![];
-    let mut i = 0;
-    while i < pieces.len() {
+    let mut i = of.start;
+    while i < of.end.min(pieces.len()) {
         let w = windows.iter().find(|(w, t)| w.first == i && w.len() > 1 && t.is_some());
         if let Some((w, Some(t))) = w {
             units.push(t.clone());
@@ -229,6 +234,11 @@ mod tests {
         // the window over 0..=1 answered: its text replaces those pieces
         let b = typed(&pieces, &[(w(0, 1), Some("我刚截了一张 GIF".to_string()))], &pauses).unwrap();
         assert!(b.contains("GIF") && !b.contains("巨幅") && b.contains("然后发给你"), "{b}");
+        // a part of it, and what comes after that part
+        let win = [(w(0, 1), Some("我刚截了一张 GIF".to_string()))];
+        assert_eq!(typed_in(&pieces, &win, &pauses, 0..2).unwrap(), "我刚截了一张 GIF");
+        assert_eq!(typed_in(&pieces, &win, &pauses, 2..3).unwrap(), "然后发给你");
+        assert_eq!(typed_in(&pieces, &win, &pauses, 3..3).unwrap(), "");
         // a failed window keeps the pieces
         assert_eq!(typed(&pieces, &[(w(0, 1), None)], &pauses).unwrap(), a);
         // a window of one piece is that piece

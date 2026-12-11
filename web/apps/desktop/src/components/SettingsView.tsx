@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '@blurt/icons';
 import { api, builds, listen, type AppStatus, type HotkeyResult, type HotkeyRow, type LoginItem, type MicState, type ProjectList, type Settings } from '../api';
 import { i18n, t } from '../i18n';
+import { dictationKeyName as dictKeyOf } from '../dictkey';
 import { comboFromEvent, comboLabel, keyInText } from '../util';
 import {
   ACTIONS, ENTRIES, pane, paneOf, paneReason, placeOf, reason, results, SECTIONS, setArguments, SETTINGS_PANES, SHORTCUT_SECTIONS, shortcutTitle,
@@ -407,7 +408,7 @@ function SearchResults({ query, groups, stops, sel, setSel, open, clear, setQuer
 export function dictationKeyName(status: AppStatus, cfg: Record<string, any> | undefined): string {
   const { portalKey } = builds(status);
   if (portalKey !== null) return portalKey || S('dictation.key.portal.unset');
-  return S(`dictation.key.${cfg?.record?.dictation?.key === 'either_option' ? 'either_option' : 'right_option'}`);
+  return dictKeyOf(cfg?.record?.dictation ?? {});
 }
 
 /** A capability's glyph (the sidebar's, Home's, the Welcome's). */
@@ -744,7 +745,6 @@ function ShortcutsPane({ s, status, reload, goDictation, off }: { s: Settings; s
     await reload();
   };
   const d = s.config.record?.dictation ?? {};
-  const dkey = d.key === 'either_option' ? 'either_option' : 'right_option';
   const win = status.platform === 'win';
   const { dictation, screenText, portalKey } = builds(status);
   return (
@@ -759,7 +759,7 @@ function ShortcutsPane({ s, status, reload, goDictation, off }: { s: Settings; s
           <Group key={sec.section} id={sec.section}>
             {sec.section === 'shortcuts.dictation' && (
               <Row id="shortcuts.dictation_key" detail={<TextLink ink onClick={goDictation}>{S('win.keys.dictation')}</TextLink>}>
-                <span className="st-key static"><KeyCaps label={portalKey !== null ? portalKey || S('dictation.key.portal.unset') : S(`dictation.key.${dkey}`)} /></span>
+                <span className="st-key static"><KeyCaps label={portalKey !== null ? portalKey || S('dictation.key.portal.unset') : dictKeyOf(d)} /></span>
               </Row>
             )}
             {actions.map((a) => {

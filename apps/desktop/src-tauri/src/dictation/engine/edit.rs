@@ -101,11 +101,7 @@ pub fn phone_escape(ctrl: bool, shift: bool) -> bool {
         keys_win::release_preview();
         return preview_key(false);
     }
-    let cancels = match keys_win::CANCEL_MODS.load(SeqCst) {
-        1 => ctrl,
-        2 => shift,
-        _ => true,
-    };
+    let cancels = ComboKey::unpack(keys_win::CANCEL.load(SeqCst)).cancels(vk::ESCAPE, [ctrl, false, shift, false]);
     if cancels {
         // a take on its way stops too, and that Esc goes on to the app as well
         remote_command(Remote::Cancel);
@@ -710,7 +706,8 @@ impl Engine {
     /// Clicks are heard only while something needs to know of one.
     pub(super) fn watch_clicks(&self) {
         let dictating = self.take.is_some() || !self.flight.is_empty() || line().lock().unwrap().busy();
-        keys_win::watch_clicks(dictating || self.edits.wants_clicks());
+        let shortcut = self.trigger.key == Key::RightCtrl && self.trigger.key_held(); // Ctrl-click
+        keys_win::watch_clicks(dictating || shortcut || self.edits.wants_clicks());
     }
 }
 
@@ -843,8 +840,11 @@ fn ask(app: &AppHandle, job: &Job, t: &Target, instruction: &str) -> Result<rule
         return Err(fail("failed"));
     }
     let plain = |s: &str| rules::plain_lines(s);
-    let req = json!({"cmd": "edit", "target": plain(&t.text), "kind": t.kind.as_str(), "instruction": instruction, "before": plain(&t.before),
-                     "after": plain(&t.after), "just_said": plain(&t.just_said), "vocab": vocab(), "cloud": cloud, "timeout": ASK});
+    // (the text to change goes as it is; what stands around it without the saved info in it)
+    let items = saved::load();
+    let around = |s: &str| saved::mask(&plain(s), &items);
+    let req = json!({"cmd": "edit", "target": plain(&t.text), "kind": t.kind.as_str(), "instruction": instruction, "before": around(&t.before),
+                     "after": around(&t.after), "just_said": plain(&t.just_said), "vocab": vocab(), "cloud": cloud, "timeout": ASK});
     let t0 = Instant::now();
     let r = server::call(server::POLISH, &req, ASK_WAIT, Some(&gone));
     let get = |k: &str| r.as_ref().and_then(|v| v[k].as_str()).unwrap_or("-").to_string();

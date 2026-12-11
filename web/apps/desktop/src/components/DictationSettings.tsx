@@ -1,7 +1,8 @@
 // Dictation → Options, Text & Translation → Options and Settings → Models on Windows (the Mac's
 // Settings/DictationPane.swift, ScreenTextPane.swift, SpeechPane.swift + CloudServicesPane.swift), on the panes' one
 // grid (../settings/kit.tsx):
-//   Dictation       the key, how it starts and stops, the sounds · the style (Verbatim / Light) · what
+//   Dictation       the key, how it starts and stops, the sounds · the style, per app (AppStyles.tsx), saved info
+//                   (SavedInfo.tsx) · what
 //                   double-tap Ctrl translates into and the model that translates · the recordings and the models
 //                   dictation runs on (chosen in Models); how long the history is kept is over the history itself
 //   Text & Trans…   what Alt+Shift+T translates into (its own target, not dictation's; under Auto, where other
@@ -20,6 +21,11 @@ import { Confirm } from '../settings/PhonePane';
 import { mb, ModelProgress, roomLine, useDictationModels } from './ModelDownload';
 import { openSettings } from '../settings/open';
 import { Menu, type MenuAt, type MenuEntry } from './Menu';
+import { CATEGORIES, choose, defaultStyle, STYLES, type StyleId } from '../appstyles';
+import { cancelKeyName, dictationKeyInline } from '../dictkey';
+import { AppStyles } from './AppStyles';
+import { CancelKeyRow, DictationKeyRow } from './DictationKeys';
+import { SavedInfo } from './SavedInfo';
 import { KeyCaps } from './SettingsView';
 import { addSheetServices, CURATED, detectKey, dictatesOn, editStart, endpointOf, hostOf, isCustom, isRegional, listIn, offersDictation, readsInCloud, RECOGNISER, regionAddress, sheetJobs, SPEECH_PRESETS, systemRegion,
   TEXT_PRESETS, textPreset, usesOf, withReading, type Endpoint, type Region, type TextJob, type TextPreset } from '../settings/cloudPresets';
@@ -108,14 +114,13 @@ export function DictationPane({ cfg, save, goModels, goTranslate, goWords, keyOf
   const pair = useAutoPair(cfg.lang);
   const set = (patch: Record<string, unknown>) => save({ record: { dictation: { ...d, ...patch } } });
   // record.dictation.* as dictation/prefs.rs reads it (the Mac's keys; the engine reloads them when the file changes)
-  const key = d.key === 'either_option' ? 'either_option' : 'right_option';
   const portal = portalKey !== null;
   // the key as a sentence names it ("the right Alt key", or GNOME's "Menu")
-  const keyInline = portal ? S('dictation.key.portal.inline', portalKey || S('dictation.key.portal.unset')) : S(`dictation.key.${key}.inline`);
+  const keyInline = portal ? S('dictation.key.portal.inline', portalKey || S('dictation.key.portal.unset')) : dictationKeyInline(d);
   const keyCap = portalKey || S('dictation.key.portal.unset');
   const mode: string = ['auto', 'tap', 'hold'].includes(d.mode) ? d.mode : 'auto';
   const styles: Record<string, any> = d.styles ?? {};
-  const style: string = d.polish === 'off' ? 'verbatim' : ['verbatim', 'light', 'structured', 'auto'].includes(styles.default) ? styles.default : 'light';
+  const style = d.polish === 'off' ? 'verbatim' : defaultStyle(styles);
   const tap: string = d.modifier_tap === 'single' ? 'single' : 'double';
   const [sum] = useCloud();
   const curated = useCurated();
@@ -123,9 +128,9 @@ export function DictationPane({ cfg, save, goModels, goTranslate, goWords, keyOf
   const [hist, setHist] = useState<DictationHistory | null>(null);
   const [mics, setMics] = useState<{ default: string | null; devices: string[] } | null>(null);
   const [words, setWords] = useState<{ term: string; state: string; source?: string }[] | null>(null);
-  const [byApp, setByApp] = useState(false);
+  const [byKind, setByKind] = useState(false);
   // a search hit or a link to one of the rows under Style by App unfolds it
-  useAsked((id) => /^dictation\.(cat\..+|suggest_lists|learn_styles|polish_timeout)$/.test(id) && setByApp(true));
+  useAsked((id) => /^dictation\.(cat\..+|suggest_lists|learn_styles|polish_timeout)$/.test(id) && setByKind(true));
   const loadHist = () => api.dictationHistory().then(setHist, () => {});
   const loadWords = () => api.dictationWords().then((w) => setWords(w.terms), () => {});
   useEffect(() => {
@@ -146,15 +151,9 @@ export function DictationPane({ cfg, save, goModels, goTranslate, goWords, keyOf
         ? [sel.name, polishRoute && S('dictation.models.cloud', modelName(sum, curated, 'polish', polishRoute))].filter(Boolean).join(' · ')
         : S('dictation.models.missing', models.models.find((m) => m.id === models.recommended)?.name ?? '');
   const styleName = (s: string) => S(`dictation.style.${s}`);
-  const STYLES = ['verbatim', 'light', 'structured', 'auto'];
-  /** The one Style choice: Verbatim turns polish off; the others turn it on with that style as the default. */
-  const setStyle = (s: string) => set({ polish: s === 'verbatim' ? 'off' : undefined, styles: { ...styles, default: s === 'light' ? undefined : s } });
-  const CATS = ['chat', 'code', 'mail', 'notes', 'other'];
-  const apps = Object.entries((styles.apps ?? {}) as Record<string, string>);
-  const byAppSummary = [
-    ...CATS.filter((c) => styles[c]).map((c) => S('dictation.style.by_app.pair', S(`dictation.style.cat.${c}`), styleName(styles[c]))),
-    ...(apps.length ? [S('dictation.style.by_app.apps', apps.length)] : []),
-  ].join(' · ') || S('dictation.style.by_app.detail');
+  const setStyle = (s: StyleId) => set(choose(s, styles));
+  const byKindSummary = CATEGORIES.filter((c) => styles[c]).map((c) => S('dictation.style.by_app.pair', S(`dictation.style.cat.${c}`), styleName(styles[c]))).join(' · ')
+    || S('dictation.style.by_app.detail');
   const mine = (words ?? []).filter((w) => w.state === 'active');
   const suggested = (words ?? []).filter((w) => w.state !== 'active');
   // Polish time limit (record.dictation.polish_timeout_ms): Windows' base is 4 s (engine.rs), the Mac's 3 s
@@ -164,10 +163,8 @@ export function DictationPane({ cfg, save, goModels, goTranslate, goWords, keyOf
   const reformatKey = hk === 'off' ? '' : typeof hk === 'string' && hk ? hk.split('+').map((p: string) => ({ opt: 'Alt', alt: 'Alt', shift: 'Shift', ctrl: 'Ctrl', cmd: 'Ctrl' })[p.toLowerCase()] ?? p.toUpperCase()).join('+') : 'Alt+Shift+L';
   const setTimeoutS = (x: number) => set({ polish_timeout_ms: x === 4 ? undefined : Math.round(x * 1000) });
   const on = d.enabled !== false;
-  const cancelKey: string = ['ctrl_esc', 'shift_esc'].includes(d.cancel_key) ? d.cancel_key : 'esc';
-  const cancelName = ({ esc: 'Esc', ctrl_esc: 'Ctrl+Esc', shift_esc: 'Shift+Esc' } as Record<string, string>)[cancelKey];
   // Start and stop's ⓘ (the Mac's dictation.mode.help): the key that cancels, and the voice note's key for keeping speech
-  const modeHelp = S('dictation.mode.help', cancelName, keyOf?.('voice') || S('dictation.settings.voice_note_off'));
+  const modeHelp = S('dictation.mode.help', cancelKeyName(d), keyOf?.('voice') || S('dictation.settings.voice_note_off'));
   const doubleTap = d.double_tap_send !== false;
   return (
     <Page id="dictation">
@@ -189,20 +186,13 @@ export function DictationPane({ cfg, save, goModels, goTranslate, goWords, keyOf
                 <span className="st-key static"><KeyCaps label={keyCap} /></span>
               </Row>
             ) : (
-              <Row id="dictation.key" detail={key === 'either_option' ? S('dictation.settings.either_hint') : undefined}>
-                <Popup label={S('dictation.settings.key')} value={key} choices={[['right_option', S('dictation.key.right_option')], ['either_option', S('dictation.key.either_option')]]}
-                  onChange={(v) => set({ key: v })} />
-              </Row>
+              <DictationKeyRow d={d} onPick={(v) => set({ key: v })} reload={() => save({})} />
             )}
             <Row id="dictation.mode" detail={S(`dictation.mode.${mode}.detail`, keyInline)} help={modeHelp}>
               <Popup label={S('dictation.settings.mode')} value={mode} choices={(['auto', 'tap', 'hold'] as const).map((m) => [m, S(`dictation.mode.${m}`)] as [string, string])}
                 onChange={(v) => set({ mode: v })} />
             </Row>
-            {!portal && <Row id="dictation.cancel_key">
-              <Popup label={S('dictation.settings.cancel_key')} value={cancelKey}
-                choices={[['esc', S('dictation.settings.cancel_key.default', 'Esc')], ['ctrl_esc', 'Ctrl+Esc'], ['shift_esc', 'Shift+Esc']]}
-                onChange={(v) => set({ cancel_key: v === 'esc' ? undefined : v })} />
-            </Row>}
+            {!portal && <CancelKeyRow d={d} onPick={(v) => set({ cancel_key: v })} reload={() => save({})} />}
             {/* a Toggle with the Mac's ⓘ (tap to check, double-tap to send) */}
             <Row id="dictation.double_tap" detail={S('dictation.settings.double_tap.key', keyInline)} help={S('dictation.settings.double_tap.help')}>
               <Switch on={doubleTap} label={S('dictation.settings.double_tap')} set={(v) => set({ double_tap_send: v ? undefined : false })} />
@@ -227,40 +217,30 @@ export function DictationPane({ cfg, save, goModels, goTranslate, goWords, keyOf
       <Group id="dictation.text">
         <div className={`st-set ${on ? '' : 'off'}`} inert={!on}>
           <Row id="dictation.default_style" detail={S(`dictation.style.${style}.detail`)}>
-            <Popup label={S('dictation.style.default')} value={style} choices={STYLES.map((s) => [s, styleName(s)] as [string, string])} onChange={setStyle} />
+            <Popup label={S('dictation.style.default')} value={style} choices={STYLES.map((s) => [s, styleName(s)] as [StyleId, string])} onChange={setStyle} />
           </Row>
-          {/* a disclosure, not a dialog: the whole row is its button and its chevron turns (DictationPane.showByApp);
-              none for Verbatim, which tidies nothing anywhere */}
-          {style !== 'verbatim' && (
-            <div className="st-row st-disclose" data-setting="dictation.by_app" role="button" tabIndex={0} aria-expanded={byApp}
-              onClick={() => setByApp((x) => !x)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setByApp((x) => !x))}>
+          {/* a disclosure, not a dialog: the whole row is its button and its chevron turns; none while polish is off, which
+              tidies nothing anywhere */}
+          {d.polish !== 'off' && (
+            <div className="st-row st-disclose" data-setting="dictation.by_app" role="button" tabIndex={0} aria-expanded={byKind}
+              onClick={() => setByKind((x) => !x)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setByKind((x) => !x))}>
               <div className="st-text">
                 <div className="st-row-title"><span>{S('dictation.style.by_app')}</span></div>
-                <div className="st-detail">{byAppSummary}</div>
+                <div className="st-detail">{byKindSummary}</div>
               </div>
-              <div className="st-ctl"><Icon name="chevron-right" size={14} className={`st-chev ${byApp ? 'open' : ''}`} /></div>
+              <div className="st-ctl"><Icon name="chevron-right" size={14} className={`st-chev ${byKind ? 'open' : ''}`} /></div>
             </div>
           )}
-          {byApp && style !== 'verbatim' && (
+          {byKind && d.polish !== 'off' && (
             // what it opens sits in one inset block under it (an intro, the kinds, the two switches, the wait, the keys)
             <div className="st-inset">
               <p className="st-inset-lead">{S('dictation.style.by_app.intro')}</p>
-              {CATS.map((c) => (
+              {CATEGORIES.map((c) => (
                 <Row key={c} id={`dictation.cat.${c}`}>
                   <Popup label={S(`dictation.style.cat.${c}`)} value={styles[c] ?? ''} dividers={[1]}
-                    choices={[['', S('dictation.style.cat.same', styleName(style))], ...STYLES.map((s) => [s, styleName(s)] as [string, string])]}
+                    choices={[['', S('dictation.style.follow', styleName(style))], ...STYLES.map((s) => [s, styleName(s)] as [string, string])]}
                     onChange={(v) => set({ styles: { ...styles, [c]: v || undefined } })} />
                 </Row>
-              ))}
-              {apps.map(([app, s]) => (
-                <Line key={app} icon="screen" title={app} detail={`${S('dictation.style.apps')} · ${styleName(s)}`}>
-                  <button className="st-small" title={S('dictation.style.reset.help')}
-                    onClick={() => {
-                      const rest = { ...(styles.apps ?? {}) };
-                      delete rest[app];
-                      set({ styles: { ...styles, apps: Object.keys(rest).length ? rest : undefined } });
-                    }}>{S('dictation.style.reset')}</button>
-                </Line>
               ))}
               <Toggle id="dictation.suggest_lists" on={d.suggest_lists !== false} set={(v) => set({ suggest_lists: v ? undefined : false })} />
               <Toggle id="dictation.learn_styles" on={d.learn_styles !== false} set={(v) => set({ learn_styles: v ? undefined : false })} />
@@ -288,6 +268,9 @@ export function DictationPane({ cfg, save, goModels, goTranslate, goWords, keyOf
           <Toggle id="dictation.learn" on={d.learn !== false} set={(v) => set({ learn: v ? undefined : false })} />
         </div>
       </Group>
+
+      <AppStyles d={d} set={set} off={!on} />
+      <SavedInfo off={!on} />
 
       <Group id="dictation.translation">
         <div className={`st-set ${on ? '' : 'off'}`} inert={!on}>

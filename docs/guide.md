@@ -581,7 +581,7 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   - **In a terminal**, a command you say is typed as a command: "git status", "npm run dev dash dash port three
     thousand". Anything that isn't a command is typed as the words you said, on one line. Return is never pressed for you.
   - *Style by app* (Dictation → Options) lists the apps you dictate into most, each with its own style; *More apps*
-    shows the rest and *Add App…* any other. On the Mac, a dictation in History has the same choice as *Style in this app*.
+    shows the rest and *Add App…* any other. A dictation in History has the same choice as *Style in this app*.
   - *By kind of app* under Style (Dictation → Options) sets a style per kind of app (Chat, Code and terminals, Mail,
     Notes and documents, Other): the one above, Light, Verbatim, Structured or Auto. When you keep switching the same way in one app (three times or more), the notch asks
     once whether to make that the app's style; it never changes anything by itself, and what it learned shows (and
@@ -646,7 +646,7 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   added, filtered and removed (above): paste "Claude, Codex, tmux" to add three at once (a word already there is
   pointed out, not added twice); `Tab` into the words, `←` `→` to move, `⌫` to remove, `Return` or a double-click to
   change the spelling. Removing, adding and ignoring say so at the notch with **Undo** (`⌘Z` too). A dictation that
-  wasn't recognized shows as such, with **Retry** while its recording is kept. On the Mac, the detail plays a recording
+  wasn't recognized shows as such, with **Retry** while its recording is kept. The detail plays a recording
   that is kept (`Space` plays and pauses; drag the bar; 1× or 1.5×); it pauses when a dictation, a voice note or a
   recording starts. After ⌥L replaced a text, the detail
   shows the text as it is now, with the first version under it. Keys: `↑` `↓` to move, `E` / `Return` to correct,
@@ -1022,7 +1022,7 @@ Gemini CLI 或 Grok。装了 Blurt skill 的 Agent 也能在对话里整理，Wo
   - **⌥L 更改上一条听写的风格**：轻度润色 → 结构化 → 原话（语音模型听到的原样）→ 轻度润色，刘海上可以**撤销**。只有那段文字还和输入时一模一样，才会在原处替换；你改过它的话，会按你改过的文字重排，放进剪贴板，输入框里的文字不动。文字还在输入时按下，会等它输入完：重排的就是你刚看到的那一条。较长的一条按普通段落打进去以后，模型会在后台看一下它是不是清单（输入从不等它）；是的话，刘海上会出现几秒“整理成列表”。“整理成列表”和“撤销”只属于它们那一条：开始下一段听写时就会消失，不会改到更新的文字。
   - 说出来的话不会切换风格：“帮我列个清单”“make a list”就照字面打出来，因为这往往是说给 AI Agent 的指令。
   - **在终端里**，说出来的命令会打成命令，比如“git status”“npm run dev 杠杠 port 三千”。不是命令的话，照你说的打成一行。Blurt 不会替你按回车。
-  - “听写 → 选项”里的“各 App 的风格”列出你最常听写的 App，每个都可以单独选风格；其余的在“更多 App”里，也可以点“添加 App…”添加。在 Mac 上，历史里每条听写的“此 App 的风格”是同一个设置。
+  - “听写 → 选项”里的“各 App 的风格”列出你最常听写的 App，每个都可以单独选风格；其余的在“更多 App”里，也可以点“添加 App…”添加。历史里每条听写的“此 App 的风格”是同一个设置。
   - “听写 → 选项”风格下的“按 App 类型”可以按 App 类别（聊天、代码和终端、邮件、笔记和文档、其他 App）选：跟随上面、轻度润色、原话、结构化或自动。如果你在某个 App 里总是同样地切换（三次以上），刘海上会问一次要不要把它设成这个 App 的风格；它从不自己改，学到的设置在设置页里能看到，也能恢复默认。
 - **常用信息**（听写 → 选项）：给常用的内容起个名字，比如邮箱、公司地址。听写时在需要它的地方说出名称（“发到我的工作邮箱”），输入的就是内容；只是谈到它（“我的工作邮箱收不到信”）时，照你说的打。常用信息只保存在本机，不会发给云服务，也不在反馈报告里。
 - **词库**（听写页的“词库”标签；“选项”里显示个数和“管理…”）：你常说的名字和术语，比如“Claude Code”“tmux”、项目名。识别和润色模型会参考这些词，“Claude”不会变成“cloud”，“option”也不会只剩“op”。它们只是提示，不是规则：你说的话不会被列表里的词替换（“视频 codec”还是 codec）。Blurt 内置了一小组你可能常提到的工具名（Claude Code、Codex、Cursor、Typeless、MCP、GitHub、OpenAI、DeepSeek、Qwen 等，收在一行里），再加上你的项目名和项目代号（单独列在“来自你的项目”下）；不想要的可以移除。推荐的**语音模型**（Apple 芯片上用 Qwen3-ASR）在识别时就会照顾这些词；用其他模型时，由润色参考它们。这些词只帮着把名字写对，不会决定一句话用哪种语言打出来：“这个 feature 下周上线”还是中文。
@@ -1031,7 +1031,7 @@ Gemini CLI 或 Grok。装了 Blurt skill 的 Agent 也能在对话里整理，Wo
 - **光标附近的文字**也有帮助：开始说话时，Blurt 会读取光标前后各约 500 个字和窗口标题，让名字和文档里的写法一致。“保留录音”打开时（默认打开），它随这条听写记录一起保存，供听写实验室和反馈使用，到期一起删除；关掉后只用于这一次听写，不会保存。从不读密码框。这项和自动学习都可以在设置里关掉。
 - **权限**：“辅助功能”用来粘贴、读取光标附近的文字和听到 Fn；“输入监控”用来听到其他按键；还有麦克风。按键还听不到时，“听写 → 选项”最上面会提示；“权限”一栏列出每一项的状态（都开好时收成一行“都已开启”），以及上次在其他 App 里听到按键的时间。听不到的时候，菜单栏菜单第一行是“开启听写…”，刘海上大约每天提醒一次。这两处和设置里的“开启…”都会打开**权限向导**（见下）；开关打开后几秒内自动生效，不用重启。没有辅助功能权限、或者焦点不在输入框上时，文字会拷贝到剪贴板，刘海下方会提示“已拷贝，⌘V 粘贴”，按 `⌘V` 粘贴即可。粘贴之后，你原来的剪贴板内容会还原。光标在密码框里时既不输入也不拷贝：刘海上会说明，真要用的话点**拷贝**。
 - **权限向导。**“设置权限…”（设置助手、“设置 → 隐私”“听写 → 选项”）和每项权限的“允许…”会替你跑腿，一次处理一项还没开的权限：Blurt 先把自己加进列表（第一次 macOS 可能弹出自己的提示），打开“系统设置”里正好那一页，再在“系统设置”窗口旁边放一个小面板告诉你怎么做，通常就是“在这里打开 Blurt 的开关”。列表里没有 Blurt 时，把面板上的 Blurt 图标拖进列表就行。面板跟着窗口走，显示每一步的状态，开关一打开就自动进入下一步；“跳过”可以留到以后。全部完成后 Blurt 回到最前面，打个勾：“好了，现在在任何 App 里都能听写。”屏幕录制权限在第一次截图或录屏需要时才问（截图失败的提示上有“允许…”），有时要重新打开 Blurt 才生效，面板和“设置 → 隐私”里有**重新打开 Blurt**按钮。Blurt 从不替你点击或修改“系统设置”里的任何东西。
-- **听写**是主窗口侧栏里的一页，在“全部事项”下面（也可以从菜单栏 →“听写历史…”、`⌥⌘D` 或命令面板进入）。它按天列出所有听写：打到了哪个 App、时间、文字，以及几个小标记：润色过、“未润色”（润色没成功，鼠标停在上面能看到原因）、用到了词库里的词。历史列表最上面有它自己的搜索框（`⌘F`；`↓` 进入结果，`Esc` 清空）。列表上方是今天的数字（听写次数、字数、大约省下的分钟）和“听写设置…”入口。选中一条，右边显示详情：输入的文字和语音模型识别的原文，可以分开看，也可以对照看，各有拷贝按钮。在这里还能**转为事项**（进当前项目，没有当前项目就进“未归类”）或删除，并能看到 App、时长、输入方式、文字实际是哪种风格，以及识别和润色模型的名字。第二个标签**词库**用来添加、筛选和移除你的自定义词（见上）：粘贴“Claude, Codex, tmux”一次加三个（已经有的会提示，不会重复加）；`Tab` 进入词，`←` `→` 移动，`⌫` 移除，`Return` 或双击改写法。移除、添加和忽略都会在刘海上提示，可以**撤销**（`⌘Z` 也行）。没能识别的听写会标出来，录音还在时可以**重试**。在 Mac 上，录音还在的听写可以在详情里播放（空格播放或暂停），可以拖动进度、切换 1.5 倍速；开始听写、语音备注或录屏时会自动暂停。⌥L 替换过的一条，详情里显示现在的文字，下面是最初的版本。按键：`↑` `↓` 切换，`E` / `Return` 改正，`⌘C` 拷贝，`⌫` 删除（刘海上会提示并可**撤销**，`⌘Z` 也行，录音也一起找回来），`⌘F` 搜索。还没有听写时，这一页会告诉你按哪个键，听写关着、还听不到按键或还没有语音模型时也会说明。历史默认保留 30 天（在列表上方改），每天检查一次，不只在启动时。“保留录音”（默认打开，在“选项”里）会把每条听写的录音和光标附近的文字随记录保留这 30 天；关掉后，文字输入完录音就删除。Blurt 在听写处理完之前退出的，会列为没有输入，可以**重试**。
+- **听写**是主窗口侧栏里的一页，在“全部事项”下面（也可以从菜单栏 →“听写历史…”、`⌥⌘D` 或命令面板进入）。它按天列出所有听写：打到了哪个 App、时间、文字，以及几个小标记：润色过、“未润色”（润色没成功，鼠标停在上面能看到原因）、用到了词库里的词。历史列表最上面有它自己的搜索框（`⌘F`；`↓` 进入结果，`Esc` 清空）。列表上方是今天的数字（听写次数、字数、大约省下的分钟）和“听写设置…”入口。选中一条，右边显示详情：输入的文字和语音模型识别的原文，可以分开看，也可以对照看，各有拷贝按钮。在这里还能**转为事项**（进当前项目，没有当前项目就进“未归类”）或删除，并能看到 App、时长、输入方式、文字实际是哪种风格，以及识别和润色模型的名字。第二个标签**词库**用来添加、筛选和移除你的自定义词（见上）：粘贴“Claude, Codex, tmux”一次加三个（已经有的会提示，不会重复加）；`Tab` 进入词，`←` `→` 移动，`⌫` 移除，`Return` 或双击改写法。移除、添加和忽略都会在刘海上提示，可以**撤销**（`⌘Z` 也行）。没能识别的听写会标出来，录音还在时可以**重试**。录音还在的听写可以在详情里播放（空格播放或暂停），可以拖动进度、切换 1.5 倍速；开始听写、语音备注或录屏时会自动暂停。⌥L 替换过的一条，详情里显示现在的文字，下面是最初的版本。按键：`↑` `↓` 切换，`E` / `Return` 改正，`⌘C` 拷贝，`⌫` 删除（刘海上会提示并可**撤销**，`⌘Z` 也行，录音也一起找回来），`⌘F` 搜索。还没有听写时，这一页会告诉你按哪个键，听写关着、还听不到按键或还没有语音模型时也会说明。历史默认保留 30 天（在列表上方改），每天检查一次，不只在启动时。“保留录音”（默认打开，在“选项”里）会把每条听写的录音和光标附近的文字随记录保留这 30 天；关掉后，文字输入完录音就删除。Blurt 在听写处理完之前退出的，会列为没有输入，可以**重试**。
 - 录屏时听写不可用，因为麦克风正被录屏占用。听写和语音备注不会同时听：先开始的那个用完麦克风，另一个才能用。
 
 #### 听写测试台（开发者选项）

@@ -138,6 +138,8 @@ export const SECTIONS: Record<string, Key> = {
   'projects.capture': 'settings.projects.capture_heading',
   'dictation.main': 'dictation.settings.section',
   'dictation.text': 'dictation.text.section',
+  'dictation.apps': 'dictation.style.apps.section',
+  'dictation.saved': 'dictation.saved.section',
   'dictation.translation': 'dictation.translate.section',
   'dictation.data': 'dictation.data.section',
   'screentext.copy': 'settings.screen_text.section.copy',
@@ -229,6 +231,9 @@ export const ENTRIES: Entry[] = (() => {
     row('dictation.word_list', 'dictation.text', 'dictation.vocab.summary.title', { detail: 'dictation.vocab.summary.detail' }),
     row('dictation.context', 'dictation.text', 'dictation.vocab.context', { detail: 'dictation.vocab.context.detail' }),
     row('dictation.learn', 'dictation.text', 'dictation.vocab.learn', { detail: 'dictation.vocab.learn.detail' }),
+    // the apps dictated into, each with its style; an address, a mailbox … under a name: the user's own rows
+    whole('dictation.apps'),
+    whole('dictation.saved'),
     row('dictation.translate', 'dictation.translation', 'dictation.translate.settings.title', { detail: 'dictation.translate.settings.detail' }),
     row('dictation.translate_model', 'dictation.translation', 'models.uses.translate'),
     // at the top right of the page's history
