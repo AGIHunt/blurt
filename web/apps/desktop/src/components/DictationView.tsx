@@ -6,12 +6,12 @@
 // that wasn't recognised, Turn into Item, the rest in "⋯", and the facts under it; several selected: Copy All and
 // Delete. Delete has Undo (the toast, Ctrl+Z); the list's foot holds how long dictations are kept and Clear History.
 //
-// Keys (outside a field): ↑↓ (Shift/Ctrl-click for more), Del / Backspace deletes, Ctrl+Z puts it back, Ctrl+C
-// copies, E or Enter corrects, Ctrl+Enter turns into an item, / or Ctrl+F searches (Esc clears it).
+// Keys (outside a field): ↑↓ (Shift/Ctrl-click for more), Space plays the recording (DictationPlayer.tsx), Del /
+// Backspace deletes, Ctrl+Z puts it back, Ctrl+C copies, E or Enter corrects, Ctrl+Enter turns into an item, / or Ctrl+F searches (Esc clears it).
 //
 // Send Feedback… is in the header (FeedbackSheet.tsx); 历史 · 词库 under the title (the Words tab: DictationWords.tsx).
 // The rows show the app's icon (a tile with its initial where there is none). Not here (Mac-only): the Lab tab, the
-// Accessibility banner. The recording has no player here, as on the Mac: Show Recording is in ⋯.
+// Accessibility banner.
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '@blurt/icons';
 import { api, inTauri, listen, type DictationEntry, type DictationHistory } from '../api';
@@ -24,6 +24,10 @@ import { FeedbackSheet } from './FeedbackSheet';
 import { EmptyState } from './EmptyState';
 import { Menu, MenuItem } from './DictMenu';
 import { DictationWords } from './DictationWords';
+import { stem } from '../appstyles';
+import { dictationKeyName } from '../dictkey';
+import { AppStylePopup, useApps } from './AppStyles';
+import { DictationPlayer } from './DictationPlayer';
 
 type Mode = 'polished' | 'raw' | 'compare';
 type Undo = { msg: string; run: () => Promise<void> };
@@ -110,7 +114,7 @@ function Read({ text }: { text: string }) {
 /** The app's icon as Windows shows it (the Mac's rows show the app's icon), the app's initial on a tile where there is
  *  none. One request per executable (cached here and in Rust). */
 const ICONS = new Map<string, Promise<string | null>>();
-function AppTile({ name, exe, size = 16 }: { name: string; exe?: string | null; size?: number }) {
+export function AppTile({ name, exe, size = 16 }: { name: string; exe?: string | null; size?: number }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     if (!exe || !inTauri) return;
@@ -440,7 +444,18 @@ export function DictationView({ project, onShowItem, onSettings, onToast }: {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const keyName = cfg.record?.dictation?.key === 'either_option' ? t('dictation.key.either_alt') : t('dictation.key.right_alt');
+  const dict = cfg.record?.dictation ?? {};
+  const keyName = dictationKeyName(dict);
+  // the app the selected dictation went into, for the style it gets there: not Blurt's own window
+  const into = current?.bundle && !/^blurt(-desktop)?(\.exe)?$/i.test(current.bundle) ? current.bundle : null;
+  const intoApp = useApps(into ? [into] : [])?.find((a) => into && a.app === stem(into));
+  const setDict = async (patch: Record<string, unknown>) => {
+    try {
+      setCfg(await api.setSettings({ record: { dictation: { ...dict, ...patch } } }));
+    } catch (e) {
+      onToast(String(e));
+    }
+  };
   const blocked = data ? (!data.enabled ? 'off' : data.ready === false ? 'no_model' : null) : null;
 
   // what stands in dictation's way, in one line: the fact, then the one way out (off: neutral, a ring; no model: the
@@ -760,6 +775,9 @@ export function DictationView({ project, onShowItem, onSettings, onToast }: {
           )}
         </div>
 
+        {/* its recording, there while correcting too (nothing at all without one) */}
+        {e.audio_path && <DictationPlayer entry={e} speed={cfg.app?.dictation_play_speed} blocked={!!menu || !!keepMenu || confirmClear} />}
+
         {failed ? (
           // a take that wasn't recognised: the failure where the text would be, then the one way out (the Mac's
           // failed take and the island's line: why, and that the recording is kept)
@@ -870,6 +888,13 @@ export function DictationView({ project, onShowItem, onSettings, onToast }: {
             )}
             {polishInfo && <><dt>{t('dictation_page.info.polish')}</dt><dd>{polishInfo}</dd></>}
             {styleName && <><dt>{t('dictation_page.info.style')}</dt><dd>{styleName}</dd></>}
+            {intoApp && (
+              // the app's style for the dictations to come: the setting Settings → Dictation → Style by app has
+              <>
+                <dt>{t('dictation_page.info.app_style')}</dt>
+                <dd><AppStylePopup app={intoApp} d={dict} label={t('dictation_page.info.app_style')} set={setDict} /></dd>
+              </>
+            )}
             {language && <><dt>{t('dictation_page.info.language')}</dt><dd>{language}</dd></>}
             {!!e.terms_applied?.length && <><dt>{t('dictation_page.info.terms')}</dt><dd>{i18n().formatList(e.terms_applied)}</dd></>}
             {e.context_used === true && <><dt>{t('dictation_page.info.context')}</dt><dd>{t('dictation_page.info.context.value')}</dd></>}

@@ -596,6 +596,7 @@ pub fn dictation_key_forward(code: String, down: bool) {
             "AltRight" => 0xA5,
             "AltLeft" => 0xA4,
             "ControlRight" => 0xA3,
+            "Joined" => super::engine::JOINED,
             _ => return,
         };
         super::engine::forward_key(vk, down);

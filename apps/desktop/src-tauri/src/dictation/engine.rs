@@ -76,6 +76,8 @@ const SR: usize = mic::SR as usize;
 const PRE_ROLL: usize = SR / 2;
 /// an Esc that isn't the cancel key (Ctrl+Esc chosen, Esc alone pressed): no VK has this code
 const PLAIN_ESCAPE: u32 = 0x1_001B;
+/// some other key, heard by Blurt's own window (`forward_key`)
+pub const JOINED: u32 = 0x1_0000;
 
 /// Which job a speech-server answer is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1033,6 +1035,13 @@ impl Engine {
                     let out = self.trigger.handle(event);
                     self.apply(out);
                     self.missed();
+                }
+                // another key or a click came while right Ctrl was down in Blurt's own window: a shortcut there
+                Ok(Msg::Forwarded(JOINED, _)) => {
+                    if self.prefs.enabled && self.trigger.key_held() {
+                        let out = self.trigger.handle(Event::Key { code: JOINED, down: true, time: keys_win::now() });
+                        self.apply(out);
+                    }
                 }
                 Ok(Msg::Forwarded(code, down)) => {
                     if down == self.key_down || !self.prefs.enabled || !self.trigger.key.codes().contains(&code) {

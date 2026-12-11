@@ -6,37 +6,19 @@ final class DictationSavedInfoTests: XCTestCase {
     let office = SavedInfo(id: "o", name: "公司地址", text: "上海市示例路 1 号 5 楼")
     let home = SavedInfo(id: "h", name: "home", text: "12 Example St")
 
-    private func fill(_ t: String, _ yes: Bool = true) -> String {
-        let h = DictationSavedInfo.hits(in: t, [mail, office, home])
-        return DictationSavedInfo.filled(t, h, fill: h.map { _ in yes })
-    }
-
-    func testTheContentGoesInForTheName() {
-        XCTAssertEqual(fill("你把文件发到我的126邮箱吧。"), "你把文件发到 someone@126.com 吧。")
-        XCTAssertEqual(fill("发到 126 邮箱，发票寄公司地址。"), "发到 someone@126.com，发票寄上海市示例路 1 号 5 楼。")
-        XCTAssertEqual(fill("Ship it to my home, please."), "Ship it to 12 Example St, please.")
-        XCTAssertEqual(fill("我的 126 邮箱收不到信", false), "我的 126 邮箱收不到信")
-    }
-
-    func testANameAloneIsItsContent() {
-        let h = DictationSavedInfo.hits(in: "126邮箱。", [mail])
-        XCTAssertTrue(DictationSavedInfo.alone("126邮箱。", h))
-        XCTAssertEqual(fill("126邮箱。"), "someone@126.com")
-        XCTAssertEqual(fill("我的公司地址"), office.text)
-        XCTAssertFalse(DictationSavedInfo.alone("发到126邮箱", DictationSavedInfo.hits(in: "发到126邮箱", [mail])))
-    }
-
-    func testOnlyWholeNames() {
-        XCTAssertTrue(DictationSavedInfo.hits(in: "The homepage is slow", [home]).isEmpty)
-        XCTAssertTrue(DictationSavedInfo.hits(in: "1126 邮箱", [mail]).isEmpty)
-        // the longest name wins where two overlap
-        let two = [SavedInfo(id: "a", name: "邮箱", text: "a@b.co"), mail]
-        XCTAssertEqual(DictationSavedInfo.hits(in: "发到126邮箱和邮箱", two).map(\.info.id), ["m", "a"])
-        XCTAssertEqual(DictationSavedInfo.hits(in: "", [mail]).count, 0)
-    }
-
-    func testTheContentNeverGoesToAService() {
-        XCTAssertEqual(DictationSavedInfo.mask("请寄到上海市示例路 1 号 5 楼，或发 someone@126.com", [mail, office]), "请寄到公司地址，或发 126 邮箱")
+    /// tests/fixtures/dictation_saved.json: the desktop app's too
+    func testTheSharedCases() throws {
+        let all = try SharedCases.rows("dictation_saved", "items").map { SavedInfo(id: $0["id"] as! String, name: $0["name"] as! String, text: $0["text"] as! String) }
+        func items(_ c: [String: Any]) -> [SavedInfo] { (c["items"] as! [String]).map { id in all.first { $0.id == id }! } }
+        for c in try SharedCases.rows("dictation_saved", "cases") {
+            let t = c["text"] as! String, h = DictationSavedInfo.hits(in: t, items(c))
+            XCTAssertEqual(h.map(\.info.id), c["hits"] as? [String], t)
+            if let a = c["alone"] as? Bool { XCTAssertEqual(DictationSavedInfo.alone(t, h), a, t) }
+            XCTAssertEqual(DictationSavedInfo.filled(t, h, fill: h.map { _ in c["fill"] as? Bool ?? false }), c["want"] as? String)
+        }
+        for c in try SharedCases.rows("dictation_saved", "mask") {
+            XCTAssertEqual(DictationSavedInfo.mask(c["text"] as! String, items(c)), c["want"] as? String)
+        }
     }
 
     func testTheStore() throws {

@@ -61,6 +61,8 @@ windows = { version = "0.62", features = [
   "Win32_UI_Accessibility", "Win32_System_Com", "Win32_System_Variant",
   # dictation/insert_win.rs: an app's name as Windows shows it (the exe's FileDescription, in the user's language)
   "Win32_Storage_FileSystem",
+  # dictation/machine.rs: the battery saver
+  "Win32_System_Power",
   # onboarding.rs: "Open Blurt at login" (HKCU\…\Run) and the microphone's privacy switches
   "Win32_System_Registry",
   # capture/snap.rs: the windows a click in the picker takes (cloaked ones left out, their visible frame)

@@ -298,6 +298,18 @@ pub fn dictation_history(app: AppHandle) -> R<Value> {
     }))
 }
 
+/// A kept recording's bytes, for the player where the webview can't open the file by its address (WebKitGTK hands media to
+/// GStreamer, which doesn't know the app's own addresses). Only the recordings' folder.
+#[tauri::command(async)]
+pub fn dictation_audio(path: String) -> R<tauri::ipc::Response> {
+    let p = std::path::Path::new(&path).canonicalize().map_err(|e| e.to_string())?;
+    let home = dir().join("audio").canonicalize().map_err(|e| e.to_string())?;
+    if !p.starts_with(&home) {
+        return Err("not a dictation's recording".into());
+    }
+    std::fs::read(&p).map(tauri::ipc::Response::new).map_err(|e| e.to_string())
+}
+
 #[tauri::command(async)]
 pub fn dictation_history_edit(app: AppHandle, edit: Value) -> R<Value> {
     let runner = app.state::<AppState>().runner();

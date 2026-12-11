@@ -1270,6 +1270,7 @@ pub fn run() {
             dictation::commands::cloud_edit,
             dictation::commands::cloud_edit_speech,
             dictation::history::dictation_history,
+            dictation::history::dictation_audio,
             dictation::history::dictation_history_edit,
             dictation::history::dictation_history_item,
             dictation::history::dictation_retry,

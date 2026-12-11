@@ -277,25 +277,25 @@ fn owner(cfg: &Value, c: &Combo, except: &str) -> Option<&'static str> {
 }
 
 /// What every app already uses these for: as dictation's key they would be gone from all of them (the Mac's
-/// `KeyCombo.reserved`).
+/// `KeyCombo.reserved`), by the name of its string (`capture.keys.std.…`).
 pub fn common(c: &Combo) -> Option<&'static str> {
     if c.mods != ["ctrl"] {
         return None;
     }
     Some(match c.key.as_str() {
-        "C" => "Copy",
-        "X" => "Cut",
-        "V" => "Paste",
-        "Z" => "Undo",
-        "Y" => "Redo",
-        "A" => "Select all",
-        "S" => "Save",
-        "F" => "Find",
-        "N" => "New",
-        "O" => "Open",
-        "P" => "Print",
-        "W" => "Close",
-        "T" => "New tab",
+        "C" => "copy",
+        "X" => "cut",
+        "V" => "paste",
+        "Z" => "undo",
+        "Y" => "redo",
+        "A" => "select_all",
+        "S" => "save",
+        "F" => "find",
+        "N" => "new",
+        "O" => "open",
+        "P" => "print",
+        "W" => "close",
+        "T" => "new_tab",
         _ => return None,
     })
 }
@@ -536,7 +536,10 @@ fn apply_here(app: &AppHandle, recording: Option<bool>) -> Vec<Value> {
         if let Some(first) = seen.get(&c.spec()) {
             row["result"] = json!("duplicate");
             row["of"] = json!(first);
-        } else if let Some(name) = common(&c).or_else(|| system_conflict(&c)) {
+        } else if let Some(name) = common(&c) {
+            row["result"] = json!("common");
+            row["name"] = json!(name);
+        } else if let Some(name) = system_conflict(&c) {
             row["result"] = json!("system");
             row["name"] = json!(name);
         } else if slot == KEY && !wayland && !suspended {
@@ -622,8 +625,8 @@ pub fn rows(app: &AppHandle) -> Vec<Value> {
     ACTIONS.iter().filter_map(|a| st.get(*a).cloned()).collect()
 }
 
-/// shortcut_set(action, combo) → HotkeyResult. A combo that is a duplicate / system / taken isn't saved. `action`: one of
-/// ACTIONS, or dictation's `KEY` / `CANCEL` ("off" there: back to its default, dictation is never left without a key).
+/// shortcut_set(action, combo) → HotkeyResult. A combo that is a duplicate / system / taken isn't saved (nor, for
+/// dictation, one every app uses: "common"). `action`: one of ACTIONS, or dictation's `KEY` / `CANCEL` ("off" there: back to its default, dictation is never left without a key).
 pub fn set(app: &AppHandle, action: &str, combo: &str) -> Value {
     let dictation = match action {
         KEY => Some("key"),
@@ -643,7 +646,10 @@ pub fn set(app: &AppHandle, action: &str, combo: &str) -> Value {
         if let Some(a) = owner(&cfg, c, action) {
             return json!({"result": "duplicate", "action": a, "spec": c.spec(), "label": c.label()});
         }
-        if let Some(name) = dictation.and_then(|_| common(c)).or_else(|| system_conflict(c)) {
+        if let Some(name) = dictation.and_then(|_| common(c)) {
+            return json!({"result": "common", "name": name, "spec": c.spec(), "label": c.label()});
+        }
+        if let Some(name) = system_conflict(c) {
             return json!({"result": "system", "name": name, "spec": c.spec(), "label": c.label()});
         }
         // probe: can we register it? (skip when it's what we already hold for this action; the cancel key never is)
@@ -923,7 +929,7 @@ mod tests {
 
     #[test]
     fn what_every_app_uses_is_not_dictations() {
-        assert_eq!(common(&parse("ctrl+C").unwrap()), Some("Copy"));
+        assert_eq!(common(&parse("ctrl+C").unwrap()), Some("copy"));
         assert_eq!(common(&parse("ctrl+shift+C").unwrap()), None);
         assert_eq!(common(&parse("ctrl+Space").unwrap()), None);
         assert_eq!(common(&parse("F5").unwrap()), None);
