@@ -216,6 +216,32 @@ def test_the_cloud_guard_allows_a_misheard_word_in_the_other_script():
     assert polish.guard(raw, out, cloud=True)["pass"]
 
 
+def test_what_the_second_recognizer_heard_was_said_too(api):
+    api.reply = "用 Zustand 做状态管理，再通过 persist middleware 持久化。"
+    raw = "用 Zustand 做状态管理，再通过 persist middleware 实时优化。"
+    ctx = {"second": "用 Zustand 做状态管理再通过 persist middleware 持久化"}
+    assert polish.cloud_polish(raw, [], ctx, None, cloud(api), "auto")["text"] == api.reply
+    assert polish.cloud_polish(raw, [], {}, None, cloud(api), "auto")["reason"] == "cloud_chatty"
+
+
+def test_auto_asks_for_the_layout_and_the_chat_gets_no_list(api):
+    api.reply = "第一段。\n\n第二段。"
+    r = polish.cloud_polish("第一段 第二段", [], {"app": "Notes"}, None, cloud(api), "auto")
+    assert (r["text"], r["list"]) == (api.reply, False)
+    system = api.seen[-1]["body"]["messages"][0]["content"]
+    assert C.AUTO_LAYOUT in system and C.AUTO_CHAT not in system
+    polish.cloud_polish("第一段 第二段", [], {}, "chat", cloud(api), "auto")
+    assert C.AUTO_CHAT in api.seen[-1]["body"]["messages"][0]["content"]
+
+
+def test_a_short_terminal_command_is_written_as_one(api):
+    api.reply = "git status"
+    r = polish.cloud_polish("Git status.", [], {"title": "app — -zsh", "before": "% "}, "terminal", cloud(api))
+    assert r["text"] == "git status" and "Window: app" in api.seen[-1]["body"]["messages"][-1]["content"]
+    api.reply = "git status --short"                                # an option nobody said
+    assert polish.cloud_polish("Git status.", [], {}, "terminal", cloud(api))["fell_back"]
+
+
 def test_a_failed_cloud_call_falls_back_to_the_local_model(api, monkeypatch):
     api.status = 500
     eng = polish.Engine()

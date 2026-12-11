@@ -2071,7 +2071,7 @@ def cloud_polish(text: str, terms: list | None, context: dict | str | None, vari
                                                                     (context.get("dictated") or context.get("recent"))))}
     if structured:
         res.update(structured=None, list=False)
-    if len(units(raw)) <= 2:
+    if len(units(raw)) <= 2 and not (variant == "terminal" and raw):
         res["reason"] = "short"
         return {**res, "ms": 0}
     all_terms = vocab.load() if terms is None else vocab.normalize(terms)
@@ -2114,6 +2114,10 @@ def cloud_polish(text: str, terms: list | None, context: dict | str | None, vari
         g = {"pass": why is None, "reason": "terminal_" + str(why), "stats": {}}
     else:
         allowed = vocab.allowed_units(use, context_all(ctx)) if (use or ctx) else None
+        # what the second recognizer heard was said too: 实时优化 put right to its 持久化 at a take's end counted as a
+        # sign-off nobody said ("chatty"), and the whole answer was thrown away
+        if second := polish_cloud.second_of(ctx):
+            allowed = (allowed or set()) | set(units(second))
         g = guard(raw, out, allowed, [t["term"] for t in use], context_all(ctx) or None,
                   mode="structured" if structured else "light", cloud=True)
     res["guard"] = g["stats"]
