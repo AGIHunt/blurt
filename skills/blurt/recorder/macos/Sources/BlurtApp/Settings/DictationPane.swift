@@ -834,7 +834,8 @@ struct DictationPane: View {
                 } else if jobs.contains(where: { $0.kind == .polish }) { parts.append(T("dictation.models.polish_missing")) }
                 let line = parts.joined(separator: " · ")
                 // the recogniser that is here has a measured wait even while polish's model is still to come
-                return DictationSpeedText.withMeasured(line.prefix(1).uppercased(with: Loc.locale) + line.dropFirst(),
+                return DictationSpeedText.withMeasured(asrHere ? line       // a model's name keeps its own case: macOS Speech
+                                                         : line.prefix(1).uppercased(with: Loc.locale) + line.dropFirst(),
                                                        model: asrHere ? models.selectedASR?.id : nil)
             case .ready: return DictationSpeedText.withMeasured(modelNames, model: models.selectedASR?.id)   // + this Mac's usual wait
             }

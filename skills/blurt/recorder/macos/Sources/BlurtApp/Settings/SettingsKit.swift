@@ -224,8 +224,9 @@ struct SettingsPage<Content: View>: View {
                 }
                 .padding(.leading, layout.leading).padding(.trailing, layout.trailing)
                 .padding(.top, SettingsMetrics.pageTop).padding(.bottom, 24)
-                .frame(maxWidth: layout.width, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: layout == .leading ? .leading : .center)
+                // (held to the top: a row that takes another height than it first asked for never moves the page's start)
+                .frame(maxWidth: layout.width, alignment: .topLeading)
+                .frame(maxWidth: .infinity, alignment: layout == .leading ? .topLeading : .top)
                 .coordinateSpace(name: SettingsGrid.space)
                 // (a preference doesn't come out of a ScrollView: the height is watched in place)
                 .background(GeometryReader { g in Color.clear.onChange(of: g.size.height) { _ in keep(proxy) } })
@@ -344,7 +345,7 @@ final class SettingsGrid {
     static func report(_ pane: String) -> [[String: Any]] {
         (marks[pane] ?? [:]).values.filter { $0.frame.width > 0 }.map { m in
             ["kind": m.kind.rawValue, "x": Double(m.frame.minX), "y": Double(m.frame.minY), "max_x": Double(m.frame.maxX),
-             "w": Double(m.frame.width), "label": m.label]
+             "w": Double(m.frame.width), "h": Double(m.frame.height), "label": m.label]
         }
     }
 }

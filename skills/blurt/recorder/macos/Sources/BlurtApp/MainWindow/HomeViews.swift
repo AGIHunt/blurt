@@ -141,9 +141,13 @@ struct HomeCardView: View {
             }
             if !card.text.isEmpty || card.pill != nil { words.padding(.top, 7) }
             if let f = card.fix {
-                // (a size never parts from its unit at the end of a line: "· 2.5 GB")
-                Button(f.replacingOccurrences(of: #" (?=[0-9.]+ [KMG]B)"#, with: "\u{a0}", options: .regularExpression)
-                        .replacingOccurrences(of: #" (?=[KMG]B)"#, with: "\u{a0}", options: .regularExpression)) { m.fix(c) }
+                Button { m.fix(c) } label: {
+                    // where it doesn't fit on one line, its size goes under it, without the dot between them
+                    ViewThatFits(in: .horizontal) {
+                        Text(f).fixedSize()
+                        Text(f.replacingOccurrences(of: " · ", with: "\n"))
+                    }
+                }
                     .buttonStyle(HomeLinkStyle())
                     .multilineTextAlignment(.leading)
                     .font(.system(size: SettingsMetrics.detailSize))
