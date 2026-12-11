@@ -73,7 +73,7 @@
 "capture.keys.bad_key" = "That key can’t be used";
 "capture.keys.change_it" = " · change it in Settings, under Shortcuts";
 "capture.keys.control" = "⌃ Control";
-"capture.keys.dictation_change" = "Change in Dictation…";
+"capture.keys.dictation_change" = "Change in Dictation > Options…";
 "capture.keys.duplicate" = "Same as “%@” — not active";
 "capture.keys.failed" = "Can’t use this shortcut. Another app may be using it.";
 "capture.keys.fn" = "fn";

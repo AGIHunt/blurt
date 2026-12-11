@@ -742,8 +742,7 @@ struct DictationWordsDetail: View {
                         .accessibilityLabel(T("dictation.history.more"))
                     }
                 }
-                .frame(height: DictationPageHeader.height, alignment: .leading)
-                .padding(.bottom, 14)
+                .modifier(DictationDetailHeader())
                 if review {
                     Text(T("dictation.words.review.detail")).font(.system(size: 13)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

@@ -2537,13 +2537,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 Mac 上 Blurt 的“远程控制”中修改。"
+            "value" : "可在 Mac 上 Blurt 的“远程控制 > 选项”中修改。"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Change it in Remote Control in Blurt on the Mac."
+            "value" : "To change it, open Blurt on the Mac and go to Remote Control > Options."
           }
         }
       }
@@ -2553,13 +2553,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在电脑上 Blurt 的“远程控制”中修改。"
+            "value" : "可在电脑上 Blurt 的“远程控制 > 选项”中修改。"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Change it in Remote Control in Blurt on the computer."
+            "value" : "To change it, open Blurt on the computer and go to Remote Control > Options."
           }
         }
       }
@@ -2615,13 +2615,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "若要查看屏幕，请在 %@ 上 Blurt 的“远程控制”中允许。"
+            "value" : "若要查看屏幕，请在 %@ 上打开 Blurt，然后在“远程控制 > 选项”中允许。"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To see the screen, allow it in Remote Control in Blurt on %@."
+            "value" : "To see the screen, open Blurt on %@ and allow it in Remote Control > Options."
           }
         }
       }
@@ -2631,13 +2631,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "若要查看屏幕，请在 Mac 上 Blurt 的“远程控制”中允许。"
+            "value" : "若要查看屏幕，请在 Mac 上打开 Blurt，然后在“远程控制 > 选项”中允许。"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To see the screen, allow it in Remote Control in Blurt on your Mac."
+            "value" : "To see the screen, open Blurt on your Mac and allow it in Remote Control > Options."
           }
         }
       }

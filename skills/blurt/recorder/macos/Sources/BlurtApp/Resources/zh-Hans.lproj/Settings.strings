@@ -402,7 +402,7 @@
 "onboarding.use.key.translate" = "翻译";
 "onboarding.use.key.record" = "录屏";
 "onboarding.use.keys_note" = "快捷键可在“%@”中更改。";
-"onboarding.use.keys_note.link" = "设置 → 快捷键";
+"onboarding.use.keys_note.link" = "设置 > 快捷键";
 "onboarding.use.phone.help" = "在手机上安装 Blurt App 后，在“%@”页配对。";
 "onboarding.cap.right_option" = "右 ⌥";
 "onboarding.cap.right_command" = "右 ⌘";

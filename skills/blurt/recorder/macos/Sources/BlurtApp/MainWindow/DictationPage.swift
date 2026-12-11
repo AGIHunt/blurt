@@ -683,25 +683,25 @@ private struct LinkButton: View {
 
 // MARK: - the views (the list column's header band)
 
-/// The list column's header: the page's name in the item places' heading style (ListHeading: 17 pt semibold, its one
-/// live count beside it in 12 pt secondary — "听写  13 条听写", "3 of 9 dictations" while searching, "26 words") and under
-/// it one band: History | Words (| Lab, when it is on) on the column's leading edge — the rows' edge — as a native
-/// segmented control with a neutral selected segment (a view is where you are, not an action: never a brand fill,
-/// system.md §3.3), and on the right the view's own few commands (the Lab's). Nothing else sits above the list: today's
-/// numbers are on the Today heading, what stops dictation is the banner. The toolbar holds no title: every page of the
-/// window names itself in its own content.
+/// The list column's header, on one line as on every feature's page (FeaturePage): the page's name, then its tabs
+/// History | Words | Options as a segmented control with a neutral selected segment (a view is where you are, not an
+/// action: never a brand fill, system.md §3.3), and on the right the view's own command or count. A narrow column takes
+/// the command's title away first, then room from the tabs and the name. With the Lab on (a developer option) there are
+/// four tabs and the Lab's commands: the tabs get a line of their own. Nothing else sits above the list: today's
+/// numbers are on the Today heading, what stops dictation is the banner.
 struct DictationPageHeader: View {
     @ObservedObject var m: DictationHistoryModel
     @ObservedObject var lab: DictationLabModel
     @ObservedObject var words: DictationWordsModel
 
-    /// the detail column's header row (where and when / the word), level with the top of the list's header
-    static let height: CGFloat = 44
-    /// the views' band, under the name
+    /// under the line, before the search field (the options start as on every page: PageHeaderMetrics.bottom)
+    static let gap: CGFloat = 8
+    static let height = PageHeaderMetrics.top + PageHeaderMetrics.row + gap
+    /// the tabs' own line, with the Lab on
     static let band: CGFloat = 36
     /// all of it: what the empty state's middle leaves out
-    static let total: CGFloat = ListHeading.titleRow + band
-    /// the rows' leading edge (List .inset), so the segments, the headings and the text share one line
+    @MainActor static var total: CGFloat { height + (DictationLabModel.enabled ? band : 0) }
+    /// the rows' leading edge (List .inset), so the headings and the text share one line
     static let inset: CGFloat = 16
     /// the page's name, the history's count and the options' rows
     static let titleInset: CGFloat = 18
@@ -713,43 +713,67 @@ struct DictationPageHeader: View {
     }
 
     var body: some View {
-        let title = T("dictation.history.sidebar")
-        // the history's count is on the line over the list, with how long they are kept (DictationHistoryLine)
-        let count = m.tab == .history ? "" : DictationPage.count(m: m, words: words, lab: lab)
+        let own = DictationLabModel.enabled
         VStack(alignment: .leading, spacing: 0) {
-            // ListHeading's line: the name 18 pt in, 6 pt down, the count on its baseline 8 pt after it
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(title).font(.system(size: 17, weight: .semibold)).foregroundStyle(.primary)
-                    .lineLimit(1).layoutPriority(1)
-                if !count.isEmpty {
-                    Text(count).font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(.leading, DictationPageHeader.titleInset).padding(.trailing, 14).padding(.top, 6)
-            .frame(height: ListHeading.titleRow, alignment: .topLeading)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel([title, count].filter { !$0.isEmpty }.joined(separator: ", "))
-            .accessibilityAddTraits(.isHeader)
-            HStack(spacing: 8) {
-                NeutralSegments(items: tabs, selection: $m.tab, label: T("dictation.lab.tab.label"))
-                    .fixedSize()
-                Spacer(minLength: 8)
-                if m.tab == .lab { LabCommandBar(lab: lab) }
-                if m.tab == .history && !m.entries.isEmpty {
-                    // the history's one command: send chosen dictations to the developers (DictationFeedback.swift)
+            Group {
+                if own {
+                    HStack(spacing: 8) { name(PageHeaderMetrics.titleSize); Spacer(minLength: 0) }
+                } else {
                     ViewThatFits(in: .horizontal) {
-                        feedbackButton(titled: true)
-                        feedbackButton(titled: false)
+                        line(gap: 16, titled: true)
+                        line(gap: 16, titled: false)
+                        line(gap: 12, titled: false, tight: true)
+                        line(gap: 10, titled: false, tight: true, name: 17)
                     }
                 }
             }
-            .padding(.leading, DictationPageHeader.inset).padding(.trailing, 10)
-            .frame(height: DictationPageHeader.band, alignment: .top)
+            .frame(height: PageHeaderMetrics.row)
+            .padding(.leading, DictationPageHeader.titleInset).padding(.trailing, 10)
+            .padding(.top, PageHeaderMetrics.top)
+            .padding(.bottom, m.tab == .options || own ? PageHeaderMetrics.bottom : DictationPageHeader.gap)
+            if own {
+                HStack(spacing: 8) {
+                    segments()
+                    Spacer(minLength: 8)
+                    if m.tab == .lab { LabCommandBar(lab: lab) }
+                    else { ViewThatFits(in: .horizontal) { trailing(titled: true); trailing(titled: false) } }
+                }
+                .padding(.leading, DictationPageHeader.inset).padding(.trailing, 10).padding(.top, 2)
+                .frame(height: DictationPageHeader.band, alignment: .top)
+            }
         }
         .onAppear { if m.tab == .lab && !DictationLabModel.enabled { m.tab = .history } }
         .sheet(isPresented: $m.feedbackOpen) {
             DictationFeedbackSheet(f: DictationFeedbackModel(entries: m.entries, selected: m.selection)) { m.feedbackOpen = false }
+        }
+    }
+
+    private func line(gap: CGFloat, titled: Bool, tight: Bool = false, name size: CGFloat = PageHeaderMetrics.titleSize) -> some View {
+        HStack(spacing: gap) {
+            name(size)
+            segments(tight: tight)
+            Spacer(minLength: 0)
+            trailing(titled: titled)
+        }
+    }
+
+    private func name(_ size: CGFloat) -> some View {
+        Text(T("dictation.history.sidebar")).font(.system(size: size, weight: .semibold)).lineLimit(1).fixedSize()
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func segments(tight: Bool = false) -> some View {
+        NeutralSegments(items: tabs, selection: $m.tab, tight: tight, label: T("dictation.lab.tab.label")).fixedSize()
+    }
+
+    /// The history's one command (send chosen dictations to the developers, DictationFeedback.swift), or how many words
+    /// there are; the history's count is on the line over the list, with how long they are kept (DictationHistoryLine).
+    @ViewBuilder private func trailing(titled: Bool) -> some View {
+        if m.tab == .history {
+            if !m.entries.isEmpty { feedbackButton(titled: titled) }
+        } else if titled {
+            let count = DictationPage.count(m: m, words: words, lab: lab)
+            if !count.isEmpty { Text(count).font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).fixedSize().padding(.trailing, 6) }
         }
     }
 
@@ -772,6 +796,8 @@ struct NeutralSegments<V: Hashable>: View {
     let items: [(value: V, title: String)]
     @Binding var selection: V
     var small = false
+    /// as narrow as the words allow: a header in a narrow column
+    var tight = false
     var label: String
     /// a segment that can't be picked now (the detail's views while a correction is being edited)
     var enabled = true
@@ -783,8 +809,8 @@ struct NeutralSegments<V: Hashable>: View {
         let font = NSFont.systemFont(ofSize: small ? 11 : 13, weight: .medium)
         let widest = items.map { ($0.title as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         // four of them (Dictation with the Lab on) still fit the list's narrowest column, with the command beside them
-        let tight = small || items.count > 3
-        return ceil(max(widest + (tight ? 18 : 24), tight ? 56 : 68))
+        let tight = small || tight || items.count > 3
+        return ceil(max(widest + (self.tight ? 12 : tight ? 18 : 24), tight ? 48 : 68))
     }
 
     var body: some View {
@@ -853,6 +879,14 @@ struct ListSearchField: NSViewRepresentable {
     @available(macOS 13.0, *)
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSearchField, context: Context) -> CGSize? {
         CGSize(width: proposal.width ?? 200, height: nsView.intrinsicContentSize.height)
+    }
+}
+
+/// The detail column's first line (where and when / the word), level with the page's name over the list.
+struct DictationDetailHeader: ViewModifier {
+    func body(content: Content) -> some View {
+        content.frame(height: PageHeaderMetrics.row, alignment: .leading)
+            .padding(.top, PageHeaderMetrics.top).padding(.bottom, DictationPageHeader.gap + 8)
     }
 }
 
@@ -1193,7 +1227,7 @@ struct DictationStatusBanner: View {
     @ViewBuilder func action(_ s: DictationPageStatus) -> some View {
         switch s {
         case .off:
-            Button(T("main.dictation.settings")) { m.openSettings() }
+            Button(T("main.dictation.open_settings")) { m.openSettings() }
         case .needsPermission:
             Button(T("dictation.menu.turn_on")) { m.turnOn() }.buttonStyle(.brand)
         case .noModel:
@@ -1344,7 +1378,7 @@ struct DictationEmptyView: View {
         case .off:
             VStack(spacing: 8) {
                 pill(T("main.dictation.off"), .off)
-                Button(T("main.dictation.settings")) { m.openSettings() }.controlSize(.regular)
+                Button(T("main.dictation.open_settings")) { m.openSettings() }.controlSize(.regular)
             }
         case .needsPermission:
             VStack(spacing: 8) {
@@ -1786,8 +1820,7 @@ struct DictationDetailView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header(e, differs: differs, editing: editing)
-                    .frame(height: DictationPageHeader.height)
-                    .padding(.bottom, 14)
+                    .modifier(DictationDetailHeader())
                 // its recording, there while correcting too (nothing at all without one)
                 DictationPlayerRow(player: m.player)
                 if DictationDetailView.isFailed(e) {

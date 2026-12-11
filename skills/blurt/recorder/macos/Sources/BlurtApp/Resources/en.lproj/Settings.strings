@@ -405,7 +405,7 @@
 "onboarding.use.key.translate" = "Translate";
 "onboarding.use.key.record" = "Record";
 "onboarding.use.keys_note" = "You can change these keys in %@.";
-"onboarding.use.keys_note.link" = "Settings → Shortcuts";
+"onboarding.use.keys_note.link" = "Settings > Shortcuts";
 "onboarding.use.phone.help" = "Install the Blurt app on your phone, then pair it on the %@ page.";
 "onboarding.cap.right_option" = "right ⌥";
 "onboarding.cap.right_command" = "right ⌘";

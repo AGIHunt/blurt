@@ -73,7 +73,7 @@
 "capture.keys.bad_key" = "此键不可用";
 "capture.keys.change_it" = " · 可在“设置 > 快捷键”中更改";
 "capture.keys.control" = "⌃ Control 键";
-"capture.keys.dictation_change" = "在听写设置中更改…";
+"capture.keys.dictation_change" = "在“听写 > 选项”中更改…";
 "capture.keys.duplicate" = "与“%@”重复，未生效";
 "capture.keys.failed" = "无法使用此快捷键，可能已被其他 App 占用";
 "capture.keys.fn" = "fn 键";

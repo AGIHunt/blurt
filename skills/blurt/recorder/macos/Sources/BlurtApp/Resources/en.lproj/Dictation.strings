@@ -482,13 +482,13 @@
 "dictation.style.apps.more" = "More apps (%ld)";
 "dictation.saved.section" = "Saved info";
 "dictation.saved.add" = "Add…";
-"dictation.saved.none" = "Add an email or an address, then say its name to type it.";
+"dictation.saved.none" = "Add an email or address and give it a name. Say the name while dictating to type it.";
 "dictation.saved.more" = "More options for %@";
 "dictation.saved.edit" = "Edit…";
 "dictation.saved.remove" = "Remove";
 "dictation.saved.name_taken" = "This name is already used.";
-"dictation.saved.unreadable" = "Can’t save. Check the disk space and try again.";
-"dictation.saved.note" = "Say the name while you dictate to type the text. The text stays on this Mac.";
+"dictation.saved.unreadable" = "Can’t save. Try again.";
+"dictation.saved.note" = "While dictating, say the name to type the text. The text stays on this Mac.";
 "dictation.saved.name" = "Name";
 "dictation.saved.text" = "Text";
 "dictation.saved.cancel" = "Cancel";
@@ -584,8 +584,8 @@
 "dictation.toast.not_sent.secure" = "Not sent: the cursor is in a password field";
 "dictation.toast.not_sent.copied" = "Copied, not sent";
 "dictation.toast.copied.not_sent" = "Copied, not sent · paste with ⌘V";
-"dictation.toast.hold_mode" = "Hold %@ to talk (you can switch to tap in Dictation > Options)";
-"dictation.toast.tap_mode" = "Let go, then tap %@ to start talking (you can switch to hold in Dictation > Options)";
+"dictation.toast.hold_mode" = "Hold %@ to talk";
+"dictation.toast.tap_mode" = "Let go, then tap %@ to start talking";
 "dictation.toast.no_polish" = "Typed without polish · no polish model";
 "dictation.toast.apple_language" = "Recognized in %@";
 "dictation.toast.apple_language.change" = "Change…";
@@ -646,7 +646,7 @@
 "dictation.models.missing" = "Not downloaded · %@";
 "dictation.models.download" = "Download";
 "dictation.notice.needs" = "Dictation needs %@";
-"dictation.data.section" = "Audio and models";
+"dictation.data.section" = "Recordings and models";
 "dictation.models.asr_missing" = "speech model not downloaded";
 "dictation.models.polish_missing" = "polish model not downloaded";
 "dictation.models.get_in_speech" = "Download in Models & API…";
@@ -661,7 +661,7 @@
 "dictation.history.making_item.tip" = "Generating a title and description from this dictation";
 "dictation.history.make_item.tip" = "Turn this dictation into an item in the current project (⌘↩)";
 "dictation.history.reason.skipped" = "polish was skipped with Esc";
-"dictation.history.reason.asr_late" = "recognition timed out, so macOS recognized it";
+"dictation.history.reason.asr_late" = "recognition timed out";
 "dictation.history.reason.late" = "polish timed out";
 "dictation.words.add.hint" = "Return adds “%@”";
 "dictation.words.add.hint.many" = "Return adds %@";

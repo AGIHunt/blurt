@@ -488,7 +488,8 @@
 "main.dictation.today.none" = "Nothing dictated today yet";
 "main.dictation.stat.saved" = "about %ld min saved";
 "main.dictation.stat.saved.tip" = "Compared with typing it at about 40 English words or 50 Chinese characters a minute, minus the time you spent talking";
-"main.dictation.settings" = "Dictation Settings…";
+"main.dictation.settings" = "Dictation Options…";
+"main.dictation.open_settings" = "Open Settings…";
 "main.dictation.off" = "Dictation is off";
 "main.dictation.off.detail" = "Turn it on in Settings > General.";
 "main.dictation.ready" = "Dictation is on";
