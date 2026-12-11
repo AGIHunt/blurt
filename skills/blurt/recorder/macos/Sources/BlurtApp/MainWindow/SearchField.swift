@@ -64,5 +64,12 @@ final class SearchField: NSSearchField {
             return NSRect(x: x, y: r.midY - h / 2, width: max(0, r.maxX - 6 - Self.glyph - 4 - x), height: h)
         }
         override func drawingRect(forBounds r: NSRect) -> NSRect { searchTextRect(forBounds: r) }
+        // the field editor where the words are drawn (a cell without a bezel gives it the whole field, from its top)
+        override func edit(withFrame r: NSRect, in v: NSView, editor: NSText, delegate: Any?, event: NSEvent?) {
+            super.edit(withFrame: searchTextRect(forBounds: r), in: v, editor: editor, delegate: delegate, event: event)
+        }
+        override func select(withFrame r: NSRect, in v: NSView, editor: NSText, delegate: Any?, start: Int, length: Int) {
+            super.select(withFrame: searchTextRect(forBounds: r), in: v, editor: editor, delegate: delegate, start: start, length: length)
+        }
     }
 }
