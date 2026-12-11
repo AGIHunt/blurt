@@ -481,6 +481,23 @@
 "dictation.style.apps.add" = "添加 App…";
 "dictation.style.apps.none" = "若要为 App 单独设置风格，请先添加该 App。";
 "dictation.style.apps.more" = "更多 App（%ld）";
+"dictation.saved.section" = "常用信息";
+"dictation.saved.add" = "添加…";
+"dictation.saved.none" = "添加邮箱、地址等内容后，说出名称即可输入。";
+"dictation.saved.more" = "“%@”的更多选项";
+"dictation.saved.edit" = "编辑…";
+"dictation.saved.remove" = "移除";
+"dictation.saved.name_taken" = "此名称已存在。";
+"dictation.saved.unreadable" = "无法保存。请检查磁盘空间后重试。";
+"dictation.saved.note" = "听写时说出名称，即可输入内容。内容仅保存在本机。";
+"dictation.saved.name" = "名称";
+"dictation.saved.text" = "内容";
+"dictation.saved.cancel" = "取消";
+"dictation.saved.save" = "存储";
+"dictation.saved.title.add" = "添加常用信息";
+"dictation.saved.title.edit" = "编辑常用信息";
+"dictation.saved.name.placeholder" = "公司地址";
+"dictation.saved.text.placeholder" = "要输入的文字";
 "dictation.style.learned" = "自动学习";
 "dictation.style.suggest" = "说到多个要点时，建议整理成列表";
 "dictation.style.learn_toggle" = "为每个 App 保留结构化和翻译设置";
@@ -495,7 +512,7 @@
 /* 设置 → 听写的风格、模型、词库摘要；听写页的“词库”标签（MainWindow/DictationWords.swift） */
 "dictation.style.light.detail" = "去掉口头禅和重复的字词，并添加标点。";
 "dictation.style.structured.detail" = "以说话时更正后的内容为准，并将要点整理成列表。";
-"dictation.style.auto.detail" = "通常使用轻度润色，说到多个要点时整理成列表。";
+"dictation.style.auto.detail" = "按内容自动分段，或将要点列成列表。";
 "dictation.style.by_app" = "按 App 类型";
 "dictation.style.follow" = "默认（%@）";
 "dictation.models.section" = "模型";
@@ -541,8 +558,9 @@
 /* takes in flight (DictationTakes.swift): cancel, the limit, no model, failures, notices, tips */
 "dictation.style.toast.structured.first" = "%@已开启，要点会整理成列表 · 再双击 ⇧ 关闭";
 "dictation.toast.cancelled" = "已取消";
-"dictation.toast.limit" = "已到 5 分钟上限，听写已结束";
-"dictation.toast.ends_soon" = "即将达到 5 分钟上限";
+"dictation.toast.limit" = "已到 30 分钟上限，听写已结束";
+"dictation.toast.ends_soon" = "还剩 1 分钟";
+"dictation.toast.quiet_end" = "3 分钟未说话，听写已结束";
 "dictation.toast.still_listening" = "听写仍在进行 · 按%1$@ 结束 · 按 %2$@ 取消";
 "dictation.toast.no_model" = "听写需要语音模型";
 "dictation.toast.no_model.get" = "下载…";

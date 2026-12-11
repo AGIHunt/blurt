@@ -170,6 +170,17 @@ final class DictationStream {
         }
     }
 
+    /// A long take's part (`sectionSeconds` of it, up to a sentence end), laid out while the rest is still being said: at
+    /// key-up only what came after it is left. nil text: not back yet, or refused (then its words as heard).
+    final class Section {
+        let units: Range<Int>
+        let raw: String
+        var text: String?           // lock
+        let done = DispatchGroup()
+        init(units: Range<Int>, raw: String) { self.units = units; self.raw = raw }
+    }
+    static let sectionSeconds = 150.0
+
     struct Result {
         var raw: String           // the transcript polish got, joined
         var asrText: String       // what the speech model wrote, joined
@@ -191,6 +202,8 @@ final class DictationStream {
         /// each piece as the Dictation Lab shows it: index, start / end (s), hard, pause_after, asr_text, raw, asr_ms,
         /// polish_in, text (what it committed), polished, polish_ms, fell_back, reason, repaired
         var pieces: [[String: Any]] = []
+        /// a long take's parts that are through already (`text` starts with them)
+        var head = ""
         /// Structured: the structuring pass's text (nil: not asked, or it refused — then `text` is typed)
         var structured: String?
         /// why the structuring pass refused (nil: it didn't, or wasn't asked)
@@ -279,6 +292,10 @@ final class DictationStream {
     private var skipped = false, delivered = false
     /// the whole recording is being heard again (a piece failed: `whole`) — lock; the take's deadline counts it
     private var hearingWhole = false
+    /// a long take's parts already through the cloud model while it is still being said (§Auto, long takes) — lock
+    private var sections: [Section] = []
+    /// every unit's second transcript joined, when Light's own call was skipped for the layout's (polishQ)
+    private var takeSecond = ""
     /// the take as it stands once its words are through Light (structuring or translating still runs) — lock
     private var soFar: Result?
     /// when the last of the words came in — lock; macOS's recogniser on what the speech model is late with (main)
@@ -393,6 +410,7 @@ final class DictationStream {
             let done = us.prefix { $0.polished }
             return (pieces, us, windows, unitGaps, pauses, done.map(\.text), done.last?.left ?? "")
         }
+        let head = opt.polishAtKeyUp ? sectionHead() : ("", 0)
         guard !us.isEmpty, !us.contains(where: \.asrFailed) else { return nil }
         // the units whose words are in, and macOS's text for the others
         let inUnits = late == nil ? us : Array(us.prefix { u in lock.locked { u.asrDone } })
@@ -402,8 +420,10 @@ final class DictationStream {
         }
         let raw = joined(inUnits.map(\.raw), gaps)
         let heard = joined(inUnits.map(\.asrText), gaps)
-        let rest = joined(inUnits.dropFirst(done.count).map(\.raw), Array(gaps.dropFirst(done.count)), fallback: true)
-        let text = DictationStitch.join(done + [left.isEmpty ? rest : DictationStitch.windowInput(carry: left, piece: rest)])
+        let n = max(done.count, head.1)
+        let rest = joined(inUnits.dropFirst(n).map(\.raw), Array(gaps.dropFirst(n)), fallback: true)
+        let text = head.1 > 0 ? DictationStream.after(head.0, rest)
+            : DictationStitch.join(done + [left.isEmpty ? rest : DictationStitch.windowInput(carry: left, piece: rest)])
         var terms: [String] = []
         for p in us { for t in p.asr?["terms"] as? [String] ?? [] where !terms.contains(t) { terms.append(t) } }
         let first = us.first { $0.asr != nil }?.asr ?? [:]
@@ -442,7 +462,11 @@ final class DictationStream {
             // the words through Light, with structuring still at it: Light's text; else what polish finished
             let ready = lock.locked { () -> Result? in
                 var r = soFar
-                if r != nil { r?.structureReason = "late"; r?.timing["total_ms"] = Int((now - keyUp) * 1000) }
+                if r != nil {
+                    r?.structureReason = "late"
+                    r?.timing["total_ms"] = Int((now - keyUp) * 1000)
+                    if lightSkipped { r?.fellBack = sections.isEmpty; r?.reason = "late" }
+                }
                 return r
             }
             guard let r = ready ?? (opt.wholeAtKeyUp ? nil : spokenResult("late")) else { break }
@@ -559,6 +583,66 @@ final class DictationStream {
         return lock.locked { u.second }
     }
 
+    // MARK: a long take's parts
+
+    /// After a window came in (speech queue): enough said since the last part, and a sentence just ended → that part goes
+    /// to the cloud model now. Only where polish waits for key-up (`polishAtKeyUp`); window by window the text is
+    /// polished as it comes anyway.
+    private func sectionIfDue(_ w: Piece) {
+        guard opt.polish, opt.polishAtKeyUp, opt.rehear, !w.last, !cancelled else { return }
+        let (us, gaps, from) = lock.locked { (windows, windowGaps(), sections.last?.units.upperBound ?? 0) }
+        guard from <= w.index, w.index < us.count else { return }
+        let mine = Array(us[from...w.index])
+        let secs = Double(w.end - mine[0].start) / NoteVoice.rate
+        guard secs >= DictationStream.sectionSeconds, !mine.contains(where: \.asrFailed),
+              !DictationStitch.midSentence(w.raw) || secs >= 1.5 * DictationStream.sectionSeconds else { return }
+        let g = Array(gaps[from...w.index])
+        let s = Section(units: from..<(w.index + 1), raw: DictationStitch.joinPieces(mine.map(\.raw), pauses: g))
+        s.done.enter()
+        lock.locked { sections.append(s) }
+        polishQ.async {
+            defer { s.done.leave() }
+            guard !self.cancelled, !self.lock.locked({ self.skipped }) else { return }
+            let until = DispatchTime.now() + DictationStream.secondWait
+            let second = DictationStitch.joinPieces(mine.map { self.secondOf($0, until: until) ?? "" }, pauses: g)
+            let style = VoiceInput.onMain { Dictation.shared.styleDecision?.style } ?? .light
+            let t0 = CACurrentMediaTime()
+            let a = self.cloudCall(s.raw, second: second, style: style)
+            let text = (a?["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if a?["fell_back"] as? Bool != true, !text.isEmpty { self.lock.locked { s.text = text } }
+            emit(["event": "dictation_section", "id": self.id, "units": s.units.count, "seconds": Int(secs), "chars": s.raw.count,
+                  "style": style.rawValue, "ms": Int((CACurrentMediaTime() - t0) * 1000), "ok": !text.isEmpty,
+                  "reason": a?["reason"] ?? NSNull()])
+        }
+    }
+
+    /// One request that does all of a style's work on words as heard: Light's, or Light's and the layout (Structured, Auto).
+    private func cloudCall(_ raw: String, second: String, style: DictationStyle) -> [String: Any]? {
+        var ctx = lock.locked { context }?.payload ?? [:]
+        if !opt.recent.isEmpty { ctx["recent"] = opt.recent }
+        if !second.isEmpty { ctx["second"] = second }
+        guard style.structures else {
+            return Dictation.polish(raw, timeout: opt.polishTimeout, loadBudget: opt.loadBudget, vocab: opt.vocab,
+                                    context: ctx.isEmpty ? nil : ctx, variant: opt.variant, cloud: opt.cloud)
+        }
+        return Dictation.structure(raw, timeout: opt.structureTimeout, loadBudget: opt.loadBudget, vocab: opt.vocab, cloud: opt.cloud,
+                                   light: true, context: ctx.isEmpty ? nil : ctx, variant: opt.variant,
+                                   layout: style == .auto ? "auto" : nil)
+    }
+
+    /// The parts laid out so far, in order, and the first unit after them. `wait`: for one still on its way (polishQ is
+    /// serial: at key-up they are through).
+    private func sectionHead() -> (text: String, next: Int) {
+        lock.locked {
+            (sections.map { $0.text ?? $0.raw }.joined(separator: "\n\n"), sections.last?.units.upperBound ?? 0)
+        }
+    }
+
+    /// A part's text, then what came after it.
+    private static func after(_ head: String, _ rest: String) -> String {
+        head.isEmpty ? rest : rest.isEmpty ? head : head + "\n\n" + rest
+    }
+
     // MARK: the work (queues)
 
     /// The unit before this one (a piece, or a window when the take is heard again).
@@ -665,6 +749,7 @@ final class DictationStream {
             // nothing to hear again (one piece), or a piece the model failed on: assemble's safety path decides
             lock.locked { w.raw = said; w.asrText = saidHeard; w.asr = members.first?.asr; w.asrDone = true; wordsAt = CACurrentMediaTime() }
             if failed { w.asrFailed = true; w.asrCode = members.first(where: \.asrFailed)?.asrCode }
+            sectionIfDue(w)
             polishQ.async { self.polish(w) }
             return
         }
@@ -738,6 +823,7 @@ final class DictationStream {
               "audio_s": (Double(samples.count) / NoteVoice.rate * 100).rounded() / 100,
               "ms": Int((w.asrSpan.1 - w.asrSpan.0) * 1000), "ok": ok, "code": ok ? NSNull() : answer["code"] ?? "empty",
               "changed": ok && lost == nil && text != said, "lost": lost ?? NSNull()])
+        sectionIfDue(w)
         polishQ.async { self.polish(w) }
     }
 
@@ -945,7 +1031,7 @@ final class DictationStream {
         self.keyUp = keyUp
         opt.hurry = hurry
         self.onlyForLists = onlyForLists
-        let oneCall = structure && !onlyForLists && opt.cloud != nil && opt.polish && !opt.polishAtKeyUp && !opt.wholeAtKeyUp
+        let oneCall = structure && opt.cloud != nil && opt.polish && !opt.wholeAtKeyUp
         lock.locked { lightInStructure = oneCall }
         lock.locked { finished = done; delivered = false }
         live.stop()             // no more interim requests: an answer under way still shows until its piece is in
@@ -1053,29 +1139,41 @@ final class DictationStream {
     /// was enumerated, or leaves a paragraph; its guard keeps the content). A refusal keeps Light's text.
     private func structure(_ r: inout Result) {
         let t0 = CACurrentMediaTime()
-        // Auto asks the pass only whether there is a list: in the cloud it gets the polish's own limit, and when the
-        // cloud is slower than that Light's text is typed (a 4.6 s wait for a one-sentence take, v1.0.4) — no second
-        // wait for the local model
+        // only what came after a long take's parts
+        let head = r.head
+        let text = head.isEmpty ? r.text : String(r.text.dropFirst(head.count)).trimmingCharacters(in: .whitespacesAndNewlines)
         let light = lock.locked { lightSkipped }
         var ctx = lock.locked { context }?.payload ?? [:]
         if opt.cloud != nil, !opt.recent.isEmpty { ctx["recent"] = opt.recent }
-        let s = onlyForLists && opt.cloud != nil
-            ? Dictation.structure(r.text, timeout: DictationCloud.requestBudget(chars: r.text.count), loadBudget: opt.loadBudget,
-                                  vocab: opt.vocab, cloud: opt.cloud, localFallback: false)
-            : Dictation.structure(r.text, timeout: opt.structureTimeout, loadBudget: opt.loadBudget, vocab: opt.vocab, cloud: opt.cloud,
-                                  light: light, context: light && !ctx.isEmpty ? ctx : nil, variant: light ? opt.variant : nil)
+        if !takeSecond.isEmpty { ctx["second"] = takeSecond }
+        // Auto in the cloud decides the layout itself (polish_cloud.auto_messages); the server puts the local model beside
+        // a slow service, so nothing waits twice
+        let auto = onlyForLists && opt.cloud != nil
+        let s = Dictation.structure(text, timeout: opt.structureTimeout, loadBudget: opt.loadBudget, vocab: opt.vocab, cloud: opt.cloud,
+                                    light: light, context: (light || auto) && !ctx.isEmpty ? ctx : nil,
+                                    variant: light || auto ? opt.variant : nil, layout: auto ? "auto" : nil)
         if light, s?["fell_back"] as? Bool != false {
             // the one call failed: the text whose Light was skipped still gets it, as without the shortcut
-            let l = Dictation.polish(r.text, timeout: opt.polishTimeout, loadBudget: opt.loadBudget, vocab: opt.vocab,
+            let l = Dictation.polish(text, timeout: opt.polishTimeout, loadBudget: opt.loadBudget, vocab: opt.vocab,
                                      context: ctx.isEmpty ? nil : ctx, variant: opt.variant, cloud: opt.cloud)
-            if let t = l?["text"] as? String, !t.isEmpty, l?["fell_back"] as? Bool != true { r.text = t }
+            if let t = l?["text"] as? String, !t.isEmpty, l?["fell_back"] as? Bool != true { r.text = DictationStream.after(head, t) }
         }
         let ms = Int((CACurrentMediaTime() - t0) * 1000)
         r.timing["structure_ms"] = ms
         r.timing["total_ms"] = Int((CACurrentMediaTime() - keyUp) * 1000)
         r.structureReason = s?["fell_back"] as? Bool == true ? (s?["reason"] as? String ?? "error") : nil
         if let t = s?["text"] as? String, !t.isEmpty, s?["fell_back"] as? Bool != true {
-            r.structured = t
+            r.structured = DictationStream.after(head, t)
+            if s?["layout"] as? String == "auto" {
+                r.text = DictationStream.after(head, t)      // the words and the layout are one answer: typed as it is
+            } else if light, s?["cloud"] as? Bool != true, let l = s?["raw"] as? String, !l.isEmpty {
+                r.text = DictationStream.after(head, l)      // the local model answered: its Light text, before the list
+            }
+            if light {
+                r.polished = r.polished ?? r.text
+                r.model = r.model ?? s?["model"] as? String
+            }
+            if let e = s?["cloud_error"] as? String { r.polishCloudError = r.polishCloudError ?? e }
         }
         emit(["event": "dictation_structure", "id": id, "ms": ms, "list": s?["list"] as? Bool ?? false, "light": light,
               "fell_back": s?["fell_back"] as? Bool ?? (s == nil), "reason": s?["reason"] ?? NSNull()])
@@ -1120,12 +1218,24 @@ final class DictationStream {
         }
         let raw = DictationStitch.joinPieces(us.map(\.raw), pauses: gaps)
         let heard = DictationStitch.joinPieces(us.map(\.asrText), pauses: gaps)
-        if opt.polish, opt.polishAtKeyUp, let last = us.last, !raw.isEmpty, !lock.locked({ skipped }) {
-            polishTake(raw, into: last, units: us, gaps: gaps)
+        // a long take's parts are through already: only what came after them is left
+        let head = sectionHead()
+        let tail = Array(us.dropFirst(head.next)), tailGaps = Array(gaps.dropFirst(head.next))
+        let tailRaw = head.next == 0 ? raw : DictationStitch.joinPieces(tail.map(\.raw), pauses: tailGaps)
+        if opt.polish, opt.polishAtKeyUp, let last = tail.last, !tailRaw.isEmpty, !lock.locked({ skipped }) {
+            if lock.locked({ lightInStructure }) {
+                // the layout's call does Light's job too: it gets the words as heard, and the second transcript
+                let until = DispatchTime.now() + DictationStream.secondWait
+                takeSecond = DictationStitch.joinPieces(tail.map { secondOf($0, until: until) ?? "" }, pauses: tailGaps)
+                lock.locked { lightSkipped = true }
+            } else {
+                polishTake(tailRaw, into: last, units: tail, gaps: tailGaps)
+            }
         }
         // polish's windows, then the clause still carried (the dictation ended in it: its ending stays); or the one
         // polish at key-up
-        var text = !opt.polish ? raw : opt.polishAtKeyUp ? (us.last.map(\.text).flatMap { $0.isEmpty ? nil : $0 } ?? raw)
+        let tailText = tail.last.map(\.text).flatMap { $0.isEmpty ? nil : $0 } ?? tailRaw
+        var text = !opt.polish ? raw : opt.polishAtKeyUp ? DictationStream.after(head.text, tailText)
             : DictationStitch.join(us.map(\.text) + [carry + carryEnd])
         let pol = us.compactMap(\.polish)
         // not polished only when every window fell back; some of them: how many (DictationWindowFallback)
@@ -1166,6 +1276,7 @@ final class DictationStream {
         r.tags = us.compactMap { $0.asr?["tag"] as? [String: Any] }
         r.windows = ws.map(describeWindow)
         r.fellBackParts = parts
+        r.head = head.text
         r.polishCloudError = pol.lazy.compactMap { $0["cloud_error"] as? String }.first
         return r
     }

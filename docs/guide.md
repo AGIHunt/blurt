@@ -452,9 +452,9 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   is ready (a long dictation, a model still loading), it is copied instead and the notch says *Copied — paste with
   ⌘V*; a double tap's Return is then not pressed, and the notch says so in the same line: *Copied, not sent · paste
   with ⌘V*.
-- **A dictation you forgot.** Hands-free dictation stops by itself at 5 minutes. After 20 seconds without speech the
-  notch says *Still listening · Fn to finish · Esc to cancel*; from 4:30 the clock counts down (−0:30) in amber with a
-  quiet *30 s left*, and at the limit the notch says the dictation stopped there and types what you said. A tap while
+- **A dictation you forgot.** One dictation can be up to 30 minutes long. After 20 seconds without speech the
+  notch says *Still listening · Fn to finish · Esc to cancel*; after 3 minutes without speech a hands-free dictation ends
+  and types what you said. In the last minute the clock counts down in amber with a quiet *1 minute left*. A tap while
   that line shows doesn't start a new one.
 - **No speech model yet.** Fn doesn't listen; the notch says *No speech model yet* with its size and **Download**, which starts it in the download queue above —
   the notch says it started, *Show* shows how far it is — the model you picked in Settings if that's the one
@@ -992,7 +992,7 @@ Gemini CLI 或 Grok。装了 Blurt skill 的 Agent 也能在对话里整理，Wo
 - **慢的时候。** 按下结束 3 秒后文字还没好（模型还在加载），刘海上会提示“还在识别… Esc 取消”（或“还在润色…”）。语音模型停止回应时——哪怕是之前的 Blurt 留下的——下次按键会发现并换一个新的，不会让你一直等。
 - **马上说下一段。** 刚结束就再按一下 Fn（隔半秒以上，免得算成按两下），下一段马上开始听，上一段还在输入也不影响；几段按你说的先后顺序输入。
 - **只输入到原来的地方。** 文字只会输入到你开始说话时所在的 App。等文字好了你已经换到别的 App（说得很长、模型还在加载），就改成拷贝，刘海上提示“已拷贝，⌘V 粘贴”；这时按两下也不会按回车，刘海上会在同一行说明：“已拷贝，没有发送 · ⌘V 粘贴”。
-- **忘了结束的听写。** 按一下开始的听写最长 5 分钟。超过 20 秒没说话，刘海上提示“还在听 · 按 Fn 结束 · Esc 取消”；从 4:30 开始时间倒数（−0:30），变成琥珀色并轻轻提示“还剩 30 秒”；到上限时刘海上会说明听写已结束，并输入你说的内容。这行提示还在时按的那一下不会开始新的一段。
+- **忘了结束的听写。** 一次听写最长 30 分钟。超过 20 秒没说话，刘海上提示“还在听 · 按 Fn 结束 · Esc 取消”；按一下开始的听写，3 分钟没说话会自动结束，并输入你说的内容。最后一分钟时间变成琥珀色并开始倒数，提示“还剩 1 分钟”。这行提示还在时按的那一下不会开始新的一段。
 - **还没有语音模型。** 按 Fn 不会开始听，刘海下方提示“还没有语音模型（大小）”和**下载**，点它就在上面的下载队列里开始下载，刘海上会说开始了，点“查看”看进度；如果你在设置里选了某个模型而它不在，下载的就是那个。已经在下载时，刘海上显示下载到哪了。听写本身从不自己下载模型。如果某一段还是没能识别，录音会保留，刘海上说明原因并给出**重试**；模型下载好以后，刘海上会再给一次重试。刘海上的提示过去以后，还可以在这几处重试：菜单栏的“**重试上一条听写**”（最近一条没能识别时，它代替“拷贝上一条听写”）、主页“最近”里写着“没能识别”的那一行（指针移上去点“重试”）、听写页里的那一条。从菜单栏或主页重试时，识别出的文字放进剪贴板，不会打进当前的 App。你按 Esc 取消的听写不会出现在菜单栏和主页，只在听写页里。这种情况不会再显示“没听到内容”。听写页也会说明还没有语音模型，给出**下载**和下载进度；模型就绪之前不会说“听写已开启”。
 - **在句子中间听写。** Blurt 会看光标前后的文字，只插入新的部分：光标放在“我知道你就是▮的。”里，说“就是从老家回来的”，得到的是“我知道你就是从老家回来的。”，不会重复“就是”，也不会多一个句号。标点和空格也会顺着句子来。它只修剪自己要输入的文字，从不改动框里已有的内容；读不到输入框文字的地方（比如微信），就照说的输入。光标前是“I think ▮”这样没说完的句子时，接着说的话不会另起一句（首字母不大写，人名除外）。在终端里，说出的命令保持命令的样子（“git status”，不大写、不加句号）；说给 Agent 的请求还是一句话。
 - **按两下 Fn 发送。** 快速按两下，就是在前台 App 里按回车。有两种用法：

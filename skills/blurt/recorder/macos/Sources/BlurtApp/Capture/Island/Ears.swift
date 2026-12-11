@@ -70,7 +70,7 @@ final class EarSlot {
         case peepLevel(PeepState, [Float])
         case level(Float)
         case wave([Float])
-        /// `attn`: in the attention colour (dictation's clock counting down to the 5-minute limit)
+        /// `attn`: in the attention colour (dictation's clock counting down to the 30-minute limit)
         case text(String, mono: Bool, attn: Bool = false)
         /// captures being organised: Peep thinking (its eye looks round) and how many
         case thinking(n: Int)

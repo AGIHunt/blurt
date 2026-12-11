@@ -91,7 +91,7 @@ extension Dictation {
     // the one showing at once; different keys queue, newest first, and an Undo or Retry pushed out comes back).
     // `Dictation.toastKey` ("dictation") is what the island says about the last take — reformat's Undo, the list chip,
     // "nothing heard", "copied": a new take drops them (Dictation.start), with the tips (`tipToastKey`) and the
-    // 5-minute limit (not the once-a-day notices, `noticeToastKey`); ⇧'s style line goes when the take stops
+    // 30-minute limit (not the once-a-day notices, `noticeToastKey`); ⇧'s style line goes when the take stops
     // listening (BlurtCore DictationToastKeys has the rule).
     // The others are kept across a new take.
     static let toastKey = DictationToastKeys.take
@@ -110,7 +110,7 @@ extension Dictation {
     static let tipToastKey = DictationToastKeys.tip
     /// "Still recognising… Esc to cancel": up while a slow take is on its way, gone when it lands or is cancelled.
     static let slowToastKey = DictationToastKeys.slow
-    /// What a listening take says about itself ("still listening", the 5-minute limit): a new take drops it.
+    /// What a listening take says about itself ("still listening", the 30-minute limit): a new take drops it.
     static let listeningToastKey = DictationToastKeys.listening
 
     // MARK: the line of takes
@@ -221,9 +221,41 @@ extension Dictation {
             emit(["event": "dictation_text", "id": take.id, "ok": false, "asr_ms": r.timing["asr_ms"] ?? 0])
             return
         }
-        take.result = r
-        queue.markReady(take.id)
-        pump()
+        fillSaved(take, r) { [weak self] r in
+            guard let self = self, !take.cancelled, self.takes[take.id] === take else { return }
+            take.result = r
+            self.queue.markReady(take.id)
+            self.pump()
+        }
+    }
+
+    /// Saved info the take names (DictationSavedInfo): its content goes in here, on this Mac, after everything a model or
+    /// a service sees — where the model says the sentence wants it and doesn't only talk about it. Most takes name
+    /// nothing and pass at once. No answer in time: the words stay.
+    private func fillSaved(_ take: DictationTake, _ r: DictationStream.Result, then: @escaping (DictationStream.Result) -> Void) {
+        let items = DictationSavedInfoStore.shared.load()
+        guard !items.isEmpty, !take.edit, r.translated == nil,
+              !DictationSavedInfo.hits(in: r.structured ?? r.text, items).isEmpty || !DictationSavedInfo.hits(in: r.text, items).isEmpty
+        else { return then(r) }
+        let cloud = DictationCloud.payload()
+        DispatchQueue.global(qos: .userInitiated).async {
+            var r = r
+            let t0 = CACurrentMediaTime()
+            func fill(_ text: String) -> String {
+                let hits = DictationSavedInfo.hits(in: text, items)
+                guard !hits.isEmpty else { return text }
+                if DictationSavedInfo.alone(text, hits) { return DictationSavedInfo.filled(text, hits, fill: [true]) }
+                let yes = Dictation.wantsSaved(hits, cloud: cloud)
+                emit(["event": "dictation_saved", "id": take.id, "names": hits.count, "filled": yes.filter { $0 }.count,
+                      "ms": Int((CACurrentMediaTime() - t0) * 1000)])
+                return DictationSavedInfo.filled(text, hits, fill: yes)
+            }
+            let same = r.structured == r.text
+            r.text = fill(r.text)
+            r.structured = same ? r.text : r.structured.map(fill)
+            r.timing["total_ms", default: 0] += Int((CACurrentMediaTime() - t0) * 1000)
+            DispatchQueue.main.async { then(r) }
+        }
     }
 
     /// Out of the line without a paste (a ⌥L meant for it goes too).
@@ -615,7 +647,9 @@ extension Dictation {
             entry.machine = take.machine
             DictationHistory.shared.append(entry, always: labKeep)
             if !terms.isEmpty { DispatchQueue.global(qos: .utility).async { DictationVocabulary.shared.recordHits(terms) } }
-            if result == .pasted, let f = field, let loc = at { DictationWatch.shared.start(field: f, inserted: text, location: loc) }
+            // (a take with saved info in it isn't learned from: an address fixed by hand is no word for the list)
+            let saved = DictationSavedInfoStore.shared.load()
+            if result == .pasted, let f = field, let loc = at, DictationSavedInfo.mask(text, saved) == text { DictationWatch.shared.start(field: f, inserted: text, location: loc) }
             // reformat-last's material: the versions, and where the text went (only while it stays untouched) — the
             // app in front at paste time, also after a switch: ⌥L acts on the text where it is
             self.rememberPaste(id: id, app: app, bundle: bundle, r: r, record: styleRecord, typed: text, result: result,

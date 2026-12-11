@@ -14,6 +14,7 @@
 //               Dictation page's Words tab), with reading the context and learning in its menu ·
 //               Translate: Chinese ↔ English / into English / into Chinese (⌘ while talking turns it on), whether the
 //               cloud model translates, the apps where every take is translated (DictationTranslating.swift)
+//   Saved info    an address, a mailbox … under a name, typed when it is said (DictationSavedInfo.swift)
 //   Style by app  the apps dictated into, each with its style (DictationAppStyles.swift)
 //   History and models  History: Clear History… (asking in a sheet) and Open History… · Keep dictations for: a
 //               popup (a shorter period asks before it deletes, in the same sheet) · the audio ·
@@ -585,6 +586,7 @@ struct DictationPane: View {
             SettingsGroup("dictation.main") { mainRows }
             SettingsGroup("dictation.text") { textRows }
             DictationAppStylesGroup(m: m)
+            DictationSavedInfoGroup(enabled: m.enabled)
             SettingsGroup("dictation.translation") { translateRows }
             SettingsGroup("dictation.data") {
                 historyRow

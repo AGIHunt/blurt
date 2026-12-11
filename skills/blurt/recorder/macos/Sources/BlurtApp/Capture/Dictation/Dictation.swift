@@ -20,8 +20,8 @@
 //    its progress). A dictation never downloads a model itself (`--no-download`, `no_download`). When
 //    `dictation-models` couldn't run at all (the speech tools aren't set up: an offline first run), the key doesn't
 //    listen either: "Dictation isn't set up yet · Set Up…" (the assistant's models step; `notSetUp`).
-//  • a hands-free take nobody stops: "still listening" after 20 s without speech, the ear counts down from 4:30, and
-//    the 5-minute limit says so when it ends the take (BlurtCore's DictationRunaway); the tap right after is its stop.
+//  • a hands-free take nobody stops: "still listening" after 20 s without speech, the end after 3 minutes without any, the
+//    ear counts down the last minute, and the 30-minute limit says so when it ends the take (BlurtCore's DictationRunaway); the tap right after is its stop.
 //  • the key needs Accessibility (the Fn filter, or the monitor) or Input Monitoring (the listen-only tap). Until it
 //    is heard (BlurtCore's DictationAccess decides): the menu-bar menu's top row says "Turn On Dictation…", the
 //    island reminds about once a day (launch, the voice-note key, Settings), and both start the permission guide
@@ -236,14 +236,14 @@ final class Dictation {
     }
 
     var elapsed: Double { phase == .listening ? voice?.elapsed ?? Date().timeIntervalSince(startedAt) : 0 }
-    /// The right ear's clock while listening: the time so far, from 4:30 the time left ("−0:29") before the limit.
+    /// The right ear's clock while listening: the time so far, in the last minute the time left ("−0:29") before the limit.
     var earClock: String {
         let clock = DictationRunaway.clock(elapsed: elapsed).text
         // translated: the target before the clock ("EN 0:02"), beside the translate glyph
         guard listeningTranslate else { return clock }
         return DictationTranslateHint.earTarget(Dictation.translateConfig.target) + " " + clock
     }
-    /// The clock counts down to the 5-minute limit (from 4:30): the island draws it in attention amber.
+    /// The clock counts down to the limit (the last minute): the island draws it in attention amber.
     var earCountdown: Bool { DictationRunaway.clock(elapsed: elapsed).countdown }
 
     // MARK: settings (record.dictation.*)
@@ -1053,6 +1053,7 @@ final class Dictation {
     func warmPolish() {
         // the server runs cloud polish too: with no local model it is the cloud's alone (polish.py never downloads one)
         guard polishModel != nil || DictationCloud.ready || startingEdit else { return }     // (an edit asks its own service)
+        let terminal = DictationAppCategory.isTerminal(bundle: DictationInsert.testMode ? testStyleBundle : NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         if WarmServer.running("polish-serve") {
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 // the polish server's run file can name a stuck process too (VoiceInput.replaceIfStuck): replaced
@@ -1060,7 +1061,8 @@ final class Dictation {
                 let h = WarmServer.health("polish-serve", script: "polish.py")
                 switch h {
                 case .answers, .working:
-                    _ = WarmServer.call("polish-serve", ["cmd": "load"], timeout: 30)
+                    // a terminal has a prompt of its own: its fixed part is read now, not after the stop
+                    _ = WarmServer.call("polish-serve", terminal ? ["cmd": "load", "variant": "terminal"] : ["cmd": "load"], timeout: 30)
                 case .gone, .notAServer, .stuck:
                     self?.replacePolishServer(h, pid: pid)
                 }
@@ -1177,7 +1179,7 @@ final class Dictation {
         v.builtInMic = Dictation.useBuiltInMic
         v.silenceToEnd = .infinity                   // you end it, not a pause
         v.noSpeechTimeout = .infinity                // set at the start (push-to-talk has none)
-        v.maxLength = 300
+        v.maxLength = DictationRunaway.limit
         v.onLevel = { [weak self] l in
             guard let self = self else { return }
             self.levels.append(l)
@@ -1190,7 +1192,7 @@ final class Dictation {
             guard let self = self, self.voice === v else { return }
             if !self.listening { self.trigger.reset(active: false); return self.dropPrecapture() }
             if e == .maxed {
-                // the 5-minute limit: said, and the user's next tap (meant as the stop) doesn't start a new take
+                // the limit: said, and the user's next tap (meant as the stop) doesn't start a new take
                 self.trigger.endedByItself(at: CACurrentMediaTime())
                 self.toast("dictation.toast.limit", key: Dictation.listeningToastKey, seconds: DictationTrigger.limitGrace, icon: .mic)      // in place of "still listening"
                 emit(["event": "dictation_limit", "id": self.entryID, "seconds": DictationRunaway.limit])
@@ -1214,6 +1216,8 @@ final class Dictation {
         opt.structureTimeout = Dictation.structureTimeout
         opt.loadBudget = Dictation.loadBudget
         opt.vocab = DictationVocabulary.shared.payload()
+        // saved info: the models are told its names (so they are heard and spelled right), never what is kept under them
+        opt.vocab += DictationSavedInfoStore.shared.load().map { ["term": $0.name, "source": "saved"] }
         // the user's cloud model polishes when it is set up (the local one is its fall-back); without a local model
         // it is the only one
         opt.cloud = DictationCloud.payload()
@@ -1383,7 +1387,7 @@ final class Dictation {
             if !escRegistered { emit(["event": "dictation_esc_hotkey_failed"]) }
         }
         if IsSecureEventInputEnabled() { emit(["event": "dictation_secure_input", "id": entryID, "listener": keys.installed]) }
-        // what the island said about the last take (its Undo, the list chip, "nothing heard", its tip, the 5-minute
+        // what the island said about the last take (its Undo, the list chip, "nothing heard", its tip, the 30-minute
         // limit, "still recognizing") is over — not a failed take's Retry or "Cancelled · Undo" (their own keys: BlurtCore
         // IslandToasts.swift). A line left up said the opposite of the listening ears under it (v0.9 dogfood).
         DictationToastKeys.droppedAtStart.forEach { island.dropToasts(key: $0) }
@@ -1405,6 +1409,7 @@ final class Dictation {
         let g = generation
         let done = { (c: DictationContext?) in
             guard g == self.generation else { return }
+            let c = c?.masked
             self.context = c
             self.stream?.setContext(c)          // the pieces polished from now on see it
             emit(["event": "dictation_context", "id": self.entryID, "found": c != nil, "before": c?.before.count ?? 0,
@@ -1565,7 +1570,8 @@ final class Dictation {
         }
     }
 
-    /// The silence watch while a take listens: a reminder after 20 s without speech, the countdown from 4:30.
+    /// The silence watch while a take listens: a reminder after 20 s without speech, the end after 3 minutes
+    /// without any, the countdown in the last minute.
     private func watchRunaway(_ v: NoteVoice) {
         // talking now: the last stretch of speech is under half a second ago (`speaking` alone stays on through pauses)
         guard let n = runaway.feed(elapsed: v.elapsed, speaking: v.quietSeconds < 0.5, handsFree: !trigger.pushToTalk) else { return }
@@ -1581,6 +1587,11 @@ final class Dictation {
             island.dictationChanged()
             // one quiet line with the clock turning to the attention colour: the limit is coming
             toast("dictation.toast.ends_soon", key: Dictation.listeningToastKey, seconds: 3, icon: .mic)
+        case .quietTooLong:
+            emit(["event": "dictation_runaway", "notice": "quiet_too_long", "id": entryID, "elapsed": Int(v.elapsed)])
+            trigger.endedByItself(at: CACurrentMediaTime())
+            stop()
+            toast("dictation.toast.quiet_end", key: Dictation.listeningToastKey, seconds: DictationTrigger.limitGrace, icon: .mic)
         }
     }
 
@@ -1670,9 +1681,11 @@ final class Dictation {
     /// The take that is listening now, as it goes on its way once stopped (or waits for Esc's Undo).
     private func take(duration: Double, wav url: URL, stream s: DictationStream, keyUp: CFTimeInterval,
                       switches: DictationSwitches?) -> DictationTake {
-        let polish = Dictation.polishOn && polishModel != nil
+        let polish = Dictation.polishOn && (polishModel != nil || DictationCloud.ready)
         // Structured / Auto (the style as the take ends: ⇧ and the island may have changed it): one structuring pass
-        let structure = !editTake && (styleDecision?.style == .structured || styleDecision?.style == .auto) && polish
+        // Auto in a chat: lines at most, never a list — the local pass only finds lists, so it has nothing to do there
+        let idle = styleDecision?.style == .auto && styleDecision?.category == .chat && !DictationCloud.ready
+        let structure = !editTake && (styleDecision?.style == .structured || styleDecision?.style == .auto) && polish && !idle
         let take = DictationTake(id: entryID, front: front, frontKey: frontKey, started: startedAt, duration: duration,
                                  wav: url, context: context, polishTried: polish, keyUp: keyUp,      // the speech model's too
                                  style: styleDecision, explicit: explicitStyle, toggles: styleToggles,
@@ -1895,7 +1908,7 @@ final class Dictation {
     /// was enumerated laid out — or nil (no server: Light's text is typed). Blocking: off the main thread.
     static func structure(_ text: String, timeout: Double, loadBudget: Double, vocab: [[String: Any]],
                           cloud: [String: Any]? = nil, localFallback: Bool = true, light: Bool = false,
-                          context: [String: Any]? = nil, variant: String? = nil) -> [String: Any]? {
+                          context: [String: Any]? = nil, variant: String? = nil, layout: String? = nil) -> [String: Any]? {
         if DictationStitch.nothingToPolish(text) {
             return ["ok": true, "raw": text, "text": text, "fell_back": false, "reason": "short", "list": false, "ms": 0]
         }
@@ -1908,10 +1921,24 @@ final class Dictation {
         if light { req["light"] = true }      // the take's end skipped Light: this call does its job too
         if let c = context { req["context"] = c }
         if let v = variant { req["variant"] = v }
+        if let l = layout { req["layout"] = l }       // "auto": the cloud model decides the layout
         let extra = cloud == nil ? 0 : timeout + DictationCloud.requestBudget(chars: text.count)
         guard let limit = polishWait(timeout: timeout, loadBudget: loadBudget, extra: extra, cmd: "structure"),
               let r = polishCall(req, limit: limit, cmd: "structure"), r["ok"] as? Bool == true else { return nil }
         return r
+    }
+
+    /// For each saved name in a finished text: does the sentence want what is kept under it there? (polish.py `saved`: the
+    /// model on this Mac, else the cloud's; it gets the sentence and the name.) false without an answer in time.
+    /// Blocking: off the main thread.
+    static func wantsSaved(_ hits: [DictationSavedInfo.Hit], cloud: [String: Any]?) -> [Bool] {
+        let no = hits.map { _ in false }
+        guard WarmServer.running("polish-serve") else { return no }
+        var req: [String: Any] = ["cmd": "saved", "items": hits.map { ["before": $0.before, "name": $0.said, "after": $0.after] }]
+        if let c = cloud { req["cloud"] = c }
+        guard let r = WarmServer.call("polish-serve", req, timeout: 2), r["ok"] as? Bool == true,
+              let a = r["insert"] as? [Bool], a.count == hits.count else { return no }
+        return a
     }
 
     /// How long a request to the polish server may wait (PolishWait): a ping — answered at once, also while the model

@@ -301,6 +301,18 @@ struct DictationContext {
     static let chars = 500
     var before = "", after = "", selection = "", title = "", app = ""
 
+    /// Saved info out of it, its name instead (DictationSavedInfo.mask): the context goes to models, some of them a
+    /// cloud service's, and into the history.
+    var masked: DictationContext {
+        let items = DictationSavedInfoStore.shared.load()
+        guard !items.isEmpty else { return self }
+        var c = self
+        c.before = DictationSavedInfo.mask(before, items)
+        c.after = DictationSavedInfo.mask(after, items)
+        c.selection = DictationSavedInfo.mask(selection, items)
+        return c
+    }
+
     var isEmpty: Bool { before.isEmpty && after.isEmpty && selection.isEmpty && title.isEmpty && app.isEmpty }
     var payload: [String: Any] { ["before": before, "after": after, "selection": selection, "title": title, "app": app] }
     /// For the speech model's request: the title and 300 characters each side of the cursor. Only which custom words

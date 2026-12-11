@@ -732,6 +732,93 @@ def structure_light_system() -> str:
     return (head + "\n\nThe text is what a speech recognizer typed while someone was dictating. First turn it into the "
             "text they meant, then format it.\n\n" + light + "\n\nThen format it:\n" + formatting)
 
+# A terminal (2026-12-11, docs/design/dictation.md §Terminal): what is said there is a command as often as a sentence,
+# and which one it is shows in the window — a shell prompt, or a program such as a coding agent that has the input. So
+# the model gets the window's title and the line the cursor is on, and a prompt of its own: the note inside Light's
+# prompt got 6 of 14 test commands right, this one 12. Its answer is checked by terminal_verdict: a command may only use
+# what was said (both prompts made options up now and then).
+SYSTEM_TERMINAL = """Someone dictates into a terminal window. You get the window's title, the last line before the cursor, and what a speech recognizer typed. Write what they meant to type there. Reply with that only.
+
+At a shell prompt they usually say a command. Write exactly that command: spoken symbols become symbols (点 or dot is ., 竖线 or pipe is |, 杠 or dash is -, 斜杠 or slash is /, 波浪线 or tilde is ~, 引号 or quote is ", 星号 or star is *, dollar is $, 大于号 is >, and and is &&), misheard names become the real ones (get is git, grip is grep), and the recognizer's capitals, spaces and full stops go. A full stop in front of a file type is the dot they said (。MD is .md). Add no option, path or command that was not said.
+When they say a sentence, or a program such as a coding agent has the input, keep it a sentence: only tidy it. Never turn a sentence into a command, and never answer it."""
+
+
+def terminal_message(text: str, title: str, line: str, terms: list[str] | None = None) -> str:
+    return "".join(f"{k}: {v}\n" for k, v in (("Window", title), ("Line", line), ("Words", ", ".join(terms or []))) if v) + "Dictation: " + text
+
+
+_SH = ("app — -zsh", "(base) ➜  app git:(main) ✗")
+_CC = ("✳ Claude Code", "│ >")
+TERMINAL_EXAMPLES = [(terminal_message(t, *w), a) for w, t, a in (
+    (_SH, "Cat 点 env 竖线 grip 杠 I token。", "cat .env | grep -i token"),
+    (("~ — -zsh", "john@mac ~ %"), "LS 空格 点点斜杠 SRC 斜杠星号点 TS。", "ls ../src/*.ts"),
+    (_SH, "这个目录下面有哪些文件是昨天改的？", "这个目录下面有哪些文件是昨天改的？"),
+    (_CC, "嗯把 get log 的结果整理一下，然后写到 readme 里面。", "把 git log 的结果整理一下，然后写到 README 里面。"),
+    (("api — bash", "$"), "Get checkout dash B feature slash login", "git checkout -b feature/login"),
+    (_CC, "斜杠 clear。", "/clear"),
+    (_SH, "LS 竖线 Grip。PY Dollar。", "ls | grep .py$"),
+    (_SH, "Echo 引号 hello 引号 大于号 A 点 TXT。", 'echo "hello" > a.txt'))]
+
+
+def terminal_context(context: dict | str | None) -> tuple[str, str]:
+    """(the window's title, the line the cursor is on)."""
+    if not isinstance(context, dict):
+        return "", ""
+    before = str(context.get("before") or "").rstrip("\n").split("\n")[-1].strip()
+    return " ".join(str(context.get("title") or "").split())[:80], before[-120:]
+
+
+_RUN = re.compile(r"[A-Za-z]+|\d+")
+_EN_DIGITS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+
+
+def terminal_verdict(raw: str, out: str, known: set[str] | None = None) -> str | None:
+    """None when `out` can be the command that was said, else why not. Every word and number of it has to come from what
+    was said: the same letters, or a word that sounds close (grip → grep). `known`: names that may stand for a misheard
+    one (the user's words, what the window shows). An option, a path or a command nobody said is refused; the take
+    is then tidied as a sentence (Light)."""
+    if not out.strip() or "\n" in out.strip():
+        return "empty" if not out.strip() else "lines"
+    if re.search(r"[㐀-鿿]", re.sub(r"([\"']).*?\1", "", out)):
+        return "prose"          # a sentence: Light's own checks are for that
+    said = re.sub(r"[^a-z0-9]", "", raw.lower())
+    words = [w.lower() for w in _RUN.findall(raw)]
+    if len(words) > 12:
+        return "prose"          # as long as that it is a request in English, not a command
+    digits = in_digits(raw) + " " + " ".join(str(_EN_DIGITS.index(w)) for w in words if w in _EN_DIGITS)
+    for run in _RUN.findall(out):
+        r = run.lower()
+        if r.isdigit():
+            if r not in digits and r not in said:
+                return "added"
+        elif r not in said and not any(_sounds_like(r, w) for w in words) and not (
+                r in (known or set()) and any(w[:1] == r[:1] for w in words)):
+            return "added"
+    return None
+
+
+def terminal_known(terms: list[dict], context: dict | str | None) -> set[str]:
+    return {w.lower() for w in _RUN.findall(" ".join([t["term"] for t in terms] + [context_all(context)]))}
+
+
+def terminal_check(raw: str, out: str, terms: list[dict], context: dict | str | None, cloud: bool = False) -> str | None:
+    """None when the terminal prompt's answer can be typed: a command made of what was said, or the sentence, tidied."""
+    why = terminal_verdict(raw, out, terminal_known(terms, context))
+    if why != "prose":
+        # an English sentence passes as a "command" too: its words were all said
+        return why
+    allowed = vocab.allowed_units(terms, context_all(context))
+    g = guard(raw, out, allowed, [t["term"] for t in terms], context_all(context) or None, cloud=cloud)
+    return None if g["pass"] else g["reason"]
+
+
+def _sounds_like(a: str, b: str) -> bool:
+    """grep / grip, git / get: the same first letter and most of the rest."""
+    import difflib
+    return len(a) > 1 and len(b) > 1 and a[0] == b[0] and abs(len(a) - len(b)) <= 2 \
+        and difflib.SequenceMatcher(None, a, b).ratio() >= 0.6
+
+
 CONTEXT_CHARS = 300        # of the text around the cursor, each side, in the prompt
 
 
@@ -849,6 +936,12 @@ def dictated_tail(text: str | None, n: int = DICTATED_CHARS) -> str:
 
 def messages(text: str, terms: list[dict] | None = None, context: dict | str | None = None,
              mode: str = "light", variant: str | None = None) -> list[dict]:
+    if mode == "terminal":
+        m = [{"role": "system", "content": SYSTEM_TERMINAL}]
+        for q, a in TERMINAL_EXAMPLES:
+            m += [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
+        m.append({"role": "user", "content": terminal_message(text, *terminal_context(context), [t["term"] for t in terms or []])})
+        return m
     if mode == "structure":
         m = [{"role": "system", "content": SYSTEM_STRUCTURE}]
         for q, a in STRUCTURE_EXAMPLES:
@@ -1069,6 +1162,26 @@ def peak_memory_mb() -> float | None:
 
 
 # ------------------------------------------------------------------ the model
+# Saved info (常用信息, docs/design/dictation.md §Saved info): the user keeps an address, a mailbox … under a name and says
+# the name. The app finds the name in the finished text; what is decided here is whether the sentence wants the content
+# there. One word, read off the model's next-token probabilities: one pass, nothing generated. The content is never sent.
+SYSTEM_SAVED = """Someone keeps short texts (an address, an email address, a phone number, a link) under names, and dictates. In the sentence, one name is in 【】. Should the saved text itself stand there instead of its name?
+
+insert: the reader needs the actual text — something is sent to it, delivered there, filled in, given to someone, or the sentence says what it is.
+keep: the sentence only talks about the thing — a problem with it, a setting, a question about it, going there, remembering or changing it.
+
+Answer with one word, insert or keep."""
+SAVED_EXAMPLES = [("把合同发到【工作邮箱】，抄送给小王", "insert"), ("【工作邮箱】昨天又收到一堆垃圾邮件", "keep"),
+                  ("收件地址写【公司地址】", "insert"), ("我现在从【公司地址】出发，大概半小时到", "keep"),
+                  ("You can reach me at 【my phone】 after six", "insert"), ("I forgot 【my phone】 at the office", "keep"),
+                  ("我的联系方式是【手机号】，有事打给我", "insert"), ("【手机号】是不是该换个套餐了", "keep"),
+                  ("帮我把登录页里的【官网链接】改成可以点击的", "keep"), ("详情看【官网链接】", "insert")]
+
+
+def saved_message(item: dict) -> str:
+    return " ".join(f"{item.get('before') or ''}【{item.get('name') or ''}】{item.get('after') or ''}".split())[-400:]
+
+
 class CPUEmbedding:
     """A quantized embedding table read from its safetensors file (np.memmap) and gathered on the CPU, the rows then
     dequantized as mlx's own QuantizedEmbedding does. For Gemma 4's per-layer embeddings: 1.26 GB of E2B's 2.48 GB of
@@ -1163,7 +1276,7 @@ class Engine:
     prompt (rules + examples: Light's, Structured's) is prefilled once and reused, so a request only pays for its own
     text."""
 
-    MODES = ("light", "structure")
+    MODES = ("light", "structure")      # prefilled at load; "terminal" when a terminal first has the key-down (warm)
 
     def __init__(self):
         self.model = self.tok = self.model_id = None
@@ -1280,6 +1393,8 @@ class Engine:
             mark = "⁣BLURT⁣"
             full = self.prompt(mark, mode=mode)
             head = full[:full.index(mark)]
+            if mode == "terminal":          # the window's lines come before the dictation
+                head = head[:head.rindex("Dictation: ")]
             ptoks = self.tok.encode(head, add_special_tokens=False)
             probe = self.tok.encode(self.prompt("你好 hello", mode=mode), add_special_tokens=False)
             if len(ptoks) < 8 or probe[:len(ptoks)] != ptoks:
@@ -1293,6 +1408,11 @@ class Engine:
         except Exception as e:  # noqa: BLE001 — caching is an optimisation
             print(f"polish: no prompt cache for {mode} ({type(e).__name__}: {e})", file=sys.stderr, flush=True)
 
+    def warm(self, variant: str | None) -> None:
+        """The key went down in a terminal: its prompt's fixed part, once, on the model's thread."""
+        if variant == "terminal" and self.model is not None and "terminal" not in self.prefixes:
+            self._ex.submit(self._prefill, "terminal")
+
     def generate(self, text: str, deadline: float, terms: list[dict] | None = None,
                  context: dict | str | None = None, mode: str = "light", variant: str | None = None) -> tuple[str, bool]:
         """The model's raw reply and whether the deadline cut it short (on the model's thread)."""
@@ -1301,6 +1421,8 @@ class Engine:
     def _generate_now(self, text: str, deadline: float, terms: list[dict] | None = None,
                       context: dict | str | None = None, mode: str = "light", variant: str | None = None) -> tuple[str, bool]:
         import copy
+        if mode == "terminal" and mode not in self.prefixes:
+            self._prefill(mode)
         toks = self.tok.encode(self.prompt(text, terms, context, mode, variant), add_special_tokens=False)
         cache = None
         prefix, pcache = self.prefixes.get(mode) or ([], None)
@@ -1497,6 +1619,8 @@ class Engine:
                 return {**res, "cloud_error": res.get("cloud_error") or res.get("reason")} if not local_fallback \
                     else after_cloud(res, local())
             return hedged(ask, local, *cloud_patience(text))
+        if variant == "terminal" and (res := self._terminal(text, model_id, timeout, terms, context)):
+            return res
         res = self._light(text, model_id, timeout, terms, context, variant)
         if res.get("fell_back") and res.get("reason") in CONTEXT_FAULTS and context:
             # the model followed the context instead of the dictation: once more without it (only then: ~0.1–0.2 s)
@@ -1505,6 +1629,33 @@ class Engine:
                 res = {**again, "context": res.get("context"), "retried": res["reason"],
                        "ms": res.get("ms", 0) + again.get("ms", 0)}
         return self.cased(res, context, vocab.load() if terms is None else vocab.normalize(terms))
+
+    def _terminal(self, text: str, model_id: str | None, timeout: float | None, terms: list | None,
+                  context: dict | str | None) -> dict | None:
+        """A take into a terminal by its own prompt: the command, or the sentence when it was one. None when its answer
+        can't stand for what was said (terminal_verdict, the guard): Light tidies it then, as anywhere."""
+        raw = (text or "").strip()
+        if not raw or len(raw) > 400:       # nobody says a command that long: it is for the program in the window
+            return None
+        t0 = time.perf_counter()
+        use = vocab.ranked(vocab.relevant(vocab.load() if terms is None else vocab.normalize(terms), raw, context_all(context)),
+                           raw, context_all(context))
+        res = {"ok": True, "raw": raw, "text": raw, "polished": None, "fell_back": False, "reason": None, "model": None,
+               "terms": [], "context": bool(context_text(context)), "terminal": True}
+        try:
+            self._ready(res, model_id)
+            reply, cut = self.generate(raw, time.time() + (timeout or timeout_s()), use, context, "terminal")
+        except Fail:
+            raise
+        except Exception:  # noqa: BLE001 — Light says what is wrong
+            return None
+        self.last = time.time()
+        out = " ".join(clean_output(reply).split())
+        why = terminal_check(raw, out, use, context)
+        if cut or why:
+            return None
+        res.update(text=out, polished=out, command=terminal_verdict(raw, out, terminal_known(use, context)) is None and out != raw)
+        return {**res, "ms": int((time.perf_counter() - t0) * 1000)}
 
     def _light(self, text: str, model_id: str | None = None, timeout: float | None = None,
                terms: list | None = None, context: dict | str | None = None, variant: str | None = None) -> dict:
@@ -1567,16 +1718,66 @@ class Engine:
                 res.update(fell_back=True, reason=g["reason"])
         return {**res, "ms": int((time.perf_counter() - t0) * 1000)}
 
+    def saved(self, items: list[dict], cloud: dict | None = None) -> dict:
+        """For each {"before", "name", "after"}: does the sentence want the saved text in place of its name? The model
+        here when there is one, else the user's cloud model. → {"ok", "insert": [bool], "margin": [float]}."""
+        t0 = time.perf_counter()
+        msgs = [[{"role": "system", "content": SYSTEM_SAVED},
+                 *(m for q, a in SAVED_EXAMPLES for m in ({"role": "user", "content": q}, {"role": "assistant", "content": a})),
+                 {"role": "user", "content": saved_message(i)}] for i in items[:8]]
+        if selected():
+            self.load()
+            margins = self.on_model_thread(lambda: [self._insert_margin(m) for m in msgs])
+            self.last = time.time()
+            yes = [m > 0 for m in margins]
+            res = {"margin": [round(m, 2) for m in margins]}
+        elif cloud:
+            import polish_cloud
+            cfg = polish_cloud.settings(cloud)
+            yes = ["insert" in polish_cloud.complete(cfg, m, 1.8, max_tokens=8)["text"].lower() for m in msgs]
+            res = {"cloud": True}
+        else:
+            raise Fail("no model to ask", "model_missing")
+        return {"ok": True, "insert": yes + [False] * (len(items) - len(yes)), **res, "ms": int((time.perf_counter() - t0) * 1000)}
+
+    def _insert_margin(self, msgs: list[dict]) -> float:
+        """log P(insert) − log P(keep) as the answer's first token."""
+        import copy
+        import mlx.core as mx
+        kw = {"tokenize": False, "add_generation_prompt": True}
+        try:
+            text = self.tok.apply_chat_template(msgs, enable_thinking=False, **kw)
+        except TypeError:
+            text = self.tok.apply_chat_template(msgs, **kw)
+        toks = self.tok.encode(text, add_special_tokens=False)
+        # the fixed part once (its cache is kept like a style's prompt)
+        prefix, cache = self.prefixes.get("saved") or ([], None)
+        if cache is None or toks[:len(prefix)] != prefix:
+            head = self.tok.encode(text[:text.rindex(msgs[-1]["content"])], add_special_tokens=False)
+            if toks[:len(head)] == head:
+                cache, _ = prompt_cache(self.model)
+                mx.eval(self.model(mx.array(head)[None], cache=cache))
+                self.prefixes["saved"] = prefix, cache = head, cache
+            else:
+                prefix, cache = [], None
+        logits = self.model(mx.array(toks[len(prefix):])[None], cache=copy.deepcopy(cache) if cache else None)[0, -1].astype(mx.float32)
+        a, b = (self.tok.encode(w, add_special_tokens=False)[0] for w in ("insert", "keep"))
+        return (logits[a] - logits[b]).item()
+
     def structure(self, text: str, model_id: str | None = None, timeout: float | None = None,
                   terms: list | None = None, context: dict | str | None = None, cloud: dict | None = None,
-                  local_fallback: bool = True, light: bool = False, variant: str | None = None) -> dict:
+                  local_fallback: bool = True, light: bool = False, variant: str | None = None,
+                  layout: str | None = None) -> dict:
         """Structured (`_structure`); a paragraph (no list) gets its first word cased like Light's (`cased`). `cloud`:
         the user's cloud model first, the local one when it fails. `light`: the text's end was not through Light (the
         app skipped that call at key-up): the cloud does Light's job in the same call; the local fall-back runs Light
-        first, as before."""
+        first, as before. `layout` "auto": the cloud decides between one paragraph, paragraphs and a list
+        (polish_cloud.auto_messages); its answer says so (`layout`), the local model's doesn't."""
         if cloud:
             def ask():
-                return cloud_polish(text, terms, context, variant, cloud, "structure_light" if light else "structure", timeout)
+                r = cloud_polish(text, terms, context, variant, cloud,
+                                 "auto" if layout == "auto" else "structure_light" if light else "structure", timeout)
+                return {**r, "layout": "auto"} if layout == "auto" else r
 
             def local():
                 src = self.polish(text, model_id, None, terms, context, variant).get("text") or text if light else text
@@ -1767,12 +1968,14 @@ CLOUD_PER_CHAR = 0.006         # … and this much more a character of input (an
 def cloud_patience(text: str) -> tuple[float, float]:
     """How long a cloud answer is waited for alone, and at most (s): both grow with the text, as the answer does."""
     n = CLOUD_HEDGE_PER_CHAR * len(text or "")
-    return CLOUD_HEDGE + n, min(CLOUD_HEDGE_MAX, CLOUD_HEDGE * 2 + n)
+    return CLOUD_HEDGE + n, min(CLOUD_HEDGE_MAX, CLOUD_MOST + n)
 
 
-CLOUD_HEDGE = 1.4              # DeepSeek Flash's median is ~1 s: past this the local model starts too
-CLOUD_HEDGE_PER_CHAR = 0.003
-CLOUD_HEDGE_MAX = 5.0
+# DeepSeek Flash: median 1.1 s, 2.4 s for 1000 characters. Past the first the local model starts too; past the second
+# its answer is taken — just before the app types what it has (BlurtCore DictationHurry: 3 s, up to 4.5 s in the cloud)
+CLOUD_HEDGE, CLOUD_MOST = 1.2, 2.6
+CLOUD_HEDGE_PER_CHAR = 0.0014
+CLOUD_HEDGE_MAX = 4.2
 
 
 def after_cloud(cloud: dict, local: dict) -> dict:
@@ -1817,7 +2020,7 @@ def cloud_polish(text: str, terms: list | None, context: dict | str | None, vari
     import polish_cloud
     t0 = time.perf_counter()
     raw = (text or "").strip()
-    structured = mode in ("structure", "structure_light")
+    structured = mode in ("structure", "structure_light", "auto")
     res = {"ok": True, "raw": raw, "text": raw, "polished": None, "fell_back": False, "reason": None, "terms": [],
            "cloud": True, "context": bool(context_text(context) or (isinstance(context, dict) and
                                                                     (context.get("dictated") or context.get("recent"))))}
@@ -1833,7 +2036,12 @@ def cloud_polish(text: str, terms: list | None, context: dict | str | None, vari
         cfg = polish_cloud.settings(cloud)
         res["model"] = cfg["provider"] + ":" + cfg["model"]
         limit = (structure_timeout_s() if structured else CLOUD_TIMEOUT) + CLOUD_PER_CHAR * len(raw)
-        if mode == "structure_light":   # Light's job and the structuring in one call: the words and context too
+        terminal = variant == "terminal" and mode == "light" and len(raw) <= 400
+        if terminal:
+            msgs = messages(raw, use, ctx, "terminal")
+        elif mode == "auto":
+            msgs = polish_cloud.auto_messages(raw, [t["term"] for t in use], ctx, variant)
+        elif mode == "structure_light":   # Light's job and the structuring in one call: the words and context too
             msgs = [{"role": "system", "content": structure_light_system()}]
             for q, a in STRUCTURE_EXAMPLES:
                 msgs += [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
@@ -1855,9 +2063,14 @@ def cloud_polish(text: str, terms: list | None, context: dict | str | None, vari
     out, echo = strip_echo(out, context_before(ctx), raw) if not structured else (out, 0)
     if echo:
         res["echo"] = echo
-    allowed = vocab.allowed_units(use, context_all(ctx)) if (use or ctx) else None
-    g = guard(raw, out, allowed, [t["term"] for t in use], context_all(ctx) or None,
-              mode="structured" if structured else "light", cloud=True)
+    if terminal:
+        out = " ".join(out.split())
+        why = terminal_check(raw, out, use, ctx, cloud=True)
+        g = {"pass": why is None, "reason": "terminal_" + str(why), "stats": {}}
+    else:
+        allowed = vocab.allowed_units(use, context_all(ctx)) if (use or ctx) else None
+        g = guard(raw, out, allowed, [t["term"] for t in use], context_all(ctx) or None,
+                  mode="structured" if structured else "light", cloud=True)
     res["guard"] = g["stats"]
     if g["pass"]:
         res["text"] = out
@@ -1972,6 +2185,7 @@ def cmd_serve(a):
                         else:
                             eng.load(req.get("model"))
                             eng.wake()
+                            eng.warm(req.get("variant"))
                             eng.last = time.time()
                             resp = {"ok": True, "model": eng.model_id, "load_ms": eng.load_ms}
                     elif req.get("cmd") == "polish":
@@ -1988,7 +2202,14 @@ def cmd_serve(a):
                         resp = eng.structure(str(req.get("text") or ""), req.get("model"), req.get("timeout"),
                                              req.get("vocab"), req.get("context"), req.get("cloud"),
                                              req.get("local_fallback") is not False, bool(req.get("light")),
-                                             req.get("variant"))
+                                             req.get("variant"), req.get("layout"))
+                    elif req.get("cmd") == "saved":       # saved info: does the sentence want the content there?
+                        last = time.time()
+                        import polish_cloud
+                        try:
+                            resp = eng.saved(req.get("items") or [], req.get("cloud"))
+                        except polish_cloud.CloudError as e:
+                            resp = {"ok": False, "error": str(e), "code": "cloud_" + e.code}
                     elif req.get("cmd") == "translate":   # ⌥⇧T: copied text in the other language
                         last = time.time()
                         uses.append(last)

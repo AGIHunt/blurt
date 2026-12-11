@@ -313,6 +313,7 @@
 "settings.kw.dictation.fn_capture" = "Fn, 地球键, 表情, 输入法";
 "settings.kw.dictation.default_style" = "润色, 原话, 轻整理, 结构化, 自动, 整理";
 "settings.kw.dictation.apps" = "按应用, 每个应用, 应用风格, 单独设置, 添加应用";
+"settings.kw.dictation.saved" = "短语, 快捷短语, 文本替换, 邮箱, 地址, 电话, 变量, 模板";
 "settings.kw.dictation.by_app" = "应用类型, 聊天, 代码, 邮件, 笔记";
 "settings.kw.dictation.polish_timeout" = "超时, 等待, 秒, 润色";
 "settings.kw.dictation.word_list" = "词库, 词典, 自定义词, 名字, 术语, 热词";

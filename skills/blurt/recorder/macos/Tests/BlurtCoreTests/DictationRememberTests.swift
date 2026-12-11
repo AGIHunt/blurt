@@ -26,9 +26,9 @@ final class DictationRememberTests: XCTestCase {
     func testNoSwitchOrNoChangeLeavesTheConfigAlone() {
         let none = DictationStyleConfig()
         // a take in the app's own style, no switch
-        XCTAssertNil(DictationRemember.style(final: .light, source: .category, toggles: 0, config: none, bundle: wechat))
+        XCTAssertNil(DictationRemember.style(final: .auto, source: .category, toggles: 0, config: none, bundle: wechat))
         // switched twice within the take, back where it started
-        XCTAssertNil(DictationRemember.style(final: .light, source: .shift, toggles: 2, config: none, bundle: wechat))
+        XCTAssertNil(DictationRemember.style(final: .auto, source: .shift, toggles: 2, config: none, bundle: wechat))
         // already remembered
         var c = none
         c.apps[wechat] = .structured

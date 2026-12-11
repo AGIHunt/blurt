@@ -4,8 +4,9 @@
 //
 //   DictationPasteQueue   a tap while the last take is still on its way starts the next one at once; the takes are
 //                         pasted in the order they were said, one at a time, whichever finishes first
-//   DictationRunaway      a hands-free take nobody stopped: a reminder after 20 s without speech, a countdown on the
-//                         ear from 4:30, and the 5-minute limit said out loud when it ends the take
+//   DictationRunaway      a hands-free take nobody stopped: a reminder after 20 s without speech, its end
+//                         after 3 minutes without any, a countdown on the ear in the last minute of 30, and the limit
+//                         said out loud when it ends the take
 //   DictationTips         one quiet line after a take, for the first few: double-tap to send (chat apps, up to 5),
 //                         ⇧ for a list, ⌥L for another style (from the first take elsewhere, a different one each
 //                         time) — each until it was shown enough or the user used it
@@ -61,22 +62,28 @@ public struct DictationPasteQueue<ID: Hashable> {
 /// the app feeds it the take's time and whether speech is heard; it says when to remind and when to warn.
 public struct DictationRunaway {
     /// dictation stops by itself here (seconds)
-    public static let limit = 300.0
+    /// (5 minutes until 2026-12-11: 17 of the founder's takes ran into it)
+    public static let limit = 1800.0
     /// the ear counts down from here
-    public static let countdownFrom = 270.0
+    public static let countdownFrom = limit - 60
     /// this long without speech: "Still listening"
     public static let quietAfter = 20.0
+    /// this long without speech in a hands-free take: nobody is dictating any more — it ends, what was said goes in
+    public static let quietEnd = 180.0
 
     public enum Notice: Equatable {
         /// 20 s without speech: still listening · Fn to finish · Esc to cancel
         case stillListening
-        /// 4:30: the countdown starts on the ear
+        /// the last minute: the countdown starts on the ear
         case endsSoon
+        /// 3 minutes without speech: the take is over
+        case quietTooLong
     }
 
     private var lastSpeech = 0.0
     private var reminded = false
     private var warned = false
+    private var left = false
 
     public init() {}
 
@@ -91,6 +98,10 @@ public struct DictationRunaway {
             warned = true
             return .endsSoon
         }
+        if handsFree, !left, elapsed - lastSpeech >= DictationRunaway.quietEnd {
+            left = true
+            return .quietTooLong
+        }
         if handsFree, !reminded, elapsed - lastSpeech >= DictationRunaway.quietAfter {
             reminded = true
             return .stillListening
@@ -98,7 +109,7 @@ public struct DictationRunaway {
         return nil
     }
 
-    /// The right ear's clock: the time so far, then — from 4:30 — the time left, with a minus ("−0:29").
+    /// The right ear's clock: the time so far, then — in the last minute — the time left, with a minus ("−0:29").
     public static func clock(elapsed: Double) -> (text: String, countdown: Bool) {
         func mmss(_ t: Int) -> String { String(format: "%d:%02d", t / 60, t % 60) }
         guard elapsed >= countdownFrom else { return (mmss(Int(elapsed)), false) }

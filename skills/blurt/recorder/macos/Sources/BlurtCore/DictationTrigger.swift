@@ -34,7 +34,7 @@
 //                       a tap starts the next take at once (the app pastes in order); within it, it is the double tap's
 //                       second one and sends after the paste. Esc then cancels the take on its way (`.cancel`).
 //   bounces             a tap within the double-tap window of a send does nothing (a third tap of a quick double tap
-//                       never starts a take); for 2 s after a take ended by itself (the 5-minute limit,
+//                       never starts a take); for 2 s after a take ended by itself (the 30-minute limit,
 //                       `endedByItself`) the next tap does nothing either: it was meant as the stop.
 //   misses              (`miss`) a clean press the mode doesn't use — hold mode let go before `holdMin`, tap mode held
 //                       past `tapMax` — is reported, so the app can say how to start in that mode.

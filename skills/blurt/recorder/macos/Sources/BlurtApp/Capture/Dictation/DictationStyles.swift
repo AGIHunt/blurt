@@ -57,13 +57,14 @@ final class DictationLastPaste {
 
     /// The text of `style` (nil: it has none yet — light or the structured pass not made).
     func version(_ style: DictationStyle) -> String? {
+        let terminal = DictationAppCategory.isTerminal(bundle: bundle)
         switch style {
-        case .verbatim: return DictationStyleVariant.apply(raw, category: category, structured: false).text
-        case .light: return light.map { DictationStyleVariant.apply($0, category: category, structured: false).text }
+        case .verbatim: return DictationStyleVariant.apply(raw, category: category, structured: false, terminal: terminal).text
+        case .light: return light.map { DictationStyleVariant.apply($0, category: category, structured: false, terminal: terminal).text }
         case .structured, .auto:
             guard let s = structured else { return nil }
             let p = style.pick(light: light ?? raw, structured: s)
-            return DictationStyleVariant.apply(p.text, category: category, structured: p.list).text
+            return DictationStyleVariant.apply(p.text, category: category, structured: p.list, terminal: terminal).text
         }
     }
 
@@ -158,7 +159,8 @@ extension Dictation {
         let d = take.style ?? DictationStyleRouter.decide(config: Dictation.styleConfig, bundle: take.bundle)
         let pick = d.style.pick(light: r.text, structured: r.structured)
         // translated: the same text in the other language, its layout kept (DictationTranslating.swift)
-        let v = DictationStyleVariant.apply(r.translated ?? pick.text, category: d.category, structured: pick.list)
+        let v = DictationStyleVariant.apply(r.translated ?? pick.text, category: d.category, structured: pick.list,
+                                            terminal: DictationAppCategory.isTerminal(bundle: take.bundle))
         let rec = DictationStyleRecord(style: d.style.rawValue, source: d.source.rawValue, category: d.category.rawValue,
                                        base: d.base.rawValue, explicit: take.explicit?.style.rawValue,
                                        toggles: take.toggles, rendered: pick.list, variant: v.changes)

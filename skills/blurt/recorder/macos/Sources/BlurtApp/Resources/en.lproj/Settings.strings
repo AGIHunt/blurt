@@ -315,6 +315,7 @@
 "settings.kw.dictation.fn_capture" = "Fn, globe key, emoji, input source";
 "settings.kw.dictation.default_style" = "polish, verbatim, light, structured, auto, clean up";
 "settings.kw.dictation.apps" = "per app, each app, app style, add app";
+"settings.kw.dictation.saved" = "snippet, text replacement, email, address, phone, template, shortcut phrase";
 "settings.kw.dictation.by_app" = "app category, chat, code, mail, notes";
 "settings.kw.dictation.polish_timeout" = "timeout, wait, seconds, polish";
 "settings.kw.dictation.word_list" = "vocabulary, dictionary, custom words, names, terms, hotwords";

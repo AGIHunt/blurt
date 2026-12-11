@@ -58,7 +58,8 @@ enum DictationCloud {
         guard let b = bundle, !b.isEmpty else { return [] }
         let since = before.addingTimeInterval(-recentWindow)
         let mine = DictationHistory.shared.load().filter { $0.bundle == b && $0.time >= since && $0.time < before }
-        return mine.sorted { $0.time < $1.time }.suffix(recentCount).map { $0.finalText }.filter { !$0.isEmpty }
+        return mine.sorted { $0.time < $1.time }.suffix(recentCount)
+            .map { DictationSavedInfo.mask($0.finalText, DictationSavedInfoStore.shared.load()) }.filter { !$0.isEmpty }
     }
 
     // MARK: days

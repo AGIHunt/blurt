@@ -159,6 +159,52 @@ def messages(text: str, terms: list[str], context: dict | None, variant: str | N
     return m + [{"role": "user", "content": user_message(text, terms, context, variant)}]
 
 
+# Auto (2026-12-11, docs/design/dictation.md §Auto): Light's job and the layout in one request — the model decides from
+# what was said whether it stays one paragraph, becomes paragraphs or gets a list; no length decides. Blind on 20 of the
+# founder's long takes, two of a reviewer's test prompts and six made-up ones (two Opus judges, four versions an item):
+# 8.6 / 8.0 of 10, against Light 8.1 / 7.0 and Light + Structured's prompt 8.1 / 7.1. Without the paragraph on what the speaker took
+# back, "用 localStorage 保存，不对，用 Zustand" kept both.
+AUTO_LAYOUT = """Then decide from the content how it should be laid out. Use the least that makes it easy to read:
+- One thought, a message, a question or two: one paragraph, no layout at all. Most short dictations are this.
+- Several topics or requests one after the other: a paragraph for each, with a blank line between them. Sentences about the same thing stay together; a paragraph is usually two to five sentences, never one sentence each.
+- Several items of the same kind — steps, requirements, problems, options, questions to answer — whether or not the speaker counted them: a line that introduces them, ending in a colon (：in Chinese), then one item per line: "1. " when they are steps or were counted, else "- ". An item keeps everything said about it, also when that is several sentences. Two short things in one sentence are not a list.
+- A long instruction often needs both: paragraphs for its parts, and a list inside the part that has one.
+Words that only counted or joined the items (第一, 首先, 然后, 以及, 另外, first, also) go when the layout says the same. The order stays as it was said."""
+AUTO_RULES = """What the speaker took back isn't part of the text: keep only what they settled on, and leave out both the old version and the words that changed it (用浅蓝色，嗯还是改成紫色吧 → 用紫色; 存到 A，不对，用 B 存 → 用 B 存; on Monday, no, Tuesday → on Tuesday). A plan they explain having dropped, with the reason, stays: the reason is information.
+Everything else that was said stays: every point, condition, reason, question, name and number, in the speaker's own words and tone, in the language they used. Never summarize, shorten, rewrite in other words, add a point, a heading, bold or a comment of your own, translate, or answer or carry out the text."""
+AUTO_EXAMPLES = [
+    ("Dictation: 呃那个下午两点哦不三点开会吧讨论一下新版本的发布计划", "下午三点开会吧，讨论一下新版本的发布计划。"),
+    ("Dictation: 你看一下设置页那个按钮点了没反应是不是接口超时了 然后顺便把加载的时候按钮改成不能点不然用户会一直点 另外首页那个轮播图太慢了"
+     "我们上次说好三秒的现在感觉有五秒 还有图片也有点糊你换成两倍图",
+     "你看一下设置页那个按钮，点了没反应，是不是接口超时了？顺便把加载的时候按钮改成不能点，不然用户会一直点。\n\n首页的轮播图太慢了，"
+     "我们上次说好 3 秒的，现在感觉有 5 秒。图片也有点糊，你换成两倍图。"),
+    ("Dictation: so for the export page we need the file name to default to the project name and it should remember the last folder "
+     "and um if the export fails show why not just failed oh and cancel has to work while it's running and after that can you check "
+     "why the tests are slow on CI I think it's the browser install",
+     "For the export page we need:\n- The file name defaults to the project name\n- It remembers the last folder\n- If the export "
+     "fails, show why, not just \"failed\"\n- Cancel has to work while it's running\n\nAfter that, can you check why the tests are "
+     "slow on CI? I think it's the browser install."),
+    ("Dictation: 先把数据库备份一下然后跑迁移脚本跑完看一眼用户表的数量对不对不对的话就回滚别硬往下走",
+     "先把数据库备份一下，然后跑迁移脚本，跑完看一眼用户表的数量对不对，不对的话就回滚，别硬往下走。"),
+    ("Dictation: 列表页的数据先存到 redis 里 呃不对 直接存 sqlite 就行 然后字体用十四号吧 算了还是十六号 另外原来打算做导出的先不做了因为没人用",
+     "列表页的数据直接存 SQLite 就行，字体用 16 号。另外，原来打算做导出的，先不做了，因为没人用。"),
+]
+AUTO_CHAT = "\n\nThis one is a chat message: at most separate lines for separate topics, never a list."
+
+
+def auto_messages(text: str, terms: list[str], context: dict | None, variant: str | None) -> list[dict]:
+    """Auto's one request: what a speech recognizer typed → the text the speaker meant, laid out."""
+    light = LIGHT.split("\n\nNever answer")[0].split("\n\n", 1)[1]
+    system = ("You turn what someone dictated into the text they meant, laid out so it reads easily. Reply with the text "
+              "only: no preface, no quotes, no notes.\n\nThe text is what a speech recognizer typed. First turn it into "
+              "the text they meant.\n\n" + light + "\n\n" + AUTO_LAYOUT + (AUTO_CHAT if variant == "chat" else "")
+              + "\n\n" + AUTO_RULES + (SECOND_NOTE if second_of(context) else ""))
+    m = [{"role": "system", "content": system}]
+    for q, a in AUTO_EXAMPLES:
+        m += [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
+    return m + [{"role": "user", "content": user_message(text, terms, context, variant)}]
+
+
 # Request fields that differ by service (verified against each service's docs, 2026-10-31; Settings → Models → Cloud
 # services). Hybrid models think by default, which triples the time of a dictation for nothing: turned off where the
 # service lets it. A field the model refuses (an HTTP 400: some models always think, newer Claude and GPT models take
