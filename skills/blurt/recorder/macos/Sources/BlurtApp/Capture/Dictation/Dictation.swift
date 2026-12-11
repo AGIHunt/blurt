@@ -64,10 +64,11 @@
 //    the text around the cursor (DictationContext, read at the start, never stored). After the text goes in, the
 //    field is watched for a minute (DictationWatch) and the user's own fixes become words (DictationLearn).
 //  • off while a screen recording runs (it owns the mic) and while a voice note listens.
-// Config record.dictation: enabled (true), key fn|right_option|either_option (unset = fn), mode auto|tap|hold (unset =
+// Config record.dictation: enabled (true), key fn|right_option|either_option|right_command|right_control or a combination
+// ("ctrl+Space", "F5"; unset = fn), mode auto|tap|hold (unset =
 // auto), fn_capture (true: keep Fn from macOS's own 🌐 action), polish off|light, polish_model,
 // polish_timeout_ms, load_budget_ms (12000), streaming (true), rehear (true: §Hearing again), precapture (true), builtin_mic (automatic), sounds
-// (true: DictationSound), cancel_key (esc | ctrl_esc | shift_esc: CancelKey), retention_days (30), keep_audio (true), asr_model (automatic), context (true), learn (true),
+// (true: DictationSound), cancel_key (esc | ctrl_esc | shift_esc or a combination: DictationCancelKey), retention_days (30), keep_audio (true), asr_model (automatic), context (true), learn (true),
 // double_tap_send (true), live_partial (automatic: on from 16 GB). Test hooks:
 // DictationTestHooks.swift (`dictation …` on the test channel).
 import AppKit
@@ -278,21 +279,12 @@ final class Dictation {
     /// the Mac's own mic for dictation: unset = automatic (when the default input is Bluetooth), true / false
     static var builtInMicSetting: Bool? { settings["builtin_mic"] as? Bool }
 
-    /// The key that cancels a take (record.dictation.cancel_key): Esc, or ⌃Esc / ⇧Esc for people whose Esc means
-    /// something in the app they dictate into (Claude Code: Esc stops the running turn) — a mistimed Esc, after the
-    /// take ended, then can't reach it as a cancel the user meant for Blurt. Plain Esc is any other key then.
-    enum CancelKey: String, CaseIterable {
-        case esc, controlEsc = "ctrl_esc", shiftEsc = "shift_esc"
-        /// Carbon modifiers for the system hotkey
-        var carbonMods: Int { switch self { case .esc: return 0; case .controlEsc: return controlKey; case .shiftEsc: return shiftKey } }
-        func matches(_ f: NSEvent.ModifierFlags) -> Bool {
-            switch self { case .esc: return true; case .controlEsc: return f.contains(.control); case .shiftEsc: return f.contains(.shift) }
-        }
-        var label: String { switch self { case .esc: return "Esc"; case .controlEsc: return "⌃Esc"; case .shiftEsc: return "⇧Esc" } }
-    }
-    static var cancelKey: CancelKey { (settings["cancel_key"] as? String).flatMap(CancelKey.init) ?? .esc }
+    /// The key that cancels a take (record.dictation.cancel_key), Esc by default.
+    static var cancelKey: DictationCancelKey { (settings["cancel_key"] as? String).flatMap(DictationCancelKey.init) ?? .esc }
     /// An Esc that isn't the cancel key (⌃Esc chosen, Esc alone pressed): a key like any other to the trigger.
     static let plainEscape = -DictationTrigger.escape
+    /// A key known only by its count (DictationKeys.joinedUnheard).
+    static let unheardKey = -1
     static var retentionDays: Int { settings["retention_days"] as? Int ?? 30 }
     /// on unless turned off (v1.0.3: the recordings are what a feedback report sends, docs/design/feedback.md)
     static var keepAudio: Bool { settings["keep_audio"] as? Bool ?? true }
@@ -347,6 +339,7 @@ final class Dictation {
     func install() {
         keys.onEvent = { [weak self] e in self?.handle(e) }
         keys.onChange = { [weak self] in self?.listenerChanged() }
+        Hotkeys.shared.onDictationKey = { [weak self] down, t in self?.comboKey(down: down, time: t) }
         DictationSound.preload()
         pruneHistory("launch")
         watchRetention()
@@ -380,7 +373,7 @@ final class Dictation {
     /// priority; the server ends again after 10 idle minutes, with Blurt, and when memory runs short.
     func prewarm(_ why: String) {
         let gb = Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824
-        let skip: String? = !Dictation.enabled ? "off" : !keys.installed ? "key_not_heard" : gb < 15 ? "memory" :
+        let skip: String? = !Dictation.enabled ? "off" : !tapInstalled ? "key_not_heard" : gb < 15 ? "memory" :
             WarmSpawn.testNoServers ? "test" : phase != .idle ? "busy" : MemoryPressure.shared.recent ? "memory_pressure" : nil
         if let s = skip { return emit(["event": "dictation_prewarm", "why": why, "skipped": s]) }
         refreshSpeechModels { [weak self] in
@@ -584,7 +577,7 @@ final class Dictation {
     private var applied: NSDictionary?
     private static var applySettings: NSDictionary {
         let s = settings
-        return ["enabled", "key", "mode", "double_tap_send", "retention_days", "fn_capture", "modifier_tap", "modifier_tap_shift", "modifier_tap_command",
+        return ["enabled", "key", "cancel_key", "mode", "double_tap_send", "retention_days", "fn_capture", "modifier_tap", "modifier_tap_shift", "modifier_tap_command",
                 "modifier_double_tap_window_s", "modifier_cooldown_s"].reduce(into: [String: Any]()) { $0[$1] = s[$1] } as NSDictionary
     }
 
@@ -614,17 +607,21 @@ final class Dictation {
         trigger.modifierDoubleTapWindow = Dictation.modifierDoubleTapWindow
         trigger.modifierCooldown = Dictation.modifierCooldown
         keys.watchedKeyCodes = trigger.key.keyCodes
+        keys.ownCombo = trigger.key.combo
+        keys.countsKeys = trigger.key == .rightCommand || trigger.key == .rightControl
         keys.wantsFilter = Dictation.enabled && trigger.key == .fn && Dictation.fnCapture
         // another running Blurt (a release next to a dev build) already listens to this key: it keeps it — two
         // listeners would both type — and this one takes over when that one quits (App.otherInstancesChanged)
         let hk = Hotkeys.shared
         hk.testBuild = DictationInsert.testMode
         deferredTo = Dictation.enabled && hk.resident ? hk.dictationOwner(trigger.key.rawValue) : nil
+        hk.setDictation(key: Dictation.enabled ? trigger.key.combo : nil, held: deferredTo == nil,
+                        cancel: Dictation.enabled ? Dictation.cancelKey.combo : nil)
         if Dictation.enabled && deferredTo == nil {
             // DictationKeys polls (and listens for Blurt being activated) until the key is heard everywhere; test
             // builds only simulate macOS, and only when a test says something about it
             keys.start()
-            hk.dictationKey = keys.installed ? trigger.key.rawValue : nil     // published only while it is heard
+            hk.dictationKey = tapInstalled ? trigger.key.rawValue : nil     // published only while it is heard
         } else {
             keys.stop()
             hk.dictationKey = nil
@@ -643,14 +640,15 @@ final class Dictation {
         }
         lastAccess = access
         NotificationCenter.default.post(name: Dictation.settingsChanged, object: nil)
-        emit(["event": "dictation_keys", "enabled": Dictation.enabled, "tap": keys.installed, "listener": keys.kind.rawValue,
+        emit(["event": "dictation_keys", "enabled": Dictation.enabled, "tap": tapInstalled, "listener": keys.kind.rawValue,
               "key": trigger.key.rawValue, "filter": keys.filtering,
               "mode": trigger.mode.rawValue, "double_tap": trigger.doubleTap, "double_tap_window": trigger.doubleTapWindow, "input_monitoring": DictationKeys.inputMonitoring, "accessibility": DictationKeys.accessibility,
               "test_mode": DictationInsert.testMode, "deferred_to": deferredTo.map { Int($0) } ?? NSNull()])
     }
 
-    /// The key is heard in other apps (a tap made with Input Monitoring, or the Accessibility monitor).
-    var tapInstalled: Bool { keys.installed }
+    /// The key is heard in other apps: a tap made with Input Monitoring, or the Accessibility monitor — a combination's
+    /// Carbon hot key needs neither.
+    var tapInstalled: Bool { trigger.key.combo == nil ? keys.installed : Hotkeys.shared.dictationState.worksInMenu }
     var listenerKind: DictationListenerKind { keys.kind }
     var tapGeneration: Int { keys.tapGeneration }
     /// The Fn filter runs (macOS's own Fn action is kept out), and how many Fn changes it kept.
@@ -681,7 +679,7 @@ final class Dictation {
         // listening), publish it; not heard any more: unpublish, so another instance that can hear it takes over
         let hk = Hotkeys.shared
         if Dictation.enabled, hk.resident, deferredTo == nil {
-            let heard = keys.installed ? trigger.key.rawValue : nil
+            let heard = tapInstalled ? trigger.key.rawValue : nil
             if heard != nil, hk.dictationKey == nil, hk.dictationOwner(trigger.key.rawValue) != nil { return checkOwner(via: "heard") }
             hk.dictationKey = heard
         }
@@ -691,7 +689,7 @@ final class Dictation {
     }
 
     /// What the cues go by: on, and is the key heard (the tap, not a permission check).
-    var access: DictationAccess { DictationAccess(enabled: Dictation.enabled, tapInstalled: keys.installed, deferred: deferredTo != nil) }
+    var access: DictationAccess { DictationAccess(enabled: Dictation.enabled, tapInstalled: tapInstalled, deferred: deferredTo != nil) }
     /// On but deaf: the menu row, Settings → Dictation's warning, the island's reminder. Not while another Blurt has
     /// the key (nothing to set up here — the launch reminder included).
     var needsSetup: Bool { access.needsSetup }
@@ -703,7 +701,11 @@ final class Dictation {
         guard Dictation.enabled else { return }
         let before = deferredTo
         let owner = Hotkeys.shared.dictationOwner(trigger.key.rawValue)
-        guard owner != before else { return }
+        guard owner != before else {
+            // a combination the other one had for something else may be held here now (HotkeyCenter.apply)
+            if before == nil, trigger.key.combo != nil { Hotkeys.shared.dictationKey = tapInstalled ? trigger.key.rawValue : nil }
+            return
+        }
         apply()
         emit(["event": "dictation_owner", "via": why, "deferred_to": deferredTo.map { Int($0) } ?? NSNull(),
               "before": before.map { Int($0) } ?? NSNull()])
@@ -820,8 +822,13 @@ final class Dictation {
         case .rightOption: return Loc.t("dictation.key.right_option", table: "Dictation")
         case .fn: return Loc.t("dictation.key.fn", table: "Dictation")
         case .eitherOption: return Loc.t("dictation.key.either_option", table: "Dictation")
+        case .rightCommand: return Loc.t("dictation.key.right_command", table: "Dictation")
+        case .rightControl: return Loc.t("dictation.key.right_control", table: "Dictation")
+        case .combo(let c): return c.label
         }
     }
+    /// The key as keycaps: one, or a combination's ("⌃", "Space").
+    static var keyCaps: [String] { key.combo.map(Keycaps.keys) ?? [keyName] }
     /// The key's short name, for the island's one line ("tap right Option to talk", "单按右 Option 开始说话").
     static var keyShort: String { keyShort(key) }
     static func keyShort(_ k: DictationTrigger.Key) -> String {
@@ -829,6 +836,9 @@ final class Dictation {
         case .rightOption: return Loc.t("dictation.key.right_option.short", table: "Dictation")
         case .fn: return Loc.t("dictation.key.fn.short", table: "Dictation")
         case .eitherOption: return Loc.t("dictation.key.either_option.short", table: "Dictation")
+        case .rightCommand: return Loc.t("dictation.key.right_command.short", table: "Dictation")
+        case .rightControl: return Loc.t("dictation.key.right_control.short", table: "Dictation")
+        case .combo(let c): return Loc.t("dictation.key.custom.short", table: "Dictation", c.label)
         }
     }
     /// The key's name inside a sentence ("Press the right Option key alone", "单独按一下右 Option 键").
@@ -838,6 +848,9 @@ final class Dictation {
         case .rightOption: return Loc.t("dictation.key.right_option.inline", table: "Dictation")
         case .fn: return Loc.t("dictation.key.fn.inline", table: "Dictation")
         case .eitherOption: return Loc.t("dictation.key.either_option.inline", table: "Dictation")
+        case .rightCommand: return Loc.t("dictation.key.right_command.inline", table: "Dictation")
+        case .rightControl: return Loc.t("dictation.key.right_control.inline", table: "Dictation")
+        case .combo(let c): return Loc.t("dictation.key.custom.inline", table: "Dictation", c.label)
         }
     }
 
@@ -861,13 +874,24 @@ final class Dictation {
     /// The lab stopped its take itself (its Stop button): the key's next press starts again.
     func labReset() { trigger.reset(active: false) }
 
+    /// The combination's press or release (HotkeyCenter: a Carbon hot key, so no app gets the key and no permission is
+    /// needed).
+    private func comboKey(down: Bool, time: Double) {
+        if down, NSWorkspace.shared.frontmostApplication?.processIdentifier != getpid() { keys.heard(trigger.key.combo?.code ?? 0) }
+        handle(trigger.key.event(down: down, time: DictationTrigger.eventTime(seconds: time, now: CACurrentMediaTime())))
+    }
+
     func handle(_ event: DictationTrigger.Event) {
         // a voice note listening: a lone ⇧ is its Structured toggle (VoiceInput.keyEvent; BlurtCore LoneShift)
         if VoiceInput.shared.active { VoiceInput.shared.keyEvent(event) }
-        guard Dictation.enabled else { return }
+        // a recorder field listens for new keys: what is held for them is not the dictation key
+        guard Dictation.enabled, listening || ShortcutField.active == nil else { return }
         var event = event
-        if case let .keyDown(code, t) = event, code == DictationTrigger.escape, !Dictation.cancelKey.matches(NSEvent.modifierFlags) {
-            event = .keyDown(keyCode: Dictation.plainEscape, time: t)
+        if case let .keyDown(code, t) = event {
+            let cancels = Dictation.cancelKey.matches(code: code, flags: NSEvent.modifierFlags)
+            if code == DictationTrigger.escape, !cancels { event = .keyDown(keyCode: Dictation.plainEscape, time: t) }
+            // another key chosen for it: Esc to the trigger, while there is a take to cancel
+            if cancels, trigger.active || trigger.pending { event = .keyDown(keyCode: DictationTrigger.escape, time: t) }
         }
         // one Esc, one cancel: the system hotkey (escFromHotkey) may have taken this same press already
         if case let .keyDown(code, _) = event, code == DictationTrigger.escape {
@@ -888,6 +912,8 @@ final class Dictation {
         if case let .mouseDown(t) = e, trigger.active, phase == .listening, island.frameOnScreen.contains(NSEvent.mouseLocation) {
             e = NSEvent.mouseLocation.x < island.frameOnScreen.midX ? .islandTranslateClick(time: t) : .islandClick(time: t)
         }
+        // right ⌘ with a key this listener didn't get (DictationKeys.joinedUnheard): a shortcut like any other
+        if trigger.undecided, keys.joinedUnheard() { _ = trigger.handle(.keyDown(keyCode: Dictation.unheardKey, time: CACurrentMediaTime())) }
         if let l = lab, phase == .idle, voice == nil, MainActor.assumeIsolated({ l.wantsKey }) {
             for out in trigger.handle(e) {
                 switch out {
@@ -945,6 +971,7 @@ final class Dictation {
         case let .flags(c, f, at):
             t = at
             if trigger.key.keyCodes.contains(c) { o["type"] = "dictation_key"; o["flags"] = String(f, radix: 16) } else { o["type"] = "modifier" }
+        case let .press(_, at): t = at; o["type"] = "dictation_key"
         case let .keyDown(c, at): t = at; o["type"] = c == DictationTrigger.escape ? "esc" : c == 179 ? "globe" : "key"
         case let .mouseDown(at): t = at; o["type"] = "click"
         case let .islandClick(at): t = at; o["type"] = "island"
@@ -1328,7 +1355,7 @@ final class Dictation {
         // BLURT_TEST_REAL_HOTKEYS=1
         dropPreview(phoneKnows: false)      // it holds Esc itself
         if !escRegistered, !DictationInsert.testMode || ProcessInfo.processInfo.environment["BLURT_TEST_REAL_HOTKEYS"] == "1" {
-            escRegistered = registerHotkey(.dictationEsc, key: kVK_Escape, mods: Dictation.cancelKey.carbonMods) == noErr
+            escRegistered = registerHotkey(.dictationEsc, key: Dictation.cancelKey.combo.code, mods: Dictation.cancelKey.combo.mods) == noErr
             if !escRegistered { emit(["event": "dictation_esc_hotkey_failed"]) }
         }
         if IsSecureEventInputEnabled() { emit(["event": "dictation_secure_input", "id": entryID, "listener": keys.installed]) }

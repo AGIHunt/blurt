@@ -76,6 +76,8 @@ final class PermissionGuide: ObservableObject {
     func satisfied(_ k: PermissionKind) -> Bool {
         switch k {
         case .inputMonitoring:
+            // a combination is a system hot key: heard without it
+            if Dictation.enabled, Dictation.key.combo != nil { return true }
             let fnFilter = Dictation.enabled && Dictation.key == .fn
             return SystemAccess.granted(.inputMonitoring)
                 || (fnFilter && (Dictation.shared.listenerKind == .tap || !SystemAccess.granted(.accessibility)))

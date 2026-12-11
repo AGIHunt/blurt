@@ -63,6 +63,9 @@ final class DictationSettings: ObservableObject {
     func stop() { timer?.invalidate(); timer = nil }
 
     func refresh() {
+        let k = Dictation.key, ck = Dictation.cancelKey     // recorded, swapped from Shortcuts, changed on the island
+        if k != key { key = k }
+        if ck != cancelKey { cancelKey = ck }
         let tr = Dictation.translateConfig      // an app accepted on the island shows up here
         if tr != translate { translate = tr }
         let im = DictationKeys.inputMonitoring, ax = DictationKeys.accessibility, t = Dictation.shared.tapInstalled
@@ -112,7 +115,7 @@ final class DictationSettings: ObservableObject {
     @Published var onlyMyVoice = Dictation.onlyMyVoice
     func setOnlyMyVoice(_ v: Bool) { onlyMyVoice = v; save("only_my_voice", v ? true : nil) }
     @Published var cancelKey = Dictation.cancelKey
-    func setCancelKey(_ k: Dictation.CancelKey) { cancelKey = k; save("cancel_key", k == .esc ? nil : k.rawValue) }
+    func setCancelKey(_ k: DictationCancelKey) { cancelKey = k; save("cancel_key", k == .esc ? nil : k.rawValue) }
 
     private func save(_ key: String, _ value: Any?) {
         Dictation.set(key, value)
@@ -555,6 +558,7 @@ struct DictationPane: View {
     @StateObject var perms = Permissions()
     @ObservedObject var models = DictationModels.shared
     @ObservedObject var guide = PermissionGuide.shared
+    @ObservedObject var keys = HotkeySettings.shared
     @State var showByApp = false
     @State var lab = DictationLabModel.enabled
 
@@ -622,6 +626,7 @@ struct DictationPane: View {
         .sheet(item: Binding(get: { m.question }, set: { if $0 == nil, m.question != nil { m.answer(false) } })) { q in
             DictationQuestionSheet(q: q) { m.answer($0) }
         }
+        .onReceive(NotificationCenter.default.publisher(for: Dictation.settingsChanged)) { _ in m.refresh() }
         .onAppear { m.start(); perms.start(); vp.refresh() }
         .onDisappear { m.stop(); perms.stop() }
     }
@@ -632,21 +637,24 @@ struct DictationPane: View {
         SettingToggle("dictation.enable", isOn: Binding(get: { m.enabled }, set: { m.setEnabled($0) }), help: m.enabled ? listenerLine : nil)
         Group {
             SettingRow("dictation.key", detail: keyDetail?.text, help: keyDetail?.help, detailColor: keyDetail?.warn == true ? .brandAttnInk : nil,
-                       hosts: ["dictation.fn_capture"]) {
-                ChoicePopup(label: T("dictation.settings.key"),
-                            choices: DictationTrigger.Key.allCases.map { ($0, Dictation.keyName($0)) },     // Fn first
-                            selection: Binding(get: { m.key }, set: { m.setKey($0) }),
-                            checks: m.key == .fn ? [SettingMenuToggle("dictation.fn_capture", isOn: Binding(get: { m.fnCapture }, set: { m.setFnCapture($0) }))] : [])
+                       hosts: ["dictation.fn_capture"], detailContent: swapLine(.dictationKey)) {
+                KeyPopup(slot: .dictationKey, label: T("dictation.settings.key"),
+                         choices: (DictationTrigger.Key.modifiers + (m.key.combo == nil ? [] : [m.key])).map { ($0, Dictation.keyName($0)) },     // Fn first
+                         selection: Binding(get: { m.key }, set: { m.setKey($0) }),
+                         checks: m.key == .fn ? [SettingMenuToggle("dictation.fn_capture", isOn: Binding(get: { m.fnCapture }, set: { m.setFnCapture($0) }))] : [])
             }
             SettingRow("dictation.mode", detail: T("dictation.mode.\(m.mode.rawValue).detail", Dictation.keyInline(m.key)),
                        help: T("dictation.mode.help", m.cancelKey.label, hk(.voice).isEmpty ? T("dictation.settings.voice_note_off") : hk(.voice))) {
                 ChoicePopup(label: T("dictation.settings.mode"), choices: DictationTrigger.Mode.allCases.map { ($0, T("dictation.mode.\($0.rawValue)")) },
                             selection: Binding(get: { m.mode }, set: { m.setMode($0) }))
             }
-            SettingRow("dictation.cancel_key", detail: T("dictation.settings.cancel_key.detail")) {
-                ChoicePopup(label: T("dictation.settings.cancel_key"),
-                            choices: Dictation.CancelKey.allCases.map { ($0, $0 == .esc ? T("dictation.settings.cancel_key.default", $0.label) : $0.label) },
-                            selection: Binding(get: { m.cancelKey }, set: { m.setCancelKey($0) }))
+            let clash = keys.note(.cancelKey).flatMap { $0.line ? $0.text : nil }
+            SettingRow("dictation.cancel_key", detail: clash ?? T("dictation.settings.cancel_key.detail"),
+                       detailColor: clash == nil ? nil : .brandAttnInk, detailContent: swapLine(.cancelKey)) {
+                KeyPopup(slot: .cancelKey, label: T("dictation.settings.cancel_key"),
+                         choices: (DictationCancelKey.presets + (DictationCancelKey.presets.contains(m.cancelKey) ? [] : [m.cancelKey]))
+                            .map { ($0, $0 == .esc ? T("dictation.settings.cancel_key.default", $0.label) : $0.label) },
+                         selection: Binding(get: { m.cancelKey }, set: { m.setCancelKey($0) }))
             }
             SettingToggle("dictation.double_tap", isOn: Binding(get: { m.doubleTap }, set: { m.setDoubleTap($0) }),
                           detail: T("dictation.settings.double_tap.key", Dictation.keyShort(m.key)), help: T("dictation.settings.double_tap.help"))
@@ -694,9 +702,15 @@ struct DictationPane: View {
         }
     }
 
-    /// The key's one line, only when there is something to say: another Fn dictation app running (attention), or
+    /// The row asks whether to take the recorded keys from what has them.
+    func swapLine(_ slot: Hotkeys.Slot) -> AnyView? {
+        keys.swap.flatMap { $0.slot == slot ? AnyView(SwapLine(m: keys, p: $0)) : nil }
+    }
+
+    /// The key's one line, only when there is something to say: why its keys don't work or were refused, another Fn dictation app running (attention), or
     /// how "either ⌥" counts a tap.
     var keyDetail: (text: String, help: String?, warn: Bool)? {
+        if let n = keys.note(.dictationKey), n.line { return (n.text, nil, true) }
         if m.key == .fn, !m.fnApps.isEmpty {
             return (T("dictation.settings.fn_clash", m.fnApps.joined(separator: T("settings.perm.list_sep"))), T("dictation.settings.fn_clash.help"), true)
         }
@@ -706,7 +720,7 @@ struct DictationPane: View {
 
     /// Which listener runs, and the one thing only the user can prove: the key heard while another app is in front.
     var listenerLine: String {
-        let l = T("dictation.listener.\(m.fnFiltering && m.listener == .tap ? "filter" : m.listener.rawValue)")
+        let l = T("dictation.listener.\(m.fnFiltering && m.listener == .tap ? "filter" : m.key.combo != nil && m.tap ? "tap" : m.listener.rawValue)")
         let h = m.lastOther.map { T("dictation.heard.other", heardTime($0)) } ?? T("dictation.heard.never", Dictation.keyInline(m.key))
         let restart = m.inputMonitoring && m.listener != .tap ? [T("dictation.perm.restart_hint")] : []
         return ([l, h] + restart).joined(separator: Loc.isChinese ? "" : " ")
@@ -744,7 +758,7 @@ struct DictationPane: View {
                         }
                         .buttonStyle(SettingsOutlinedButtonStyle())
                     }
-                } else if !m.tap {
+                } else if !m.tap, m.key.combo == nil {      // a combination that doesn't work: its row says why
                     SettingsNotice(title: T("dictation.status.off", Dictation.keyInline(m.key)), detail: T("dictation.status.off.detail")) {
                         Button(T("dictation.status.fix")) { Dictation.shared.openSetup(from: "dictation") }
                     }

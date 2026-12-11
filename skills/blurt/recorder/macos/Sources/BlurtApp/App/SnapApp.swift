@@ -562,7 +562,7 @@ extension App {
             } }
         case "recordkey":                               // recordkey ACTION: click that recorder field
             HotkeySettings.shared.show()
-            if let a = HotAction(rawValue: arg) { HotkeySettings.shared.fields[a]?.start() }
+            if let a = HotAction(rawValue: arg) { HotkeySettings.shared.fields[.action(a)]?.start() }
         case "presskey", "rkey":                        // presskey SPEC|esc|delete: a real key event through the app's queue,
                                                         // to the Shortcuts window (presskey) or the main window (rkey)
             guard let w = parts[0] == "rkey" ? MainWindowController.shared.window : HotkeySettings.shared.shortcutsWindow else { return }

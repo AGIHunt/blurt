@@ -64,7 +64,7 @@ final class DictationTriggerTests: XCTestCase {
     func testDefaultIsFnAuto() {
         XCTAssertEqual(DictationTrigger().key, .fn)
         XCTAssertEqual(DictationTrigger().mode, .auto)
-        XCTAssertEqual(DictationTrigger.Key.allCases.first, .fn)              // Fn first in every picker
+        XCTAssertEqual(DictationTrigger.Key.modifiers.first, .fn)              // Fn first in every picker
         XCTAssertEqual(DictationTrigger.Mode.allCases.first, .auto)
         XCTAssertEqual(DictationTrigger.Key(rawValue: "either_option"), .eitherOption)
         XCTAssertEqual(DictationTrigger.Key(rawValue: "right_option"), .rightOption)   // an explicit choice stays
@@ -732,7 +732,7 @@ final class DictationTriggerTests: XCTestCase {
 /// The iPhone's talk bar is the same key: a press from elsewhere goes through the same rules.
 final class DictationRemoteKeyTests: XCTestCase {
     func testAPressFromThePhoneActsAsTheKey() {
-        for key in DictationTrigger.Key.allCases {
+        for key in DictationTrigger.Key.modifiers {
             var t = DictationTrigger()
             t.key = key
             var out = t.handle(key.event(down: true, time: 1))

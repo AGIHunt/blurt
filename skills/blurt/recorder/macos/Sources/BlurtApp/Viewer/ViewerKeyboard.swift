@@ -24,6 +24,8 @@ final class ViewerKeyboard {
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var monitor: Any?
+    /// the dictation combination is down (its release stays on this Mac too)
+    private var comboDown = false
     /// the system's shortcuts are captured too (the tap is on); false: only what reaches the window
     private(set) var systemKeys = false
 
@@ -184,6 +186,12 @@ final class ViewerKeyboard {
         // the dictation key stays on this Mac: holding it with a computer's window in front dictates onto that computer
         if type == .flagsChanged, Dictation.enabled, Dictation.shared.trigger.key.keyCodes.contains(Int(code)) {
             return Unmanaged.passUnretained(e)
+        }
+        if type != .flagsChanged, let c = Dictation.enabled ? Dictation.shared.trigger.key.combo : nil, c.code == Int(code) {
+            if type == .keyDown { comboDown = c.matches(code: Int(code), flags: e.flags.rawValue) || comboDown && e.getIntegerValueField(.keyboardEventAutorepeat) != 0 }
+            let ours = comboDown
+            if type == .keyUp { comboDown = false }
+            if ours { return Unmanaged.passUnretained(e) }
         }
         let flags = e.flags
         let ns = NSEvent.ModifierFlags(rawValue: UInt(flags.rawValue))

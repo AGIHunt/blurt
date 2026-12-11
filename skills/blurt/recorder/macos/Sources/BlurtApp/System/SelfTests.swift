@@ -198,12 +198,16 @@ enum SelfTests {
             out(["called": true, "error": err.map { $0 as String } ?? NSNull()])
             pb.releaseGlobally()
         case "shortcut":                // shortcut ACTION SPEC: click the field in Settings → Shortcuts, press SPEC there
+                                        // (dictation_key | dictation_cancel: Custom… in Settings → Dictation; SPEC esc: cancel)
             let a = arg.split(separator: " ").map(String.init)
-            guard a.count == 2, let act = HotAction(rawValue: a[0]), let combo = KeyCombo.parse(a[1]) else { out(["error": "usage"]); return }
-            SettingsController.shared.show(pane: "shortcuts")
+            guard a.count == 2, let slot = Hotkeys.Slot(id: a[0]),
+                  let combo = a[1] == "esc" ? DictationCancelKey.esc.combo : KeyCombo.parse(a[1]) else { out(["error": "usage"]); return }
+            let act: HotAction? = { if case .action(let x) = slot { return x }; return nil }()
+            SettingsController.shared.show(pane: act == nil ? "dictation" : "shortcuts")
+            if act == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { HotkeySettings.shared.choosing = HotkeySettings.shared.popups[slot] } }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                guard let f = HotkeySettings.shared.fields[act], let w = f.window else { out(["error": "no field"]); return }
-                f.start()
+                guard let f = HotkeySettings.shared.fields[slot], let w = f.window else { out(["error": "no field"]); return }
+                if !f.recording { f.start() }
                 var flags: NSEvent.ModifierFlags = []
                 if combo.mods & controlKey != 0 { flags.insert(.control) }
                 if combo.mods & optionKey != 0 { flags.insert(.option) }
@@ -217,10 +221,11 @@ enum SelfTests {
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     let m = HotkeySettings.shared
-                    out(["action": act.rawValue, "now": Hotkeys.shared.shortcut(act)?.spec ?? "off",
-                         "config": (Config.shared["record.hotkeys"] as? [String: Any])?[act.rawValue] ?? NSNull(),
-                         "state": "\(Hotkeys.shared.states[act].map { "\($0)" } ?? "")",
-                         "refused": m.refusals[act] ?? NSNull(), "note": m.note(act)?.text ?? NSNull(),
+                    let saved = act.map { (Config.shared["record.hotkeys"] as? [String: Any])?[$0.rawValue] }
+                        ?? Config.shared[slot == .dictationKey ? "record.dictation.key" : "record.dictation.cancel_key"]
+                    out(["action": slot.id, "now": slot.combo?.spec ?? "off", "config": saved ?? NSNull(),
+                         "state": "\(act.map { Hotkeys.shared.state($0) } ?? Hotkeys.shared.dictationState)",
+                         "refused": m.refusals[slot] ?? NSNull(), "note": m.note(slot)?.text ?? NSNull(),
                          "asking": m.asking ?? NSNull()])
                     if f.recording { f.stop() }
                 }
@@ -248,23 +253,33 @@ enum SelfTests {
         case "storagehover":            // storagehover NAME: Settings → Storage shows that row's ⋯ as on hover (empty: none)
             MainActor.assumeIsolated { StorageHover.shared.forced = arg.isEmpty ? nil : arg }
             out(["hover": arg])
-        case "shortcutlook":            // shortcutlook ACTION hover|listen|rest: a recorder's state, for a screenshot
+        case "shortcutlook":            // shortcutlook ACTION hover|listen|rest|menu: a recorder's state, for a screenshot
+                                        // (menu: dictation_key | dictation_cancel's pop-up opened; it closes by itself)
             let a = arg.split(separator: " ").map(String.init)
-            guard a.count == 2, let act = HotAction(rawValue: a[0]), let f = HotkeySettings.shared.fields[act] else { out(["error": "no field"]); return }
+            guard a.count == 2, let slot = Hotkeys.Slot(id: a[0]) else { out(["error": "usage"]); return }
+            if a[1] == "listen", slot == .dictationKey || slot == .cancelKey { HotkeySettings.shared.choosing = HotkeySettings.shared.popups[slot]; return }
+            if a[1] == "menu" {
+                func popups(_ v: NSView) -> [NSPopUpButton] { (v as? NSPopUpButton).map { [$0] } ?? v.subviews.flatMap(popups) }
+                let label = T(slot == .cancelKey ? "dictation.settings.cancel_key" : "dictation.settings.key")
+                NSApp.windows.filter(\.isVisible).compactMap(\.contentView).flatMap(popups).first { $0.accessibilityLabel() == label }?.performClick(nil)
+                return
+            }
+            guard let f = HotkeySettings.shared.fields[slot] else { out(["error": "no field"]); return }
             switch a[1] {
             case "hover": f.testHover(true)
             case "listen": f.start()
             default: f.testHover(false); if f.recording { f.stop() }
             }
             let m = HotkeySettings.shared
-            out(["action": act.rawValue, "hovering": f.hovering, "recording": f.recording, "warn": f.warn,
+            out(["action": slot.id, "hovering": f.hovering, "recording": f.recording, "warn": f.warn,
                  "taken": m.takenCount, "others": m.others.map { Int($0) }, "location": m.otherLocation ?? NSNull()])
         case "shortcutswap":            // shortcutswap yes|no: answer the "already used" question; undo: ⌘Z's undo
             let m = HotkeySettings.shared
-            if arg == "undo" { m.fields.values.first?.window?.undoManager?.undo() } else { m.testAnswerSwap(arg == "yes") }
+            if arg == "undo" { NSApp.windows.first { $0 is SettingsWindow }?.undoManager?.undo() } else { m.testAnswerSwap(arg == "yes") }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                 out(["hotkeys": Dictionary(uniqueKeysWithValues: HotAction.allCases.map { ($0.rawValue, Hotkeys.shared.shortcut($0)?.spec ?? "off") }),
                      "states": Dictionary(uniqueKeysWithValues: HotAction.allCases.map { ($0.rawValue, "\(Hotkeys.shared.state($0))") }),
+                     "dictation": [Dictation.key.rawValue, Dictation.cancelKey.rawValue],
                      "asking": m.asking ?? NSNull()])
             }
         case "peck": PeckCard.shared.leadIn = 1.6; PeckCard.shared.play(title: arg.isEmpty ? "Login button does nothing" : arg, detail: T("main.misc.by_codex"), uid: "test")

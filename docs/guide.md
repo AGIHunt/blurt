@@ -526,9 +526,11 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
 - **Nothing heard?** The notch names the microphone it listened with — "Didn't catch anything (AirPods)", or "No
   sound from AirPods" when that mic gave only silence (muted, the wrong input, a headset still connecting) — and
   *Change Mic…* opens *Settings → Dictation*'s microphone.
-- *Settings → Dictation* (or the setup assistant) switches the key to **right Option** or **either Option key** (left
-  or right, still only when tapped alone), and the mode to **tap to start, tap to stop** or **hold to talk** only. If
-  you never picked a key before, you now have Fn; a key you chose stays.
+- *Settings → Dictation* (or the setup assistant) switches the key to **right Option**, **either Option key**,
+  **right Command** or **right Control** (only when pressed alone, so ⌘C works as usual), or to an F-key or a
+  combination of your own with **Custom…**. The key that cancels can be changed the same way. The mode can be
+  **tap to start, tap to stop** or **hold to talk** only. If you never picked a key before, you now have Fn; a key you
+  chose stays.
 - **Fn and macOS.** macOS has its own use for Fn (System Settings → Keyboard → "Press 🌐 key to": emoji, input
   source or system dictation). With Accessibility allowed, Blurt keeps the Fn press to itself so that action doesn't
   run as well (*Keep Fn for dictation*, on by default). If that macOS setting would react to Fn too, Settings →
@@ -1001,7 +1003,7 @@ Gemini CLI 或 Grok。装了 Blurt skill 的 Agent 也能在对话里整理，Wo
 - **通过 Agent 设置。** 如果你在用编程 Agent（Claude Code、Codex、Gemini CLI、Kimi 等），“添加云服务…”旁边的“通过 Agent 设置…”（设置助手的云服务一行也有）会给你一句指令，粘贴给它就行（或者直接让它“设置 Blurt 的模型”）。它会读取本机信息，问你语音和文字能否上传、主要说哪些语言，给出方案，打开各服务获取 API Key 的页面；你登录并创建 Key 后，它把 Key 交给 Blurt、为每项任务选好模型，并试一次听写。登录、实名认证和付款由你完成；Key 会经过 Agent，保存在钥匙串中。它第一次改设置前，Blurt 会先问你“允许”或“不允许”。页面上会逐项列出进度，可随时“停止”。
 - **每个 App 记住你的选择。** 在某个 App 里打开结构化（⇧）或翻译（⌘）后，在这个 App 里一直保持，直到你再切回；隔一小时再用，开始时刘海会提示一句。在“设置 → 听写 → 在每个 App 里记住结构化和翻译”里可以关掉，用过的 App 也列在那里，可以重置。自动翻译的 App 列在“这些 App 里听写自动翻译”下面：在某个 App 里按 ⌘ 开启翻译，以后在那里一直翻译；再按 ⌘ 关掉，就从列表里移除；也可以在那里移除。关掉“记住”时，刘海可能会建议在你常翻译的 App 里一直翻译，接受后会说一句并带“撤销”。
 - **没听到？** 刘海上会写出这次用的是哪个麦克风——“没听到内容（AirPods）”，或者这个麦克风全程没有声音时（静音了、选错了输入、耳机还在连接）写“AirPods 没有声音”——点“换麦克风…”打开“设置 → 听写”的麦克风。
-- 在“设置 → 听写”（或设置助手）里可以把按键换成**右 Option** 或**任一 Option 键**（左右都行，同样只认单独按一下），方式换成只用“按一下开始，再按一下结束”或只用“按住说话”。以前没改过按键的，现在默认是 Fn；自己选过的按键保持不变。
+- 在“设置 → 听写”（或设置助手）里可以把按键换成**右 Option**、**任一 Option 键**、**右 Command** 或**右 Control**（仅单独按下时触发，⌘C 等组合键照常使用），也可以选**自定义…**，设为功能键或自己的组合键。取消听写的按键也可以这样更换。方式可以换成只用“按一下开始，再按一下结束”或只用“按住说话”。以前没改过按键的，现在默认是 Fn；自己选过的按键保持不变。
 - **Fn 和 macOS。** macOS 自己也会用 Fn（“系统设置 → 键盘 → 按下 🌐 键时”：表情、切换输入法或系统听写）。开启“辅助功能”后，Blurt 会把 Fn 留给自己，macOS 的这个功能就不会同时触发（“Fn 只用来听写”，默认开启）。这项系统设置也会响应 Fn 时，“设置 → 听写”会提示，点**去设置…**会打开键盘设置，并告诉你改哪一项。Blurt 不会替你改它。如果 Typeless 或 Wispr Flow 正在运行，设置页会提示：两边都会响应 Fn，退出其中一个，或者给其中一个换个键。用 Fn 听写完一段、或者它们刚打开时，刘海上也会提示一次（每天一次），点**改用右 Option** 就马上换键。
 - **风格**（“设置 → 听写”）只有一个选项：**原话**（语音模型听到的原样，不润色）、**轻度润色**（默认）、**结构化**或**自动**。它们用的润色模型和识别模型都在“设置 → 模型与 API → 听写”里选：推荐组合会写明一共多大，一个**下载**按钮就好；“设置 → 听写”显示正在用哪个，可以点“更换…”。
 - **润色**（轻度润色）在本机跑一个小模型：去掉语气词（嗯、那个、um、uh）和口吃，加标点、分段。其余你说的话都保留——中途改口（“周三，不对，周四”“at two, I mean three”）时，前后两种说法都照你说的打出来；只想要改口后那一版，用下面的“结构化”。说到一半停下来换口气不算一句话结束：句号只加在句子真正说完的地方。它不改写、不总结、不翻译、不回答问题。一旦输出像在做这些，或者超过时限（3 秒），这次就不润色，直接输入识别原文。模型在设置助手的“下载推荐模型”里一起装好（也可以在“设置 → 模型与 API”里下载），推荐哪个取决于本机的内存。选“原话”就直接输入识别原文。

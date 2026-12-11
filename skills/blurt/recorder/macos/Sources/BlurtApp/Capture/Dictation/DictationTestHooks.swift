@@ -17,6 +17,7 @@ extension App {
                 let (t, shifted): (Double, DictationTrigger.Event) = {
                     switch e {
                     case let .flags(c, f, t): return (t, .flags(keyCode: c, flags: f, time: base + t))
+                    case let .press(down, t): return (t, .press(down: down, time: base + t))
                     case let .keyDown(c, t): return (t, .keyDown(keyCode: c, time: base + t))
                     case let .mouseDown(t): return (t, .mouseDown(time: base + t))
                     case let .islandClick(t): return (t, .islandClick(time: base + t))
