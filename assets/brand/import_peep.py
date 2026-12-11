@@ -9,6 +9,7 @@ converts that package, and the app, the review page and the README use what it w
     python3 assets/brand/import_peep.py --list           # print the outputs and exit
     python3 assets/brand/import_peep.py --only windows   # only the Windows / Linux outputs (Tauri icons, web Peep)
     python3 assets/brand/import_peep.py --only mac       # only the macOS app's, the README's and the review page's
+    python3 assets/brand/import_peep.py --only icons     # only the app icon, on every desktop (and its Assets.car)
     python3 assets/brand/import_peep.py --only tray,installer   # only the tray's recording states / the NSIS pictures
 
 Needs Pillow; the app icon's Assets.car needs Xcode's actool (assets/color/build.py --car compiles it).
@@ -29,11 +30,11 @@ What it writes
                 <set>-<state>.webp       a sprite sheet per clip (10 columns of `cell` px frames); Icons/Mascot.swift
                 glyph-<state>.png, glyph-<state>@1x.png   the menu-bar frames as strips (44 × 36 / 22 × 18 px cells); MenuGlyph
                 peep.json                the sheets' geometry, fps, the talking frames' beak opening and the blink
-              skills/blurt/assets/AppIcon.icns          the paper tile (record.py puts it in Blurt.app; macOS 13–15)
-              skills/blurt/assets/icon.png, icon-16.png, icon-32.png   the paper tile (review page server, fallbacks)
-              assets/brand/AppIcon.icon                 the macOS 26 icon (Icon Composer format): Peep on the paper
-                                                        tile's light, the dark tile's for the dark appearance →
-                                                        Assets.car (CFBundleIconName)
+              skills/blurt/assets/AppIcon.icns          the dark tile (record.py puts it in Blurt.app; macOS 13–15)
+              skills/blurt/assets/icon.png, icon-16.png, icon-32.png   the dark tile (review page server, fallbacks)
+              assets/brand/AppIcon.icon                 the macOS 26 icon (Icon Composer format): Peep on the dark
+                                                        tile's light, in both appearances → Assets.car
+                                                        (CFBundleIconName)
   brand       assets/brand/peep/*.svg (vector, flat, mono, glyph), app-icon-paper.png, app-icon-dark.png (1024)
   README      assets/peep-readme.png, assets/peep-readme-dark.png (264 px: the 132 px header @2x); assets/logo.png
   web         web/packages/ui/src/assets/app-icon.png (160)
@@ -48,8 +49,8 @@ What it writes
                 cut to Peep's square plus the bleed like the Mac's sheets and resized per tier — `xs` and `s` for the
                 island (Peep ≤ 32 px CSS, at 1× and 2×) with the states it plays, `l` for the app window (the welcome, the empty states:
                 ≤ 108 px CSS) with idle, hello and done
-              apps/desktop/src-tauri/icons/  icon.ico (16 flat, 24 and 32 the vector, 48 64 256 clay: the paper tiles),
-                icon.png (512), 32x32 64x64 128x128 128x128@2x .png, icon.icns (the paper .icns), tray-black.png and
+              apps/desktop/src-tauri/icons/  icon.ico (16 flat, 24 and 32 the vector, 48 64 256 clay: the dark tiles),
+                icon.png (512), 32x32 64x64 128x128 128x128@2x .png, icon.icns (the dark .icns), tray-black.png and
                 tray-white.png (app/marks, centred on a 64 px square: the flat mark for the tray);
                 tray-rec-{light,dark}.png and tray-paused-{light,dark}.png (--only tray): the tray while a take rolls —
                 the Mac's menu-bar recording state, assets/icons record-fill / pause-fill in the rec / attn colour of
@@ -77,6 +78,9 @@ SKILL_ASSETS = REPO / "skills/blurt/assets"
 BRAND = REPO / "assets/brand"
 REVIEW_ASSETS = REPO / "web/packages/review/src/assets"
 WEB_PEEP = REPO / "web/packages/icons/peep"
+# the app icon everywhere, whatever the appearance (founder, 2026-12-11: the dark ground, not the paper one; the phone
+# apps already had it)
+TILE = "dark"
 TAURI_ICONS = REPO / "apps/desktop/src-tauri/icons"
 DEMO_ICONS = REPO / "crates/blurt-capture/demo/icons"
 # the web's sheets per tier: (the side of Peep's square in px, the states). `s` is the island (the ears 24 px CSS, a
@@ -243,21 +247,22 @@ def write_glyphs(src: Path, out: dict) -> None:
 
 def write_icons(src: Path, out: dict) -> None:
     paper, dark = src / "icon/paper", src / "icon/dark"
-    icns = next(paper.glob("*.icns"), None)
+    tile = src / "icon" / TILE
+    icns = next(tile.glob("*.icns"), None)
     if not icns:
-        sys.exit(f"no .icns in {paper}")
+        sys.exit(f"no .icns in {tile}")
     w = out["written"]
     shutil.copy(icns, SKILL_ASSETS / "AppIcon.icns"); w.append(SKILL_ASSETS / "AppIcon.icns")
-    shutil.copy(paper / "icon_1024.png", SKILL_ASSETS / "icon.png"); w.append(SKILL_ASSETS / "icon.png")
+    shutil.copy(tile / "icon_1024.png", SKILL_ASSETS / "icon.png"); w.append(SKILL_ASSETS / "icon.png")
     for n in (16, 32):
-        shutil.copy(paper / f"icon_{n}.png", SKILL_ASSETS / f"icon-{n}.png"); w.append(SKILL_ASSETS / f"icon-{n}.png")
+        shutil.copy(tile / f"icon_{n}.png", SKILL_ASSETS / f"icon-{n}.png"); w.append(SKILL_ASSETS / f"icon-{n}.png")
     shutil.copy(paper / "icon_1024.png", BRAND / "app-icon-paper.png"); w.append(BRAND / "app-icon-paper.png")
     shutil.copy(dark / "icon_1024.png", BRAND / "app-icon-dark.png"); w.append(BRAND / "app-icon-dark.png")
-    Image.open(paper / "icon_1024.png").convert("RGBA").resize((160, 160), Image.LANCZOS).save(
+    Image.open(tile / "icon_1024.png").convert("RGBA").resize((160, 160), Image.LANCZOS).save(
         REPO / "web/packages/ui/src/assets/app-icon.png", optimize=True)
     w.append(REPO / "web/packages/ui/src/assets/app-icon.png")
     layers = src / "icon-layers"
-    write_icon_composer(paper / "icon_1024.png", dark / "icon_1024.png", layers if layers.is_dir() else None, out)
+    write_icon_composer(tile / "icon_1024.png", layers if layers.is_dir() else None, out)
 
 
 def srgb(px) -> str:
@@ -303,32 +308,29 @@ def fit_to_tile(layer: Image.Image, tile: Image.Image) -> Image.Image:
     return out
 
 
-def write_icon_composer(paper: Path, dark: Path, layers: Path | None, out: dict) -> None:
+def write_icon_composer(tile: Path, layers: Path | None, out: dict) -> None:
     """assets/brand/AppIcon.icon for macOS 26 (Icon Composer format): the system draws the rounded shape, the margin
-    and the shadow, so the icon sits on the Dock's grid like every other one, and switches with the appearance. Fill:
-    the tile's own light (paper; the dark tile in dark mode). Layer: the clay Peep alone (release icon-layers/, drawn for
-    the full canvas), or — from a package without layers — the tile's square cropped from the 1024 tile. No glass and
-    no specular: Peep is already lit clay."""
+    and the shadow, so the icon sits on the Dock's grid like every other one. One look in light and in dark mode: fill,
+    the tile's own light; layer, the clay Peep alone (release icon-layers/, drawn for the full canvas), or — from a
+    package without layers — the tile's square cropped from the 1024 tile. No glass and no specular: Peep is already
+    lit clay."""
     ic = BRAND / "AppIcon.icon"
     shutil.rmtree(ic, ignore_errors=True)
     (ic / "Assets").mkdir(parents=True)
-    fills = []
-    for name, tile, tone in (("peep-paper.png", paper, "paper"), ("peep-dark.png", dark, "dark")):
-        im = Image.open(tile).convert("RGBA")
-        fills.append(tile_fill(im, tone))
-        alone = layers / f"peep-{tone}-1024.png" if layers else None
-        if alone and alone.exists():
-            fit_to_tile(Image.open(alone).convert("RGBA"), im).save(ic / "Assets" / name, optimize=True)
-            continue
+    name = f"peep-{TILE}.png"
+    im = Image.open(tile).convert("RGBA")
+    alone = layers / f"peep-{TILE}-1024.png" if layers else None
+    if alone and alone.exists():
+        fit_to_tile(Image.open(alone).convert("RGBA"), im).save(ic / "Assets" / name, optimize=True)
+    else:
         sq = im.crop((100, 100, 924, 924)).resize((1024, 1024), Image.LANCZOS)
         flat = Image.new("RGBA", sq.size, sq.getpixel((512, 40)))
         flat.alpha_composite(sq)
         flat.convert("RGB").save(ic / "Assets" / name, optimize=True)
     doc = {
-        "fill-specializations": [{"value": fills[0]}, {"appearance": "dark", "value": fills[1]}],
+        "fill": tile_fill(im, TILE),
         "groups": [{
-            "layers": [{"image-name-specializations": [{"value": "peep-paper.png"}, {"appearance": "dark", "value": "peep-dark.png"}],
-                        "name": "peep", "glass": False}],
+            "layers": [{"image-name": name, "name": "peep", "glass": False}],
             "shadow": {"kind": "neutral", "opacity": 0.5},
             "translucency": {"enabled": False, "value": 0.5},
             "specular": False,
@@ -553,14 +555,13 @@ def write_ico(path: Path, images: list[Image.Image]) -> None:
     path.write_bytes(head + entries + b"".join(blobs))
 
 
-def write_tauri(src: Path, out: dict) -> None:
+def write_tauri_icons(src: Path, out: dict) -> None:
     """The Windows / Linux app's icons (apps/desktop/src-tauri/icons, tauri.conf bundle.icon; the window's title bar and
-    the taskbar take icon.ico on Windows, icon.png on Linux) and the tray, and the capture demo's copy. The paper tile,
-    as the Mac's icon; each size from the family the package drew for it (16 the flat mark, 32 the vector, 64 and up the
+    the taskbar take icon.ico on Windows, icon.png on Linux), and the capture demo's copy. The Mac's tile (TILE); each size from the family the package drew for it (16 the flat mark, 32 the vector, 64 and up the
     clay) — 24 is the 32 tile made smaller and 48 the 64 one, the two sizes the package has no tile for."""
     w = out["written"]
-    paper = src / "icon/paper"
-    tile = {n: Image.open(paper / f"icon_{n}.png").convert("RGBA") for n in (16, 32, 64, 128, 256, 512)}
+    folder = src / "icon" / TILE
+    tile = {n: Image.open(folder / f"icon_{n}.png").convert("RGBA") for n in (16, 32, 64, 128, 256, 512)}
     ico = [tile[16], tile[32].resize((24, 24), Image.LANCZOS), tile[32], tile[64].resize((48, 48), Image.LANCZOS), tile[64], tile[256]]
     for d, png in ((TAURI_ICONS, 512), (DEMO_ICONS, 64)):
         d.mkdir(parents=True, exist_ok=True)
@@ -571,8 +572,14 @@ def write_tauri(src: Path, out: dict) -> None:
     for name, n in (("64x64.png", 64), ("128x128.png", 128), ("128x128@2x.png", 256)):
         tile[n].save(TAURI_ICONS / name, optimize=True)
         w.append(TAURI_ICONS / name)
-    shutil.copy(next(paper.glob("*.icns")), TAURI_ICONS / "icon.icns")
+    shutil.copy(next(folder.glob("*.icns")), TAURI_ICONS / "icon.icns")
     w.append(TAURI_ICONS / "icon.icns")
+
+
+def write_tauri(src: Path, out: dict) -> None:
+    """The Windows / Linux app's icons, its tray and its installer's pictures."""
+    w = out["written"]
+    write_tauri_icons(src, out)
     # the tray at large (Linux panels, a fallback): the flat mark, 64 × 52 in the package, centred on a 64 px square —
     # the white one made from the black one's alpha (one shape, the eye a hole in both: the package's white mark had it
     # filled in), since a tray icon is square and the system would stretch a wide one
@@ -781,6 +788,12 @@ def write_installer(src: Path, out: dict) -> None:
     w.append(dest)
 
 
+def compile_car() -> None:
+    """The app icon's Assets.car (macOS 26: CFBundleIconName), compiled with the accent colour."""
+    r = subprocess.run([sys.executable, str(REPO / "assets/color/build.py"), "--car"], capture_output=True, text=True)
+    print(r.stdout.strip() or r.stderr.strip())
+
+
 def main() -> int:
     args = sys.argv[1:]
     src = Path(args[args.index("--src") + 1]).expanduser() if "--src" in args else DEFAULT_SRC
@@ -799,8 +812,15 @@ def main() -> int:
     out: dict = {"version": 1, "source": str(manifest.parent).replace(str(Path.home()), "~"),
                  "manifest": next((ln for ln in MANIFEST_TEXT.splitlines() if "Status" in ln), "")[:200], "sets": {}, "written": []}
     only = set(args[args.index("--only") + 1].split(",")) if "--only" in args else {"mac", "windows"}
-    if not only <= {"mac", "windows", "tray", "installer"}:
-        sys.exit("--only takes mac, windows (both: mac,windows), or tray / installer (just those Windows files)")
+    if not only <= {"mac", "windows", "icons", "tray", "installer"}:
+        sys.exit("--only takes mac, windows (both: mac,windows), icons (the app icon alone), or tray / installer (just those Windows files)")
+    if only == {"icons"}:
+        write_icons(src, out)
+        write_tauri_icons(src, out)
+        compile_car()
+        for p in out["written"]:
+            print("wrote", p.relative_to(REPO))
+        return 0
     if only <= {"tray", "installer"}:
         if "tray" in only:
             write_tray_marks(out)
@@ -827,9 +847,7 @@ def main() -> int:
     written = out.pop("written")
     (MAC_RES / "peep.json").write_text(json.dumps(out, indent=1) + "\n")
     written.append(MAC_RES / "peep.json")
-    # the app icon's Assets.car (macOS 26: CFBundleIconName) is compiled with the accent colour
-    r = subprocess.run([sys.executable, str(REPO / "assets/color/build.py"), "--car"], capture_output=True, text=True)
-    print(r.stdout.strip() or r.stderr.strip())
+    compile_car()
     for p in written:
         print("wrote", p.relative_to(REPO))
     size = sum(p.stat().st_size for p in MAC_RES.iterdir())

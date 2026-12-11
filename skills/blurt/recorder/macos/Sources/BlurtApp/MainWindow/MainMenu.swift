@@ -358,7 +358,7 @@ final class ShortcutsPanel: NSPanel, NSSearchFieldDelegate {
     func build(sections: [(String, [ShortcutsSheet.Row])], titleBar: CGFloat) {
         let inset = ShortcutsSheet.inset
         let box = NSView()
-        field = NSSearchField()
+        field = SearchField()
         field.placeholderString = T("main.keys.search_field")
         field.delegate = self
         field.sendsSearchStringImmediately = true

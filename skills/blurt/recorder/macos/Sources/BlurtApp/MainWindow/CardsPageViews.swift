@@ -233,7 +233,7 @@ struct CardsSearchField: NSViewRepresentable {
     func updateNSView(_ f: NSSearchField, context: Context) {}
     @available(macOS 13.0, *)
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSearchField, context: Context) -> CGSize? {
-        CGSize(width: proposal.width ?? 200, height: max(nsView.intrinsicContentSize.height, OutlinedPopUpButton.height))
+        CGSize(width: proposal.width ?? 200, height: SearchField.height)
     }
 }
 

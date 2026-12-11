@@ -628,7 +628,7 @@ def mux(video: Path, audio: Path | None, offset: float, dest: Path) -> None:
 # ---------------------------------------------------------------- native macOS recorder
 APP_BUNDLE = BLURT_HOME / "Blurt.app"
 ICON = Path(__file__).resolve().parent.parent / "assets" / "icon.png"
-# the app icon as the Peep release package ships it (assets/brand/import_peep.py): the paper tile, every size drawn
+# the app icon as the Peep release package ships it (assets/brand/import_peep.py): the dark tile, every size drawn
 APP_ICNS = ICON.with_name("AppIcon.icns")
 INFO_PLIST = SWIFT_DIR / "Info.plist"
 

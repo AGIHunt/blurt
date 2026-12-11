@@ -320,7 +320,7 @@ final class SettingsNavRowView: NSTableRowView {
 }
 
 final class SettingsNavController: NSViewController, NSTableViewDataSource, NSTableViewDelegate, NSSearchFieldDelegate {
-    let search = NSSearchField()
+    let search = SearchField()
     let table = SettingsNavTable()
     private var panes: [SettingsPane] = []
     private var syncing = false

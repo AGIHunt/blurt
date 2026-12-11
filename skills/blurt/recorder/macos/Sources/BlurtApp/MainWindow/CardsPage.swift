@@ -33,7 +33,7 @@ import SwiftUI
 
 final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardPreviewHost, NSSearchFieldDelegate {
     /// The search field (⌘F; MainWindowController.searchField can hand it to Find).
-    let search = NSSearchField()
+    let search = SearchField()
     let board = CardsBoardView()
     private let root = CardsPageView()
     private let preview = CardPreview()

@@ -649,7 +649,7 @@ final class ListHeading: NSView {
     /// New Item (BA-21): the list's own way to add one by hand (⌘N too); hidden where items can't be added
     let add = NSButton()
     /// the list's search (⌘F or /; ↓ or ↩ into the results, Esc clears it and goes back to the list)
-    let search = NSSearchField()
+    let search = SearchField()
     var onAdd: (() -> Void)?
     var onSort: ((NSView) -> Void)?
     var onFilter: ((NSView) -> Void)?

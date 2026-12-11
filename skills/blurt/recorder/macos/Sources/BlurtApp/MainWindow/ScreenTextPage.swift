@@ -342,7 +342,7 @@ private struct ScreenTextSearchField: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSSearchField {
-        let f = NSSearchField()
+        let f = SearchField()
         f.placeholderString = T("home.screen_text.search")
         f.sendsSearchStringImmediately = true
         f.sendsWholeSearchString = false
@@ -362,7 +362,7 @@ private struct ScreenTextSearchField: NSViewRepresentable {
 
     @available(macOS 13.0, *)
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSearchField, context: Context) -> CGSize? {
-        CGSize(width: proposal.width ?? 200, height: max(nsView.intrinsicContentSize.height, OutlinedPopUpButton.height))
+        CGSize(width: proposal.width ?? 200, height: SearchField.height)
     }
 
     final class Coordinator: NSObject, NSSearchFieldDelegate {

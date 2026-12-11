@@ -507,7 +507,7 @@ final class DictationPage {
     let words = DictationWordsModel()
     /// the history's search field, at the top of its list (the main window is its delegate, as for the items' field)
     let search: NSSearchField = {
-        let f = NSSearchField()
+        let f = SearchField()
         f.placeholderString = T("dictation.history.search")
         f.sendsSearchStringImmediately = true
         f.sendsWholeSearchString = false
