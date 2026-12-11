@@ -302,8 +302,8 @@ final class HomeModel: ObservableObject {
     private func card(_ c: Capability) -> HomeCard {
         var r = HomeCard(capability: c)
         facts(c, &r)
-        // never used yet, and nothing in its way: what it does
-        if r.text.isEmpty, r.fix == nil, !used.contains(c) { r.tone = .what; r.text = what(c) }
+        // never used yet, and nothing in its way (a missing translation model leaves copying): what it does
+        if r.text.isEmpty, r.fix == nil || r.fixKind == "translate_model", !used.contains(c) { r.tone = .what; r.text = what(c) }
         return r
     }
 
@@ -368,7 +368,8 @@ final class HomeModel: ObservableObject {
             // local one) — said on its key, not as trouble: ⌥C works
             let noModel = ScreenTextCopy.translateCloud == nil && Dictation.shared.polishModel == nil
             r.keys = [key(.text), key(.translateText, unavailable: noModel ? Loc.t("capture.text.translate_needs_model", table: "Capture") : nil)].compactMap { $0 }
-            if noModel, key(.translateText) != nil { r.text = T("home.screen_text.translate_needs_model") }
+            // (its key is quiet: where to make it work, in one link)
+            if noModel, key(.translateText) != nil { r.fix = T("home.screen_text.translate_set_up"); r.fixKind = "translate_model" }
             conflict([.text, .translateText], into: &r)
         case .recording:
             r.keys = [key(.toggleRecord)].compactMap { $0 }
@@ -698,6 +699,7 @@ final class HomeModel: ObservableObject {
         case "speech": Onboarding.shared.show(step: 2)
         case "model": Dictation.getSpeechModel(from: "home")
         case "choose_model": SpeechPane.showDictationModels()
+        case "translate_model": AppEnvironment.settings?.show(pane: "speech/speech.translate")
         case "download": ModelDownloads.showProgress()
         case "stop_download": ModelDownloads.shared.stop()
         case "quit_other": HotkeySettings.shared.quitOthers()

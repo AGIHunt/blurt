@@ -218,7 +218,7 @@
 "settings.general.features.footer" = "关闭的功能不占用快捷键，也不会出现在菜单和侧栏中。";
 "settings.cards.section.snaps" = "截图";
 "settings.cards.section.drag" = "拖动卡片";
-"settings.cards.history" = "历史保留";
+"settings.cards.history" = "历史保留时间";
 "settings.cards.history.detail" = "拖入或粘贴到其他 App 的卡片在卡片页保留多久。";
 "settings.cards.history.days" = "%d 天";
 "settings.cards.history.forever" = "永久";
@@ -674,7 +674,7 @@
 "settings.screen_text.section.history" = "历史";
 "settings.screen_text.history" = "已保存的取字与翻译";
 "settings.screen_text.history.detail" = "保存在本机。";
-"settings.screen_text.history.keep" = "历史保留";
+"settings.screen_text.history.keep" = "历史保留时间";
 "settings.screen_text.history.forever" = "永久";
 "settings.screen_text.history.summary.off" = "不保存";
 "settings.screen_text.history.clear" = "清空历史…";

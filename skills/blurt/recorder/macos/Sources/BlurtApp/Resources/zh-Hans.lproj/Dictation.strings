@@ -511,7 +511,7 @@
 /* 设置 → 听写的风格、模型、词库摘要；听写页的“词库”标签（MainWindow/DictationWords.swift） */
 "dictation.style.light.detail" = "去掉口头禅和重复的字词，并添加标点。";
 "dictation.style.structured.detail" = "以说话时更正后的内容为准，并将要点整理成列表。";
-"dictation.style.auto.detail" = "内容适合时会分段或整理成列表，用词不变。";
+"dictation.style.auto.detail" = "根据内容分段或整理成列表，用词不变。";
 "dictation.style.by_app" = "按 App 类型";
 "dictation.style.follow" = "默认（%@）";
 "dictation.models.section" = "模型";

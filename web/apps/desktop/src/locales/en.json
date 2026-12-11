@@ -187,7 +187,7 @@
   "dictation_page.empty.title": "No dictations yet",
   "dictation_page.empty.body": "Press {key} to start talking and press it again to stop. Your dictations appear here.",
   "dictation_page.empty.off_title": "History is off",
-  "dictation_page.empty.off_body": "Dictations aren’t saved. To save them, choose how long to keep them in the menu at the top right.",
+  "dictation_page.empty.off_body": "Dictations aren’t saved. To save them, use the menu at the top right.",
   "dictation_page.no_match": "No dictations match “{q}”",
   "dictation_page.no_match.hint": "You can search by text or app name.",
   "dictation_page.today": "Today",
