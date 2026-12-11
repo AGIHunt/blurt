@@ -131,7 +131,7 @@ struct HomeCard: Equatable, Identifiable {
         case .phone: return "laptopcomputer.and.iphone"
         }
     }
-    /// its options: a feature page's Options tab, Recording & Projects in Settings
+    /// its options: a feature page's Settings tab, Recording & Projects in Settings
     var pane: String { SettingsCatalog.pane(of: capability)?.id ?? "general" }
 }
 

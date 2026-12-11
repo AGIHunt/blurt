@@ -52,10 +52,10 @@
     <string name="try_another">选择其他电脑</string>
     <string name="status_accessibility">请在 Mac 的“系统设置”中允许 Blurt 使用辅助功能。</string>
     <string name="status_control">无法控制电脑。请在电脑上打开 Blurt 的“远程控制”页。</string>
-    <string name="status_control_windows">此窗口受 Windows 保护。请在 %1$s 的 Blurt 中前往“远程控制 > 选项”，打开“允许在锁屏和登录界面连接”。</string>
+    <string name="status_control_windows">此窗口受 Windows 保护。请在 %1$s 的 Blurt 中前往“远程控制 > 设置”，打开“允许在锁屏和登录界面连接”。</string>
     <string name="status_screen_permission">请在 Mac 的“系统设置”中允许 Blurt 录制屏幕。</string>
     <string name="status_screen_permission_pc">无法显示屏幕。请在电脑上打开 Blurt 的“远程控制”页。</string>
-    <string name="status_screen_off">若要查看屏幕，请在电脑上打开 Blurt，然后在“远程控制 > 选项”中允许。</string>
+    <string name="status_screen_off">若要查看屏幕，请在电脑上打开 Blurt，然后在“远程控制 > 设置”中允许。</string>
     <string name="status_allow_on">请在 %1$s 上点“允许”。</string>
     <string name="status_check_digits">核对 %1$s 上的数字</string>
     <string name="status_pair_if_same">如果 %1$s 显示 %2$s，请轻点“配对”。</string>
@@ -184,7 +184,7 @@
     <string name="none">无</string>
     <string name="relay_none_footer">若要从其他网络稳定连接，请在电脑上设置自建中转。</string>
     <string name="go_between_footer">免费，不保证可用。无法直连时，请设置自建中转。</string>
-    <string name="relay_footer">可在电脑上 Blurt 的“远程控制 > 选项”中修改。</string>
+    <string name="relay_footer">可在电脑上 Blurt 的“远程控制 > 设置”中修改。</string>
     <string name="remove_computer">移除这台电脑</string>
     <string name="remove_q">移除 %1$s？</string>
     <string name="remove_text">若要再次使用，请重新扫码配对。</string>

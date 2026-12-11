@@ -75,7 +75,9 @@ final class SettingsCatalogTests: XCTestCase {
         }
         // a page of Settings has no second tab; a feature's own tab has what its content holds
         for s in SettingsCatalog.sections where SettingsCatalog.pane(s.pane)?.feature == nil { XCTAssertEqual(s.place.tab, .options, s.id) }
-        XCTAssertEqual(SettingsCatalog.sections.filter { $0.place.tab == .main }.map(\.id), ["dictation.history", "remote.devices"])
+        XCTAssertEqual(SettingsCatalog.sections.filter { $0.place.tab == .main }.map(\.id), ["cards.history_section", "dictation.history", "screentext.history_section", "remote.devices"])
+        XCTAssertEqual(SettingsCatalog.sections.filter { $0.place.tab == .words }.map(\.id), ["dictation.words"])
+        XCTAssertEqual(SettingsCatalog.entry("dictation.learn")?.place, SettingsPlace("dictation", .words))
         XCTAssertEqual(SettingsCatalog.entry("dictation.history_keep")?.place, SettingsPlace("dictation", .main))
         XCTAssertEqual(SettingsCatalog.entry("dictation.keep_audio")?.place, SettingsPlace("dictation", .options))
         XCTAssertEqual(SettingsCatalog.entry("projects.list")?.place, SettingsPlace("recording"))
@@ -164,6 +166,9 @@ final class SettingsCatalogTests: XCTestCase {
                                      ("en", "shutter", "cards.snap_sound", SettingsPlace("cards")),
                                      ("zh-Hans", "听写历史保留时间", "dictation.history_keep", SettingsPlace("dictation", .main)),
                                      ("en", "clear history", "dictation.history_saved", SettingsPlace("dictation", .main)),
+                                     ("zh-Hans", "词库", "dictation.word_list", SettingsPlace("dictation", .words)),
+                                     ("en", "trash", "cards.history", SettingsPlace("cards", .main)),
+                                     ("zh-Hans", "历史保留时间", "screentext.history_keep", SettingsPlace("screentext", .main)),
                                      ("zh-Hans", "添加设备", "remote.devices", SettingsPlace("remote", .main)),
                                      ("en", "relay", "remote.relay.address", SettingsPlace("remote"))] {
             Loc.setting = lang
@@ -295,7 +300,7 @@ final class SettingsCatalogTests: XCTestCase {
             .filter { $0.pathExtension == "swift" }
         files.append(app.appendingPathComponent("App/HotkeySettings.swift"))
         // what is on a feature page's own tab: `.settingAnchor("id", …)` there
-        for f in ["DictationKeep.swift", "PhonePageViews.swift"] { files.append(app.appendingPathComponent("MainWindow/\(f)")) }
+        for f in ["DictationKeep.swift", "HistoryKeep.swift", "DictationWords.swift", "PhonePageViews.swift"] { files.append(app.appendingPathComponent("MainWindow/\(f)")) }
         let anchors = try NSRegularExpression(pattern: #"\.settingAnchor\(([^)]*)\)"#)
         // a setting in a row's menu (SettingMenuToggle / SettingMenuPicker) is rendered there, once, like a row
         let pattern = try NSRegularExpression(pattern: #"\b(SettingRow|SettingToggle|SettingMenuToggle|SettingMenuPicker|SettingsPageButton|SettingsGroup)\(\s*"([a-z0-9_.]+)""#)
@@ -310,7 +315,7 @@ final class SettingsCatalogTests: XCTestCase {
             for m in anchors.matches(in: code, range: NSRange(code.startIndex..., in: code)) {
                 for arg in code[Range(m.range(at: 1), in: code)!].split(separator: ",") where arg.contains("\"") {
                     let id = arg.trimmingCharacters(in: CharacterSet(charactersIn: " \""))
-                    XCTAssertEqual(SettingsCatalog.place(of: id)?.tab, .main, "\(id) is anchored on a page's own tab")
+                    XCTAssertNotEqual(SettingsCatalog.place(of: id)?.tab, .options, "\(id) is anchored on a page's own tab")
                     if SettingsCatalog.section(id) != nil { groups[id, default: 0] += 1 } else { rows[id, default: 0] += 1 }
                 }
             }

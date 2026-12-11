@@ -3,11 +3,17 @@ isolated copy of the app and asks its `layoutcheck` hook (BlurtApp/System/Layout
 lies outside its window, under the traffic lights, on top of another control, or truncated — in English and Chinese, and
 at each resizable window's minimum size. Any problem fails the test, with the screen, window and element named.
 
-The settings' pages and the features' Options tabs are also held to one grid (`settingsgrid`, SettingsKit's SettingsGrid;
+The settings' pages and the features' Settings tabs are also held to one grid (`settingsgrid`, SettingsKit's SettingsGrid;
 system.md §3.4): every box shares
 one left and one right edge, every row's text starts at the box's inset (or at one icon gutter after it), headings, lead
 lines and footnotes start at that same text column, every trailing control, value, size and keycap ends at the box's
 inset on the right, and every pane's first thing starts at the same height.
+
+The features' pages are also compared with each other (`alike_problems`): the name in one place, the tabs to its right on
+the same line, the settings' column equally wide and on the name's edge, in a narrow, a usual and a wide window. And the
+Dictation page is looked at a second time with the Lab on (record.dictation.lab, a developer option: the founder's Mac has
+it), because a screen no test opens is a screen nobody has looked at: with it on, the tabs sat under the name, and
+Dictation's settings hung off the left edge while every other page's were centred (2026-12-11). Each page passed on its own.
 
 Why: the setup assistant shipped with its Back / Done buttons cut off at the bottom of the window (the SwiftUI layout kept
 out of the title bar's safe area, the window was sized without it). Screenshots and reviews missed it; this measures it.
@@ -42,7 +48,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "skills" / "blurt" / "scripts"
 MACOS = ROOT / "skills" / "blurt" / "recorder" / "macos"
 BUNDLE_ID = "dev.blurt.recorder.layouttest"
-# Settings' own pages, then the features' Options tabs (SettingsCatalog.panes): `settings <id>` goes to either
+# Settings' own pages, then the features' Settings tabs (SettingsCatalog.panes): `settings <id>` goes to either
 SETTINGS_PANES = ["general", "speech", "shortcuts", "recording", "agents", "privacy", "storage", "dictation", "cards", "screentext", "remote"]
 ONBOARDING_STEPS = 4
 MAIN_SCOPES = ["home", "dictation", "cards", "screen_text", "phone", "inbox", "progress", "unassigned", "all"]
@@ -83,6 +89,29 @@ def make_world(tmp: Path) -> tuple[Path, Path]:
     env = dict(os.environ, BLURT_HOME=str(home), BLURT_WORKSPACE=str(ws))
     subprocess.run([sys.executable, str(MACOS / "Tests" / "make_fixture.py"), "--items", "120", "--per-session", "20"],
                    env=env, capture_output=True, text=True, timeout=600)
+    # some history, so that the pages that list one show their lists (made up: nobody's words)
+    texts = ["把登录页的按钮改成蓝色，然后再检查一下手机上的显示。", "Please review the pull request before Friday.", "明天下午三点开会，记得带上设计稿。"]
+    now = time.time()
+    iso = lambda t: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
+    (home / "dictation").mkdir(exist_ok=True)
+    (home / "dictation" / "history.jsonl").write_text("".join(json.dumps(
+        {"id": f"d-{i}", "t": iso(now - 18000 * i), "duration": 4.2, "raw": texts[i % 3], "text": texts[i % 3], "polished": texts[i % 3],
+         "fell_back": False, "insert": "paste", "app": "Notes", "bundle": "com.apple.Notes", "model": None, "reason": None, "audio": None},
+        ensure_ascii=False) + "\n" for i in reversed(range(12))), encoding="utf-8")
+    (home / "screen-text").mkdir(exist_ok=True)
+    (home / "screen-text" / "history.jsonl").write_text("".join(json.dumps(
+        {"id": f"s-{i}", "t": iso(now - 9000 * i)[:-1] + ".000Z", "translated": i % 2 == 1, "text": texts[i % 3], "app": "Safari", "bundle": "com.apple.Safari",
+         **({"source": texts[1], "target": "zh-Hans"} if i % 2 else {})}, ensure_ascii=False) + "\n" for i in reversed(range(8))), encoding="utf-8")
+    # cards: three under the notch, two used in other apps
+    shots = ws / "inbox" / "sessions" / "20261101-101500-shots"
+    (shots / "shots").mkdir(parents=True, exist_ok=True)
+    pictures = sorted((ROOT / "tests" / "fixtures" / "screen_text").glob("*.png"))
+    for n in range(1, 6):
+        shutil.copy(pictures[n % len(pictures)], shots / "shots" / f"{n:03d}.png")
+    (shots / "shots.jsonl").write_text("".join(json.dumps(
+        {"n": n, "type": "shot", "file": f"shots/{n:03d}.png", "wall": now - 600 * n, "text": texts[n % 3] if n % 2 else None,
+         **({"taken": now - 300 * n} if n > 3 else {})}, ensure_ascii=False) + "\n" for n in range(1, 6)), encoding="utf-8")
+    (shots / "meta.json").write_text(json.dumps({"mode": "shots", "state": "collecting"}))
     return home, ws
 
 
@@ -95,6 +124,7 @@ class App:
         self.pid: int | None = None
         self.pos = 0
         self.extra_env: dict = {}       # more of the app's environment (test_screen_text_app: its private pasteboard)
+        self.lab = False                # record.dictation.lab, as the world's config has it
         self.child = False              # started by the test itself: it may then read other apps where the terminal may (test_web_field_select)
 
     def start(self) -> None:
@@ -209,7 +239,7 @@ def screens(app: App) -> list[tuple[str, str, list[tuple[str, str]]]]:
     s.append(("settings", "settings search", [("wp6", "settingssearch dictation")]))
     s.append(("settings", "settings search cleared", [("wp6", "settingssearch")]))
     for sc in MAIN_SCOPES:
-        # (a feature's page is left on its Options tab by the settings above: its own tab here)
+        # (a feature's page is left on its Settings tab by the settings above: its own tab here)
         s.append(("main", f"main {sc}", [("wp6", f"main {sc}"), ("wp6", "settingstab main")]))
     # Home with a feature off (one card fewer, the line that says so), and before anything was used (what each does)
     s.append(("main", "main home, one off", [("wp6", "main home"), ("shell", "capability recording off")]))
@@ -335,10 +365,95 @@ def run_lint(app: App, only: set[str] | None = None, verbose: bool = True) -> li
     return list(found.values())
 
 
+FEATURE_PANES = ["dictation", "cards", "screentext", "remote"]
+ALIKE_WIDTHS = [(900, 640), (1180, 760), (1600, 900)]
+
+
+def alike_problems(app: "App") -> list[dict]:
+    """The features' pages against each other: what stands in one place on one page stands there on all of them."""
+    out: list[dict] = []
+
+    def bad(size: str, what: str) -> None:
+        out.append({"screen": "features side by side", "lang": app.lang, "window": "Blurt", "size": size, "kind": "alike", "role": "page",
+                    "label": what, "frame": [], "bounds": ""})
+
+    def header(pane: str, tab: str, size: str) -> dict | None:
+        app.mark()
+        app.post("featureheader")
+        h = app.wait("wp6", cmd="featureheader")["header"]
+        if "title" not in h or "tabs" not in h:
+            bad(size, f"{pane} {tab}: no name or no tabs reported")
+            return None
+        t, s = h["title"], h["tabs"]
+        if s[0] < t[2] or abs((s[1] + s[3]) - (t[1] + t[3])) / 2 > GRID_TOL:
+            bad(size, f"{pane} {tab}: the tabs are not to the right of the name (name {t}, tabs {s})")
+        return h
+
+    for w, h in ALIKE_WIDTHS:
+        size = f"{w}x{h}"
+        app.do("main home")
+        app.do(f"mainsize {w} {h}", settle=1.5)
+        seen: dict[str, dict[str, float]] = {}
+        for pane in FEATURE_PANES:
+            app.do(f"settings {pane}", settle=1.5)
+            hd = header(pane, "settings", size)
+            app.mark()
+            app.post("settingsgrid")
+            g = app.wait("wp6", cmd="settingsgrid")
+            boxes = [m for m in g.get("marks") or [] if m["kind"] == "box"]
+            if hd and boxes:
+                left = g["origin_x"] + min(b["x"] for b in boxes) + GRID_INSET
+                seen[pane] = {"name's left": hd["title"][0], "name's top": hd["title"][1], "rows' left": left,
+                              "rows' width": max(b["max_x"] for b in boxes) - min(b["x"] for b in boxes)}
+                if abs(left - hd["title"][0]) > GRID_TOL:
+                    bad(size, f"{pane} settings: the rows start at {left:.1f}, the name at {hd['title'][0]:.1f}")
+            app.do("settingstab main", settle=1.2)
+            own = header(pane, "own tab", size)
+            if pane != "dictation" and own and hd and abs(own["title"][0] - hd["title"][0]) > GRID_TOL:
+                bad(size, f"{pane}: the name moves between its tabs ({own['title'][0]:.1f}, {hd['title'][0]:.1f})")
+        for what in ("name's left", "name's top", "rows' left", "rows' width"):
+            vals = {p: round(v[what], 1) for p, v in seen.items()}
+            if vals and max(vals.values()) - min(vals.values()) > GRID_TOL:
+                bad(size, f"the pages differ in the {what}: {vals}")
+    # Dictation's other tabs: their line is over the list, in one place in all of them
+    for tab in ["words"] + (["lab"] if app.lab else []):
+        app.do(f"dictation history tab {tab}", "shell", settle=1.5)
+        header("dictation", tab, "")
+    app.do("main home")
+    return out
+
+
 def describe(p: dict) -> str:
     extra = f" over {p['other']}" if p.get("other") else ""
     return (f"[{p['lang']}] {p['screen']} / {p['window']} {p['size']}: {p['kind']} {p['role']} \"{p['label']}\"{extra} "
             f"frame={p['frame']} bounds={p['bounds']}")
+
+
+def lint_lab(app: Path, home: Path, ws: Path, lang: str, log: Path) -> list[dict]:
+    """The Dictation page with the Lab on: each of its tabs, and beside the other pages."""
+    cfg = json.loads((home / "config.json").read_text())
+    on = json.loads(json.dumps(cfg))
+    on.setdefault("record", {}).setdefault("dictation", {})["lab"] = True
+    (home / "config.json").write_text(json.dumps(on))
+    a = App(app, home, ws, lang, log)
+    a.lab = True
+    found: dict[tuple, dict] = {}
+    try:
+        a.start()
+        time.sleep(2)
+        a.do("main dictation")
+        for tab in ("history", "words", "options", "lab"):
+            a.do(f"dictation history tab {tab}", "shell", settle=1.5)
+            for v in ("", "min", "restore"):
+                for w in a.layoutcheck(v):
+                    for p in w["problems"]:
+                        found.setdefault((w["title"], p["kind"], p["role"], p["label"], v == "min"),
+                                         {"screen": f"dictation {tab}, Lab on" + (" at minimum size" if v == "min" else ""), "lang": lang,
+                                          "window": w["title"], "size": w["size"], **p})
+        return list(found.values()) + [{**p, "screen": p["screen"] + ", Lab on"} for p in alike_problems(a)]
+    finally:
+        a.stop()
+        (home / "config.json").write_text(json.dumps(cfg))
 
 
 def lint(app_path: Path | None, langs: list[str], only: set[str] | None, keep: bool = False) -> list[dict]:
@@ -354,8 +469,13 @@ def lint(app_path: Path | None, langs: list[str], only: set[str] | None, keep: b
                 a.start()
                 time.sleep(2)
                 problems += run_lint(a, only)
+                if not only or "settings" in only:
+                    problems += alike_problems(a)
             finally:
                 a.stop()
+            if only and "settings" not in only:
+                continue
+            problems += lint_lab(app_copy, home, ws, lang, tmp / f"app-{lang}-lab.log")
         return problems
     finally:
         if not keep:

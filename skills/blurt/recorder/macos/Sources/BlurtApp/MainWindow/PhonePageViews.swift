@@ -49,7 +49,7 @@ struct PhonePageView: View {
                 }
             }
         }
-        // a pairing code goes with the devices: nobody is at it on the Options tab
+        // a pairing code goes with the devices: nobody is at it on the Settings tab
         .onReceive(FeatureTab.remote.$tab) { t in if t == .options, m.adding { m.setAdding(false) } }
         .phoneRemoveAlert($removing)
         .onReceive(NotificationCenter.default.publisher(for: RemoteConnectionLog.changed)) { _ in log = RemoteConnectionLog.all() }
@@ -335,7 +335,7 @@ enum PhoneText {
     }
 }
 
-// MARK: - pieces Remote Control → Options shows too
+// MARK: - pieces Remote Control → Settings shows too
 
 /// The pairing code: the QR on its white plate with when it renews under it, what to do beside it, what went wrong opening the
 /// port, Copy Link for a phone or computer that isn’t beside this one, and a quiet ✕ in the corner (Esc). The card is as wide as what it holds.
@@ -562,7 +562,7 @@ struct QRImage: View {
 /// rows show only while open (Settings' Advanced).
 struct PhoneSection<Content: View, Accessory: View>: View {
     var title: String
-    /// the page's first section, level with the first heading of its Options tab
+    /// the page's first section, level with the first heading of its Settings tab
     var first = false
     var disclosure: Binding<Bool>?
     var content: Content

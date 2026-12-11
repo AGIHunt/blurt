@@ -44,7 +44,7 @@ Fn down ──▶ DictationTrigger ── arm ──▶ the mic opens now (MicEn
 | History file | `BlurtCore/DictationHistory.swift`, `scripts/dictation.py` (list / prune / turn into item) |
 | Polish model (Light) + the structuring pass (Structured) + guard + repair + eval | `scripts/polish.py` (`Engine.polish`, `Engine.structure`, `guard`, `repair`), `scripts/polish_models.json`, `tests/fixtures/polish_eval.jsonl` (Light references + `structured` expectations), `tests/fixtures/polish_overdelete.jsonl`, `tests/test_polish.py` |
 | Dictation Lab (record, stages, compare, mark up, cases, scripts, regression) | §Lab: `MainWindow/DictationLab.swift`, `DictationLabViews.swift`; pure: `BlurtCore/DictationLab.swift` (`DictationLabTests`); `scripts/dictation_lab.py`, `scripts/lab_packs/`, `tests/test_dictation_lab.py`, `tests/fixtures/lab_metrics.jsonl` |
-| UI | island ears (`Island/Ears.swift`), the Dictation page's Options tab (2026-12-11, before that Settings → Dictation; below, "Settings → Dictation" means it: `Settings/DictationPane.swift`: the essentials on one short page), dictation's models in Settings → Speech (`Settings/DictationModels.swift`), the main window's Dictation page (`MainWindow/DictationPage.swift`: a sidebar place; the menu-bar menu, `⌥⌘D` and the palette open it; tabs History / Words (`DictationWords.swift`) / Lab) |
+| UI | island ears (`Island/Ears.swift`), the Dictation page's Settings tab (2026-12-11, before that Settings → Dictation; below, "Settings → Dictation" means it: `Settings/DictationPane.swift`: the essentials on one short page), dictation's models in Settings → Speech (`Settings/DictationModels.swift`), the main window's Dictation page (`MainWindow/DictationPage.swift`: a sidebar place; the menu-bar menu, `⌥⌘D` and the palette open it; tabs History / Words (`DictationWords.swift`) / Lab) |
 
 ## Trigger
 
@@ -1807,7 +1807,7 @@ default in every app but a terminal since 2026-12-11** (§Auto); Light, the defa
   style as `styles.default`, Light unset). Folded under *By kind of app* (not shown while polish is off): one picker per
   category (*Default (…)* or a style), *Offer a list when a take sounds like one*,
   *Suggest an app's style from how I switch*, the polish time limit and the keys.
-- **Style by app** (2026-12-11; `BlurtCore/DictationStyleApps`, `Settings/DictationAppStyles.swift`): the apps' own styles
+- **By app** (2026-12-11, *Style by app* until 12-12, now the last rows of Style; `BlurtCore/DictationStyleApps`, `Settings/DictationAppStyles.swift`): the apps' own styles
   came out of that folded row, where nobody found them, into a group of their own. It lists the apps the user really
   dictates into (the history's, most takes first, the five most used), then every other app with a style of its own,
   each with its icon and a pop-up: *Default (Light)* in secondary — the style it gets from its category or the default —
@@ -1887,7 +1887,7 @@ rounds, warm models (M5 Max). Key-up → paste (`total_ms`):
 Long takes came out as one block: of 234 takes of 100 characters and more typed in Light, 3 had a line break, and in 1522
 takes ⇧ changed the style 3 times — nobody switches by hand. A reviewer's long test prompt scored lower for the same reason. So
 the model decides from the content, with no length threshold, in every app; a chat gets lines at most, a terminal stays
-one line, and any app can be set otherwise (*Style by app*).
+one line, and any app can be set otherwise (*By app*).
 
 - **In the cloud** one request does it all (`polish_cloud.auto_messages`: Light's job, the layout, what was taken back;
   `structure` with `layout: "auto"`). Blind, 28 texts (20 of the founder's long takes, two of the reviewer's prompts, six
@@ -2849,7 +2849,7 @@ never touched.
 | `style_asked` | the suggestions already asked (`BUNDLE\|STYLE`), whatever the answer |
 | `style_hint_shown` | how often ⇧ → Structured was explained on the island (`DictationStyleToggleHint`: twice, then the ear's list mark alone) |
 
-The apps' styles are *Style by app* on the page, the categories' *By kind of app* (§Styles); both are `styles`.
+The apps' styles are *By app* on the page, the categories' *By kind of app* (§Styles); both are `styles`.
 
 App state (not settings): `app.dictation_play_speed` (`1.5`; unset = 1×: the history's player), `app.dictation_tips` (`{"takes", "send", "list", "reformat"}`: the first takes' tips shown,
 §Takes in flight), `app.dictation_notices` (the day each once-a-day notice was last said).

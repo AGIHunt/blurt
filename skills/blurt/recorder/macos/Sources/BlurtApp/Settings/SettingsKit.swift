@@ -175,7 +175,7 @@ extension View {
 }
 
 /// A page of settings: its title (and an optional lead line under it), then its groups, scrolling — on Settings, or in
-/// a feature page's Options tab, which has the title (`settingsLayout`, FeaturePage.swift). It scrolls to the row or the
+/// a feature page's Settings tab, which has the title (`settingsLayout`, FeaturePage.swift). It scrolls to the row or the
 /// section a search, a link or `show(pane: "speech/dictation")` asked for and flashes it (SettingsFlash.request).
 struct SettingsPage<Content: View>: View {
     let pane: SettingsPane
@@ -222,14 +222,18 @@ struct SettingsPage<Content: View>: View {
                         // every row button outlined, as the pop-ups (a button that sets its own style keeps it)
                         .buttonStyle(SettingsOutlinedButtonStyle())
                 }
-                .padding(.leading, layout.leading).padding(.trailing, layout.trailing)
+                .padding(.leading, layout.leading).padding(.trailing, layout.leading)
                 .padding(.top, SettingsMetrics.pageTop).padding(.bottom, 24)
                 // (held to the top: a row that takes another height than it first asked for never moves the page's start)
                 .frame(maxWidth: layout.width, alignment: .topLeading)
-                .frame(maxWidth: .infinity, alignment: layout == .leading ? .topLeading : .top)
+                .frame(maxWidth: .infinity, alignment: .top)
                 .coordinateSpace(name: SettingsGrid.space)
                 // (a preference doesn't come out of a ScrollView: the height is watched in place)
-                .background(GeometryReader { g in Color.clear.onChange(of: g.size.height) { _ in keep(proxy) } })
+                .background(GeometryReader { g in
+                    Color.clear.onChange(of: g.size.height) { _ in keep(proxy) }
+                        .onAppear { SettingsGrid.origin[pane.rawValue] = g.frame(in: .global).minX }
+                        .onChange(of: g.frame(in: .global).minX) { SettingsGrid.origin[pane.rawValue] = $0 }
+                })
             }
             .onAppear { go(proxy) }
             .onReceive(flash.$request) { _ in go(proxy) }
@@ -337,6 +341,8 @@ final class SettingsGrid {
     struct Mark { var kind: Kind; var frame: CGRect; var label: String }
     /// pane → probe id → its last frame
     static var marks: [String: [UUID: Mark]] = [:]
+    /// pane → its column's left edge in the window, to compare the pages with each other
+    static var origin: [String: CGFloat] = [:]
     static func note(_ pane: String, _ id: UUID, _ m: Mark?) {
         guard on else { return }
         marks[pane, default: [:]][id] = m

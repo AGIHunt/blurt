@@ -1,4 +1,4 @@
-// A feature's own options, the last tab of its page (2026-12-11; before, a pane of Settings): the pane under the page's
+// A feature's own settings, the last tab of its page (2026-12-11; before, a pane of Settings): the pane under the page's
 // head, with the rows, the words and the search entries it always had (catalog.ts PANES `page`).
 import type { AppStatus } from '../api';
 import type { FeaturePage } from '../settings/catalog';
@@ -26,7 +26,7 @@ export function FeatureOptions({ page, status: given, onTab, onToast }: {
         // the head is there from the first frame: the tabs don't blink while the settings are read
         <div className="st-page"><div className="st-col">{head}</div></div>
       ) : page === 'dictation' ? (
-        <DictationPane cfg={cfg} save={save} goModels={() => openSettings('speech/speech.dictation')} goTranslate={() => openSettings('speech/speech.translate')} goWords={() => onTab('words')} keyOf={keyOf} portalKey={portalKey} />
+        <DictationPane cfg={cfg} save={save} goModels={() => openSettings('speech/speech.dictation')} goTranslate={() => openSettings('speech/speech.translate')} keyOf={keyOf} portalKey={portalKey} />
       ) : page === 'cards' ? (
         <CardsPane cfg={cfg} save={save} win={win} />
       ) : (

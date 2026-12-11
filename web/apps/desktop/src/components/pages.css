@@ -469,6 +469,11 @@
   width: 100%;
   padding-left: 30px;
 }
+/* the line over a page's list: on the page's own edges (DictationView's `.dict-bar` is inset in its column) */
+.dict-bar.sx-bar {
+  margin-top: 10px;
+  padding: 0;
+}
 .cd-sections {
   outline: none;
 }

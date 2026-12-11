@@ -5,7 +5,7 @@
 // entries and every link goes by the same list (`target`), so what search finds is where the page shows it.
 //
 // Where a setting is (2026-12-11): what is global is on the Settings page, in its navigation column; a feature's own
-// options are on that feature's page, in its Options tab (`page`). A row on another of its page's tabs: ROW_TAB.
+// settings are on that feature's page, in its Settings tab (`page`; id `options`). A row on another of its page's tabs: ROW_TAB.
 //
 // Search (the Mac's rule, unchanged): every word of the query has to appear in an entry's title, description,
 // keywords or section — in the UI language or the other one — scored title first; plain substring matching. Results
@@ -63,15 +63,20 @@ export const SETTINGS_PANES = PANES.filter((p) => !p.page);
 /** A row's pane is its id's first word, but for the panes that became part of another. */
 const PANE_OF: Record<string, PaneId> = { projects: 'recording' };
 
-/** Each feature page's tabs, in order: the first is what the page is for, the last its options. */
+/** Each feature page's tabs, in order: the first is what the page is for, the last its settings. */
 export const TABS: Record<FeaturePage, { id: string; title: Key }[]> = {
   dictation: [{ id: 'history', title: 'page.tab.history' }, { id: 'words', title: 'page.tab.words' }, { id: 'options', title: 'page.tab.options' }],
   cards: [{ id: 'all', title: 'page.tab.all' }, { id: 'options', title: 'page.tab.options' }],
   screen_text: [{ id: 'history', title: 'page.tab.history' }, { id: 'options', title: 'page.tab.options' }],
   phone: [{ id: 'devices', title: 'page.tab.devices' }, { id: 'options', title: 'page.tab.options' }],
 };
-/** A feature's rows that aren't in its Options tab, and the tab that has them. */
-export const ROW_TAB: Record<string, string> = { 'dictation.history_saved': 'history', 'phone.devices': 'devices', 'phone.computers': 'devices' };
+/** A feature's rows that aren't in its Settings tab, and the tab that has them: how long a history is kept is said over
+ *  the history, the words' two switches are in the Words tab's menu. */
+export const ROW_TAB: Record<string, string> = {
+  'dictation.history_saved': 'history', 'screentext.history_keep': 'history',
+  'dictation.word_list': 'words', 'dictation.context': 'words', 'dictation.learn': 'words',
+  'phone.devices': 'devices', 'phone.computers': 'devices',
+};
 
 /** Old links (blurt://settings/<pane>, a remembered last pane) and where they land now. */
 export const MOVED: Record<string, string> = {
@@ -137,14 +142,13 @@ export const SECTIONS: Record<string, Key> = {
   'projects.list': 'main.sidebar.projects',
   'projects.capture': 'settings.projects.capture_heading',
   'dictation.main': 'dictation.settings.section',
+  'dictation.voice': 'dictation.voice.section',
   'dictation.text': 'dictation.text.section',
-  'dictation.apps': 'dictation.style.apps.section',
   'dictation.saved': 'dictation.saved.section',
   'dictation.translation': 'dictation.translate.section',
   'dictation.data': 'dictation.data.section',
   'screentext.copy': 'settings.screen_text.section.copy',
   'screentext.translation': 'settings.screen_text.section.translate',
-  'screentext.history_section': 'settings.screen_text.section.history',
   'speech.services': 'models.section.services',
   'speech.jobs': 'speech.section.jobs',
   'speech.models': 'speech.section.models',
@@ -218,21 +222,22 @@ export const ENTRIES: Entry[] = (() => {
     row('dictation.cancel_key', 'dictation.main', 'dictation.settings.cancel_key', { detail: 'dictation.settings.cancel_key.detail' }),
     row('dictation.double_tap', 'dictation.main', 'dictation.settings.double_tap', { detail: 'dictation.settings.double_tap.detail' }),
     row('dictation.modifier_tap', 'dictation.main', 'dictation.settings.modifier_tap', { detail: 'dictation.settings.modifier_tap.detail' }),
-    row('dictation.mic', 'dictation.main', 'dictation.mic.section'),
-    row('dictation.only_my_voice', 'dictation.main', 'dictation.only_my_voice', { detail: 'dictation.only_my_voice.detail' }),
-    row('dictation.sounds', 'dictation.main', 'dictation.sounds'),
-    row('dictation.stop_sound', 'dictation.main', 'dictation.stop_sound'),
+    row('dictation.mic', 'dictation.voice', 'dictation.mic.section'),
+    row('dictation.only_my_voice', 'dictation.voice', 'dictation.only_my_voice', { detail: 'dictation.only_my_voice.detail' }),
+    row('dictation.sounds', 'dictation.voice', 'dictation.sounds'),
+    row('dictation.stop_sound', 'dictation.voice', 'dictation.stop_sound'),
     row('dictation.default_style', 'dictation.text', 'dictation.style.default'),
     row('dictation.by_app', 'dictation.text', 'dictation.style.by_app', { detail: 'dictation.style.by_app.detail' }),
     ...['chat', 'code', 'mail', 'notes', 'other'].map((c) => row(`dictation.cat.${c}`, 'dictation.text', `dictation.style.cat.${c}`, { detail: `dictation.style.cat.${c}.detail` })),
     row('dictation.suggest_lists', 'dictation.text', 'dictation.style.suggest'),
     row('dictation.learn_styles', 'dictation.text', 'dictation.style.learn_toggle', { detail: 'dictation.style.learn_toggle.detail' }),
     row('dictation.polish_timeout', 'dictation.text', 'dictation.polish.timeout'),
-    row('dictation.word_list', 'dictation.text', 'dictation.vocab.summary.title', { detail: 'dictation.vocab.summary.detail' }),
-    row('dictation.context', 'dictation.text', 'dictation.vocab.context', { detail: 'dictation.vocab.context.detail' }),
-    row('dictation.learn', 'dictation.text', 'dictation.vocab.learn', { detail: 'dictation.vocab.learn.detail' }),
-    // the apps dictated into, each with its style; an address, a mailbox … under a name: the user's own rows
-    whole('dictation.apps'),
+    // the Words tab: reading the context and learning are in the ⋯ beside the user's own words
+    row('dictation.word_list', null, 'dictation.vocab.summary.title', { detail: 'dictation.vocab.summary.detail' }),
+    row('dictation.context', null, 'dictation.vocab.context', { detail: 'dictation.vocab.context.detail' }),
+    row('dictation.learn', null, 'dictation.vocab.learn', { detail: 'dictation.vocab.learn.detail' }),
+    // the apps dictated into, each with its style, under this row; an address, a mailbox … under a name: the user's own rows
+    row('dictation.apps', 'dictation.text', 'dictation.style.apps.section', { detail: 'dictation.style.apps.detail' }),
     whole('dictation.saved'),
     row('dictation.translate', 'dictation.translation', 'dictation.translate.settings.title', { detail: 'dictation.translate.settings.detail' }),
     row('dictation.translate_model', 'dictation.translation', 'models.uses.translate'),
@@ -245,8 +250,8 @@ export const ENTRIES: Entry[] = (() => {
     row('screentext.refine', 'screentext.copy', 'settings.general.screen_text', { detail: 'settings.general.screen_text.detail.off', more: 'settings.general.screen_text.hint' }),
     row('screentext.translate', 'screentext.translation', 'settings.screen_text.translate'),
     row('screentext.translate_model', 'screentext.translation', 'models.uses.translate'),
-    // how long the history keeps what was read (record.screen_text.history_days), what is kept, Clear History…
-    row('screentext.history_keep', 'screentext.history_section', 'settings.screen_text.history.keep'),
+    // over the page's history: how long it keeps what was read (record.screen_text.history_days), Clear History…
+    row('screentext.history_keep', null, 'settings.screen_text.history.keep'),
     // Models
     whole('speech.services', 'models.services.detail'),
     row('speech.batch', 'speech.jobs', 'speech.purpose.batch', { detail: 'speech.purpose.batch.detail' }),

@@ -1,4 +1,4 @@
-// Dictation → Options → Saved info (常用信息): an address, a mailbox, a number kept under a name and typed when the name is
+// Dictation → Settings → Saved info (常用信息): an address, a mailbox, a number kept under a name and typed when the name is
 // said. One row each (the name, its content under it); Add… and Edit… are one small sheet. What is matched and where
 // the content goes in: BlurtCore's DictationSavedInfo (docs/design/dictation.md §Saved info).
 import SwiftUI

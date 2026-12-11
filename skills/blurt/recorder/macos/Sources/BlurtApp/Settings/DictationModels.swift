@@ -5,7 +5,7 @@
 // to run on (`dictationReady`: the dictation key waits on it), the choice, the recommended pair with its total size, and
 // their names (the Dictation page's history shows names, not ids). Settings → Speech picks them in its "Dictation" and
 // "Dictation polish" rows (automatic while Choose automatically is on and nothing is pinned), offers the recommended
-// pair in its one recommendation, and lists them in the model library sheet; Dictation → Options shows the current
+// pair in its one recommendation, and lists them in the model library sheet; Dictation → Settings shows the current
 // choice with a link there (show(pane: "speech/dictation")). Sizes come from the catalogues' size_mb, formatted by
 // `modelSize`. Strings: Resources/*.lproj/Speech.strings.
 import AppKit
@@ -262,7 +262,7 @@ final class DictationModels: ObservableObject {
         if !jobs.isEmpty { dl.download(jobs, via: "settings") }
     }
 
-    // MARK: what dictation still needs (Dictation → Options's Models row: one Download for all of it)
+    // MARK: what dictation still needs (Dictation → Settings's Models row: one Download for all of it)
 
     /// The models dictation can't run without yet, as the download manager's jobs: the recogniser
     /// (`dictationJob`: the configured or recommended one, or only the VAD) and — when a style polishes — the polish

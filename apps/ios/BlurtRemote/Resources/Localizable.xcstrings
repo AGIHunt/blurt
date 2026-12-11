@@ -2537,13 +2537,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "可在 Mac 上 Blurt 的“远程控制 > 选项”中修改。"
+            "value" : "可在 Mac 上 Blurt 的“远程控制 > 设置”中修改。"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To change it, open Blurt on the Mac and go to Remote Control > Options."
+            "value" : "To change it, open Blurt on the Mac and go to Remote Control > Settings."
           }
         }
       }
@@ -2553,13 +2553,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "可在电脑上 Blurt 的“远程控制 > 选项”中修改。"
+            "value" : "可在电脑上 Blurt 的“远程控制 > 设置”中修改。"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To change it, open Blurt on the computer and go to Remote Control > Options."
+            "value" : "To change it, open Blurt on the computer and go to Remote Control > Settings."
           }
         }
       }
@@ -2615,13 +2615,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "若要查看屏幕，请在 %@ 上打开 Blurt，然后在“远程控制 > 选项”中允许。"
+            "value" : "若要查看屏幕，请在 %@ 上打开 Blurt，然后在“远程控制 > 设置”中允许。"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To see the screen, open Blurt on %@ and allow it in Remote Control > Options."
+            "value" : "To see the screen, open Blurt on %@ and allow it in Remote Control > Settings."
           }
         }
       }
@@ -2631,13 +2631,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "若要查看屏幕，请在 Mac 上打开 Blurt，然后在“远程控制 > 选项”中允许。"
+            "value" : "若要查看屏幕，请在 Mac 上打开 Blurt，然后在“远程控制 > 设置”中允许。"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To see the screen, open Blurt on your Mac and allow it in Remote Control > Options."
+            "value" : "To see the screen, open Blurt on your Mac and allow it in Remote Control > Settings."
           }
         }
       }
@@ -3008,18 +3008,18 @@
         }
       }
     },
-    "Windows protects this window. In Blurt on %@, go to Remote Control > Options and turn on “Allow at the lock and login screens”." : {
+    "Windows protects this window. In Blurt on %@, go to Remote Control > Settings and turn on “Allow at the lock and login screens”." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此窗口受 Windows 保护。请在 %@ 的 Blurt 中前往“远程控制 > 选项”，打开“允许在锁屏和登录界面连接”。"
+            "value" : "此窗口受 Windows 保护。请在 %@ 的 Blurt 中前往“远程控制 > 设置”，打开“允许在锁屏和登录界面连接”。"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Windows protects this window. In Blurt on %@, go to Remote Control > Options and turn on “Allow at the lock and login screens”."
+            "value" : "Windows protects this window. In Blurt on %@, go to Remote Control > Settings and turn on “Allow at the lock and login screens”."
           }
         }
       }

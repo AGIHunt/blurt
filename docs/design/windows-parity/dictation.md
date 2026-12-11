@@ -29,7 +29,7 @@
 | `dictation/sections.rs` | DictationStream.Section | 很长的一段边说边分批送去润色 |
 | `dictation/layout.rs` | DictationStyleVariant | 终端一行、编辑器留换行、聊天去空行 |
 | `dictation/saved.rs` | DictationSavedInfo | 常用信息：找名称、填内容、外发前遮住 |
-| `web/…/appstyles.ts` | DictationStyleApps、DictationStyleChoice | 各 App 的风格：列哪些、怎么存 |
+| `web/…/appstyles.ts` | DictationStyleApps、DictationStyleChoice | 单个 App 的风格：列哪些、怎么存 |
 | `web/…/playback.ts` | DictationPlayback | 历史里的播放器 |
 
 两边同一条规则用同一份用例：`tests/fixtures/dictation_{hurry,saved,layout,style_apps,playback}.json`，Swift、Rust、TypeScript 都读它。
@@ -239,7 +239,7 @@ dogfood 的发现在 `promo/cases/dogfood-win-2026-11-02/dictation/`（修复前
   把它的录音换成循环的那段，点「撤销」重听，再马上双击——字打进去了（139 字），没有发送（`sent=0`），岛上出这一行。
 - 用麦克风回放那段录音（5 种停的时机）在 app 里没有循环：切片和前后的静音和原来那一段不完全一样，循环对这些很敏感。
 
-还没做的：识别服务挂起时 ping 不检查卡死（要等 45 s，P3）。设置 → 听写 里通往「词库」的「管理…」归设置页。
+还没做的：识别服务挂起时 ping 不检查卡死（要等 45 s，P3）。「参考光标附近的文字」和「从我的改正中学习」在词库标签的 ⋯ 里（2026-12-12）。
 
 
 ## 视觉门 r1（11-03）：听写页、词库
@@ -289,7 +289,7 @@ dogfood 的发现在 `promo/cases/dogfood-win-2026-11-02/dictation/`（修复前
 | **更多按键** | 右 Ctrl：和别的键或鼠标一起按就是快捷键（鼠标只在它按着时监听）；组合键和功能键用系统注册的快捷键（`hotkeys.rs` 的 `dictation_key`），按下和松开都报，前台 App 收不到；和其他快捷键互查、可互换。取消键任意。没有右 Win：单独按会打开开始菜单 | Windows 对齐 |
 | | **Linux**：直接读键盘（evdev）时有右 Ctrl 和自定义取消键，没有组合键作听写键，因为它拦不住按键；走 GNOME 快捷键（portal）时键在 GNOME 里改，没有取消键 | 做不到 |
 | **历史播放录音** | `DictationPlayer.tsx`：播放 / 暂停、拖动、1× / 1.5×、空格；Blurt 开麦或录屏时暂停（`mic://use`、`capture://status`）。WebKitGTK 放不了应用自己的地址，就把文件读进来放（`dictation_audio`） | 对齐 |
-| **各 App 的风格**，详情里也能改 | `AppStyles.tsx`；App 按程序名。「添加 App…」选 .exe（Linux 从 /usr/bin 选） | 对齐 |
+| **单个 App 的风格**，详情里也能改 | `AppStyles.tsx`；App 按程序名。「添加 App…」选 .exe（Linux 从 /usr/bin 选） | 对齐 |
 
 **润色服务一次只答一个请求的问题。** 没有本机模型时，`polish.py serve` 只是等云端回话，却占着唯一的循环：长听写的一批还没回来，结尾就得排队；
 应用的 ping 也没人答，等网络又不耗 CPU，于是被当成「卡死」结束掉（`server.rs` 的 `health`、`hung`）。现在没有本机模型时，这类请求各用一个线程

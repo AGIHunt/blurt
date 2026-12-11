@@ -7,7 +7,7 @@
 //               matches show how many; the others are dimmed (with no match anywhere, none are).
 //   Page        the settings (SwiftUI, SettingsKit's SettingsPage), or the search results (SettingsSearch.swift). Each
 //               page is kept once made, so switching back doesn't reload it.
-//   Features    a feature's options are not here but on its own page, in its Options tab (FeaturePage.swift). The search
+//   Features    a feature's options are not here but on its own page, in its Settings tab (FeaturePage.swift). The search
 //               finds them too, says where they are and goes there.
 //   Off         a capability that is turned off has no page: the navigation, the search and the Shortcuts page's rows
 //               follow SettingsCatalog.paneShown / rowShown, and are rebuilt when a switch flips (SettingsFeatures). The
@@ -23,7 +23,7 @@ import SwiftUI
 import BlurtCore
 
 enum SettingsPane: String, CaseIterable {
-    // SettingsCatalog.panes: the features' (their pages' Options tab), then Settings' own
+    // SettingsCatalog.panes: the features' (their pages' Settings tab), then Settings' own
     case dictation, cards, screenText = "screentext", remote
     case general, speech, shortcuts, recording, agents, privacy, storage
 
@@ -61,11 +61,11 @@ enum SettingsPane: String, CaseIterable {
 }
 
 extension SettingsPlace {
-    /// Where it is, as the search says it: "Shortcuts", "Dictation > Options", "Dictation > History".
+    /// Where it is, as the search says it: "Shortcuts", "Dictation > Settings", "Dictation > History".
     @MainActor var title: String {
         guard let p = SettingsPane(rawValue: pane) else { return pane }
         guard p.scope != .settings else { return p.title }
-        return T("settings.place", p.title, tab == .options ? T("feature.tab.options") : FeatureTabs.main(p))
+        return T("settings.place", p.title, FeatureTabs.title(p, tab))
     }
 }
 
@@ -154,7 +154,7 @@ final class SettingsController: NSObject, SettingsHosting {
 
     @MainActor var page: SettingsScreen { MainWindowController.shared.fullPage(.settings) as! SettingsScreen }
 
-    /// The settings on show: a page of Settings, or a feature page's Options tab; nil when the window shows neither.
+    /// The settings on show: a page of Settings, or a feature page's Settings tab; nil when the window shows neither.
     @MainActor var shownPane: SettingsPane? {
         let w = MainWindowController.shared
         guard w.window?.isVisible == true else { return nil }

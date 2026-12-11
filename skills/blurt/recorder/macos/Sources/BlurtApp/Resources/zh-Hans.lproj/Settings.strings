@@ -211,11 +211,12 @@
    （settings.kw.pane.<pane>）的搜索关键词：逗号分隔，两种语言都会匹配（SettingsCatalog）。 */
 "settings.window.title" = "设置";
 "settings.kit.recording" = "录屏与项目";
-/* 一项设置在哪个功能的页面上：“听写 > 选项” */
+/* 一项设置在哪个功能的页面上：“听写 > 设置” */
 "settings.place" = "%1$@ > %2$@";
 /* 设置按功能排（v1.0.23）：“通用”里的五个开关，“卡片”“录屏与事项”两页，“快捷键”里录屏专用键的说明 */
 "settings.general.features" = "功能";
 "settings.general.features.footer" = "关闭的功能不占用快捷键，也不会出现在菜单和侧栏中。";
+"settings.general.features.open" = "设置…";
 "settings.cards.section.snaps" = "截图";
 "settings.cards.section.drag" = "拖动卡片";
 "settings.cards.history" = "历史保留时间";
@@ -243,7 +244,7 @@
 "settings.search.count.one" = "“%@”的 1 条结果";
 "settings.search.count" = "“%2$@”的 %1$ld 条结果";
 "settings.search.open_pane" = "打开“%@”设置";
-"settings.search.open_options" = "打开“%@”选项";
+"settings.search.open_options" = "打开“%@”设置";
 "settings.search.more" = "再显示 %ld 项";
 "settings.search.fewer" = "收起";
 "settings.search.hint.choose" = "选择";

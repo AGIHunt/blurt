@@ -73,7 +73,7 @@
 "capture.keys.bad_key" = "That key can’t be used";
 "capture.keys.change_it" = " · change it in Settings > Shortcuts";
 "capture.keys.control" = "⌃ Control";
-"capture.keys.dictation_change" = "Change in Dictation > Options…";
+"capture.keys.dictation_change" = "Change in Dictation > Settings…";
 "capture.keys.duplicate" = "Same as “%@” — not active";
 "capture.keys.failed" = "Can’t use this shortcut. Another app may be using it.";
 "capture.keys.fn" = "fn";
@@ -403,7 +403,7 @@
 "capture.text.read_failed" = "Couldn’t read the text. Try again";
 "capture.text.failed" = "Couldn’t read the screen";
 "capture.action.translate" = "Translate text from screen";
-"capture.action.translate.detail" = "Choose the language in Text & Translation > Options.";
+"capture.action.translate.detail" = "Choose the language in Text & Translation > Settings.";
 "capture.menu.translate" = "Translate Text from Screen";
 "capture.text.typed" = "Pasted";
 "capture.text.translating" = "Translating…";

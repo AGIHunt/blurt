@@ -81,7 +81,8 @@
 
 /* Settings → Dictation */
 "dictation.settings.tab" = "Dictation";
-"dictation.settings.section" = "Dictation";
+"dictation.settings.section" = "Keys";
+"dictation.voice.section" = "Sound";
 "dictation.settings.key" = "Shortcut";
 "dictation.settings.key.custom" = "Custom…";
 "dictation.settings.mode" = "Start and stop";
@@ -113,6 +114,7 @@
 "dictation.history.keep" = "Keep dictation history for";
 /* the menu over the history, at its right: "Keep for 30 days" */
 "dictation.history.kept" = "Keep for %@";
+"dictation.history.kept_forever" = "Keep forever";
 "dictation.history.days" = "%ld days";
 "dictation.history.keep_audio" = "Keep the audio";
 "dictation.history.keep_audio.detail" = "Recordings and the text near the cursor are deleted with the history. When this is off, they aren’t kept.";
@@ -462,7 +464,7 @@
 "dictation.style.learn.verbatim" = "Always use Verbatim in %@?";
 "dictation.style.learn.yes" = "Yes";
 "dictation.style.learn.no" = "No";
-"dictation.style.learn.done" = "Saved. You can change this in Dictation > Options.";
+"dictation.style.learn.done" = "Saved. You can change this in Dictation > Settings.";
 "dictation.style.section" = "Style";
 "dictation.style.keys" = "While talking, double-tap ⇧ for Structured. Press %@ to change the last dictation’s style.";
 "dictation.style.keys.no_hotkey" = "While talking, double-tap ⇧ for Structured.";
@@ -476,9 +478,9 @@
 "dictation.style.cat.notes.detail" = "Suggests a list when you dictate several points";
 "dictation.style.cat.other" = "Other apps";
 "dictation.style.cat.other.detail" = "Every other app";
-"dictation.style.apps.section" = "Style by app";
+"dictation.style.apps.section" = "By app";
+"dictation.style.apps.detail" = "Overrides the style for its kind of app.";
 "dictation.style.apps.add" = "Add App…";
-"dictation.style.apps.none" = "To set a style for an app, add it here.";
 "dictation.style.apps.more" = "More apps (%ld)";
 "dictation.saved.section" = "Saved info";
 "dictation.saved.add" = "Add…";
@@ -517,9 +519,6 @@
 "dictation.models.section" = "Models";
 "dictation.models.change" = "Change in Models & API…";
 "dictation.vocab.summary.title" = "Words";
-"dictation.vocab.summary.mine" = "%ld added";
-"dictation.vocab.summary.suggested" = "%ld to review";
-"dictation.vocab.manage" = "Manage…";
 "dictation.mic.section" = "Microphone";
 "dictation.words.tab" = "Words";
 "dictation.words.add.placeholder" = "Add or find a word";
@@ -549,7 +548,7 @@
 "dictation.words.info.used.value" = "%ld";
 "dictation.words.info.heard" = "Often heard as";
 "dictation.words.info.added" = "Added";
-"dictation.style.default" = "Style";
+"dictation.style.default" = "Default style";
 "dictation.style.by_app.detail" = "Chat, code, mail and notes can each have their own.";
 
 /* takes in flight (DictationTakes.swift): cancel, the limit, no model, failures, notices, tips */
@@ -645,7 +644,7 @@
 "dictation.mic.default" = "Default input";
 "dictation.mic.detail" = "Automatic avoids the lag of Bluetooth headsets.";
 "dictation.style.by_app.pair" = "%1$@: %2$@";
-"dictation.text.section" = "Style and words";
+"dictation.text.section" = "Style";
 "dictation.vocab.summary.detail" = "Names and terms are written as they appear here.";
 "dictation.history.dont_keep" = "Don’t keep";
 "dictation.history.summary.off" = "Not saved";

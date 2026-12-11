@@ -3,9 +3,9 @@
 
 "home.title" = "Home";
 
-/* Home's cards: a click goes to the feature's page; the context menu opens its options (the recording's are in Settings).
+/* Home's cards: a click goes to the feature's page; the context menu opens its settings (the recording's are in Settings).
    The line under them says which features are off; Manage… goes to Settings > General */
-"home.card.options" = "%@ Options…";
+"home.card.options" = "%@ Settings…";
 "home.card.settings" = "%@ Settings…";
 "home.off" = "Off: %@";
 "home.off.sep" = ", ";
@@ -19,11 +19,11 @@
 "feature.phone" = "Remote Control";
 "feature.off_notice" = "%@ is off";
 "feature.turn_on" = "Turn On";
-/* the tabs of a feature's page (FeaturePage.swift, the Dictation page): its own content, and its options */
+/* the tabs of a feature's page (FeaturePage.swift, the Dictation page): its own content, and its settings */
 "feature.tab.history" = "History";
 "feature.tab.all" = "All";
 "feature.tab.devices" = "Devices";
-"feature.tab.options" = "Options";
+"feature.tab.options" = "Settings";
 
 /* one sentence per capability: what it does, with its full stop: under its switch in Settings > General, and on Home's card of a
    feature not used yet (narrow, a few lines). %@ is the dictation key's short name (Dictation.keyShort: "Fn", "right Option") */
@@ -68,10 +68,7 @@
 
 /* Text & Translation page (ScreenTextPage.swift) */
 "home.all.screen_text" = "Show All Text & Translations";
-"home.screen_text.summary" = "%1$ld saved · deleted after %2$@";
-"home.screen_text.summary.forever" = "%ld saved · kept until you delete them";
-"home.screen_text.summary.off" = "History is off";
-"home.screen_text.settings" = "Change…";
+"home.screen_text.summary" = "%ld saved";
 "home.screen_text.search" = "Search";
 "home.screen_text.clear_search" = "Clear Search";
 "home.screen_text.empty" = "Nothing yet. Press %1$@ to copy text from an area of the screen, %2$@ to translate it.";

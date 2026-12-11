@@ -119,7 +119,7 @@
 "viewer.add.check.title" = "核对 %@ 上的数字";
 "viewer.add.waiting" = "正在等待 %@";
 "viewer.add.failed.title" = "未能添加 %@";
-"viewer.no_direct.help" = "从这个网络无法直接连到 %1$@。请在 %1$@ 的 Blurt 中前往“远程控制 > 选项”，填写中转地址。在同一网络下不需要中转。";
+"viewer.no_direct.help" = "从这个网络无法直接连到 %1$@。请在 %1$@ 的 Blurt 中前往“远程控制 > 设置”，填写中转地址。在同一网络下不需要中转。";
 "viewer.add.check" = "如果 %@ 显示相同的数字，请点“配对”。";
 "viewer.add.pair" = "配对";
 "viewer.add.allow" = "请在 %@ 上点“允许”。";
@@ -159,7 +159,7 @@
 "viewer.ended" = "%@ 断开了连接。";
 "viewer.reconnect" = "重新连接";
 "viewer.take_over" = "接管";
-"viewer.screen_off" = "若要查看屏幕，请在 %@ 上打开 Blurt，然后在“远程控制 > 选项”中允许。";
+"viewer.screen_off" = "若要查看屏幕，请在 %@ 上打开 Blurt，然后在“远程控制 > 设置”中允许。";
 "viewer.screen_permission" = "%@ 需要屏幕录制权限。";
 "viewer.screen_failed" = "无法显示 %@ 的屏幕。指针和按键仍可使用。";
 /* Blurt's public relay has no picture free (docs/design/remote-go-between.md §The public relay) */

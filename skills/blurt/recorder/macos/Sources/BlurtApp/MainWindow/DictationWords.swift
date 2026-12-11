@@ -10,7 +10,8 @@
 // from, how often dictation used it, what it was heard as (Edit Spelling and Remove in its ⋯); a word waiting for
 // review is chosen first, so the column opens on the one thing that needs the user.
 // The words are hints to the models, never replacements (BlurtCore/DictationVocabulary.swift).
-// Dictation → Options shows a one-line summary with "Manage…", which opens this tab.
+// The ⋯ beside the user's own words: import and export a list, and the two switches (reading the text near the cursor,
+// learning from corrections), which the settings search lands on here.
 import AppKit
 import SwiftUI
 import BlurtCore
@@ -26,6 +27,16 @@ final class DictationWordsModel: ObservableObject {
     /// the one field: what it finds as it is typed, and what Return adds
     @Published var newWord = ""
     @Published var showBuiltIn = false
+    /// the two switches in the ⋯ beside the user's own words
+    @Published private(set) var contextOn = Dictation.contextOn
+    @Published private(set) var learnOn = Dictation.learnOn
+    func setContext(_ v: Bool) { contextOn = v; save("context", v) }
+    func setLearn(_ v: Bool) { learnOn = v; save("learn", v) }
+    private func save(_ key: String, _ on: Bool) {
+        Dictation.set(key, on ? nil : false)
+        Dictation.shared.apply()
+        emit(["event": "dictation_setting", "key": key, "value": on ? "default" : "false"])
+    }
     /// the chosen word (its id = the term)
     @Published var selected: String?
 
@@ -36,6 +47,8 @@ final class DictationWordsModel: ObservableObject {
     }
 
     func reload() {
+        if contextOn != Dictation.contextOn { contextOn = Dictation.contextOn }
+        if learnOn != Dictation.learnOn { learnOn = Dictation.learnOn }
         let all = DictationVocabulary.shared.load()
         let g = DictationVocabulary.groups(all)
         let m = g.own.sorted(by: Self.byName), p = g.projects.sorted(by: Self.byName), b = g.builtIn.sorted(by: Self.byName)
@@ -322,6 +335,7 @@ struct DictationWordsList: View {
         }
         .frame(minWidth: 320, minHeight: 300)
         .onAppear { w.reload(); w.selectFirstIfNone() }
+        .modifier(FlashLanding(place: SettingsPlace("dictation", .words)) { _ in w.newWord = "" })
     }
 
     /// The one field: it finds as it is typed (the groups below narrow down) and Return adds what isn't there yet;
@@ -394,6 +408,9 @@ struct DictationWordsList: View {
                     Menu {
                         Button(T("dictation.words.import")) { w.importList() }
                         Button(T("dictation.words.export")) { w.exportList() }.disabled(w.mine.isEmpty)
+                        Divider()
+                        SettingMenuToggle("dictation.context", isOn: Binding(get: { w.contextOn }, set: { w.setContext($0) }))
+                        SettingMenuToggle("dictation.learn", isOn: Binding(get: { w.learnOn }, set: { w.setLearn($0) }))
                     } label: {
                         Image(nsImage: BlurtIcon.more.symbolImage(pointSize: 13)).renderingMode(.template)
                             .accessibilityLabel(T("dictation.history.more"))
@@ -402,6 +419,7 @@ struct DictationWordsList: View {
                     .foregroundStyle(.secondary)
                     .help(T("dictation.history.more"))
                     .accessibilityLabel(T("dictation.history.more"))
+                    .settingAnchor("dictation.word_list", "dictation.words")
                 }
                 if w.mine.isEmpty {
                     Text(T("dictation.words.mine.empty")).font(.system(size: 12)).foregroundStyle(.secondary)

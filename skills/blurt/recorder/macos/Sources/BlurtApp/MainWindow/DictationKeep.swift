@@ -113,7 +113,6 @@ final class DictationHistoryKeep: ObservableObject {
 struct DictationHistoryLine: View {
     @ObservedObject var m: DictationHistoryModel
     @ObservedObject private var keep = DictationHistoryKeep.shared
-    @State private var hover = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -137,37 +136,9 @@ struct DictationHistoryLine: View {
         }
     }
 
-    static func title(_ d: Int) -> String {
-        d == 0 ? T("dictation.history.dont_keep") : T("dictation.history.days", d)
-    }
-
     private var menu: some View {
-        Menu {
-            Picker(T("dictation.history.keep"), selection: Binding(get: { keep.days }, set: { keep.choose($0) })) {
-                // a period set by hand in the config is one of the choices too
-                ForEach(DictationHistoryKeep.choices.contains(keep.days) ? DictationHistoryKeep.choices : [keep.days] + DictationHistoryKeep.choices,
-                        id: \.self) { d in Text(Self.title(d)).tag(d) }
-            }
-            .pickerStyle(.inline)
-            Divider()
-            Button(T("dictation.history.clear")) { keep.askClear() }.disabled(m.entries.isEmpty)
-        } label: {
-            HStack(spacing: 4) {
-                Text(keep.days == 0 ? T("dictation.history.summary.off") : T("dictation.history.kept", T("dictation.history.days", keep.days)))
-                    .font(.system(size: 12)).monospacedDigit()
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
-            }
-            .foregroundStyle(hover ? .primary : .secondary)
-            .padding(.horizontal, 6).frame(height: 22)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.primary.opacity(hover ? 0.06 : 0)))
-            .contentShape(Rectangle())
-        }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
-        .fixedSize()
-        .onHover { hover = $0 }
-        .help(T("dictation.history.keep"))
-        .accessibilityLabel(T("dictation.history.keep"))
-        .accessibilityValue(Self.title(keep.days))
+        HistoryKeepMenu(label: T("dictation.history.keep"), choices: DictationHistoryKeep.choices, days: keep.days, choose: keep.choose,
+                        clear: (T("dictation.history.clear"), !m.entries.isEmpty, keep.askClear))
         .settingAnchor("dictation.history_keep", "dictation.history_saved", "dictation.history")
     }
 }

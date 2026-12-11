@@ -815,7 +815,7 @@ struct OnboardingView: View {
         OnbStatus.width(permissionKinds.compactMap { OnbPermissionRow.word(kind: $0, state: perms.state($0), guide: guide) })
     }
 
-    /// The recorder's refusal, a conflict or the swap question, as Dictation → Options shows them.
+    /// The recorder's refusal, a conflict or the swap question, as Dictation → Settings shows them.
     var keyNote: AnyView? {
         if let p = keys.swap, p.slot == .dictationKey { return AnyView(SwapLine(m: keys, p: p)) }
         guard let n = keys.note(.dictationKey), n.line else { return nil }

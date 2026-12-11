@@ -1,4 +1,4 @@
-// Dictation → Options → Style by app: the apps the user dictates into (from the history, most used first) and the ones
+// Dictation → Settings → Style → By app: the apps the user dictates into (from the history, most used first) and the ones
 // with a style of their own, each with a pop-up; the rest behind "More apps", any other through Add App…. Which apps,
 // in what order, and what a choice stores: BlurtCore's DictationStyleApps. A dictation's detail changes the same
 // setting (DictationAppStyleMenu, MainWindow/DictationPage.swift).
@@ -32,26 +32,22 @@ extension Dictation {
     }
 }
 
-struct DictationAppStylesGroup: View {
+/// The Style section's last rows: what they are and Add App… (a style here goes before its kind of app's), then the apps.
+struct DictationAppStyleRows: View {
     @ObservedObject var m: DictationSettings
     @State private var more = false
 
     var body: some View {
         let rows = DictationStyleApps.rows(used: m.usedApps.map(\.bundle), config: m.appStyles, kept: m.keptApps, added: m.addedApps)
-        SettingsGroup("dictation.apps", content: {
-            Group {
-                if rows.shown.isEmpty { SettingsLine { Hint(T("dictation.style.apps.none")) } }
-                ForEach(rows.shown, id: \.self) { row($0) }
-                if !rows.more.isEmpty {
-                    SettingsLine(padding: 0) { moreToggle(rows.more.count) }
-                    if more { ForEach(rows.more, id: \.self) { row($0) } }
-                }
+        Group {
+            SettingRow("dictation.apps") { Button(T("dictation.style.apps.add")) { addApps() }.fixedSize() }
+            ForEach(rows.shown, id: \.self) { row($0) }
+            if !rows.more.isEmpty {
+                SettingsLine(padding: 0) { moreToggle(rows.more.count) }
+                if more { ForEach(rows.more, id: \.self) { row($0) } }
             }
-            .disabled(!m.enabled)
-        }, accessory: {
-            Button(T("dictation.style.apps.add")) { addApps() }.buttonStyle(SettingsOutlinedButtonStyle(compact: true))
-                .disabled(!m.enabled)
-        })
+        }
+        .disabled(!m.enabled)
         .onReceive(NotificationCenter.default.publisher(for: DictationPane.scrollRequest)) { n in
             if n.object as? String == "more_apps" { more.toggle() }         // tests: `dictation settings-scroll more_apps`
         }

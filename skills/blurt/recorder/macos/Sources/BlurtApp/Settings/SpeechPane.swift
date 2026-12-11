@@ -29,7 +29,7 @@
 //              (`transcribe.py bench`) carry the seal; Download on hover, Measure / Show in Finder / Move to Trash in
 //              the row's "…" menu (and its context menu). Move to Trash asks by the model's name and size.
 // Every download goes through the app's one download manager (App/ModelDownloads.swift); this page is the one place
-// that offers the recommended download (Dictation → Options links here).
+// that offers the recommended download (Dictation → Settings links here).
 // Test hooks (BLURT_TEST_COMMANDS): `settings speech/speech.models` opens the library, `settings speech/speech.threads`
 // (or `settings speech/speech.advanced`) unfolds Advanced; BLURT_TEST_SPEECH_ADVANCED=1 shows it open;
 // BLURT_TEST_SPEECH_HOVER=ID shows a library row as hovered, BLURT_TEST_SPEECH_TAB=polish its tab.

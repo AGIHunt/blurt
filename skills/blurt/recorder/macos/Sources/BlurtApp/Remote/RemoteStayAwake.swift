@@ -1,7 +1,7 @@
 // 保持可连接 / Stay awake for remote access (docs/design/remote-1.1.md §1): while devices can connect to this Mac it doesn't idle-sleep,
 // so it's there when someone reaches for it from the office. Only the computer stays awake; the display still turns off on its own timer,
 // so nothing stays lit. A laptop does this only while plugged in (on battery it sleeps as usual), and a closed lid sleeps it whatever this
-// says: macOS decides that. On by default; Remote Control → Options turns it off.
+// says: macOS decides that. On by default; Remote Control → Settings turns it off.
 import Foundation
 import BlurtCore
 import CoreGraphics

@@ -99,13 +99,11 @@ export function useCloud() {
 
 // ------------------------------------------------------------------ Dictation
 
-export function DictationPane({ cfg, save, goModels, goTranslate, goWords, keyOf, portalKey = null }: {
+export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalKey = null }: {
   cfg: Record<string, any>;
   save: Save;
   goModels: () => void;
   goTranslate: () => void;
-  /** the page's Words tab */
-  goWords: () => void;
   /** a capture action's key as the Shortcuts page shows it ("Alt+Shift+V"); "" when it is off */
   keyOf?: (action: string) => string;
   /** Linux without /dev/input: the one GNOME shortcut that dictates ("" before it is bound); null: right / either Alt */
@@ -128,15 +126,12 @@ export function DictationPane({ cfg, save, goModels, goTranslate, goWords, keyOf
   const { models, dl } = useDictationModels();
   const [hist, setHist] = useState<DictationHistory | null>(null);
   const [mics, setMics] = useState<{ default: string | null; devices: string[] } | null>(null);
-  const [words, setWords] = useState<{ term: string; state: string; source?: string }[] | null>(null);
   const [byKind, setByKind] = useState(false);
   // a search hit or a link to one of the rows under Style by App unfolds it
   useAsked((id) => /^dictation\.(cat\..+|suggest_lists|learn_styles|polish_timeout)$/.test(id) && setByKind(true));
   const loadHist = () => api.dictationHistory().then(setHist, () => {});
-  const loadWords = () => api.dictationWords().then((w) => setWords(w.terms), () => {});
   useEffect(() => {
     loadHist();
-    loadWords();
     api.dictationMics().then(setMics, () => {});
   }, []);
   const days: number = d.retention_days ?? hist?.retention_days ?? 30;
@@ -155,8 +150,6 @@ export function DictationPane({ cfg, save, goModels, goTranslate, goWords, keyOf
   const setStyle = (s: StyleId) => set(choose(s, styles));
   const byKindSummary = CATEGORIES.filter((c) => styles[c]).map((c) => S('dictation.style.by_app.pair', S(`dictation.style.cat.${c}`), styleName(styles[c]))).join(' · ')
     || S('dictation.style.by_app.detail');
-  const mine = (words ?? []).filter((w) => w.state === 'active');
-  const suggested = (words ?? []).filter((w) => w.state !== 'active');
   // Polish time limit (record.dictation.polish_timeout_ms): Windows' base is 4 s (engine.rs), the Mac's 3 s
   const timeout: number = typeof d.polish_timeout_ms === 'number' ? Math.min(10, Math.max(1, Math.round(d.polish_timeout_ms / 500) / 2)) : 4;
   // the reformat key (record.hotkeys.reformat, Alt+Shift+L by default) as the row says it
@@ -177,7 +170,7 @@ export function DictationPane({ cfg, save, goModels, goTranslate, goWords, keyOf
           <button className="primary" onClick={goModels}>{S('dictation.models.get_in_speech')}</button>
         </div>
       )}
-      <Group id="dictation.main" title="">
+      <Group id="dictation.main">
         {/* off: the rows stay where they are, dimmed (the Mac's .disabled(!enabled)) — the page doesn't reshuffle */}
         {(
           <div className={`st-set ${on ? '' : 'off'}`} inert={!on}>
@@ -202,6 +195,13 @@ export function DictationPane({ cfg, save, goModels, goTranslate, goWords, keyOf
               <Popup label={S('dictation.settings.modifier_tap')} value={tap} choices={[['double', S('dictation.mode.modifier.double')], ['single', S('dictation.mode.modifier.single')]]}
                 onChange={(v) => set({ modifier_tap: v === 'double' ? undefined : v, modifier_tap_shift: undefined, modifier_tap_command: undefined })} />
             </Row>}
+          </div>
+        )}
+      </Group>
+
+      <Group id="dictation.voice">
+        {(
+          <div className={`st-set ${on ? '' : 'off'}`} inert={!on}>
             <Row id="dictation.mic" help={null}>
               <Popup label={S('dictation.mic.section')} value={typeof d.mic === 'string' && d.mic ? d.mic : ''} dividers={mics?.devices.length ? [1] : []}
                 choices={[['', mics?.default ? `${S('dictation.mic.default')} (${mics.default})` : S('dictation.mic.default')], ...(mics?.devices ?? []).map((m) => [m, m] as [string, string]),
@@ -254,23 +254,9 @@ export function DictationPane({ cfg, save, goModels, goTranslate, goWords, keyOf
             </div>
           )}
         </div>
-        <Row id="dictation.word_list" detail={words ? (
-          <>
-            {S('dictation.vocab.summary.mine', mine.length)}
-            {suggested.length > 0 && <> · <span className="st-warn">{S('dictation.vocab.summary.suggested', suggested.length)}</span></>}
-            {` · ${S('dictation.vocab.summary.detail')}`}
-          </>
-        ) : undefined}>
-          {/* the Mac's Manage…: a bordered button — it opens the page's Words tab */}
-          <button onClick={goWords}>{S('dictation.vocab.manage')}</button>
-        </Row>
-        <div className={`st-set ${on ? '' : 'off'}`} inert={!on}>
-          <Toggle id="dictation.context" on={d.context !== false} set={(v) => set({ context: v ? undefined : false })} />
-          <Toggle id="dictation.learn" on={d.learn !== false} set={(v) => set({ learn: v ? undefined : false })} />
-        </div>
+        <AppStyles d={d} set={set} off={!on} />
       </Group>
 
-      <AppStyles d={d} set={set} off={!on} />
       <SavedInfo off={!on} />
 
       <Group id="dictation.translation">
@@ -418,32 +404,6 @@ function VoiceprintSheet({ ready, onClose, onLearned }: { ready: boolean; onClos
 export function ScreenTextPane({ cfg, save, goModels, linux = false }: { cfg: Record<string, any>; save: Save; goModels: (row: string) => void; linux?: boolean }) {
   const st = cfg.record?.screen_text ?? {};
   const pair = useAutoPair(cfg.lang);
-  // the history (screen_text/history.rs): how long (record.screen_text.history_days: 7, 30 — the default, no key —,
-  // -1 forever, 0 not kept), how many; reading it prunes it to what is kept
-  const days: number = typeof st.history_days === 'number' ? st.history_days : 30;
-  const [count, setCount] = useState<number | null>(null);
-  const [times, setTimes] = useState<number[]>([]);
-  const [confirmClear, setConfirmClear] = useState(false);
-  // a shorter period, or Don't keep, that would delete entries asks first ("Delete 12 entries?", 2026-11-21)
-  const [confirmDays, setConfirmDays] = useState<{ days: number; n: number } | null>(null);
-  const loadCount = () => api.screenTextHistory().then((h) => { setCount(h.count); setTimes(h.entries.map((e) => e.time)); },
-    () => setCount(0));
-  useEffect(() => {
-    void loadCount();
-    return listen('screen-text://changed', () => void loadCount());
-  }, [days]);
-  const setDays = (d: number) => {
-    const { history_days: _, ...rest } = st;
-    void save({ record: { screen_text: { ...rest, ...(d === 30 ? {} : { history_days: d }) } } });
-  };
-  const wouldDelete = (d: number) => d < 0 ? 0 : d === 0 ? times.length : times.filter((t) => t < Date.now() / 1000 - d * 86400).length;
-  const pickDays = (d: number) => {
-    if (d === days) return;
-    const n = wouldDelete(d);
-    if (n > 0) setConfirmDays({ days: d, n });
-    else setDays(d);
-  };
-  const CLEAR = -9;
   // Linux: GNOME asks once before Blurt may take screenshots, and only with Blurt in front — so it is asked here
   // (screen_text_allow; the island's "Allow…" opens this row)
   const [allowed, setAllowed] = useState<boolean | null>(null);
@@ -492,54 +452,6 @@ export function ScreenTextPane({ cfg, save, goModels, linux = false }: { cfg: Re
         <Row id="screentext.translate_model" detail={uses(sum, 'translate', curated)}>
           <button onClick={() => goModels('speech.translate')}>{S('models.uses.change')}</button>
         </Row>
-      </Group>
-      <Group id="screentext.history_section">
-        {/* how long, and — under a line, last — Clear History… (as dictation's history row: never a destructive
-            button at rest) */}
-        <Row id="screentext.history_keep"
-          detail={days === 0 ? S('settings.screen_text.history.summary.off') : count === null ? undefined
-            : days < 0 ? S('settings.screen_text.history.summary.forever', count) : S('settings.screen_text.history.summary', count, S('dictation.history.days', days))}>
-          <Popup label={S('settings.screen_text.history.keep')} value={days} dividers={count ? [3, 4] : [3]}
-            choices={[[7, S('dictation.history.days', 7)] as [number, string], [30, S('dictation.history.days', 30)] as [number, string],
-              [-1, S('settings.screen_text.history.forever')] as [number, string], [0, S('dictation.history.dont_keep')] as [number, string],
-              ...(count ? [[CLEAR, S('settings.screen_text.history.clear')] as [number, string]] : [])]}
-            onChange={(v) => (v === CLEAR ? setConfirmClear(true) : pickDays(v))} />
-        </Row>
-        {confirmDays && (
-          <div className="overlay" onClick={() => setConfirmDays(null)}>
-            <div className="sheet dict-confirm" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.key === 'Escape' && setConfirmDays(null)}>
-              <h3>{S('settings.screen_text.history.shorten.title', confirmDays.n)}</h3>
-              <p>{confirmDays.days === 0 ? S('settings.screen_text.history.shorten.off', confirmDays.n)
-                : S('settings.screen_text.history.shorten.message', S('dictation.history.days', confirmDays.days))}</p>
-              <div className="dict-confirm-foot">
-                <button autoFocus className="dict-confirm-cancel" onClick={() => setConfirmDays(null)}>{S('settings.screen_text.history.cancel')}</button>
-                <button className="dict-danger-tint" onClick={() => {
-                  const d = confirmDays.days;
-                  setConfirmDays(null);
-                  setDays(d);
-                }}>{S('settings.screen_text.history.shorten.confirm')}</button>
-              </div>
-            </div>
-          </div>
-        )}
-        {confirmClear && (
-          <div className="overlay" onClick={() => setConfirmClear(false)}>
-            <div className="sheet dict-confirm" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.key === 'Escape' && setConfirmClear(false)}>
-              <h3>{S('settings.screen_text.history.clear.title')}</h3>
-              <p>{S('settings.screen_text.history.clear.message', count ?? 0)}</p>
-              <div className="dict-confirm-foot">
-                <button autoFocus className="dict-confirm-cancel" onClick={() => setConfirmClear(false)}>{S('settings.screen_text.history.cancel')}</button>
-                <button className="dict-danger-tint" onClick={async () => {
-                  setConfirmClear(false);
-                  await api.screenTextHistoryClear().catch(() => {});
-                  void loadCount();
-                }}>{S('settings.screen_text.history.clear.confirm')}</button>
-              </div>
-            </div>
-          </div>
-        )}
       </Group>
     </Page>
   );

@@ -234,6 +234,9 @@ enum LayoutCheck {
         return need > frame.height + line * 0.6
     }
 
+    /// A segment of NeutralSegments (its accessibility identifier).
+    static let segmentID = "segment"
+
     /// A button / pop-up / menu button whose title doesn't fit (see the header). Icon-only ones never count.
     static func titleClipped(_ o: AnyObject, frame: CGRect, label: String) -> Bool {
         // a pop-up or pull-down: AppKit's, or SwiftUI's Picker / Menu (its element is the NSPopUpButtonCell itself)
@@ -258,6 +261,8 @@ enum LayoutCheck {
         // SwiftUI tells a button's label font in its attributed description; else the control size its height implies
         let size = labelFontSize(o) ?? (frame.height >= 22 ? 13 : frame.height >= 17 ? 11 : 9)
         let width = NSAttributedString(string: label, attributes: [.font: NSFont.systemFont(ofSize: size)]).size().width
+        // a segment of ours has no bezel: it is as wide as its words and a few points (a cut it draws still shows: cutTitles)
+        if id == segmentID { return width + 4 > frame.width }
         return LayoutLint.controlTitleClipped(titleWidth: width, fontSize: size, frame: frame.size)
     }
 
@@ -314,7 +319,7 @@ enum LayoutCheck {
 
     /// A label, title, help or identifier, asked by selector and read as text: SwiftUI answers some of them with an
     /// NSAttributedString, which the typed accessors (`String?`) take unchecked — the first use of it then threw
-    /// (-[NSConcreteAttributedString _fastCStringContents:], Dictation → Options and → Text & Translation).
+    /// (-[NSConcreteAttributedString _fastCStringContents:], Dictation → Settings and → Text & Translation).
     static func axText(_ o: AnyObject, _ selector: String) -> String {
         let sel = NSSelectorFromString(selector)
         guard let n = o as? NSObject, n.responds(to: sel) else { return "" }

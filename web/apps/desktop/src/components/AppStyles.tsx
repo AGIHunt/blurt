@@ -1,4 +1,4 @@
-// Settings → Dictation → Style by app (the Mac's DictationAppStyles.swift): the apps the user dictates into, from the
+// Dictation → Settings → Style → By app (the Mac's DictationAppStyles.swift): the apps the user dictates into, from the
 // history and most used first, and the ones with a style of their own, each with a pop-up; the rest behind "More apps",
 // any other through Add App…. Which apps, in what order, and what a choice stores: ../appstyles.ts. A dictation's detail
 // has the same setting (`AppStylePopup`, DictationView.tsx).
@@ -7,7 +7,7 @@ import { Icon } from '@blurt/icons';
 import { api } from '../api';
 import { effective, inherited, ownStyles, rows, setApp, STYLES, stem, type StyleId, type Styles, type UsedApp } from '../appstyles';
 import { appName } from '../dictation';
-import { Group, Popup, S } from '../settings/kit';
+import { Popup, Row, S } from '../settings/kit';
 import { AppTile } from './DictationView';
 import './dictation-extras.css';
 
@@ -87,9 +87,8 @@ export function AppStyles({ d, set, off }: { d: Record<string, any>; set: (patch
     );
   };
   return (
-    <Group id="dictation.apps" accessory={<button className="st-small" disabled={off} onClick={add}>{S('dictation.style.apps.add')}</button>}>
       <div className={`st-set ${off ? 'off' : ''}`} inert={off}>
-        {!list.shown.length && <p className="da-none">{S('dictation.style.apps.none')}</p>}
+        <Row id="dictation.apps"><button onClick={add}>{S('dictation.style.apps.add')}</button></Row>
         {list.shown.map(row)}
         {list.more.length > 0 && (
           <button type="button" className="da-more" aria-expanded={more} onClick={() => setMore((x) => !x)}>
@@ -99,6 +98,5 @@ export function AppStyles({ d, set, off }: { d: Record<string, any>; set: (patch
         )}
         {more && list.more.map(row)}
       </div>
-    </Group>
   );
 }

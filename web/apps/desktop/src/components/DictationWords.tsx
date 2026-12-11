@@ -15,6 +15,7 @@ import { api, type ProjectRow, type VocabTerm } from '../api';
 import { i18n, t } from '../i18n';
 import { isImeKey } from '../ime';
 import { inField } from '../util';
+import { S } from '../settings/kit';
 import { openSettings } from '../settings/open';
 import { Menu, MenuItem } from './DictMenu';
 
@@ -27,7 +28,12 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 /** What the field would add: one word per comma (or 、 ; a line) — as words.rs `add` splits it. */
 const entriesOf = (s: string) => s.split(/[,，、;；\n]/).map((x) => x.trim()).filter(Boolean);
 
-export function DictationWords({ onToast }: { onToast: (msg: string) => void }) {
+export function DictationWords({ d, set, onToast }: {
+  /** record.dictation, and a change to it: the ⋯'s two switches */
+  d: Record<string, any>;
+  set: (patch: Record<string, unknown>) => void;
+  onToast: (msg: string) => void;
+}) {
   const [terms, setTerms] = useState<VocabTerm[] | null>(null);
   const [projects, setProjects] = useState<ProjectRow[]>([]);
   const [field, setField] = useState('');
@@ -355,7 +361,7 @@ export function DictationWords({ onToast }: { onToast: (msg: string) => void }) 
               <div className="dw-group">
                 <div className="dw-headrow">
                   {heading(t('dictation_words.mine'), mine.length, undefined, matching(mine).length)}
-                  <button className="icon-btn dict-ghost" aria-label={t('dictation_page.more')} aria-haspopup="menu" data-testid="words-more"
+                  <button className="icon-btn dict-ghost" aria-label={t('dictation_page.more')} aria-haspopup="menu" data-testid="words-more" data-setting="dictation.word_list dictation.context dictation.learn"
                     onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); setListMenu({ x: r.right, y: r.bottom + 4, right: true }); }}>
                     <Icon name="more" size={15} />
                   </button>
@@ -482,6 +488,11 @@ export function DictationWords({ onToast }: { onToast: (msg: string) => void }) 
         <Menu at={listMenu} onClose={() => setListMenu(null)}>
           <MenuItem label={t('dictation_words.import')} onClick={importList} testId="words-import" />
           <MenuItem label={t('dictation_words.export')} disabled={!mine.length} onClick={exportList} />
+          <div className="dict-sep" />
+          <MenuItem label={S('dictation.vocab.context')} title={S('dictation.vocab.context.detail')} checked={d.context !== false} check
+            onClick={() => set({ context: d.context === false ? undefined : false })} testId="words-context" />
+          <MenuItem label={S('dictation.vocab.learn')} title={S('dictation.vocab.learn.detail')} checked={d.learn !== false} check
+            onClick={() => set({ learn: d.learn === false ? undefined : false })} testId="words-learn" />
         </Menu>
       )}
       {menu && current && (

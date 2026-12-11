@@ -97,7 +97,7 @@ enum PhoneStatus {
     static var needsAttention: Bool { PhoneChecks.needsAttention(facts) }
 }
 
-/// The phone, for the Phone page and Remote Control → Options: what RemoteServer says, what macOS allows, whether the relay
+/// The phone, for the Phone page and Remote Control → Settings: what RemoteServer says, what macOS allows, whether the relay
 /// answers, and the pairing code both of them show.
 @MainActor
 final class PhoneModel: ObservableObject {
@@ -133,7 +133,7 @@ final class PhoneModel: ObservableObject {
                    pairing: adding, relay: relay, away: Self.away(status.away))
     }
 
-    /// What this Mac's own tries found away from home, in BlurtCore's terms (Remote Control → Options reads the same field).
+    /// What this Mac's own tries found away from home, in BlurtCore's terms (Remote Control → Settings reads the same field).
     nonisolated static func away(_ a: RemoteServer.AwayProblem?) -> PhoneFacts.Away? {
         switch a {
         case .busy?: .busy
@@ -273,7 +273,7 @@ extension PhonePage {
     ///                           … through the relay · a new phone waiting for a yes · the port could not be opened (`deaf other`: an error with no words of its own);
     ///                           also tailscale|meeting|gobetween (connected that way) and busy|nodirect (paired, and why the
     ///                           go-between didn't work) · relaydown (paired, and this Mac's own tries to reach its
-    ///                           relay keep failing): the page's notice, as Remote Control → Options → Status says it;
+    ///                           relay keep failing): the page's notice, as Remote Control → Settings → Status says it;
     ///                           `code`: with a pairing code on show that is no code (a picture of it gives nothing
     ///                           away: no key, no address, no name) and nothing listening for it
     ///   ax on|off|clear         what Accessibility says · relay none|checking|ok|failed|clear   the relay's answer

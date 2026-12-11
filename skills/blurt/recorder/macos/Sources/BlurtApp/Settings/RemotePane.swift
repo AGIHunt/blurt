@@ -1,4 +1,4 @@
-// 远程控制 / Remote Control → Options (the page's other tab has the devices: MainWindow/PhonePageViews.swift,
+// 远程控制 / Remote Control → Settings (the page's other tab has the devices: MainWindow/PhonePageViews.swift,
 // docs/design/remote-desktop-viewer.md §One page for the devices). Two sections:
 //   On this Mac      staying awake, saying when it sleeps, the keys shown here, the screen: one line each, the long version
 //                    in the title's tooltip.
@@ -135,7 +135,7 @@ final class RemoteModel: ObservableObject {
 
     Don't change anything else on the server or the domain, and ask before opening a port or spending money. Keep credentials out of anything you print.
 
-    When it's up, run `node test.mjs <address>` from that folder and check it passes. Then tell me the one address with its secret, like wss://relay.example.com/<secret>, and that it goes in Blurt → Remote Control → Options → Other networks → Own relay. Reply in the language I'm writing in.
+    When it's up, run `node test.mjs <address>` from that folder and check it passes. Then tell me the one address with its secret, like wss://relay.example.com/<secret>, and that it goes in Blurt → Remote Control → Settings → Other networks → Own relay. Reply in the language I'm writing in.
     """
 
     func setSayAsleep(_ on: Bool) {

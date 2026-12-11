@@ -350,14 +350,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// A feature page's own content, or its options.
     @MainActor func show(tab: SettingsPlace.Tab, of p: SettingsPane) {
         if p == .dictation {
-            // Words and the Lab are the page's own content too, but a link is to the history
-            dictation.model.tab = tab == .options ? .options : .history
+            dictation.model.tab = tab == .options ? .options : tab == .words ? .words : .history
         } else if let f = FeatureTab.of(p), f.tab != tab { f.tab = tab }
     }
 
     func tab(of p: SettingsPane) -> SettingsPlace.Tab {
         MainActor.assumeIsolated {
-            if p == .dictation { return dictationIfLoaded?.model.tab == .options ? .options : .main }
+            if p == .dictation { return dictationIfLoaded.map { $0.model.tab == .options ? .options : $0.model.tab == .words ? .words : .main } ?? .main }
             return FeatureTab.of(p)?.tab ?? .options
         }
     }

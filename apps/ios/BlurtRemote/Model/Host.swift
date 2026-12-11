@@ -14,7 +14,7 @@ enum Words {
     static func cantControl(_ h: RemoteHost, _ name: String) -> String {
         switch h {
         case .mac: String(localized: "On your Mac, allow Accessibility for Blurt.")
-        case .windows: String(localized: "Windows protects this window. In Blurt on \(name), go to Remote Control > Options and turn on “Allow at the lock and login screens”.")
+        case .windows: String(localized: "Windows protects this window. In Blurt on \(name), go to Remote Control > Settings and turn on “Allow at the lock and login screens”.")
         case .linux: String(localized: "On \(name), allow Blurt to control the computer when it asks (Remote Desktop).")
         }
     }

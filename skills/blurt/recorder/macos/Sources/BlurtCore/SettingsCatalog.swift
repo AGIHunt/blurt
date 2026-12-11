@@ -7,7 +7,7 @@
 //
 // Where a setting is (2026-12-11, docs/design/capabilities.md §5): Settings is a page of the main window and keeps what
 // is global — General (with the five switches), Models & API, Shortcuts, Recording & Projects, Agents, Privacy,
-// Storage. A feature's options are on the feature's own page, in its Options tab: Dictation, Cards, Text & Translation,
+// Storage. A feature's options are on the feature's own page, in its Settings tab: Dictation, Cards, Text & Translation,
 // Remote Control. Each SECTION says which of these it is on (`SettingsSection.place`: a page and one of its tabs) and an
 // entry is where its section is: the one table the pages, the search, the navigation's counts and every link go by
 // (`destination`). A page's id ("dictation", "recording") is what links use: blurt://settings/<page>[/<row>].
@@ -35,9 +35,9 @@ public struct SettingsText: Hashable {
 }
 
 /// Where a section is drawn: a page, and one of its tabs. A page of Settings has only its `options`; a feature's page has
-/// its own content (`main`: Dictation's History, Remote Control's devices) and its Options tab.
+/// its own content (`main`: Dictation's History, Remote Control's devices; Dictation's `words`) and its Settings tab (`options`).
 public struct SettingsPlace: Hashable {
-    public enum Tab: String { case main, options }
+    public enum Tab: String, CaseIterable { case options, main, words }
     public let pane: String
     public let tab: Tab
     public init(_ pane: String, _ tab: Tab = .options) { self.pane = pane; self.tab = tab }
@@ -77,7 +77,7 @@ public struct SettingsPaneInfo: Hashable {
     public let title: SettingsText
     /// SF Symbol name
     public let symbol: String
-    /// The Options tab of this feature's page (Dictation, Cards, Text & Translation, Remote Control); nil: a page of
+    /// The Settings tab of this feature's page (Dictation, Cards, Text & Translation, Remote Control); nil: a page of
     /// Settings, in its navigation column.
     public let feature: Capability?
     public var keywords: SettingsText { SettingsText("settings.kw.pane.\(id)", "Settings") }
@@ -262,7 +262,8 @@ public enum SettingsCatalog {
         sec("cards.snaps", "settings.cards.section.snaps"),
         sec("cards.voice", "settings.general.section.voice"),
         sec("cards.drag", "settings.cards.section.drag"),
-        sec("cards.history_section", "settings.screen_text.section.history"),
+        // how long a history is kept is said over the history itself, on every page that has one
+        sec("cards.history_section", "settings.screen_text.section.history", on: SettingsPlace("cards", .main)),
 
         // Recording & Projects: the recording itself, what becomes of it, then the projects the items are filed in
         sec("recording.capture", "settings.general.recording"),
@@ -270,13 +271,14 @@ public enum SettingsCatalog {
         sec("projects.list", "main.sidebar.projects", "Main", on: SettingsPlace("recording")),
         sec("projects.capture", "settings.projects.capture_heading", on: SettingsPlace("recording")),
 
-        // Dictation: how dictating works (untitled: named like the page), then what comes out — the style, the words,
-        // the audio kept, the models. Permissions are a notice at the top only while one is missing. How long the
+        // Dictation: the keys, the sound (the microphone, whose voice, the chimes), then what comes out — the style,
+        // the audio kept, the models. The words are the page's own tab, with their two switches. Permissions are a notice at the top only while one is missing. How long the
         // history is kept is said over the history itself (2026-12-11: none of seven simulated users found it here).
         sec("dictation.history", "dictation.lab.tab.history", "Dictation", on: SettingsPlace("dictation", .main)),
+        sec("dictation.words", "dictation.words.tab", "Dictation", on: SettingsPlace("dictation", .words)),
         sec("dictation.main", "dictation.settings.section", "Dictation"),
+        sec("dictation.voice", "dictation.voice.section", "Dictation"),
         sec("dictation.text", "dictation.text.section", "Dictation"),
-        sec("dictation.apps", "dictation.style.apps.section", "Dictation"),
         sec("dictation.saved", "dictation.saved.section", "Dictation"),
         sec("dictation.translation", "dictation.translate.section", "Dictation"),
         sec("dictation.data", "dictation.data.section", "Dictation"),
@@ -287,7 +289,7 @@ public enum SettingsCatalog {
         // Copy Text from Screen: ⌥C's reading, then ⌥T's translation
         sec("screentext.copy", "settings.screen_text.section.copy"),
         sec("screentext.translation", "settings.screen_text.section.translate"),
-        sec("screentext.history_section", "settings.screen_text.section.history"),
+        sec("screentext.history_section", "settings.screen_text.section.history", on: SettingsPlace("screentext", .main)),
 
         // 远程控制 / Remote Control: On this Mac (what this Mac does for its devices) and Other networks (how one on another
         // network gets here). The devices themselves are the page's own tab (docs/design/remote-desktop-viewer.md §One page for
@@ -395,10 +397,10 @@ public enum SettingsCatalog {
             row("dictation.cancel_key", "dictation.main", D("dictation.settings.cancel_key"), detail: D("dictation.settings.cancel_key.detail")),
             row("dictation.double_tap", "dictation.main", D("dictation.settings.double_tap"), detail: D("dictation.settings.double_tap.detail")),
             row("dictation.modifier_tap", "dictation.main", D("dictation.settings.modifier_tap"), detail: D("dictation.settings.modifier_tap.detail")),
-            row("dictation.mic", "dictation.main", D("dictation.mic.section"), detail: D("dictation.mic.detail"), more: D("dictation.mic.builtin.detail")),
-            row("dictation.only_my_voice", "dictation.main", D("dictation.only_my_voice"), detail: D("dictation.only_my_voice.detail")),
-            row("dictation.sounds", "dictation.main", D("dictation.sounds")),
-            row("dictation.stop_sound", "dictation.main", D("dictation.stop_sound")),
+            row("dictation.mic", "dictation.voice", D("dictation.mic.section"), detail: D("dictation.mic.detail"), more: D("dictation.mic.builtin.detail")),
+            row("dictation.only_my_voice", "dictation.voice", D("dictation.only_my_voice"), detail: D("dictation.only_my_voice.detail")),
+            row("dictation.sounds", "dictation.voice", D("dictation.sounds")),
+            row("dictation.stop_sound", "dictation.voice", D("dictation.stop_sound")),
             row("dictation.default_style", "dictation.text", D("dictation.style.default")),
             row("dictation.by_app", "dictation.text", D("dictation.style.by_app"), detail: D("dictation.style.by_app.detail")),
         ]
@@ -412,19 +414,19 @@ public enum SettingsCatalog {
                 fold: "dictation.by_app"),
             row("dictation.polish_timeout", "dictation.text", D("dictation.polish.timeout"), detail: D("dictation.polish.timeout.detail"),
                 fold: "dictation.by_app"),
-            // the apps dictated into, each with its style: the rows come from the history
-            whole("dictation.apps"),
+            // the apps dictated into, each with its style: the rows under this one come from the history
+            row("dictation.apps", "dictation.text", D("dictation.style.apps.section"), detail: D("dictation.style.apps.detail")),
             // an address, a mailbox … under a name, typed when it is said: the user's own rows
             whole("dictation.saved"),
             // translate mode (docs/design/dictation-translate.md): into what — its own, not ⌥T's (2026-10-30) — and the
             // model that translates (Settings → Models' Translate row, said here)
             row("dictation.translate", "dictation.translation", D("dictation.translate.settings.title"), detail: D("dictation.translate.settings.detail")),
             row("dictation.translate_model", "dictation.translation", SettingsText("models.uses.translate", "Models")),
-            // the words' menu: reading the context, learning
-            row("dictation.word_list", "dictation.text", D("dictation.vocab.summary.title"), detail: D("dictation.vocab.summary.detail")),
-            row("dictation.context", "dictation.text", D("dictation.vocab.context"), detail: D("dictation.vocab.context.detail"),
+            // the Words tab: the words' menu holds reading the context and learning
+            row("dictation.word_list", "dictation.words", D("dictation.vocab.summary.title"), detail: D("dictation.vocab.summary.detail")),
+            row("dictation.context", "dictation.words", D("dictation.vocab.context"), detail: D("dictation.vocab.context.detail"),
                 fold: "dictation.word_list"),
-            row("dictation.learn", "dictation.text", D("dictation.vocab.learn"), detail: D("dictation.vocab.learn.detail"), fold: "dictation.word_list"),
+            row("dictation.learn", "dictation.words", D("dictation.vocab.learn"), detail: D("dictation.vocab.learn.detail"), fold: "dictation.word_list"),
             // the line over the history: how long it is kept and, last in the same menu, clearing it; keeping the audio
             // is a row of the options
             row("dictation.history_keep", "dictation.history", D("dictation.history.keep")),
@@ -440,7 +442,7 @@ public enum SettingsCatalog {
             row("screentext.translate_model", "screentext.translation", SettingsText("models.uses.translate", "Models")),
             row("screentext.history_keep", "screentext.history_section", "settings.screen_text.history.keep"),
             row("screentext.history", "screentext.history_section", "settings.screen_text.history",
-                detail: S("settings.screen_text.history.detail")),
+                detail: S("settings.screen_text.history.detail"), fold: "screentext.history_keep"),
 
             // 远程控制: the devices (the page's own tab), then the options' two sections
             whole("remote.devices", detail: S("settings.remote.devices.detail")),
@@ -611,7 +613,7 @@ public enum SettingsCatalog {
         }
         var groups: [SettingsResultGroup] = []
         let lead = 100_000
-        let tabs: [SettingsPlace.Tab] = [.options, .main]
+        let tabs = SettingsPlace.Tab.allCases
         for p in panes where whole.contains(p.id) {
             let found = Set(own.map(\.entry.id))
             let rows = entries.filter { $0.pane == p.id && (!actions.contains($0.id) || found.contains($0.id)) }
@@ -632,7 +634,7 @@ public enum SettingsCatalog {
             }
         }
         let order = Dictionary(uniqueKeysWithValues: panes.enumerated().map { ($1.id, $0) })
-        func rank(_ g: SettingsResultGroup) -> Int { order[g.pane, default: 0] * 2 + (g.place.tab == .options ? 0 : 1) }
+        func rank(_ g: SettingsResultGroup) -> Int { order[g.pane, default: 0] * tabs.count + (tabs.firstIndex(of: g.place.tab) ?? 0) }
         return groups.sorted { $0.score != $1.score ? $0.score > $1.score : rank($0) < rank($1) }
     }
 
@@ -783,7 +785,7 @@ public enum SettingsCatalog {
     private static func pane(_ id: String, _ key: String, _ table: String, _ symbol: String, _ feature: Capability? = nil) -> SettingsPaneInfo {
         SettingsPaneInfo(id: id, title: SettingsText(key, table), symbol: symbol, feature: feature)
     }
-    /// `on`: the page and tab it is drawn on; without it the page its id names (a feature's: the Options tab).
+    /// `on`: the page and tab it is drawn on; without it the page its id names (a feature's: the Settings tab).
     private static func sec(_ id: String, _ key: String, _ table: String = "Settings", on place: SettingsPlace? = nil) -> SettingsSection {
         SettingsSection(id: id, title: SettingsText(key, table), place: place ?? named(id))
     }

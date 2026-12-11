@@ -76,14 +76,16 @@ enum SelfTests {
             out(["scrolled": SettingsController.shared.scrollPane(arg.isEmpty ? "bottom" : arg)])
         case "settingsgrid":            // settingsgrid: the showing pane's grid, for the layout lint
             let p = SettingsController.shared.shownPane?.rawValue ?? ""
-            out(["pane": p, "marks": SettingsGrid.report(p)])
+            out(["pane": p, "marks": SettingsGrid.report(p), "origin_x": Double(SettingsGrid.origin[p] ?? -1)])
+        case "featureheader":           // featureheader: where the page's name and tabs are in the window [x0, y0, x1, y1] (the lint)
+            out(["header": FeatureHeaderProbe.report])
         case "settingsat":              // settingsat: where the window is — {"scope", "pane", "tab", "flash"} (the links' test)
             let w = MainWindowController.shared
             let p = SettingsPane.allCases.first { $0.scope == w.model.scope && $0.scope != .settings }
             out(["scope": w.model.scope.key, "pane": p?.rawValue ?? SettingsNavigator.shared.pane.rawValue,
                  "tab": p.map { w.tab(of: $0).rawValue } ?? "options", "flash": SettingsFlash.shared.row ?? NSNull(),
                  "sidebar": w.sidebar.selectedScope?.key ?? NSNull(), "sidebar_shown": !w.split.splitViewItems[0].isCollapsed])
-        case "settingstab":             // settingstab main|options: the tab of the feature's page on show, as a click on it
+        case "settingstab":             // settingstab main|options|words: the tab of the feature's page on show, as a click on it
             let w = MainWindowController.shared
             if let p = SettingsPane.allCases.first(where: { $0.scope == w.model.scope && $0.scope != .settings }) {
                 w.show(tab: SettingsPlace.Tab(rawValue: arg) ?? .options, of: p)
@@ -230,7 +232,7 @@ enum SelfTests {
             out(["called": true, "error": err.map { $0 as String } ?? NSNull()])
             pb.releaseGlobally()
         case "shortcut":                // shortcut ACTION SPEC: click the field in Settings → Shortcuts, press SPEC there
-                                        // (dictation_key | dictation_cancel: Custom… in Dictation → Options; SPEC esc: cancel)
+                                        // (dictation_key | dictation_cancel: Custom… in Dictation → Settings; SPEC esc: cancel)
             let a = arg.split(separator: " ").map(String.init)
             guard a.count == 2, let slot = Hotkeys.Slot(id: a[0]),
                   let combo = a[1] == "esc" ? DictationCancelKey.esc.combo : KeyCombo.parse(a[1]) else { out(["error": "usage"]); return }

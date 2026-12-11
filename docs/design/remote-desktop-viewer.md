@@ -399,7 +399,7 @@ that controls this Mac showed under a phone heading with a phone icon. Now:
     one line.
   - Then 连不上时 while a phone should be connecting, and 下载手机 App… (a popover with the App Store's and the APK's code and link, so they never stand
     next to the pairing code; on Windows and Linux a sheet opened from the pairing panel). 手机设置… on the title line opens Settings.
-- **(2026-12-11)** The options are the page's own second tab, 选项 (capabilities.md §5): 设备 | 选项 beside the title, no
+- **(2026-12-11)** The options are the page's own second tab, 设置 (capabilities.md §5; 选项 until 12-12): 设备 | 设置 beside the title, no
   手机设置… button and no first row leading to the devices; `blurt://settings/remote` opens the options, `…/remote/devices` the devices.
 - **Settings → 远程控制 is options only** (until then)**:** its first row says what is paired and who is connected, with 查看设备 (or, nothing paired,
   添加设备…, which opens the page with the code up). Then 本机 (stay awake, sleep time, keys on screen, the screen) and 其他网络 (the

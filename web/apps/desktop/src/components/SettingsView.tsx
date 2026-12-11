@@ -412,6 +412,8 @@ export function dictationKeyName(status: AppStatus, cfg: Record<string, any> | u
 }
 
 /** A capability's glyph (the sidebar's, Home's, the Welcome's). */
+/** the pane with a capability's own settings (catalog.ts PANES) */
+const CAP_PANE: Record<Capability, PaneId> = { dictation: 'dictation', cards: 'cards', screen_text: 'screentext', recording: 'recording', phone: 'phone' };
 export const CAP_ICON: Record<Capability, 'character-cursor' | 'cards' | 'text-viewfinder' | 'record' | 'devices'> = {
   dictation: 'character-cursor',
   cards: 'cards',
@@ -467,6 +469,8 @@ function GeneralPane({ status, cfg, save, onToast, onLang, onWelcome, checkUpdat
       <Group id="general.features" footer={S('settings.general.features.footer')}>
         {CAPS.filter((c) => has(`general.feature.${c}`)).map((c) => (
           <Row key={c} id={`general.feature.${c}`} icon={CAP_ICON[c]}>
+            {/* each feature's settings are on its own page: from here too */}
+            {!off.has(c) && <button aria-label={t('home.row.options', { a: t(`feature.${c}`) })} onClick={() => openSettings(CAP_PANE[c])}>{S('settings.general.features.open')}</button>}
             <Switch on={!off.has(c)} label={S(`feature.${c}`)} set={(v) => void setCapability(c, v).catch((e) => onToast(String(e)))} />
           </Row>
         ))}
@@ -526,7 +530,7 @@ function GeneralPane({ status, cfg, save, onToast, onLang, onWelcome, checkUpdat
 
 // ------------------------------------------------------------------ Cards, Recording & Projects
 
-/** Cards → Options: taking a snap, the voice note, what a
+/** Cards → Settings: taking a snap, the voice note, what a
  *  dragged card carries. The snap and drag rows are Windows' (its screenshot cards and card drag). */
 export function CardsPane({ cfg, save, win }: { cfg: Record<string, any>; save: (patch: Record<string, unknown>) => Promise<void>; win: boolean }) {
   const rec = cfg.record ?? {};

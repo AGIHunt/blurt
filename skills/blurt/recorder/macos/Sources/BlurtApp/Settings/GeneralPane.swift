@@ -11,7 +11,7 @@
 //   About        one quiet line under the boxes: Blurt and its version, Check for Updates…, User Guide, Setup
 //                Assistant… as brand-ink text buttons; a skill / app contract mismatch is said above it in attention
 //                ink, with How to Update, for as long as it lasts.
-// A feature's own settings are on its page, in its Options tab (CardsPane.swift, DictationPane.swift,
+// A feature's own settings are on its page, in its Settings tab (CardsPane.swift, DictationPane.swift,
 // ScreenTextPane.swift, RemotePane.swift); the recording's are the next page but two (RecordingPane.swift). Rows and their descriptions come from SettingsCatalog; longer explanations are behind each row's ⓘ.
 // Every pop-up is the same width (SettingsMetrics.controlWidth), so the controls share one column.
 import AppKit
@@ -34,7 +34,7 @@ final class GeneralModel: ObservableObject {
 
     init() {
         reload()
-        // the key was changed in Dictation → Options while this page is kept
+        // the key was changed in Dictation → Settings while this page is kept
         keyWatch = NotificationCenter.default.publisher(for: Dictation.settingsChanged).receive(on: RunLoop.main).sink { [weak self] _ in
             let k = Dictation.keyShort(Dictation.key)
             if self?.dictationKey != k { self?.dictationKey = k }
@@ -111,12 +111,19 @@ struct GeneralPane: View {
     }
 
     /// A capability and its switch: the glyph and the name it has in the sidebars, what it does in one line (the
-    /// dictation one names the key), the switch. The rows are SettingsCatalog's "general.feature.<id>" (one per
+    /// dictation one names the key), the way to its own settings, the switch. The rows are SettingsCatalog's "general.feature.<id>" (one per
     /// Capability case), so a search for "turn off", a capability's name or a link to an off pane lands on them.
     func featureRow(_ c: Capability) -> some View {
-        SettingToggle(SettingsCatalog.featureRow(c), isOn: Binding(get: { !features.off.contains(c) }, set: { features.set(c, on: $0) }),
-                      detail: c == .dictation ? T("feature.dictation.what", m.dictationKey) : nil,
-                      icon: SettingsCatalog.pane(of: c)?.symbol)
+        let on = !features.off.contains(c), pane = SettingsCatalog.pane(of: c), name = T("feature.\(c.rawValue)")
+        return SettingRow(SettingsCatalog.featureRow(c), detail: c == .dictation ? T("feature.dictation.what", m.dictationKey) : nil, icon: pane?.symbol) {
+            HStack(spacing: 12) {
+                if on, let p = pane {       // each feature's settings are on its own page: from here too
+                    Button(T("settings.general.features.open")) { AppEnvironment.settings?.show(pane: p.id) }
+                        .accessibilityLabel(T("home.card.options", name)).fixedSize()
+                }
+                Toggle(name, isOn: Binding(get: { on }, set: { features.set(c, on: $0) })).labelsHidden().toggleStyle(BrandSwitchStyle(label: name))
+            }
+        }
     }
 
     /// About, as one quiet line at the text column: the version, then the rarely needed ways on as quiet text buttons

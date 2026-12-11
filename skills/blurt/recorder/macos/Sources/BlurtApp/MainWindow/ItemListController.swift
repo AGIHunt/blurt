@@ -545,7 +545,7 @@ class NoticeCard: NSView {
 }
 
 /// The Inbox's notice while captures hang under the island waiting for a project (K7): "3 captures are waiting for a
-/// project · Choose Projects…" (attn: they wait on you). A click opens the island with every card down (they stay until
+/// project · Choose…" (attn: they wait on you). A click opens the island with every card down (they stay until
 /// the pointer has come and gone), where each one gets its project. Hidden when there are none.
 final class CapturesBanner: NoticeCard {
     init() { super.init(tone: .attn, glyph: BlurtIcon.cards.image(size: 16)) }     // the island's own count glyph (§3.2)

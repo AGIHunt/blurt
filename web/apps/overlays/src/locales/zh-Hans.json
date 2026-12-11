@@ -396,7 +396,7 @@
   "dictation.style.learn.light": "在{app}中不再整理成列表？",
   "dictation.style.learn.verbatim": "在{app}中始终输入原话？",
   "dictation.style.learn.yes": "好",
-  "dictation.style.learn.done": "已保存。可在“听写 > 选项”中更改。",
+  "dictation.style.learn.done": "已保存。可在“听写 > 设置”中更改。",
   "rec.recovered_lost": "录屏已保存 · 其中约 {n} 秒未录到",
   "rec.partial.display_gone": "录制的显示器已断开，前 {length} 已保留",
   "rec.partial.interrupted": "录制因睡眠或锁屏中断，前 {length} 已保留",

@@ -8,7 +8,7 @@
 //                       watch it, don't redraw with each key typed in the search.
 //   SettingsSearchResults  the page while searching, on the panes' own grid and in their own components: the query is
 //                       the page's title; a quiet lead with the count (and ↑↓ / ↩ on its right), then one group per
-//                       place — its heading (symbol, where it is: "Shortcuts", "Dictation > Options", count) over its
+//                       place — its heading (symbol, where it is: "Shortcuts", "Dictation > Settings", count) over its
 //                       one-line rows. Opening one goes there: to the feature's page for a feature's option. A row is its title with the matched words in semibold, why it matched when
 //                       the title doesn't say (a sentence of its description, a keyword — always in the UI's language)
 //                       and, on its right, one thing: a shortcut's keycaps, or the section it is in. A pane found by
@@ -136,7 +136,7 @@ final class SettingsNavigator: ObservableObject {
                 let first = r[0].entry
                 let title = first.kind == .section ? nil : first.section.flatMap(SettingsCatalog.section).flatMap { SettingsCatalog.text($0.title) }
                 // (not the section that is named like the tab: "Dictation > History" says it in the heading)
-                let named = title.flatMap { $0 == SettingsPane(rawValue: g.pane)?.title || g.place.tab == .main ? nil : $0 }
+                let named = title.flatMap { $0 == SettingsPane(rawValue: g.pane)?.title || g.place.tab != .options ? nil : $0 }
                 for h in r { add(.hit(h), section: named) }
             }
             if folds { add(.more(g.pane)) }
@@ -396,7 +396,7 @@ struct SettingsSearchResults: View {
     }
 
     /// Where the group's settings are, as a section's heading: the page's symbol and name — with the tab for a feature's
-    /// page ("Dictation > Options") —, how many were found on the right (as in the navigation).
+    /// page ("Dictation > Settings") —, how many were found on the right (as in the navigation).
     func groupHeading(_ g: SettingsResultGroup) -> some View {
         let p = SettingsPane(rawValue: g.pane)
         return HStack(spacing: 6) {

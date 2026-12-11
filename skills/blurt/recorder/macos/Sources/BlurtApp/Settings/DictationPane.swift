@@ -1,4 +1,4 @@
-// Dictation → Options (docs/design/dictation.md; 2026-12-11, before that a pane of Settings), modelled on System Settings →
+// Dictation → Settings (docs/design/dictation.md; 2026-12-11, before that a pane of Settings), modelled on System Settings →
 // Keyboard → Dictation: a short page of rows (SettingsKit; titles and descriptions from SettingsCatalog), one control each, the popups in one 180 pt column.
 //   (notice)    only while dictation can't work: a permission missing (Allow…, the guide), the key not heard (Turn
 //               On…), macOS's own "Press Globe key to" also reacting to Fn (Fix…), another Blurt holding the key
@@ -46,10 +46,6 @@ final class DictationSettings: ObservableObject {
     @Published var fnFiltering = Dictation.shared.fnFiltering
     @Published var fnUsage: FnUsage? = SystemAccess.fnUsage
     @Published var fnApps: [String] = SystemAccess.fnClashApps
-    @Published var contextOn = Dictation.contextOn
-    @Published var learnOn = Dictation.learnOn
-    /// the Words summary: the user's own words, suggestions waiting
-    @Published var wordCounts = (mine: 0, suggested: 0)
     private var timer: Timer?
 
     func start() {
@@ -91,17 +87,10 @@ final class DictationSettings: ObservableObject {
         if polishes != Dictation.polishOn { polishes = Dictation.polishOn }
         let s = DictationStyleChoice.current(polishOff: !Dictation.polishOn, config: st)
         if s != style { style = s }
-        let all = DictationVocabulary.shared.load()
-        // the Words tab's own count (its "Yours" group), so the two places never say different numbers
-        let wc = (mine: DictationVocabulary.groups(all).own.count,
-                  suggested: all.filter { $0.state == .suggested }.count)
-        if wc != wordCounts { wordCounts = wc }
     }
 
     // MARK: words, microphone
 
-    func setContext(_ v: Bool) { contextOn = v; save("context", v ? nil : false) }
-    func setLearn(_ v: Bool) { learnOn = v; save("learn", v ? nil : false) }
     /// nil = Automatic (the Mac's own mic when the default input is Bluetooth), true = always the Mac's, false = always
     /// the default input (DictationMicChoice)
     @Published var micChoice = Dictation.builtInMicSetting
@@ -494,9 +483,12 @@ struct DictationPane: View {
         SettingsPage(.dictation) {
             if guide.finished != nil { PermissionDoneBanner().padding(.top, 12) }   // the permission guide just finished
             notice
-            SettingsGroup("dictation.main") { mainRows }
-            SettingsGroup("dictation.text") { textRows }
-            DictationAppStylesGroup(m: m)
+            SettingsGroup("dictation.main") { keyRows.disabled(!m.enabled) }
+            SettingsGroup("dictation.voice") { soundRows.disabled(!m.enabled) }
+            SettingsGroup("dictation.text") {
+                textRows
+                DictationAppStyleRows(m: m)
+            }
             DictationSavedInfoGroup(enabled: m.enabled)
             SettingsGroup("dictation.translation") { translateRows }
             SettingsGroup("dictation.data") {
@@ -536,7 +528,7 @@ struct DictationPane: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { voiceSheet = true }
                 return
             }
-            let rows = ["style": "dictation.text", "more_apps": "dictation.apps", "words": "dictation.word_list", "history": "dictation.history_saved"]
+            let rows = ["style": "dictation.text", "more_apps": "dictation.apps"]
             nav.reveal(rows[id] ?? "dictation.\(id)")
         }
         // a search or a link landing on a row that is folded away: unfold it first
@@ -551,45 +543,46 @@ struct DictationPane: View {
 
     // MARK: how dictating works
 
-    @ViewBuilder var mainRows: some View {
-        Group {
-            SettingRow("dictation.key", detail: keyDetail?.text, help: keyDetail?.help, detailColor: keyDetail?.warn == true ? .brandAttnInk : nil,
-                       hosts: ["dictation.fn_capture"], detailContent: swapLine(.dictationKey)) {
-                KeyPopup(slot: .dictationKey, label: T("dictation.settings.key"),
-                         choices: (DictationTrigger.Key.modifiers + (m.key.combo == nil ? [] : [m.key])).map { ($0, Dictation.keyName($0)) },     // Fn first
-                         selection: Binding(get: { m.key }, set: { m.setKey($0) }),
-                         checks: m.key == .fn ? [SettingMenuToggle("dictation.fn_capture", isOn: Binding(get: { m.fnCapture }, set: { m.setFnCapture($0) }))] : [])
-            }
-            SettingRow("dictation.mode", detail: T("dictation.mode.\(m.mode.rawValue).detail", Dictation.keyInline(m.key)),
-                       help: T("dictation.mode.help", m.cancelKey.label, hk(.voice).isEmpty ? T("dictation.settings.voice_note_off") : hk(.voice)) + "\n" + listenerLine) {
-                ChoicePopup(label: T("dictation.settings.mode"), choices: DictationTrigger.Mode.allCases.map { ($0, T("dictation.mode.\($0.rawValue)")) },
-                            selection: Binding(get: { m.mode }, set: { m.setMode($0) }))
-            }
-            let clash = keys.note(.cancelKey).flatMap { $0.line ? $0.text : nil }
-            SettingRow("dictation.cancel_key", detail: clash ?? T("dictation.settings.cancel_key.detail"),
-                       detailColor: clash == nil ? nil : .brandAttnInk, detailContent: swapLine(.cancelKey)) {
-                KeyPopup(slot: .cancelKey, label: T("dictation.settings.cancel_key"),
-                         choices: (DictationCancelKey.presets + (DictationCancelKey.presets.contains(m.cancelKey) ? [] : [m.cancelKey]))
-                            .map { ($0, $0 == .esc ? T("dictation.settings.cancel_key.default", $0.label) : $0.label) },
-                         selection: Binding(get: { m.cancelKey }, set: { m.setCancelKey($0) }))
-            }
-            SettingToggle("dictation.double_tap", isOn: Binding(get: { m.doubleTap }, set: { m.setDoubleTap($0) }),
-                          detail: T("dictation.settings.double_tap.key", Dictation.keyShort(m.key)), help: T("dictation.settings.double_tap.help"))
-            SettingRow("dictation.modifier_tap", detail: T("dictation.settings.modifier_tap.detail")) {
-                ChoicePopup(label: T("dictation.settings.modifier_tap"),
-                            choices: DictationTrigger.ModifierTap.allCases.map { ($0, T("dictation.mode.modifier.\($0.rawValue)")) },
-                            selection: Binding(get: { m.modifierTap }, set: { m.setModifierTap($0) }))
-            }
-            SettingRow("dictation.mic") {
-                ChoicePopup(label: T("dictation.mic.section"),
-                            choices: [(nil, T("dictation.mic.auto")), (true, T("dictation.mic.mac")), (false, T("dictation.mic.default"))],
-                            selection: Binding(get: { m.micChoice }, set: { m.setMic($0) }))
-            }
-            onlyMyVoiceRow
-            SettingToggle("dictation.sounds", isOn: Binding(get: { m.startSound }, set: { m.setStartSound($0) }))
-            SettingToggle("dictation.stop_sound", isOn: Binding(get: { m.stopSound }, set: { m.setStopSound($0) }))
+    @ViewBuilder var keyRows: some View {
+        SettingRow("dictation.key", detail: keyDetail?.text, help: keyDetail?.help, detailColor: keyDetail?.warn == true ? .brandAttnInk : nil,
+                   hosts: ["dictation.fn_capture"], detailContent: swapLine(.dictationKey)) {
+            KeyPopup(slot: .dictationKey, label: T("dictation.settings.key"),
+                     choices: (DictationTrigger.Key.modifiers + (m.key.combo == nil ? [] : [m.key])).map { ($0, Dictation.keyName($0)) },     // Fn first
+                     selection: Binding(get: { m.key }, set: { m.setKey($0) }),
+                     checks: m.key == .fn ? [SettingMenuToggle("dictation.fn_capture", isOn: Binding(get: { m.fnCapture }, set: { m.setFnCapture($0) }))] : [])
         }
-        .disabled(!m.enabled)
+        SettingRow("dictation.mode", detail: T("dictation.mode.\(m.mode.rawValue).detail", Dictation.keyInline(m.key)),
+                   help: T("dictation.mode.help", m.cancelKey.label, hk(.voice).isEmpty ? T("dictation.settings.voice_note_off") : hk(.voice)) + "\n" + listenerLine) {
+            ChoicePopup(label: T("dictation.settings.mode"), choices: DictationTrigger.Mode.allCases.map { ($0, T("dictation.mode.\($0.rawValue)")) },
+                        selection: Binding(get: { m.mode }, set: { m.setMode($0) }))
+        }
+        let clash = keys.note(.cancelKey).flatMap { $0.line ? $0.text : nil }
+        SettingRow("dictation.cancel_key", detail: clash ?? T("dictation.settings.cancel_key.detail"),
+                   detailColor: clash == nil ? nil : .brandAttnInk, detailContent: swapLine(.cancelKey)) {
+            KeyPopup(slot: .cancelKey, label: T("dictation.settings.cancel_key"),
+                     choices: (DictationCancelKey.presets + (DictationCancelKey.presets.contains(m.cancelKey) ? [] : [m.cancelKey]))
+                        .map { ($0, $0 == .esc ? T("dictation.settings.cancel_key.default", $0.label) : $0.label) },
+                     selection: Binding(get: { m.cancelKey }, set: { m.setCancelKey($0) }))
+        }
+        SettingToggle("dictation.double_tap", isOn: Binding(get: { m.doubleTap }, set: { m.setDoubleTap($0) }),
+                      detail: T("dictation.settings.double_tap.key", Dictation.keyShort(m.key)), help: T("dictation.settings.double_tap.help"))
+        SettingRow("dictation.modifier_tap", detail: T("dictation.settings.modifier_tap.detail")) {
+            ChoicePopup(label: T("dictation.settings.modifier_tap"),
+                        choices: DictationTrigger.ModifierTap.allCases.map { ($0, T("dictation.mode.modifier.\($0.rawValue)")) },
+                        selection: Binding(get: { m.modifierTap }, set: { m.setModifierTap($0) }))
+        }
+    }
+
+    /// What dictation hears, and the chimes it makes.
+    @ViewBuilder var soundRows: some View {
+        SettingRow("dictation.mic") {
+            ChoicePopup(label: T("dictation.mic.section"),
+                        choices: [(nil, T("dictation.mic.auto")), (true, T("dictation.mic.mac")), (false, T("dictation.mic.default"))],
+                        selection: Binding(get: { m.micChoice }, set: { m.setMic($0) }))
+        }
+        onlyMyVoiceRow
+        SettingToggle("dictation.sounds", isOn: Binding(get: { m.startSound }, set: { m.setStartSound($0) }))
+        SettingToggle("dictation.stop_sound", isOn: Binding(get: { m.stopSound }, set: { m.setStopSound($0) }))
     }
 
     /// Only my voice: the switch, and beside it (once a voice is set up) Record Again / Delete. Turning it on without a
@@ -719,7 +712,6 @@ struct DictationPane: View {
                     .disabled(!m.enabled)
             }
         }
-        wordsRow
     }
 
     /// Translate (⌘), its own box (2026-10-30): into what — dictation's own target, not ⌥T's (writing your words in
@@ -788,24 +780,6 @@ struct DictationPane: View {
                 Text(T("dictation.polish.seconds", seconds(m.timeout))).foregroundStyle(.secondary).monospacedDigit()
                 Stepper(T("dictation.polish.timeout"), value: Binding(get: { m.timeout }, set: { m.setTimeout($0) }), in: 1...10, step: 0.5)
                     .labelsHidden()
-            }
-        }
-    }
-
-    /// "13 of your own · 1 to review" (the count that needs you in attention ink), Manage… with the two learning
-    /// switches in its menu: set once, rarely touched.
-    var wordsRow: some View {
-        var summary = Text(T("dictation.vocab.summary.mine", m.wordCounts.mine))
-        if m.wordCounts.suggested > 0 {
-            summary = summary + Text(" · ") + Text(T("dictation.vocab.summary.suggested", m.wordCounts.suggested)).foregroundColor(.brandAttnInk)
-        }
-        return SettingRow("dictation.word_list", richDetail: summary, hosts: ["dictation.context", "dictation.learn"]) {
-            HStack(spacing: 6) {
-                RowMenu(label: T("settings.projects.more"), visible: true) {
-                    SettingMenuToggle("dictation.context", isOn: Binding(get: { m.contextOn }, set: { m.setContext($0) }))
-                    SettingMenuToggle("dictation.learn", isOn: Binding(get: { m.learnOn }, set: { m.setLearn($0) }))
-                }
-                Button(T("dictation.vocab.manage")) { DictationHistoryWindow.shared.showWords() }.fixedSize()
             }
         }
     }

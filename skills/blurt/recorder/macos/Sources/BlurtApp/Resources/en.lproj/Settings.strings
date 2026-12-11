@@ -212,12 +212,13 @@
    words people may type for it, matched in either language (SettingsCatalog). */
 "settings.window.title" = "Settings";
 "settings.kit.recording" = "Recording & Projects";
-/* where a feature's setting is: "Dictation > Options" */
+/* where a feature's setting is: "Dictation > Settings" */
 "settings.place" = "%1$@ > %2$@";
 /* Settings by capability (v1.0.23): General's five switches, the Cards and the Recording & Items panes, the note on
    the recording-only keys in Shortcuts */
 "settings.general.features" = "Features";
 "settings.general.features.footer" = "Features that are off don’t use shortcuts or appear in menus or the sidebar.";
+"settings.general.features.open" = "Settings…";
 "settings.cards.section.snaps" = "Snaps";
 "settings.cards.section.drag" = "Dragging cards";
 "settings.cards.history" = "Keep history for";
@@ -245,7 +246,7 @@
 "settings.search.count.one" = "1 result for “%@”";
 "settings.search.count" = "%1$ld results for “%2$@”";
 "settings.search.open_pane" = "Open %@ settings";
-"settings.search.open_options" = "Open %@ options";
+"settings.search.open_options" = "Open %@ settings";
 "settings.search.more" = "Show %ld more";
 "settings.search.fewer" = "Show fewer";
 "settings.search.hint.choose" = "Choose";

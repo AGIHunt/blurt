@@ -10,7 +10,7 @@
 // Keys (outside a field): ↑↓ (Shift/Ctrl-click for more), Space plays the recording (DictationPlayer.tsx), Del /
 // Backspace deletes, Ctrl+Z puts it back, Ctrl+C copies, E or Enter corrects, Ctrl+Enter turns into an item, / or Ctrl+F searches (Esc clears it).
 //
-// The page's head (PageHead.tsx): 历史 · 词库 · 选项 — the Words tab is DictationWords.tsx, the options FeatureOptions.tsx
+// The page's head (PageHead.tsx): 历史 · 词库 · 设置 — the Words tab is DictationWords.tsx, the options FeatureOptions.tsx
 // — and Send Feedback… (FeedbackSheet.tsx) across from them.
 // The rows show the app's icon (a tile with its initial where there is none). Not here (Mac-only): the Lab tab, the
 // Accessibility banner.
@@ -889,7 +889,7 @@ export function DictationView({ tab, onTab, project, onShowItem, onToast }: {
   }
 
   const page = (body: React.ReactNode) => <div className="dict-page" ref={root}>{head}{body}</div>;
-  if (tab === 'words') return page(<DictationWords onToast={onToast} />);
+  if (tab === 'words') return page(<DictationWords d={dict} set={setDict} onToast={onToast} />);
   const menuEntries = menu ? entries.filter((e) => menu.ids.includes(e.id)) : [];
   // nothing dictated yet: the list column stands alone; a search that found nothing keeps both columns (the field
   // doesn't stretch across the window, nothing jumps)

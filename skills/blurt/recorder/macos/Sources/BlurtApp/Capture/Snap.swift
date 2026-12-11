@@ -255,7 +255,7 @@ final class Shot {
     /// the type chosen in the note bubble (⌘1–⌘4, the type chip): its item's kind; nil = undecided (BlurtCore NoteKind)
     var itemKind: NoteKind?
     var deleted = false
-    /// dragged out and taken by another app (seconds since 1970): off its thread, in History (the Cards page) as long as Cards → Options → History keeps it
+    /// dragged out and taken by another app (seconds since 1970): off its thread, in History (the Cards page) as long as Cards → History keeps it
     var taken: Double?
     /// how many times it was deleted: a delayed recycle only goes ahead for the deletion that scheduled it
     var deletions = 0

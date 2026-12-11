@@ -21,7 +21,8 @@ export function S(key: Key, ...args: (string | number)[]): string {
 export const lang = () => i18n().lang as Lang;
 const T = (k: Key | undefined) => (k ? textIn(k, lang()) : undefined);
 
-/** The row a search hit, a link or the tray asked for: scrolled to and flashed in the brand tint. */
+/** The row a search hit, a link or the tray asked for: scrolled to and flashed in the brand tint. (An element that holds
+ *  several — a menu — names them all in its data-setting, a space between.) */
 let flashListener: ((id: string) => void) | null = null;
 let pendingFlash: string | null = null;
 const asked = new Set<(id: string) => void>();
@@ -44,7 +45,7 @@ export function useFlash(root: React.RefObject<HTMLDivElement | null>) {
       // a page lays itself out over a few frames (and loads into it): try until the row is there
       let n = 0;
       const tick = () => {
-        const el = root.current?.querySelector<HTMLElement>(`[data-setting="${CSS.escape(id)}"]`);
+        const el = root.current?.querySelector<HTMLElement>(`[data-setting~="${CSS.escape(id)}"]`);
         if (el) {
           el.scrollIntoView({ block: el.dataset.kind === 'section' ? 'start' : 'center' });
           el.classList.remove('st-flash');

@@ -330,7 +330,7 @@
 "main.palette.placeholder" = "输入命令、项目或事项…";
 "main.palette.project" = "项目 · %@";
 "main.palette.settings_pane" = "设置 · %@";
-"main.palette.feature_options" = "%@ · 选项";
+"main.palette.feature_options" = "%@ · 设置";
 
 "main.place.all" = "全部事项";
 "main.place.inbox" = "待处理";
@@ -489,7 +489,7 @@
 "main.dictation.today.none" = "今天还没有听写";
 "main.dictation.stat.saved" = "约省 %ld 分钟";
 "main.dictation.stat.saved.tip" = "按每分钟输入 40 个英文单词或 50 个汉字估算，已减去说话时间";
-"main.dictation.settings" = "听写选项…";
+"main.dictation.settings" = "听写设置…";
 "main.dictation.open_settings" = "打开设置…";
 "main.dictation.off" = "听写已关闭";
 "main.dictation.off.detail" = "可在“设置 > 通用”中打开。";
