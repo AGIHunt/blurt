@@ -295,6 +295,22 @@ class VoiceEditTest {
         assertEquals(0L, Said.Preview("hi").stays, "until it's answered")
     }
 
+    /** Over the picture Undo is offered for half as long, and a finger on the picture ends it; what needs an answer, or the button, stays. */
+    @Test fun thePictureIsSoonClearAgain() {
+        assertEquals(listOf(4000L, 8000L), listOf(true, false).map { VoiceEdit.stays(Said.Applied(1), it) })
+        assertEquals(6000L, VoiceEdit.stays(Said.Failed(), true))
+        assertEquals(0L, VoiceEdit.stays(Said.Preview("new"), true))
+        val e = VoiceEdit()
+        e.edited(RemoteEditOutcome.APPLIED, 1, null)
+        val offer = e.state.offer
+        e.glanced()
+        assertEquals(null, e.state.said)
+        assertEquals(offer, e.state.offer)
+        e.edited(RemoteEditOutcome.PREVIEW, 1, "new")
+        e.glanced()
+        assertEquals(Said.Preview("new"), e.state.said)
+    }
+
     @Test fun anAnswerThatComesTooLateIsntShown() {
         take()
         e.phase(LISTENING)

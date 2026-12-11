@@ -178,6 +178,9 @@ class VoiceEdit {
     /** `said` has been up long enough. */
     fun seen(said: Said) { if (state.said == said) state = state.copy(said = null) }
 
+    /** The computer's picture was touched: what was said over it has been seen, and is in the way. A rewrite still waits for its answer. */
+    fun glanced() { if (state.said !is Said.Preview) state = state.copy(said = null) }
+
     /** The session went and is being looked for. With the key still held it starts over there. A rewrite goes: by the time
      *  the session is back the computer may have another one waiting, and Apply would write that. */
     fun lost(held: Boolean) {
@@ -198,6 +201,9 @@ class VoiceEdit {
     companion object {
         /** how long the button stays with nothing landing, ms. It was two minutes: in the way of who had nothing to change (3 of 4 asked) */
         const val OFFERED = 30_000L
+
+        /** How long `said` stays, ms. With the computer's picture on, what was done is on it: Undo is all that's left to offer, and for half as long. */
+        fun stays(said: Said, picture: Boolean): Long = if (picture && said is Said.Applied) 4000 else said.stays
 
         /** ↩ is in it, and not a new line: ⇧↩ and ⌥↩ are that in most chats and agents, ⌘↩ and ⌃↩ send */
         fun sends(m: ToMac): Boolean = when (m) {

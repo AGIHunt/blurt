@@ -1773,9 +1773,15 @@ final class Link: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0, n.timeIntervalSinceNow) + 0.05, execute: w)
     }
 
+    /// the computer's picture is on the stage (PadViewController)
+    var pictureOn = false { didSet { if pictureOn != oldValue { saidGoes() } } }
+
+    /// A finger on the picture, with something said over it.
+    func glanced() { if edit.said != nil { change { $0.glanced() } } }
+
     private func saidGoes() {
         saidEnds?.cancel()
-        guard let s = edit.said?.seconds else { return }
+        guard let s = edit.said.flatMap({ EditTake.seconds($0, picture: pictureOn) }) else { return }
         let w = DispatchWorkItem { [weak self] in
             guard let self else { return }
             guard UIApplication.shared.applicationState != .background, !UIAccessibility.isVoiceOverRunning, !self.edit.waiting else { return self.saidGoes() }

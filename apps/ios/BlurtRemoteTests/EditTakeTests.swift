@@ -248,6 +248,23 @@ final class EditTakeTests: XCTestCase {
         for s in [EditTake.Said.copied, .failed(nil)] { XCTAssertEqual(s.seconds, 6, "a sentence to read") }
     }
 
+    /// Over the picture Undo is offered for half as long, and a finger on the picture ends it; what needs an answer, or the Edit button, stays.
+    func testThePictureIsSoonClearAgain() {
+        XCTAssertEqual(EditTake.seconds(.applied(1), picture: true), 4)
+        XCTAssertEqual(EditTake.seconds(.applied(1), picture: false), 8)
+        XCTAssertEqual(EditTake.seconds(.failed(nil), picture: true), 6)
+        XCTAssertNil(EditTake.seconds(.preview("new"), picture: true))
+        let t0 = Date(timeIntervalSince1970: 1000)
+        var e = EditTake()
+        e.edited(.applied, changes: 1, text: nil, at: t0)
+        e.glanced()
+        XCTAssertNil(e.said)
+        XCTAssertTrue(e.alone)
+        e.edited(.preview, changes: 1, text: "new", at: t0)
+        e.glanced()
+        XCTAssertEqual(e.said, .preview("new"))
+    }
+
     // MARK: the wire
 
     private func with(_ f: (Link, () -> [String]) -> Void) {
@@ -416,6 +433,39 @@ final class EditTakeTests: XCTestCase {
                 XCTAssertEqual(c.moreBelow, 1, "\(w): it says there's more")
                 _ = place(.preview("Short."))
                 XCTAssertEqual(c.moreBelow, 0, "\(w)")
+            }
+        }
+    }
+
+    /// With the computer's picture under it the card says nothing the picture shows: Undo and Edit, no wider than they are, the button where it always is.
+    @MainActor
+    func testOverThePictureAResultIsOnlyItsButtons() {
+        for lefty in [false, true] {
+            for w: CGFloat in [320, 375, 440, 700] {
+                let c = EditCard(), corner = CGPoint(x: lefty ? 8 : w - 8, y: 600), full = min(w - 16, EditCard.maxWidth)
+                c.lefty = lefty
+                func place(_ s: EditCard.Shows) -> CGRect {
+                    c.show(s, picture: true)
+                    c.place(c.size(width: w - 16, most: 400, gap: 0), corner: corner)
+                    c.layoutIfNeeded()
+                    return c.edit.frame.offsetBy(dx: c.frame.minX, dy: c.frame.minY)
+                }
+                let alone = place(.alone)
+                for s in [EditCard.Shows.applied(3), .applied(1, change: "先处理 1 和 2，3 先不动。 → 先处理 1、2 和 3，先不动。"), .line("Nothing changed"), .listening(final: "", pending: "")] {
+                    XCTAssertEqual(place(s), alone, "\(w) \(s)")
+                    let shown = c.subviews.filter { !$0.isHidden && !($0 is UITextView) }
+                    for v in shown { XCTAssertTrue(c.bounds.insetBy(dx: -0.5, dy: -0.5).contains(v.frame), "\(w) \(s) \(v)") }
+                    if case .applied = s {
+                        XCTAssertLessThan(c.frame.width, 220)
+                        XCTAssertLessThanOrEqual(c.frame.height, 60)
+                        XCTAssertFalse(shown.contains { $0 is UILabel }, "the picture has the words")
+                        XCTAssertEqual(shown.count, 3, "the check, Undo, Edit")
+                    }
+                    if case .line = s { XCTAssertLessThan(c.frame.width, full) }
+                }
+                // the picture goes off: the words are back
+                c.show(.applied(1, change: "a → b"), picture: false)
+                XCTAssertEqual(c.size(width: w - 16, most: 400).width, full)
             }
         }
     }

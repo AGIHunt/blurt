@@ -593,6 +593,8 @@ final class PadViewController: UIViewController {
         if l.edit.step == .working { return .working(l.liveFinal + l.live) }
         return switch l.edit.said {
         case nil: l.edit.alone ? .alone : .none
+        // the picture shows the words themselves, and that they're back: the card said them again, over it (founder, 2026-12-11)
+        case .typed?, .undone? where showing: .alone
         case let .typed(t)?: .typed(t)
         case let .applied(n, change)?: .applied(n, change: change)
         case let .preview(t)?: .preview(t)
@@ -808,6 +810,7 @@ final class PadViewController: UIViewController {
         guard on != showing else { return }
         if !on { screenButton.closeMap() }
         showing = on
+        Link.shared.pictureOn = on
         setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
         drawerOpen = !on
         keysPutAway()
@@ -1059,12 +1062,15 @@ final class PadViewController: UIViewController {
         liveText.frame = CGRect(x: hint.midX - wordsW / 2, y: chipsTop - 6 - fit, width: wordsW, height: fit)
         liveBack.frame = liveText.frame.insetBy(dx: -10, dy: -6)
         // a voice edit has the card instead (EditCard), by the thumb
-        editCard.show(editShows())
+        editCard.show(editShows(), picture: showing)
         liveText.isHidden = ![.none, .alone].contains(editCard.shows)
         liveBack.isHidden = !hasWords || liveText.isHidden
         if editCard.shows != .none {
             // the thumb is where the talk key is: on its side that's the end away from the island, whichever hand
-            let left = typing ? Prefs.shared.lefty : talk.frame.midX < padFrame.minX + hint.midX
+            var left = typing ? Prefs.shared.lefty : talk.frame.midX < padFrame.minX + hint.midX
+            // the phone on its side with the picture on: at the right, whichever way round, where a thumb is too. What's being written starts at the
+            // left, and the card was over the start of it (founder, 2026-12-11). There's no place off the picture: the gap in the rail is the island's
+            if l.landscape, showing, !typing, !full { left = false }
             editCard.lefty = left
             editCard.edit.talk = talk.frame.isEmpty ? EditButton.most : talk.frame.size
             let top = padFrame.minY + hint.minY + 8, w = min(hint.width - 16, EditCard.maxWidth)

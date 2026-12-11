@@ -370,10 +370,11 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
         editCells.forEach { it.showEdit() }
         // structuring and translating are for words that get typed, and an edit's Cancel is on its card
         chips.forEach { it.visibility = if (p == RemoteDictationPhase.LISTENING && e.stage == VoiceEdit.Stage.IDLE) VISIBLE else GONE }
-        if (e.said != saidNow) {
+        if (e.said != saidNow || showing != saidOver) {
             saidNow = e.said
+            saidOver = showing
             main.removeCallbacks(seen)
-            val stays = e.said?.stays ?: 0
+            val stays = e.said?.let { VoiceEdit.stays(it, showing) } ?: 0
             // read aloud, it takes as long as it takes: until the next take
             val aloud = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
             if (stays > 0 && !aloud) main.postDelayed(seen, stays)
@@ -382,6 +383,7 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
     }
 
     private var saidNow: VoiceEdit.Said? = null
+    private var saidOver = false
     private val seen = Runnable { saidNow?.let { Remote.link.editSeen(it) } }
 
     /** A dictation's words over the chips; an edit's, and what comes of either, on the card by the thumb. */
@@ -389,7 +391,7 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
         val e = Remote.link.edit.value
         val words = if (liveWords.isNotEmpty() || e.stage != VoiceEdit.Stage.LISTENING) liveWords
             else SpannableStringBuilder().append(context.getString(R.string.edit_say), ForegroundColorSpan(Theme.caption), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        val s = if (Remote.link.state.value == Link.State.CONNECTED && Remote.link.canEdit.value) EditLine.of(context, e, words) else null
+        val s = if (Remote.link.state.value == Link.State.CONNECTED && Remote.link.canEdit.value) EditLine.of(context, e, words, showing) else null
         line.show(s)
         liveText.text = if (e.dictating || s == null || s.kind == EditLine.Kind.ALONE) liveWords else ""
         liveText.visibility = if (liveText.text.isEmpty()) GONE else VISIBLE
@@ -518,6 +520,7 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
         if (on) Remote.screen.start() else Remote.screen.stop()
         edgeMark.overPicture = on
         if (!on) hideTip()
+        showTake()
         status()
         requestLayout()
     }
@@ -880,14 +883,18 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
         if (line.shown != null) {
             val bottom = chipsBottom - padFrame.top
             val lw = min(pw - 16, EditLine.MOST)
-            val right = if (talkFrame.isEmpty) !l.lefty else talkFrame.centerX >= padFrame.centerX
+            val thumb = if (talkFrame.isEmpty) !l.lefty else talkFrame.centerX >= padFrame.centerX
+            // the phone on its side with the picture on: at the right, whichever way round, where a thumb is too. What's being written starts at the
+            // left, and the card was over the start of it (founder, 2026-12-11)
+            val right = thumb || (l.landscape && showing && !fullNow && !boardOpen)
             // under a whole picture there may be room of the stage's own
             val v = Remote.screen.port.rect
             val free = if (!showing) bottom else bottom - (ph * ((1 - v.minY) / v.height).toFloat()).coerceIn(0f, ph)
             val size = PadLayout.editButton(talkFrame)
-            line.fit((lw * d).toInt(), right, (max(80f, bottom - 12) * d).toInt(), (free * d).toInt(), (size.width * d).toInt(), (size.height * d).toInt())
+            line.fit((lw * d).toInt(), right, (max(80f, bottom - 12) * d).toInt(), (free * d).toInt(), (size.width * d).toInt(), (size.height * d).toInt(), hug = showing)
             line.key.floating = line.shown?.kind == EditLine.Kind.ALONE && free < EditLine.INSET + size.height
-            place(line, Frame(if (right) pw - 8 - lw else 8f, bottom - line.measuredHeight / d, if (right) pw - 8 else 8 + lw, bottom))
+            val wide = line.measuredWidth / d
+            place(line, Frame(if (right) pw - 8 - wide else 8f, bottom - line.measuredHeight / d, if (right) pw - 8 else 8 + wide, bottom))
         }
         // the card: in the middle of the pad, a little above it as the eye expects; a pad too short for it keeps its top
         if (card.words != null) {

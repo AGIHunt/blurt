@@ -1386,6 +1386,7 @@ class Link(private val c: Context, private val vault: KeyVault) {
     }
     /** what it said has been up long enough */
     fun editSeen(s: VoiceEdit.Said) = edits { seen(s) }
+    fun editGlanced() { if (edits.state.said != null) edits { glanced() } }
 
     /** Cancel, over the live words. */
     fun cancelTake() {

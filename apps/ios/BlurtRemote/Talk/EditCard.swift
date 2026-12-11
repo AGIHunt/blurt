@@ -27,6 +27,9 @@ final class EditCard: UIView, UITextViewDelegate {
 
     var onAnswer: ((RemoteBlurtCommand) -> Void)?
     private(set) var shows = Shows.none
+    /// the computer's picture is under it, with what was done: a result is its check, Undo and Edit, and a line no wider than it is
+    private var picture = false
+    private var bare: Bool { if picture, case .applied = shows { true } else { false } }
     private let label = UILabel()
     private let check = UIImageView(image: UIImage(systemName: "checkmark.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)))
     private let title = UILabel()
@@ -109,10 +112,11 @@ final class EditCard: UIView, UITextViewDelegate {
         edit.font = Self.font(15, .semibold, most: 20, traitCollection)
     }
 
-    func show(_ s: Shows) {
-        let changed = s != shows
+    func show(_ s: Shows, picture on: Bool = false) {
+        let changed = s != shows || on != picture
         let was = shows
         shows = s
+        picture = on
         isHidden = s == .none
         edit.refresh()
         guard changed, s != .none else { return }
@@ -133,12 +137,13 @@ final class EditCard: UIView, UITextViewDelegate {
         if working { title.text = Self.working }
         title.isHidden = !preview && !working
         edit.isHidden = preview
-        label.isHidden = preview || alone
+        label.isHidden = preview || alone || bare
         more.isHidden = !preview
         setNeedsLayout()
         // said once, not at every word heard
         if case .listening = s { if case .listening = was { return }; return speak(Self.say) }
         if case .typed = s { return }
+        if s == was { return }
         if case .working = s { if case .working = was { return }; return speak(Self.working) }
         speak(spoken)
     }
@@ -217,6 +222,7 @@ final class EditCard: UIView, UITextViewDelegate {
         case .listening: return true
         case let .working(t): return !t.isEmpty
         case .applied:
+            if bare { return false }
             let room = width - Self.inset - Self.mark - Self.between - self.width(of: undo) - Self.apart - edit.width - Self.edge
             return (spoken as NSString).size(withAttributes: [.font: label.font!]).width + 1 > room
         case .line:
@@ -237,6 +243,7 @@ final class EditCard: UIView, UITextViewDelegate {
             let rest = Self.inset + ceil(title.font.lineHeight) + 8 + Self.between + Self.buttonH + Self.inset
             return CGSize(width: width, height: min(most, rest + t))
         }
+        if bare { return CGSize(width: Self.edge + Self.mark + self.width(of: undo) + Self.apart + edit.width + Self.edge, height: edit.height + Self.edge * 2) }
         let over = stacked(width), base = edit.height + Self.edge * 2, line = label.font.lineHeight
         func high(_ text: CGFloat) -> CGFloat { over ? base + Self.above / 2 + ceil(text) : max(base, ceil(text) + 16) }
         var lines = Self.lines
@@ -252,7 +259,9 @@ final class EditCard: UIView, UITextViewDelegate {
         label.attributedText = words(room)
         // what it was and what it is now are at the two ends
         label.lineBreakMode = { if case .applied = shows { .byTruncatingMiddle } else { .byTruncatingTail } }()
-        return CGSize(width: width, height: high(label.sizeThatFits(CGSize(width: room, height: .greatestFiniteMagnitude)).height))
+        let said = label.sizeThatFits(CGSize(width: room, height: .greatestFiniteMagnitude))
+        let narrow: Bool = { if picture, !over, case .line = shows { true } else { false } }()
+        return CGSize(width: narrow ? min(width, taken + Self.inset * 2 + ceil(said.width)) : width, height: high(said.height))
     }
 
     /// Where the card goes when its corner by the thumb is at `corner`; the button by itself is where it was in the card.
@@ -295,6 +304,10 @@ final class EditCard: UIView, UITextViewDelegate {
         if !title.isHidden {
             title.textAlignment = lefty ? .left : .right       // by what turns
             title.frame = side(CGRect(x: b.minX, y: row.minY, width: row.minX - 8 - b.minX, height: row.height))
+        }
+        if bare {
+            let m = side(CGRect(x: Self.edge, y: 0, width: Self.mark, height: bounds.height))
+            return check.frame = m
         }
         // the words: over the buttons, or beside them
         let over = stacked(bounds.width)

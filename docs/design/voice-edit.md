@@ -162,6 +162,19 @@ key 15, in the dock beside the talk key 22. Why:
 6. Upright, sideways and full screen are the same; over a picture the lone button is as see-through as the full-screen talk key.
 7. A deck with the Edit key from the picker: the key and the card are one thing, either finishes what the other started, both show the same state.
 
+**Over the computer's picture (founder, 2026-12-11).** The card took 16 % of an upright phone's picture (14 % on its side) for 8 s after every change, and said what the picture
+under it showed already. Three ways were drawn over the founder's own screenshots, in real time: only the buttons, one see-through line for 2–3 s (two texts over each other:
+neither reads), or the buttons off the picture. With the picture on:
+
+- A dictation lands, or a change is undone: the Edit button alone, at once. `applied`: the check, Undo and Edit, no wider than they are (5 %), for **4 s**, then the button alone.
+- **A touch on the picture ends whatever is said**, except a rewrite that waits for its answer.
+- What the picture doesn't show keeps its words: an instruction being said, a rewrite, why nothing changed (a card no wider than its one line).
+- **On its side the card is at the picture's right, whichever way round the phone is**: what's being written starts at the left, and the card covered the start of it. Off the picture
+  was chosen for this way up, and can't be had: the gap in the rail that a screenshot shows is the Dynamic Island.
+- With the picture off nothing has changed: the words are how one knows what landed.
+
+What it costs: a wrong change has to be seen in the picture. VoiceOver and TalkBack still say it.
+
 (Later on 2026-12-10 the iPhone's dock became two rows with the talk key beside both, 90×101 pt at 402: [remote.md](remote.md) §Layout. What follows is
 how one row got its 72 pt, which the computer keyboard still has.)
 The **talk key** is 72 pt wide upright on a 402 pt phone (`talkSpan` 2.2; the dock's nine keys 30 pt), and never narrower than a grid key on any width: 72 pt 10,

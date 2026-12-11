@@ -182,6 +182,12 @@ struct EditTake: Equatable {
         }
     }
 
+    /// With the picture on, what was done is on it: Undo is all that's left to offer, and for half as long.
+    static func seconds(_ s: Said, picture: Bool) -> Double? { if picture, case .applied = s { 4 } else { s.seconds } }
+
+    /// The picture was touched: what was said has been seen, and is in the way. A rewrite still waits for its answer.
+    mutating func glanced() { if !isPreview { said = nil } }
+
     /// Long enough on the screen.
     mutating func over() { said = nil }
     mutating func goes(at now: Date) { if let n = near, n <= now { near = nil } }

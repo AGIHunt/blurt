@@ -52,6 +52,8 @@ class EditLine(c: Context) : ViewGroup(c) {
         TYPED, LINE,
         /** … with Undo: the count of changes, or the one change itself, on one line */
         APPLIED,
+        /** over the computer's picture, which shows the change: the check, Undo and the button, no wider than they are */
+        DONE,
         LISTENING, WORKING,
         /** a rewrite, to read before it's written */
         PREVIEW,
@@ -158,7 +160,7 @@ class EditLine(c: Context) : ViewGroup(c) {
         words.accessibilityLiveRegion = if (s.kind == Kind.LINE || s.kind == Kind.APPLIED) ACCESSIBILITY_LIVE_REGION_POLITE else ACCESSIBILITY_LIVE_REGION_NONE
         rewrite.accessibilityLiveRegion = if (preview) ACCESSIBILITY_LIVE_REGION_POLITE else ACCESSIBILITY_LIVE_REGION_NONE
         background = if (s.words.isEmpty()) null else slab
-        on(words, !preview && s.words.isNotEmpty())
+        on(words, !preview && s.kind != Kind.DONE && s.words.isNotEmpty())
         val oneLine = s.kind == Kind.APPLIED
         words.setSingleLine(oneLine) // whether it already is can't be asked before Android 10
         words.ellipsize = if (oneLine) TextUtils.TruncateAt.MIDDLE else null
@@ -169,8 +171,11 @@ class EditLine(c: Context) : ViewGroup(c) {
         on(scroll, preview)
         on(key, !preview)
         on(cancel, s.kind == Kind.LISTENING)
-        on(undo, s.kind == Kind.APPLIED)
-        on(check, s.kind == Kind.APPLIED)
+        val done = s.kind == Kind.APPLIED || s.kind == Kind.DONE
+        on(undo, done)
+        on(check, done)
+        // its words aren't shown, so they're said
+        if (s.kind == Kind.DONE) announceForAccessibility(s.words)
         on(discard, preview)
         on(accept, preview)
         if (preview) {
@@ -184,8 +189,9 @@ class EditLine(c: Context) : ViewGroup(c) {
      * Laid out `width` px wide, with the button at the `right` or the left end; the height it takes is in measuredHeight. `most`: the room there
      * is, a longer rewrite scrolls. `free`: of that, what isn't over the computer's picture. Three lines of words if they fit in it, else as
      * many as do, or as the buttons have room for anyway. The button is `keyW` × `keyH` px whatever it says (PadLayout.editButton), the others as tall.
+     * `hug`: over the picture, a line of the app's own takes no more width than it has words for.
      */
-    fun fit(width: Int, right: Boolean, most: Int, free: Int, keyW: Int, keyH: Int) {
+    fun fit(width: Int, right: Boolean, most: Int, free: Int, keyW: Int, keyH: Int, hug: Boolean = false) {
         val s = shown ?: return
         this.right = right
         button = keyH
@@ -210,6 +216,10 @@ class EditLine(c: Context) : ViewGroup(c) {
             return setMeasuredDimension(width, rest + scroll.measuredHeight)
         }
         if (s.words.isEmpty()) return setMeasuredDimension(width, button + inset * 2)
+        if (s.kind == Kind.DONE) {
+            check.measure(any, any)
+            return setMeasuredDimension(inset * 2 + (CHECK + APART).dp.toInt() + undo.measuredWidth + key.measuredWidth, button + inset * 2)
+        }
         val beside = width - text - BETWEEN.dp.toInt() - inset - key.measuredWidth -
             if (s.kind == Kind.APPLIED) undo.measuredWidth + (APART + CHECK).dp.toInt() else 0
         if (title.visibility == VISIBLE) { // right beside the ring, for either hand
@@ -229,7 +239,10 @@ class EditLine(c: Context) : ViewGroup(c) {
         }
         newest(s.words, room, lines)
         words.measure(exactly(room), any)
-        setMeasuredDimension(width, if (stacked) words.measuredHeight + (TOP + 10f).dp.toInt() + button + inset else max(button, words.measuredHeight) + inset * 2)
+        val narrow = hug && s.kind == Kind.LINE && words.lineCount == 1
+        val wide = if (!narrow) width else min(width, width - room + ceil(words.layout.getLineWidth(0)).toInt() + 1)
+        if (narrow) words.measure(exactly(room - (width - wide)), any)
+        setMeasuredDimension(wide, if (stacked) words.measuredHeight + (TOP + 10f).dp.toInt() + button + inset else max(button, words.measuredHeight) + inset * 2)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -264,6 +277,7 @@ class EditLine(c: Context) : ViewGroup(c) {
             at(scroll, text, text + title.measuredHeight + gap)
         } else {
             if (title.visibility == VISIBLE) at(title, text, y + (button - title.measuredHeight) / 2)
+            if (s.kind == Kind.DONE) return at(check, inset + ((CHECK.dp - check.measuredWidth) / 2).toInt(), (h - check.measuredHeight) / 2)
             at(words, text, if (stacked) TOP.dp.toInt() else (h - words.measuredHeight) / 2)
             if (check.visibility == VISIBLE) {
                 // before the words for either hand: they're read from the left
@@ -310,18 +324,19 @@ class EditLine(c: Context) : ViewGroup(c) {
         private const val BETWEEN = 12f
         internal val PRESSED = Color.rgb(102, 102, 102)
 
-        /** null: nothing landed, or a dictation has the words' place. `live`: what's being said of the change. */
-        fun of(c: Context, e: VoiceEdit.State, live: CharSequence): Shown? {
+        /** null: nothing landed, or a dictation has the words' place. `live`: what's being said of the change. `picture`: the computer's is on the
+         *  stage, and shows what was written: the card said it again, over it (founder, 2026-12-11). */
+        fun of(c: Context, e: VoiceEdit.State, live: CharSequence, picture: Boolean): Shown? {
             if (e.dictating) return null
             if (e.stage == VoiceEdit.Stage.LISTENING) return Shown(live, Kind.LISTENING)
             if (e.stage == VoiceEdit.Stage.WORKING) return Shown(live.ifEmpty { c.getString(R.string.edit_working) }, Kind.WORKING)
             fun line(id: Int) = Shown(c.getString(id), Kind.LINE)
             return when (val s = e.said) {
-                is VoiceEdit.Said.Typed -> Shown(s.text, Kind.TYPED)
-                is VoiceEdit.Said.Applied -> Shown(s.change ?: c.resources.getQuantityString(R.plurals.edit_changes, s.changes, s.changes), Kind.APPLIED)
+                is VoiceEdit.Said.Typed -> if (picture) Shown("", Kind.ALONE) else Shown(s.text, Kind.TYPED)
+                is VoiceEdit.Said.Applied -> Shown(s.change ?: c.resources.getQuantityString(R.plurals.edit_changes, s.changes, s.changes), if (picture) Kind.DONE else Kind.APPLIED)
                 is VoiceEdit.Said.Preview -> Shown(s.text, Kind.PREVIEW)
                 VoiceEdit.Said.Copied -> line(R.string.edit_copied)
-                VoiceEdit.Said.Undone -> line(R.string.edit_undone)
+                VoiceEdit.Said.Undone -> if (picture) Shown("", Kind.ALONE) else line(R.string.edit_undone)
                 VoiceEdit.Said.Nothing -> line(R.string.edit_no_change)
                 is VoiceEdit.Said.Failed -> s.why?.let { Shown(it, Kind.LINE) } ?: line(R.string.edit_failed)
                 null -> if (e.offer > 0) Shown("", Kind.ALONE) else null
