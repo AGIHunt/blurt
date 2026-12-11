@@ -4,8 +4,8 @@
 //! Their tests (`DictationTakeFlowTests`, `DictationASRLineTests`, `DictationSendRuleTests`, …) are ported below. Pure:
 //! the engine (engine.rs, Windows) acts on them.
 //!
-//!   Runaway        a hands-free take nobody stopped: a reminder after 20 s without speech, the clock counting down
-//!                  from 4:30, and the 5-minute limit said when it ends the take
+//!   Runaway        a hands-free take nobody stopped: a reminder after 20 s without speech, its end after 3 minutes
+//!                  without any, the clock counting down the last minute of 30, and the limit said when it ends the take
 //!   Tip            one quiet line after a take, for the first few: double-tap to send (chat apps, up to 5), Shift
 //!                  for a list (elsewhere, once) — each until shown enough or used
 //!   AsrFailure     why a take's words couldn't be recognised, in the user's terms, and which button helps
@@ -29,30 +29,35 @@ pub struct Runaway {
     last_speech: f64,
     reminded: bool,
     warned: bool,
+    left: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RunawayNotice {
     /// 20 s without speech: still listening · Right Alt to finish · Esc to cancel
     StillListening,
-    /// 4:30: the countdown starts on the clock
+    /// the last minute: the countdown starts on the clock
     EndsSoon,
+    /// 3 minutes without speech: the take is over
+    QuietTooLong,
 }
 
 impl Runaway {
-    /// dictation stops by itself here (seconds)
-    pub const LIMIT: f64 = 300.0;
+    /// dictation stops by itself here (seconds; 5 minutes until 2026-12-11)
+    pub const LIMIT: f64 = 1800.0;
     /// the clock counts down from here
-    pub const COUNTDOWN_FROM: f64 = 270.0;
+    pub const COUNTDOWN_FROM: f64 = Self::LIMIT - 60.0;
     /// this long without speech: "Still listening"
     pub const QUIET_AFTER: f64 = 20.0;
+    /// this long without speech in a hands-free take: nobody is dictating any more — it ends, what was said goes in
+    pub const QUIET_END: f64 = 180.0;
 
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Each stretch of audio: `elapsed` (s), whether speech is heard now, and whether the take is hands-free
-    /// (push-to-talk ends when the key comes up: no reminder). One notice at most per quiet stretch, one warning per
+    /// (push-to-talk ends when the key comes up: no reminder, no end). One notice at most per quiet stretch, one warning per
     /// take.
     pub fn feed(&mut self, elapsed: f64, speaking: bool, hands_free: bool) -> Option<RunawayNotice> {
         if speaking {
@@ -63,6 +68,10 @@ impl Runaway {
             self.warned = true;
             return Some(RunawayNotice::EndsSoon);
         }
+        if hands_free && !self.left && elapsed - self.last_speech >= Self::QUIET_END {
+            self.left = true;
+            return Some(RunawayNotice::QuietTooLong);
+        }
         if hands_free && !self.reminded && elapsed - self.last_speech >= Self::QUIET_AFTER {
             self.reminded = true;
             return Some(RunawayNotice::StillListening);
@@ -70,7 +79,7 @@ impl Runaway {
         None
     }
 
-    /// The clock: the time so far, then — from 4:30 — the time left, with a minus ("−0:29").
+    /// The clock: the time so far, then — in the last minute — the time left, with a minus ("−0:29").
     pub fn clock(elapsed: f64) -> (String, bool) {
         let mmss = |t: i64| format!("{}:{:02}", t / 60, t % 60);
         if elapsed < Self::COUNTDOWN_FROM {
@@ -463,7 +472,7 @@ pub mod toast_keys {
     pub const NOTICE: &str = "dictation.notice";
     /// the first takes' tips: about the take just done
     pub const TIP: &str = "dictation.tip";
-    /// "still listening" and the 5-minute limit
+    /// "still listening" and the 30-minute limit
     pub const LISTENING: &str = "dictation.listening";
     /// "Still recognizing… Esc to cancel": up while a slow take is on its way, gone when it lands or is cancelled
     pub const SLOW: &str = "dictation.slow";
@@ -485,8 +494,8 @@ pub mod toast_keys {
     /// still at work (the model downloading); None for the rest — the island leads those with the grey Peep, never an
     /// empty slot (windows-parity/island.md).
     pub fn mark(msg: &str) -> Option<&'static str> {
-        const WARN: [&str; 16] = [
-            "dictation.toast.ends_soon", // "30 seconds left": the 5-minute limit, as the line after it (limit) is
+        const WARN: [&str; 17] = [
+            "dictation.toast.ends_soon", // "1 minute left": the limit, as the line after it (limit) is
             "dictation.toast.asr_",
             "dictation.toast.no_model",
             "dictation.toast.model_failed",
@@ -498,6 +507,7 @@ pub mod toast_keys {
             "dictation.toast.recording_busy",
             "dictation.toast.weaker_asr",
             "dictation.toast.limit",
+            "dictation.toast.quiet_end",
             "dictation.translate.toast.unavailable",
             "dictation.translate.toast.failed",
             "dictation.style.needs_cloud",
@@ -676,27 +686,39 @@ mod tests {
         // speech again: a new stretch may remind again
         assert_eq!(r.feed(40.0, true, true), None);
         assert_eq!(r.feed(60.0, false, true), Some(RunawayNotice::StillListening));
-        // the warning comes once, at 4:30
-        assert_eq!(r.feed(270.0, true, true), Some(RunawayNotice::EndsSoon));
-        assert_eq!(r.feed(280.0, true, true), None);
+        // the warning comes once, in the last minute
+        assert_eq!(r.feed(1740.0, true, true), Some(RunawayNotice::EndsSoon));
+        assert_eq!(r.feed(1750.0, true, true), None);
+    }
+
+    /// DictationTakeFlowTests.testRunaway…: 6 s of speech, then silence — reminded once, then over after 3 minutes without
+    /// any; someone who talks on and off for half an hour is only told about the last minute
+    #[test]
+    fn a_take_nobody_talks_in_ends() {
+        let notices = |limit: f64, speaks: &dyn Fn(f64) -> bool, hands_free: bool| {
+            let mut r = Runaway::new();
+            (0..(limit * 2.0) as usize).map(|i| i as f64 / 2.0).filter_map(|t| r.feed(t, speaks(t), hands_free)).collect::<Vec<_>>()
+        };
+        assert_eq!(notices(400.0, &|t| t < 6.0, true), [RunawayNotice::StillListening, RunawayNotice::QuietTooLong]);
+        assert_eq!(notices(Runaway::LIMIT, &|t| (t as i64) % 15 < 8, true), [RunawayNotice::EndsSoon]);
     }
 
     #[test]
     fn push_to_talk_is_never_reminded_but_still_warned() {
         let mut r = Runaway::new();
         assert_eq!(r.feed(25.0, false, false), None);
-        assert_eq!(r.feed(270.0, false, false), Some(RunawayNotice::EndsSoon));
+        assert_eq!(r.feed(400.0, false, false), None);
+        assert_eq!(r.feed(1741.0, true, false), Some(RunawayNotice::EndsSoon));
     }
 
     #[test]
-    fn the_clock_counts_down_from_four_thirty() {
+    fn the_clock_counts_down_the_last_minute() {
         assert_eq!(Runaway::clock(0.0), ("0:00".to_string(), false));
         assert_eq!(Runaway::clock(65.4), ("1:05".to_string(), false));
-        assert_eq!(Runaway::clock(269.9), ("4:29".to_string(), false));
-        assert_eq!(Runaway::clock(270.0), ("\u{2212}0:30".to_string(), true));
-        assert_eq!(Runaway::clock(270.5), ("\u{2212}0:30".to_string(), true));
-        assert_eq!(Runaway::clock(299.2), ("\u{2212}0:01".to_string(), true));
-        assert_eq!(Runaway::clock(305.0), ("\u{2212}0:00".to_string(), true));
+        assert_eq!(Runaway::clock(1739.9), ("28:59".to_string(), false));
+        assert_eq!(Runaway::clock(1740.0), ("\u{2212}1:00".to_string(), true));
+        assert_eq!(Runaway::clock(1799.2), ("\u{2212}0:01".to_string(), true));
+        assert_eq!(Runaway::clock(1805.0), ("\u{2212}0:00".to_string(), true));
     }
 
     fn shown(p: &[(&str, i64)]) -> HashMap<String, i64> {

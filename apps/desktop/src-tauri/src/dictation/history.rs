@@ -114,6 +114,72 @@ pub fn last_text_in(raw: &str) -> Option<String> {
     entries_in(raw).iter().find_map(final_text)
 }
 
+/// The apps dictated into, most used first; takes that typed nothing don't count. The name is the newest there is.
+fn apps_in(raw: &str) -> Vec<Value> {
+    let mut out: Vec<Value> = vec![];
+    for e in entries_in(raw).iter().filter(|e| e["text"].as_str().is_some_and(|t| !t.is_empty())) {
+        let Some(app) = e["bundle"].as_str().or(e["app"].as_str()).map(super::apps::stem).filter(|a| !a.is_empty()) else { continue };
+        let keep = |k: &str| e[k].as_str().filter(|x| !x.is_empty()).map(String::from);
+        match out.iter_mut().find(|o| o["app"] == json!(app)) {
+            Some(o) => {
+                o["takes"] = json!(o["takes"].as_u64().unwrap_or(0) + 1);
+                for (k, from) in [("name", "app_name"), ("exe_path", "exe_path")] {
+                    if o[k].is_null() {
+                        o[k] = json!(keep(from));
+                    }
+                }
+            }
+            None => out.push(json!({"app": app, "name": keep("app_name"), "exe_path": keep("exe_path"), "takes": 1})),
+        }
+    }
+    out.sort_by_key(|o| std::cmp::Reverse(o["takes"].as_u64()));
+    out
+}
+
+pub fn apps_used() -> Vec<Value> {
+    std::fs::read_to_string(dir().join("history.jsonl")).map(|r| apps_in(&r)).unwrap_or_default()
+}
+
+/// How many of the last dictations the cloud model is told, and how far back they go (the Mac's `DictationCloud.recent`).
+#[cfg_attr(not(dict), allow(dead_code))]
+const RECENT: usize = 3;
+#[cfg_attr(not(dict), allow(dead_code))]
+const RECENT_MINUTES: i64 = 30;
+
+/// The last few dictations typed into the app `exe` in the last half hour, oldest first.
+#[cfg_attr(not(dict), allow(dead_code))]
+fn recent_in(raw: &str, exe: &str, now: chrono::DateTime<chrono::Local>) -> Vec<String> {
+    let app = super::apps::stem(exe);
+    let mut out: Vec<String> = entries_in(raw)
+        .iter()
+        .filter(|e| e["bundle"].as_str().is_some_and(|b| super::apps::stem(b) == app))
+        .take_while(|e| {
+            let t = e["t"].as_str().and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok());
+            t.is_some_and(|t| now.signed_duration_since(t) <= chrono::Duration::minutes(RECENT_MINUTES))
+        })
+        .filter_map(final_text)
+        .take(RECENT)
+        .collect();
+    out.reverse();
+    out
+}
+
+/// `recent_in` of the file: only its end is read, on a take's way to the cursor.
+#[cfg_attr(not(dict), allow(dead_code))]
+pub fn recent(exe: &str) -> Vec<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    const END: u64 = 256 * 1024;
+    let read = || -> std::io::Result<String> {
+        let mut f = std::fs::File::open(dir().join("history.jsonl"))?;
+        let from = f.metadata()?.len().saturating_sub(END);
+        f.seek(SeekFrom::Start(from))?;
+        let mut b = vec![];
+        f.read_to_end(&mut b)?;
+        Ok(String::from_utf8_lossy(&b).into_owned()) // (a first line cut in half isn't JSON: skipped)
+    };
+    read().map(|r| recent_in(&r, exe, chrono::Local::now())).unwrap_or_default()
+}
+
 /// Recognition failed (no text) and the user didn't cancel it: the speech model failed, was too slow, the app quit
 /// before the text came (the Mac's DictationRetry.failed).
 pub fn failed(e: &Value) -> bool {
@@ -334,8 +400,9 @@ fn retry(app: &AppHandle, id: &str) -> R<Value> {
         return Err("nothing was heard [nothing]".into());
     }
     let asr_ms = t0.elapsed().as_millis() as u64;
-    let structured = old["style"].as_str() == Some("structured");
-    let p = super::engine::polish_text(&runner, &raw, old["app"].as_str().map(String::from), structured, false);
+    // in the style it was said in
+    let style = old["style"].as_str().and_then(super::prefs::Style::from_config).unwrap_or(super::prefs::Styles::DEFAULT);
+    let p = super::engine::polish_heard(&runner, &raw, old["bundle"].as_str().or(old["app"].as_str()), style);
     let e = retried(
         &old,
         &json!({"raw": raw, "text": p.text, "polished": p.polished, "model": p.model, "fell_back": p.fell_back,
@@ -436,6 +503,50 @@ mod tests {
         // only the newest: an older failure under a newer dictation is the Dictation page's
         let es = [ok("a", "2026-11-16T14:05:00+08:00", "hello"), failed_take("f", "2026-11-16T14:02:00+08:00", "asr_failed:timeout")];
         assert_eq!(id(menu_row(&es, kept, true)), Some("copy:hello".into()));
+    }
+
+    /// DictationStyleAppsTests.testMostUsedFirst
+    #[test]
+    fn the_apps_dictated_into_most_used_first() {
+        let e = |min: u32, exe: &str, name: Option<&str>, text: &str| {
+            json!({"id": format!("{min}"), "t": format!("2026-12-11T10:{min:02}:00+08:00"), "raw": text, "text": text, "bundle": exe, "app_name": name}).to_string()
+        };
+        let raw = [
+            e(1, "OUTLOOK.EXE", Some("Outlook"), "a"),
+            e(2, "slack.exe", Some("Slack (old)"), "a"),
+            e(3, "notion.exe", Some("Notion"), "a"),
+            e(4, "slack.exe", Some("Slack"), "a"),
+            e(5, "notion.exe", None, "a"),
+            e(6, "Notion.exe", None, "a"),
+            e(7, "cmd.exe", None, ""),
+            e(8, "", None, "a"),
+        ]
+        .join("\n");
+        let apps: Vec<_> = apps_in(&raw).iter().map(|a| (a["app"].as_str().unwrap().to_string(), a["takes"].as_u64().unwrap(), a["name"].as_str().map(String::from))).collect();
+        let n = |s: &str| Some(s.to_string());
+        assert_eq!(apps, [("notion".into(), 3, n("Notion")), ("slack".into(), 2, n("Slack")), ("outlook".into(), 1, n("Outlook"))]);
+    }
+
+    #[test]
+    fn the_last_dictations_into_the_same_app() {
+        let now = chrono::Local::now();
+        let e = |id: &str, min: i64, app: &str, text: &str| {
+            json!({"id": id, "t": (now - chrono::Duration::minutes(min)).to_rfc3339(), "raw": text, "text": text, "bundle": app}).to_string()
+        };
+        let raw = [
+            e("0", 45, "Code.exe", "too long ago"),
+            e("1", 29, "Code.exe", "one"),
+            e("2", 20, "code.exe", "two"),
+            e("3", 10, "WeChat.exe", "another app"),
+            e("4", 5, "Code.exe", ""),
+            e("5", 4, "Code.exe", "three"),
+            e("6", 1, "Code.exe", "four"),
+            json!({"op": "correct", "id": "6", "text": "Four."}).to_string(),
+        ]
+        .join("\n");
+        assert_eq!(recent_in(&raw, "Code.exe", now), ["two", "three", "Four."]);
+        assert_eq!(recent_in(&format!("half a line\"}}\n{raw}"), "wechat", now), ["another app"]);
+        assert!(recent_in(&raw, "slack.exe", now).is_empty());
     }
 
     #[test]

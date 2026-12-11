@@ -1,0 +1,27 @@
+{
+  "what": "Saved info (BlurtCore DictationSavedInfo, the desktop app's dictation/saved.rs): the names found in a finished text, the content that goes in, and what is taken out of a text that goes to a service. items: the ids used (all when missing). fill: the model's answer for every hit. Made-up data.",
+  "items": [
+    {"id": "m", "name": "126 邮箱", "text": "someone@126.com"},
+    {"id": "o", "name": "公司地址", "text": "上海市示例路 1 号 5 楼"},
+    {"id": "h", "name": "home", "text": "12 Example St"},
+    {"id": "a", "name": "邮箱", "text": "a@b.co"}
+  ],
+  "cases": [
+    {"text": "你把文件发到我的126邮箱吧。", "items": ["m", "o", "h"], "hits": ["m"], "fill": true, "want": "你把文件发到 someone@126.com 吧。"},
+    {"text": "发到 126 邮箱，发票寄公司地址。", "items": ["m", "o", "h"], "hits": ["m", "o"], "fill": true, "want": "发到 someone@126.com，发票寄上海市示例路 1 号 5 楼。"},
+    {"text": "Ship it to my home, please.", "items": ["m", "o", "h"], "hits": ["h"], "fill": true, "want": "Ship it to 12 Example St, please."},
+    {"text": "Ship it to tommy home, please.", "items": ["h"], "hits": ["h"], "fill": true, "want": "Ship it to tommy 12 Example St, please."},
+    {"text": "我的 126 邮箱收不到信", "items": ["m", "o", "h"], "hits": ["m"], "fill": false, "want": "我的 126 邮箱收不到信"},
+    {"text": "126邮箱。", "items": ["m", "o", "h"], "hits": ["m"], "alone": true, "fill": true, "want": "someone@126.com"},
+    {"text": "我的公司地址", "items": ["m", "o", "h"], "hits": ["o"], "alone": true, "fill": true, "want": "上海市示例路 1 号 5 楼"},
+    {"text": "发到１２６邮箱", "items": ["m"], "hits": ["m"], "alone": false, "fill": true, "want": "发到 someone@126.com"},
+    {"text": "The homepage is slow", "items": ["h"], "hits": [], "want": "The homepage is slow"},
+    {"text": "1126 邮箱", "items": ["m"], "hits": [], "want": "1126 邮箱"},
+    {"text": "发到126邮箱和邮箱", "items": ["a", "m"], "hits": ["m", "a"], "fill": true, "want": "发到 someone@126.com 和 a@b.co"},
+    {"text": "", "items": ["m"], "hits": [], "want": ""}
+  ],
+  "mask": [
+    {"text": "请寄到上海市示例路 1 号 5 楼，或发 someone@126.com", "items": ["m", "o"], "want": "请寄到公司地址，或发 126 邮箱"},
+    {"text": "nothing of it here", "items": ["m", "o", "h"], "want": "nothing of it here"}
+  ]
+}

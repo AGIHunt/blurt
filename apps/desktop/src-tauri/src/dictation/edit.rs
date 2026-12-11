@@ -18,6 +18,12 @@ use super::edit_target::{self as target, can_retype, find, slice, units, Found, 
 /// stands still: each record below keeps the count it was made at.
 static TOUCHES: AtomicU64 = AtomicU64::new(0);
 static LAST_CLICK: Mutex<Option<Instant>> = Mutex::new(None);
+static CLICKS: AtomicU64 = AtomicU64::new(0);
+
+/// Clicks so far (heard only while somebody wants them: `keys::watch_clicks`).
+pub fn clicks() -> u64 {
+    CLICKS.load(SeqCst)
+}
 
 pub fn touches() -> u64 {
     TOUCHES.load(SeqCst)
@@ -31,6 +37,7 @@ pub fn touch() {
 /// A mouse button went down somewhere.
 pub fn click() {
     *LAST_CLICK.lock().unwrap() = Some(Instant::now());
+    CLICKS.fetch_add(1, SeqCst);
     touch();
 }
 

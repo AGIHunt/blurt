@@ -392,3 +392,52 @@ def test_a_key_no_header_can_carry_is_an_auth_failure_that_never_shows_the_key(a
     # the founder's key ended in two "ç" as ⌥C types them: c + U+0327, which no header can carry
     r = C.check({**cloud(api), "key": "sk-test" + "c\u0327" * 2})
     assert r["ok"] is False and r["code"] == "auth" and "sk-test" not in json.dumps(r)
+
+
+def test_a_server_without_a_model_waits_for_the_service_beside_its_loop(api, tmp_path, monkeypatch):
+    """Windows, Linux, an Intel Mac: the polish server only passes on what a service answers. While it waits, it answers the
+    app's ping (a server that doesn't is taken for a stuck one) and asks for another text (a long dictation's part, then its
+    end)."""
+    import socket
+    import time
+    gate = threading.Event()
+    post = api.srv.RequestHandlerClass.do_POST
+
+    def slow(self):
+        gate.wait(10)
+        post(self)
+    monkeypatch.setattr(api.srv.RequestHandlerClass, "do_POST", slow)
+    monkeypatch.setattr(api.srv, "process_request", lambda r, a: threading.Thread(
+        target=lambda: (api.srv.finish_request(r, a), api.srv.shutdown_request(r)), daemon=True).start())
+    api.reply = "把登录页的按钮改成紫色。"
+    monkeypatch.setattr(polish, "RUN_DIR", tmp_path / "run")
+    monkeypatch.setattr(polish, "SERVE_FILE", tmp_path / "run" / "polish-serve.json")
+    monkeypatch.setattr(polish, "supported", lambda: False)
+    a = polish.argparse.Namespace(model_id=None, priority="normal", parent=None, preload=False, idle=600.0, exit_after=600.0)
+    server = threading.Thread(target=polish.cmd_serve, args=(a,), daemon=True)
+    server.start()
+    until = time.time() + 10
+    while not polish.SERVE_FILE.exists() and time.time() < until:
+        time.sleep(0.02)
+    info = json.loads(polish.SERVE_FILE.read_text())
+
+    def send(req):
+        c = socket.create_connection(("127.0.0.1", info["port"]), timeout=10)
+        c.sendall((json.dumps({"token": info["token"], **req}) + "\n").encode())
+        return c
+
+    def answer(c):
+        with c, c.makefile() as f:
+            return json.loads(f.readline())
+    req = {"cmd": "structure", "text": "嗯把登录页的那个按钮改成紫色", "light": True, "layout": "auto", "local_fallback": False,
+           "cloud": cloud(api), "vocab": []}
+    first, second = send(req), send({**req, "cmd": "polish"})
+    t0 = time.time()
+    assert answer(send({"cmd": "ping"}))["ok"] and time.time() - t0 < 2
+    gate.set()
+    r = answer(first)
+    assert (r["text"], r["layout"], r["fell_back"]) == (api.reply, "auto", False)
+    assert answer(second)["text"] == api.reply
+    assert answer(send({"cmd": "exit"}))["ok"]
+    server.join(5)
+    assert not server.is_alive()
