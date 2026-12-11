@@ -800,6 +800,8 @@ struct ChoicePopup<Value: Hashable>: NSViewRepresentable {
     var width: CGFloat = SettingsMetrics.controlWidth
     /// a separator before these choices (by index: "Automatic", then the rest)
     var dividers: Set<Int> = []
+    /// the choice only follows another setting: its title in secondary (the apps on the default style)
+    var quiet = false
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -851,6 +853,7 @@ struct ChoicePopup<Value: Hashable>: NSViewRepresentable {
         }
         b.menu = menu
         if let i = choices.firstIndex(where: { $0.value == selection.wrappedValue }) { b.selectItem(withTag: i) }
+        (b.cell as? DownChevronPopUpCell)?.quiet = quiet
         b.isEnabled = context.environment.isEnabled
         b.setAccessibilityLabel(label)
     }
@@ -873,7 +876,14 @@ struct ChoicePopup<Value: Hashable>: NSViewRepresentable {
 /// over the right edge.
 final class DownChevronPopUpCell: NSPopUpButtonCell {
     static let inset: CGFloat = 10
+    var quiet = false { didSet { if quiet != oldValue { controlView?.needsDisplay = true } } }
     override func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in view: NSView) -> NSRect {
+        var title = title
+        if quiet {
+            let t = NSMutableAttributedString(attributedString: title)
+            t.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: NSRange(location: 0, length: t.length))
+            title = t
+        }
         var f = frame
         let x = DownChevronPopUpCell.inset
         if f.minX < x { f.origin.x = x }

@@ -312,7 +312,8 @@
 "settings.kw.dictation.modifier_tap" = "双击, 单击, 按两下, shift, command, 结构化, 翻译, 误触";
 "settings.kw.dictation.fn_capture" = "Fn, 地球键, 表情, 输入法";
 "settings.kw.dictation.default_style" = "润色, 原话, 轻整理, 结构化, 自动, 整理";
-"settings.kw.dictation.by_app" = "按应用, 应用类型, 聊天, 代码, 邮件, 笔记";
+"settings.kw.dictation.apps" = "按应用, 每个应用, 应用风格, 单独设置, 添加应用";
+"settings.kw.dictation.by_app" = "应用类型, 聊天, 代码, 邮件, 笔记";
 "settings.kw.dictation.polish_timeout" = "超时, 等待, 秒, 润色";
 "settings.kw.dictation.word_list" = "词库, 词典, 自定义词, 名字, 术语, 热词";
 "settings.kw.dictation.context" = "上下文, 光标, 周围的文字";

@@ -609,6 +609,13 @@
 "main.dictation.details.open" = "Expanded";
 "main.dictation.details.closed" = "Collapsed";
 "main.dictation.reveal_audio" = "Show Recording in Finder";
+"main.dictation.play" = "Play";
+"main.dictation.play.tip" = "Play (Space)";
+"main.dictation.pause" = "Pause";
+"main.dictation.pause.tip" = "Pause (Space)";
+"main.dictation.play.speed" = "Playback Speed";
+"main.dictation.play.position" = "Playback Position";
+"main.dictation.info.app_style" = "Style in this app";
 "main.dictation.info.model.gone" = "%@ · no longer on this Mac";
 "main.dictation.info.polish.gone" = "A model no longer on this Mac";
 "main.dictation.info.model.choose" = "Choose…";

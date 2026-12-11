@@ -103,7 +103,7 @@ final class NoteVoice {
     var speaking: Bool { vad.speaking }
     /// how long nobody has talked (dictation's "still listening" reminder)
     var quietSeconds: Double { vad.quietSeconds }
-    private(set) var running = false
+    private(set) var running = false { didSet { if running != oldValue { MicUse.voiceChanged(self) } } }
     /// seconds from start() to the first buffer (nil until then)
     private(set) var firstAudioAfter: Double?
     private var engine: AVAudioEngine?

@@ -477,10 +477,11 @@
 "dictation.style.cat.notes.detail" = "说到多个要点时，建议整理成列表";
 "dictation.style.cat.other" = "其他 App";
 "dictation.style.cat.other.detail" = "其余所有 App";
-"dictation.style.apps" = "单独设置的 App";
+"dictation.style.apps.section" = "各 App 的风格";
+"dictation.style.apps.add" = "添加 App…";
+"dictation.style.apps.none" = "若要为 App 单独设置风格，请先添加该 App。";
+"dictation.style.apps.more" = "更多 App（%ld）";
 "dictation.style.learned" = "自动学习";
-"dictation.style.reset" = "恢复默认";
-"dictation.style.reset.help" = "恢复为所属类别的风格";
 "dictation.style.suggest" = "说到多个要点时，建议整理成列表";
 "dictation.style.learn_toggle" = "为每个 App 保留结构化和翻译设置";
 "dictation.style.learn_toggle.detail" = "在 App 中开启后会一直有效，直到你将其关闭";
@@ -622,7 +623,6 @@
 "dictation.mic.default" = "系统默认输入";
 "dictation.mic.detail" = "自动：避开蓝牙耳机开头的延迟。";
 "dictation.style.by_app.pair" = "%1$@：%2$@";
-"dictation.style.by_app.apps" = "已单独设置 %ld 个 App";
 "dictation.text.section" = "风格和词库";
 "dictation.vocab.summary.detail" = "名字和术语会按此处的写法输入。";
 "dictation.history.summary" = "已存 %1$ld 条 · %2$@后删除";

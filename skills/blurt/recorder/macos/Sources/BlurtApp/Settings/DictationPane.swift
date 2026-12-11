@@ -9,11 +9,12 @@
 //               a footnote saying what the gesture is · Microphone: Automatic / this Mac's / the default input · the
 //               start sound
 //   Style and words  Style: Verbatim (no polish) / Light / Structured / Auto (DictationStyleChoice: the polish key
-//               and the styles' default) · By kind of app: per category, apps set on their own, list suggestions,
-//               learning and the polish time limit folded under it (unfolded when a search lands in it) · Names and
-//               terms: Manage… (the Dictation page's Words tab), with reading the context and learning in its menu ·
+//               and the styles' default) · By kind of app: per category, list suggestions, learning and the polish
+//               time limit folded under it (unfolded when a search lands in it) · Names and terms: Manage… (the
+//               Dictation page's Words tab), with reading the context and learning in its menu ·
 //               Translate: Chinese ↔ English / into English / into Chinese (⌘ while talking turns it on), whether the
 //               cloud model translates, the apps where every take is translated (DictationTranslating.swift)
+//   Style by app  the apps dictated into, each with its style (DictationAppStyles.swift)
 //   History and models  History: Clear History… (asking in a sheet) and Open History… · Keep dictations for: a
 //               popup (a shorter period asks before it deletes, in the same sheet) · the audio ·
 //               Models: the names in use, or what isn't on this Mac yet, in plain words — and always the one way on,
@@ -83,10 +84,12 @@ final class DictationSettings: ObservableObject {
             tap = t
             emit(["event": "dictation_pane", "tap": t])
         }
-        let n = DictationHistory.shared.load().count
-        if n != historyCount { historyCount = n }
+        let saved = DictationHistory.shared.load()
+        if saved.count != historyCount { historyCount = saved.count }
+        if !appsRanked { usedApps = DictationStyleApps.ranked(saved, where: Dictation.takesStyle); appsRanked = true }
         let st = Dictation.styleConfig          // a learned suggestion accepted on the island shows up here
         if st != styles { styles = st }
+        if polishes != Dictation.polishOn { polishes = Dictation.polishOn }
         let s = DictationStyleChoice.current(polishOff: !Dictation.polishOn, config: st)
         if s != style { style = s }
         let all = DictationVocabulary.shared.load()
@@ -183,6 +186,7 @@ final class DictationSettings: ObservableObject {
         styles = r.config
         style = s
         save("polish", r.polish)
+        polishes = Dictation.polishOn
         emit(["event": "dictation_setting", "key": "style", "value": s.rawValue])
     }
     /// a category's style; nil = the default above
@@ -193,14 +197,23 @@ final class DictationSettings: ObservableObject {
         styles = cfg
         emit(["event": "dictation_setting", "key": "styles.\(c.rawValue)", "value": s?.rawValue ?? "default"])
     }
-    /// an app set on its own (by a learned suggestion) back to its category's style
-    func resetApp(_ bundle: String) {
-        var cfg = Dictation.styleConfig
-        cfg.apps[bundle] = nil
-        cfg.learned.remove(bundle)
-        Dictation.setStyleConfig(cfg)
-        styles = cfg
-        emit(["event": "dictation_setting", "key": "styles.apps", "value": "reset \(bundle)"])
+    /// polish is on: for the default, or (Verbatim) for an app or a category with a style of its own
+    @Published var polishes = Dictation.polishOn
+    var appStyles: DictationStyleConfig { DictationStyleApps.effective(styles, polishOff: !polishes) }
+    /// the apps dictated into, most used first: ranked once a visit, so the rows don't move while the page is open
+    @Published var usedApps: [DictationStyleApps.Used] = []
+    private var appsRanked = false
+    /// this visit's: apps whose style was changed, apps picked with Add App…
+    @Published var keptApps: Set<String> = []
+    @Published var addedApps: [String] = []
+    func setStyle(_ s: DictationStyle?, forApp bundle: String) {
+        keptApps.insert(bundle)
+        Dictation.setAppStyle(s, for: bundle, via: "settings")
+        styles = Dictation.styleConfig
+        polishes = Dictation.polishOn
+    }
+    func addApps(_ bundles: [String]) {
+        for b in bundles where Dictation.takesStyle(b) && !addedApps.contains(b) { addedApps.append(b) }
     }
     func setSuggestLists(_ v: Bool) { suggestLists = v; save("suggest_lists", v ? nil : false) }
     func setLearnStyles(_ v: Bool) { learnStyles = v; save("learn_styles", v ? nil : false) }
@@ -210,6 +223,7 @@ final class DictationSettings: ObservableObject {
     func clearHistory() {
         DictationHistory.shared.clear()
         DictationHistoryWindow.shared.reloadIfOpen()
+        appsRanked = false
         refresh()
     }
 
@@ -549,7 +563,7 @@ private struct PassageBar: View {
 }
 
 struct DictationPane: View {
-    /// tests: `dictation settings-scroll style|models|words|history|mic|only_my_voice|voiceprint` (a screenshot of a row
+    /// tests: `dictation settings-scroll style|apps|models|words|history|mic|only_my_voice|voiceprint` (a screenshot of a row
     /// further down; voiceprint: Only my voice's sheet)
     static let scrollRequest = Notification.Name("BlurtDictationPaneScroll")
     @StateObject var m = DictationSettings()
@@ -570,6 +584,7 @@ struct DictationPane: View {
             notice
             SettingsGroup("dictation.main") { mainRows }
             SettingsGroup("dictation.text") { textRows }
+            DictationAppStylesGroup(m: m)
             SettingsGroup("dictation.translation") { translateRows }
             SettingsGroup("dictation.data") {
                 historyRow
@@ -601,6 +616,11 @@ struct DictationPane: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { m.chooseRetention(d) }
                 return
             }
+            if id.hasPrefix("appstyle:") {          // tests: appstyle:BUNDLE=STYLE|- (an app's pop-up) | appstyle:add=BUNDLE (Add App…'s panel)
+                let a = id.dropFirst("appstyle:".count).split(separator: "=").map(String.init)
+                if a.count == 2 { if a[0] == "add" { m.addApps([a[1]]) } else { m.setStyle(DictationStyle(rawValue: a[1]), forApp: a[0]) } }
+                return
+            }
             if id.hasPrefix("answer:") { m.answer(id == "answer:yes"); return }    // tests: `dictation clear click clear|cancel`
             if id == "voiceprint-start" { vp.start(); return }     // tests: the sheet's Start Recording / Done
             if id == "voiceprint-done" { vp.finish(); return }
@@ -614,7 +634,7 @@ struct DictationPane: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { m.askClear() }
                 return
             }
-            let rows = ["style": "dictation.text", "words": "dictation.word_list", "history": "dictation.history_saved"]
+            let rows = ["style": "dictation.text", "more_apps": "dictation.apps", "words": "dictation.word_list", "history": "dictation.history_saved"]
             nav.reveal(rows[id] ?? "dictation.\(id)")
         }
         // a search or a link landing on a row that is folded away: unfold it first
@@ -783,7 +803,7 @@ struct DictationPane: View {
                         selection: Binding(get: { m.style }, set: { m.setStyle($0) }))
         }
         .disabled(!m.enabled)
-        if m.style != .verbatim {
+        if m.polishes {
             SettingRow("dictation.by_app", detail: byAppSummary) {
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                     .rotationEffect(.degrees(showByApp ? 90 : 0))
@@ -843,12 +863,11 @@ struct DictationPane: View {
         }
     }
 
-    /// What is set per kind of app ("Code and terminals: Verbatim · 2 apps on their own"); else what the row is for.
+    /// What is set per kind of app ("Code and terminals: Verbatim"); else what the row is for.
     var byAppSummary: String? {
-        var parts = DictationAppCategory.allCases.compactMap { c in
+        let parts = DictationAppCategory.allCases.compactMap { c in
             m.styles.categories[c].map { T("dictation.style.by_app.pair", T("dictation.style.cat.\(c.rawValue)"), Dictation.styleName($0)) }
         }
-        if !m.styles.apps.isEmpty { parts.append(T("dictation.style.by_app.apps", m.styles.apps.count)) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -864,21 +883,6 @@ struct DictationPane: View {
         // the keys that change the style of one take, under the style rows (it was the time limit's description)
         SettingsLine(padding: 8) {
             Hint(hk(.reformat).isEmpty ? T("dictation.style.keys.no_hotkey") : T("dictation.style.keys", hk(.reformat)))
-        }
-        if !m.styles.apps.isEmpty {
-            SettingsLine(padding: 8) { Hint(T("dictation.style.apps")) }
-            ForEach(m.styles.apps.keys.sorted(), id: \.self) { b in
-                SettingsLine(padding: 8) {
-                    HStack(spacing: 8) {
-                        Text(m.appName(b)).font(.system(size: SettingsMetrics.titleSize))
-                        if m.styles.learned.contains(b) { Badge(T("dictation.style.learned")) }
-                        Spacer()
-                        Text(Dictation.styleName(m.styles.apps[b] ?? .light)).foregroundStyle(.secondary)
-                        Button(T("dictation.style.reset")) { m.resetApp(b) }.buttonStyle(SettingsOutlinedButtonStyle(compact: true)).help(T("dictation.style.reset.help"))
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
         }
         SettingToggle("dictation.suggest_lists", isOn: Binding(get: { m.suggestLists }, set: { m.setSuggestLists($0) }))
         SettingToggle("dictation.learn_styles", isOn: Binding(get: { m.learnStyles }, set: { m.setLearnStyles($0) }))
@@ -990,7 +994,7 @@ struct DictationPane: View {
 
     var modelsState: ModelsState {
         let dl = ModelDownloads.shared
-        let polish = m.style != .verbatim
+        let polish = m.polishes
         if models.asr == nil && models.polish == nil { return .loading }
         let asrJob = models.queuedJob
             ?? dl.queue.pending.first { j in j.kind == .dictation && models.asr?.models.contains { $0.id == j.id } == true }
@@ -1003,9 +1007,9 @@ struct DictationPane: View {
     var modelNames: String? {
         var names: [String] = []
         if let a = models.selectedASR { names.append(a.name ?? models.asrName(a.id)) }
-        if m.style != .verbatim, let c = CloudStore.cloudModel(.polish) {
+        if m.polishes, let c = CloudStore.cloudModel(.polish) {
             names.append(T("dictation.models.cloud", c.model))
-        } else if m.style != .verbatim, let p = models.selectedPolish, p.installed { names.append(p.name) }
+        } else if m.polishes, let p = models.selectedPolish, p.installed { names.append(p.name) }
         return names.isEmpty ? nil : names.joined(separator: " · ")
     }
 

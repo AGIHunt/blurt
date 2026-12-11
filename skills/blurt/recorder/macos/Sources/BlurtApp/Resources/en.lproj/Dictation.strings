@@ -477,10 +477,11 @@
 "dictation.style.cat.notes.detail" = "Suggests a list when you dictate several points";
 "dictation.style.cat.other" = "Other apps";
 "dictation.style.cat.other.detail" = "Every other app";
-"dictation.style.apps" = "Apps with their own style";
+"dictation.style.apps.section" = "Style by app";
+"dictation.style.apps.add" = "Add App…";
+"dictation.style.apps.none" = "To set a style for an app, add it here.";
+"dictation.style.apps.more" = "More apps (%ld)";
 "dictation.style.learned" = "Learned";
-"dictation.style.reset" = "Reset";
-"dictation.style.reset.help" = "Back to its category’s style";
 "dictation.style.suggest" = "Suggest a list when you dictate several points";
 "dictation.style.learn_toggle" = "Keep Structured and Translate settings for each app";
 "dictation.style.learn_toggle.detail" = "Once turned on in an app, they stay on there until you turn them off";
@@ -622,7 +623,6 @@
 "dictation.mic.default" = "Default input";
 "dictation.mic.detail" = "Automatic avoids the lag of Bluetooth headsets.";
 "dictation.style.by_app.pair" = "%1$@: %2$@";
-"dictation.style.by_app.apps" = "%ld apps set individually";
 "dictation.text.section" = "Style and words";
 "dictation.vocab.summary.detail" = "Names and terms are written as they appear here.";
 "dictation.history.summary" = "%1$ld saved · deleted after %2$@";

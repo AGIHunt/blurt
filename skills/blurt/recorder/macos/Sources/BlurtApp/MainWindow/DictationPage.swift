@@ -11,8 +11,9 @@
 // and the models by name (DictationModels), not their ids.
 // The lists draw their selection as the brand wash (ListWash / RowWash).
 //
-// Keys (the list focused): ↑↓ (⇧/⌘-click for more), ⌫ deletes (⌘Z puts it back), ⌘C copies, ⌘F searches — the
-// history's own search field, under the header band (ListSearchField; ↓ or ↩ into the results, Esc clears it).
+// Keys (the list focused): ↑↓ (⇧/⌘-click for more), Space plays the recording (DictationPlayer.swift), ⌫ deletes (⌘Z
+// puts it back), ⌘C copies, ⌘F searches — the history's own search field, under the header band (ListSearchField; ↓ or
+// ↩ into the results, Esc clears it).
 //
 // Reads DictationHistory (history.jsonl) directly, plus what newer dictation engines add to an entry (the terms they
 // applied, the context they used) straight from its line, so older and newer histories both read. "Turn into item"
@@ -131,6 +132,10 @@ final class DictationHistoryModel: ObservableObject {
     /// Dictation's state, for the header and the empty state: off in Settings, or on but its key can't be heard.
     @Published var enabled = true
     @Published var needsSetup = false
+    /// the styles in effect: the detail's "Style in this app"
+    @Published var styles = Dictation.appStyles
+    /// the selected dictation's recording (DictationPlayer.swift)
+    let player = DictationPlayer()
 
     func reload() {
         let h = DictationHistory.shared
@@ -145,6 +150,8 @@ final class DictationHistoryModel: ObservableObject {
         if enabled != Dictation.enabled { enabled = Dictation.enabled }
         let n = Dictation.enabled && Dictation.shared.needsSetup
         if needsSetup != n { needsSetup = n }
+        let st = Dictation.appStyles
+        if styles != st { styles = st }
     }
 
     var filtered: [DictationEntry] {
@@ -513,6 +520,13 @@ final class DictationPage {
 
     init() {
         Dictation.shared.lab = lab
+        // the player follows the selection, and stops with it, with the tab and with the page
+        playWatch = Publishers.CombineLatest3(model.$selection, model.$entries, model.$tab).sink { [weak self] sel, entries, tab in
+            MainActor.assumeIsolated {
+                guard let self, self.visible else { return }
+                self.model.player.show(tab == .history && sel.count == 1 ? entries.first { $0.id == sel.first } : nil)
+            }
+        }
         model.addToLab = { [weak self] e in self?.addToLab(e) }
         tabWatch = model.$tab.sink { [weak self] t in
             DispatchQueue.main.async {
@@ -542,6 +556,7 @@ final class DictationPage {
             }
     }
     private var countWatch: AnyCancellable?
+    private var playWatch: AnyCancellable?
 
     /// The page's one live count, beside its name (DictationPageHeader) and in the window's subtitle (the Window menu,
     /// Mission Control): one form, following the tab and the search — "9 dictations", "3 of 9 dictations", "26 words",
@@ -610,6 +625,7 @@ final class DictationPage {
         model.selectFirstIfNone()
         words.reload()
         syncDetailColumn()
+        model.player.listenForSpace(true, window: { MainWindowController.shared.window }, table: { [weak self] in self?.table })
         DictationModels.shared.loadIfNeeded()          // the models' names in the detail
         // granting Input Monitoring needs no restart: the header and the empty state follow it; a word learned
         // meanwhile shows up in the Words tab
@@ -624,6 +640,8 @@ final class DictationPage {
 
     func didHide() {
         visible = false
+        model.player.listenForSpace(false, window: { nil }, table: { nil })
+        model.player.show(nil)
         syncDetailColumn()               // the items' detail is never folded away
         lab.visible = false
         accessTimer?.invalidate()
@@ -1750,6 +1768,8 @@ struct DictationDetailView: View {
                 header(e, differs: differs, editing: editing)
                     .frame(height: DictationPageHeader.height)
                     .padding(.bottom, 14)
+                // its recording, there while correcting too (nothing at all without one)
+                DictationPlayerRow(player: m.player)
                 if DictationDetailView.isFailed(e) {
                     failed(e)
                 } else {
@@ -2064,6 +2084,12 @@ struct DictationDetailView: View {
                     let name = e.fellBack ? Dictation.styleName(DictationStyle(rawValue: s.style) ?? .light) : Dictation.styleName(ran)
                     row(T("dictation.style.section"), name + (n > 0 ? " · " + T("dictation.history.style.reformatted", n) : ""))
                 }
+                if let b = e.bundle, Dictation.takesStyle(b) {
+                    GridRow {
+                        label(T("main.dictation.info.app_style"))
+                        DictationAppStyleMenu(m: m, bundle: b)
+                    }
+                }
                 if let l = e.language { row(T("main.dictation.info.language"), Loc.locale.localizedString(forIdentifier: l) ?? l) }
                 if let t = x?.terms, !t.isEmpty { row(T("main.dictation.info.terms"), t.joined(separator: T("main.dictation.correct.sep"))) }
                 if let c = x?.context { row(T("main.dictation.info.context"), c) }
@@ -2143,6 +2169,31 @@ struct DictationDetailView: View {
             label(k)
             Text(v).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+/// "Style in this app", in the facts: the app's style for the dictations to come — the setting Settings → Dictation →
+/// Style by app has, changed where the text shows it is wanted.
+private struct DictationAppStyleMenu: View {
+    @ObservedObject var m: DictationHistoryModel
+    let bundle: String
+    var body: some View {
+        let choices = Dictation.appStyleChoices(bundle, m.styles), now = m.styles.apps[bundle]
+        Menu {
+            Picker(T("main.dictation.info.app_style"), selection: Binding(get: { now }, set: { s in
+                Dictation.setAppStyle(s, for: bundle, via: "history")
+                m.refreshAccess()
+            })) {
+                ForEach(choices, id: \.value) { Text($0.title).tag($0.value) }
+            }
+            .pickerStyle(.inline).labelsHidden()
+        } label: {
+            Text(choices.first { $0.value == now }?.title ?? "")
+        }
+        .menuStyle(.borderlessButton).fixedSize()
+        .padding(.leading, -3)          // the button's own inset: its title on the facts' edge
+        .accessibilityLabel(T("main.dictation.info.app_style"))
+        .accessibilityValue(choices.first { $0.value == now }?.title ?? "")
     }
 }
 
@@ -2313,6 +2364,37 @@ final class DictationHistoryWindow: NSObject {
                           "responder": w.firstResponder.map { "\(type(of: $0))" } ?? "none", "menu": NSApp.mainMenu?.items.count ?? 0,
                           "can_undo": w.undoManager?.canUndo ?? false, "can_redo": w.undoManager?.canRedo ?? false])
                 }
+            }
+        }
+    }
+
+    /// play (the button) | seek S (the bar dragged there and let go) | drag S (still held) | speed | style STYLE|- |
+    /// space (the key itself, to this window: the test app needn't be in front) | anything: the player's state.
+    @MainActor func testPlayer(_ what: String) {
+        let p = page.model.player, a = what.split(separator: " ").map(String.init)
+        switch a.first ?? "" {
+        case "play": p.toggle()
+        case "speed": p.nextSpeed()
+        case "style" where a.count > 1:         // style STYLE|-: the detail's "Style in this app"
+            if let b = page.model.current?.bundle { Dictation.setAppStyle(DictationStyle(rawValue: a[1]), for: b, via: "history"); page.model.refreshAccess() }
+        case "seek", "drag":
+            p.drag(to: a.count > 1 ? Double(a[1]) ?? 0 : 0)
+            if a[0] == "seek" { p.endDrag() }
+        case "space":
+            guard let w = MainWindowController.shared.window else { return }
+            if page.model.editing == nil, a.count < 2 { w.makeFirstResponder(page.table) }
+            if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                        windowNumber: w.windowNumber, context: nil, characters: " ", charactersIgnoringModifiers: " ",
+                                        isARepeat: false, keyCode: 49) { NSApp.postEvent(e, atStart: false) }
+        default: break
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            MainActor.assumeIsolated {
+                let s = p.state
+                emit(["event": "dictation_player", "what": what, "id": s.source?.id ?? NSNull(), "playing": s.playing, "audible": s.audible,
+                      "position": (s.position * 100).rounded() / 100, "duration": (s.duration * 100).rounded() / 100, "speed": s.speed.rawValue,
+                      "mic": s.micInUse, "draft": self.page.model.draft,
+                      "responder": MainWindowController.shared.window?.firstResponder.map { "\(type(of: $0))" } ?? "none"])
             }
         }
     }
