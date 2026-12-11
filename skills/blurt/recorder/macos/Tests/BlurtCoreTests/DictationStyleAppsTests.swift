@@ -22,21 +22,28 @@ final class DictationStyleAppsTests: XCTestCase {
         XCTAssertEqual(DictationStyleApps.ranked([]), [])
     }
 
-    func testTheTopFewThenMore() {
-        let used = ["a", "b", "c", "d", "e", "f", "g", "h", "i"]
-        var c = DictationStyleConfig()
-        XCTAssertEqual(DictationStyleApps.rows(used: used, config: c), .init(shown: ["a", "b", "c", "d", "e"], more: ["f", "g", "h", "i"]))
-        // an app with its own style always shows: a used one in its place, one never used after them
-        c.apps = ["g": .structured, "zed": .verbatim, "alpha": .light]
-        XCTAssertEqual(DictationStyleApps.rows(used: used, config: c),
-                       .init(shown: ["a", "b", "c", "d", "e", "g", "alpha", "zed"], more: ["f", "h", "i"]))
-        // back to the default on this visit, or just added: the row stays
-        c.apps = [:]
-        XCTAssertEqual(DictationStyleApps.rows(used: used, config: c, kept: ["g", "zed"], added: ["new", "f"]),
-                       .init(shown: ["a", "b", "c", "d", "e", "f", "g", "zed", "new"], more: ["h", "i"]))
-        // one left over isn't worth a click
-        XCTAssertEqual(DictationStyleApps.rows(used: Array(used.prefix(6)), config: c), .init(shown: Array(used.prefix(6)), more: []))
-        XCTAssertEqual(DictationStyleApps.rows(used: [], config: c), .init(shown: [], more: []))
+    /// tests/fixtures/dictation_style_apps.json: the desktop app's too
+    func testTheSharedCases() throws {
+        func config(_ o: Any?) -> DictationStyleConfig { DictationStyleConfig(json: o as? [String: Any]) }
+        for c in try SharedCases.rows("dictation_style_apps", "rows") {
+            let r = DictationStyleApps.rows(used: c["used"] as! [String], config: config(c["styles"]), kept: Set(c["kept"] as? [String] ?? []),
+                                            added: c["added"] as? [String] ?? [])
+            XCTAssertEqual(r, .init(shown: c["shown"] as! [String], more: c["more"] as! [String]), c["case"] as! String)
+        }
+        for c in try SharedCases.rows("dictation_style_apps", "effective") {
+            XCTAssertEqual(DictationStyleApps.effective(config(c["styles"]), polishOff: c["polish"] as? String == "off"), config(c["want"]), c["case"] as! String)
+        }
+        for c in try SharedCases.rows("dictation_style_apps", "set") {
+            let r = DictationStyleApps.set((c["style"] as? String).flatMap(DictationStyle.init), for: c["app"] as! String, in: config(c["styles"]),
+                                           polishOff: c["polish"] as? String == "off")
+            XCTAssertEqual(r.config, config(c["want"]), c["case"] as! String)
+            XCTAssertEqual(r.polish, c["want_polish"] as? String, c["case"] as! String)
+        }
+        for c in try SharedCases.rows("dictation_style_apps", "choose") {
+            let r = DictationStyleChoice.apply(DictationStyle(rawValue: c["style"] as! String)!, to: config(c["styles"]))
+            XCTAssertEqual(r.config, config(c["want"]), c["case"] as! String)
+            XCTAssertEqual(r.polish, c["want_polish"] as? String, c["case"] as! String)
+        }
     }
 
     func testWhatAnAppFollows() {
@@ -47,19 +54,6 @@ final class DictationStyleAppsTests: XCTestCase {
         c.categories[.notes] = .auto
         c.apps["com.apple.Notes"] = .verbatim
         XCTAssertEqual(DictationStyleApps.inherited("com.apple.Notes", c), .auto, "its category's, not its own")
-    }
-
-    func testSettingAnAppsStyle() {
-        var c = DictationStyleConfig()
-        c.apps = ["notes": .structured, "mail": .auto]
-        c.learned = ["notes", "mail"]
-        var r = DictationStyleApps.set(.light, for: "notes", in: c, polishOff: false)
-        XCTAssertEqual(r.config.apps, ["notes": .light, "mail": .auto])
-        XCTAssertEqual(r.config.learned, ["mail"], "the user's own choice now")
-        XCTAssertNil(r.polish)
-        r = DictationStyleApps.set(nil, for: "mail", in: r.config, polishOff: false)
-        XCTAssertEqual(r.config.apps, ["notes": .light])
-        XCTAssertNil(r.polish)
     }
 
     /// Verbatim turns polish off altogether; an app with a style that polishes has it on for itself.
@@ -80,24 +74,5 @@ final class DictationStyleAppsTests: XCTestCase {
         let w = DictationStyleChoice.apply(.verbatim, to: c)
         XCTAssertNil(w.polish)
         XCTAssertEqual(DictationStyleRouter.decide(config: w.config, bundle: "com.apple.Notes").style, .structured)
-    }
-
-    /// Styles stored while polish is off do nothing: the list says so, and one app's choice doesn't wake the others.
-    func testStylesNotInEffect() {
-        var c = DictationStyleConfig()
-        c.fallback = .verbatim
-        c.apps = ["slack": .structured, "term": .verbatim]
-        c.categories[.chat] = .auto
-        let e = DictationStyleApps.effective(c, polishOff: true)
-        XCTAssertEqual(e.apps, ["term": .verbatim])
-        XCTAssertEqual(e.categories, [:])
-        XCTAssertEqual(DictationStyleApps.effective(c, polishOff: false), c)
-        let r = DictationStyleApps.set(.light, for: "notes", in: c, polishOff: true)
-        XCTAssertNil(r.polish)
-        XCTAssertEqual(r.config.apps, ["notes": .light, "term": .verbatim])
-        // nothing turned on: what is stored stays stored
-        let s = DictationStyleApps.set(.verbatim, for: "notes", in: c, polishOff: true)
-        XCTAssertEqual(s.polish, "off")
-        XCTAssertEqual(s.config.apps["slack"], .structured)
     }
 }

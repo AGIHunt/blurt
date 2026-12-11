@@ -157,11 +157,13 @@ def clean_output(text: str) -> str:
 
 def clean_structured(text: str) -> str:
     """Structured's output: clean_output, then Markdown emphasis and heading marks off (plain text goes into any
-    field), blank lines squeezed."""
+    field); one blank line between paragraphs stays (every one used to go, so the parts of a long take ran together), none
+    in front of a list's lines."""
     t = clean_output(text)
     t = re.sub(r"\*\*(.+?)\*\*", r"\1", t)
     t = re.sub(r"^[ \t]*#{1,6}[ \t]+", "", t, flags=re.M)
-    t = re.sub(r"\n[ \t]*\n+", "\n", t)
+    t = re.sub(r"\n[ \t]*\n\s*", "\n\n", t)
+    t = re.sub(r"\n\n(?=[ \t]*(?:\d{1,2}[.)）、]|[-•*])[ \t])", "\n", t)
     return "\n".join(ln.rstrip() for ln in t.split("\n")).strip()
 
 
@@ -2071,7 +2073,7 @@ def cloud_polish(text: str, terms: list | None, context: dict | str | None, vari
                                                                     (context.get("dictated") or context.get("recent"))))}
     if structured:
         res.update(structured=None, list=False)
-    if len(units(raw)) <= 2:
+    if len(units(raw)) <= 2 and not (variant == "terminal" and raw):
         res["reason"] = "short"
         return {**res, "ms": 0}
     all_terms = vocab.load() if terms is None else vocab.normalize(terms)
@@ -2114,6 +2116,10 @@ def cloud_polish(text: str, terms: list | None, context: dict | str | None, vari
         g = {"pass": why is None, "reason": "terminal_" + str(why), "stats": {}}
     else:
         allowed = vocab.allowed_units(use, context_all(ctx)) if (use or ctx) else None
+        # what the second recognizer heard was said too: 实时优化 put right to its 持久化 at a take's end counted as a
+        # sign-off nobody said ("chatty"), and the whole answer was thrown away
+        if second := polish_cloud.second_of(ctx):
+            allowed = (allowed or set()) | set(units(second))
         g = guard(raw, out, allowed, [t["term"] for t in use], context_all(ctx) or None,
                   mode="structured" if structured else "light", cloud=True)
     res["guard"] = g["stats"]
@@ -2157,6 +2163,49 @@ def _server_call(req: dict, timeout: float) -> dict | None:
         return json.loads(buf) if buf else None
     except (OSError, ValueError):
         return None
+
+
+ASKS = ("polish", "structure", "translate", "saved", "edit")
+
+
+def ask(eng: Engine, req: dict) -> dict:
+    """serve: a request for a model's answer, the local one's or a service's."""
+    cmd, text = req.get("cmd"), str(req.get("text") or "")
+    if cmd == "polish":
+        return eng.polish(text, req.get("model"), req.get("timeout"), req.get("vocab"), req.get("context"), req.get("variant"),
+                          req.get("cloud"), req.get("local_fallback") is not False)
+    if cmd == "structure":      # Structured: one pass over the whole take
+        return eng.structure(text, req.get("model"), req.get("timeout"), req.get("vocab"), req.get("context"), req.get("cloud"),
+                             req.get("local_fallback") is not False, bool(req.get("light")), req.get("variant"),
+                             req.get("layout"))
+    if cmd == "translate":      # ⌥⇧T: copied text in the other language
+        return eng.translate(text, str(req.get("target") or "auto"), req.get("model"), req.get("timeout"), req.get("cloud"),
+                             req.get("vocab"), bool(req.get("spoken")), bool(req.get("check")))
+    import polish_cloud
+    try:
+        if cmd == "saved":      # saved info: does the sentence want the content there?
+            return eng.saved(req.get("items") or [], req.get("cloud"))
+        import voice_edit       # ⌥E: a spoken instruction changes text in the field
+        return voice_edit.edit(req)
+    except polish_cloud.CloudError as e:
+        # an edit's 402 (DeepSeek: no balance left): the key is fine, so it's the quota's line
+        quota = cmd == "edit" and str(e) == "HTTP 402"
+        return {"ok": False, "error": str(e), "code": "cloud_rate_limited" if quota else "cloud_" + e.code}
+
+
+def answer_beside(eng: Engine, conn: socket.socket, req: dict) -> None:
+    """serve: `ask` on a thread of its own, its line sent when it is there."""
+    with conn:
+        try:
+            resp = ask(eng, req)
+        except Fail as e:
+            resp = {"ok": False, "error": str(e), "code": e.code}
+        except Exception as e:  # noqa: BLE001 — keep serving
+            resp = {"ok": False, "error": f"{type(e).__name__}: {e}"[:300], "code": "error"}
+        try:
+            conn.sendall((json.dumps(resp, ensure_ascii=False) + "\n").encode())
+        except OSError:
+            pass
 
 
 def cmd_serve(a):
@@ -2233,45 +2282,19 @@ def cmd_serve(a):
                             eng.warm(req.get("variant"))
                             eng.last = time.time()
                             resp = {"ok": True, "model": eng.model_id, "load_ms": eng.load_ms}
-                    elif req.get("cmd") == "polish":
+                    elif req.get("cmd") in ASKS:
                         last = time.time()
-                        uses.append(last)
-                        del uses[:-50]
-                        resp = eng.polish(str(req.get("text") or ""), req.get("model"), req.get("timeout"),
-                                          req.get("vocab"), req.get("context"), req.get("variant"), req.get("cloud"),
-                                          req.get("local_fallback") is not False)
-                    elif req.get("cmd") == "structure":   # Structured: one pass over the whole take
-                        last = time.time()
-                        uses.append(last)
-                        del uses[:-50]
-                        resp = eng.structure(str(req.get("text") or ""), req.get("model"), req.get("timeout"),
-                                             req.get("vocab"), req.get("context"), req.get("cloud"),
-                                             req.get("local_fallback") is not False, bool(req.get("light")),
-                                             req.get("variant"), req.get("layout"))
-                    elif req.get("cmd") == "saved":       # saved info: does the sentence want the content there?
-                        last = time.time()
-                        import polish_cloud
-                        try:
-                            resp = eng.saved(req.get("items") or [], req.get("cloud"))
-                        except polish_cloud.CloudError as e:
-                            resp = {"ok": False, "error": str(e), "code": "cloud_" + e.code}
-                    elif req.get("cmd") == "translate":   # ⌥⇧T: copied text in the other language
-                        last = time.time()
-                        uses.append(last)
-                        del uses[:-50]
-                        resp = eng.translate(str(req.get("text") or ""), str(req.get("target") or "auto"),
-                                             req.get("model"), req.get("timeout"), req.get("cloud"), req.get("vocab"),
-                                             bool(req.get("spoken")), bool(req.get("check")))
-                    elif req.get("cmd") == "edit":        # ⌥E: a spoken instruction changes text in the field
-                        last = time.time()
-                        import polish_cloud
-                        import voice_edit
-                        try:
-                            resp = voice_edit.edit(req)
-                        except polish_cloud.CloudError as e:
-                            # 402 (DeepSeek: no balance left): the key is fine, so it's the quota's line
-                            resp = {"ok": False, "error": str(e),
-                                    "code": "cloud_rate_limited" if str(e) == "HTTP 402" else "cloud_" + e.code}
+                        if req.get("cmd") in ("polish", "structure", "translate"):
+                            uses.append(last)
+                            del uses[:-50]
+                        if not local and req.get("cloud"):
+                            # no model here: a service answers, seconds from now, and nothing in this process is in the
+                            # way of another request meanwhile (a long dictation's part while its end is asked for, the
+                            # ping that tells a working server from a stuck one: waiting for a service uses no CPU)
+                            threading.Thread(target=answer_beside, args=(eng, conn.dup(), req), daemon=True,
+                                             name="polish-cloud").start()
+                            continue
+                        resp = ask(eng, req)
                     elif req.get("cmd") == "cloud_check":  # Settings' Test: one tiny request to the user's cloud model
                         import polish_cloud
                         resp = polish_cloud.check(req.get("cloud") or {})

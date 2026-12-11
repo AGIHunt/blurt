@@ -6,125 +6,35 @@ final class DictationPlaybackTests: XCTestCase {
     let a = DictationPlayback.Source(id: "a", file: "/a.wav", duration: 10)
     let b = DictationPlayback.Source(id: "b", file: "/b.wav", duration: 4)
 
-    func playing(at t: Double = 3) -> DictationPlayback {
-        var p = DictationPlayback()
-        p.show(a)
-        p.toggle()
-        p.tick(t)
-        return p
-    }
-
-    func testNothingPlaysByItself() {
-        var p = DictationPlayback()
-        XCTAssertFalse(p.canPlay)
-        p.toggle()
-        XCTAssertFalse(p.playing, "nothing to play")
-        p.show(a)
-        XCTAssertFalse(p.playing)
-        p.toggle()
-        XCTAssertTrue(p.audible)
-        p.show(b)
-        XCTAssertFalse(p.playing, "the next one waits for its button")
-    }
-
-    func testPauseKeepsThePlace() {
-        var p = playing(at: 3)
-        p.toggle()
-        XCTAssertFalse(p.audible)
-        p.tick(9)                               // a late tick of the player
-        XCTAssertEqual(p.position, 3)
-        p.toggle()
-        XCTAssertEqual(p.position, 3)
-        XCTAssertTrue(p.audible)
-    }
-
-    func testAnotherDictationStopsIt() {
-        var p = playing()
-        p.show(b)
-        XCTAssertFalse(p.playing)
-        XCTAssertEqual(p.position, 0)
-        XCTAssertEqual(p.duration, 4)
-        p = playing()
-        p.show(nil)                             // several selected, or one without a recording
-        XCTAssertFalse(p.playing)
-        XCTAssertFalse(p.canPlay)
-    }
-
-    func testTheListReadAgainDoesNot() {
-        var p = playing()
-        p.show(a)
-        XCTAssertTrue(p.audible)
-        XCTAssertEqual(p.position, 3)
-        // its recording is another file now
-        p.show(.init(id: "a", file: "/a2.wav", duration: 10))
-        XCTAssertFalse(p.playing)
-    }
-
-    func testThePageOrTheWindowGone() {
-        var p = playing()
-        p.stop()
-        XCTAssertFalse(p.playing)
-        XCTAssertEqual(p.position, 0)
-        XCTAssertEqual(p.source, a)
-    }
-
-    func testTheMicrophonePausesItAndKeepsItFromStarting() {
-        var p = playing()
-        p.mic(inUse: true)
-        XCTAssertFalse(p.audible)
-        XCTAssertEqual(p.position, 3, "the place is kept")
-        p.toggle()
-        XCTAssertFalse(p.playing)
-        p.show(b)
-        p.toggle()
-        XCTAssertFalse(p.playing, "nor another one")
-        p.mic(inUse: false)
-        XCTAssertFalse(p.playing, "it doesn't go on by itself")
-        p.toggle()
-        XCTAssertTrue(p.audible)
-    }
-
-    func testDragging() {
-        var p = playing()
-        p.drag(to: 6)
-        XCTAssertFalse(p.audible)
-        XCTAssertTrue(p.playing, "the button keeps saying Pause")
-        p.tick(3.1)
-        XCTAssertEqual(p.position, 6)
-        p.finished()
-        XCTAssertEqual(p.position, 6)
-        p.endDrag()
-        XCTAssertTrue(p.audible)
-        // past the ends
-        p.drag(to: -2)
-        XCTAssertEqual(p.position, 0)
-        p.drag(to: 99)
-        XCTAssertEqual(p.position, 10)
-        p.endDrag()
-        XCTAssertFalse(p.playing, "let go at the end")
-        // paused: only the place moves
-        p.drag(to: 5)
-        p.endDrag()
-        XCTAssertFalse(p.playing)
-        XCTAssertEqual(p.position, 5)
-        // the mic comes into use under the pointer
-        p.toggle()
-        p.drag(to: 6)
-        p.mic(inUse: true)
-        p.endDrag()
-        XCTAssertFalse(p.audible)
-    }
-
-    func testTheEnd() {
-        var p = playing(at: 9.9)
-        p.finished()
-        XCTAssertFalse(p.playing)
-        XCTAssertEqual(p.position, 0)
-        p.drag(to: 10)
-        p.endDrag()
-        p.toggle()
-        XCTAssertEqual(p.position, 0, "played again from the beginning")
-        XCTAssertTrue(p.audible)
+    /// tests/fixtures/dictation_playback.json: the desktop app's too
+    func testTheSharedCases() throws {
+        let all = try SharedCases.load("dictation_playback")
+        let sources = (all["sources"] as! [String: [String: Any]]).mapValues {
+            DictationPlayback.Source(id: $0["id"] as! String, file: $0["file"] as! String, duration: ($0["duration"] as! NSNumber).doubleValue)
+        }
+        for c in all["cases"] as! [[String: Any]] {
+            var p = DictationPlayback()
+            for (i, s) in (c["steps"] as! [[String: Any]]).enumerated() {
+                let op = s["do"] as! [Any], at = "\(c["case"]!), step \(i): \(op)"
+                let n = (op.last as? NSNumber)?.doubleValue ?? 0
+                switch op[0] as! String {
+                case "show": p.show((op[1] as? String).map { sources[$0]! })
+                case "toggle": p.toggle()
+                case "stop": p.stop()
+                case "finished": p.finished()
+                case "tick": p.tick(n)
+                case "drag": p.drag(to: n)
+                case "endDrag": p.endDrag()
+                case "mic": p.mic(inUse: op[1] as! Bool)
+                default: XCTFail(at)
+                }
+                if let x = s["playing"] as? Bool { XCTAssertEqual(p.playing, x, at) }
+                if let x = s["audible"] as? Bool { XCTAssertEqual(p.audible, x, at) }
+                if let x = s["canPlay"] as? Bool { XCTAssertEqual(p.canPlay, x, at) }
+                if let x = s["position"] as? NSNumber { XCTAssertEqual(p.position, x.doubleValue, at) }
+                if let x = s["duration"] as? NSNumber { XCTAssertEqual(p.duration, x.doubleValue, at) }
+            }
+        }
     }
 
     func testSpeed() {

@@ -14,7 +14,7 @@ enum Words {
     static func cantControl(_ h: RemoteHost, _ name: String) -> String {
         switch h {
         case .mac: String(localized: "On your Mac, allow Accessibility for Blurt.")
-        case .windows: String(localized: "Windows protects this window. On \(name), open Blurt Settings → Remote Control and turn on “Allow at the lock and login screens”.")
+        case .windows: String(localized: "Windows protects this window. In Blurt on \(name), open Remote Control and turn on “Allow at the lock and login screens”.")
         case .linux: String(localized: "On \(name), allow Blurt to control the computer when it asks (Remote Desktop).")
         }
     }
@@ -54,7 +54,7 @@ enum Words {
         case .lastOnline: return String(localized: "Last online \(when(since)). Check that the computer isn’t asleep and Blurt is running.")
         case .localNetworkOff: return String(localized: "Turn on Local Network for Blurt in Settings.")
         case .cantReach: return String(localized: "Can’t reach \(n)")
-        case .checkNetwork: return String(localized: "Check that Blurt is running and both are on the same network. To connect from anywhere, set a relay in Blurt’s Settings → Remote Control on the computer.")
+        case .checkNetwork: return String(localized: "Check that Blurt is running and both are on the same network. To connect from anywhere, set a relay in Blurt’s Remote Control on the computer.")
         case .checkAwake: return String(localized: "Check that the computer isn’t asleep and Blurt is running.")
         case .noDirect: return String(localized: "Can’t connect directly. Try another network, or set up your own relay on the computer.")
         case .goBetweenBusy: return String(localized: "The public connection service has reached today’s limit. Try again later, or use your own relay.")

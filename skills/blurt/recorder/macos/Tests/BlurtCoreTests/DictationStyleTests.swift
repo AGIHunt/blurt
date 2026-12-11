@@ -39,10 +39,6 @@ final class DictationStyleTests: XCTestCase {
         // Auto: only a list
         XCTAssertEqual(DictationStyle.auto.pick(light: light, structured: listed).text, listed)
         XCTAssertEqual(DictationStyle.auto.pick(light: "我们周五交，哦不，下周一交。", structured: "我们下周一交。").text, "我们周五交，哦不，下周一交。")
-        // a list that goes on as loose lines: not in Auto, only where Structured was asked for
-        let frayed = "要定的几个地方：\n1. 会话怎么说\n2. 录音还有吗\n那不是会跳 app 吗\n这是不能接受的"
-        XCTAssertEqual(DictationStyle.auto.pick(light: light, structured: frayed).text, light)
-        XCTAssertEqual(DictationStyle.structured.pick(light: light, structured: frayed).text, frayed)
         // no structured text (the pass refused, or never ran): Light's
         XCTAssertEqual(DictationStyle.structured.pick(light: light, structured: nil).text, light)
         XCTAssertEqual(DictationStyle.structured.pick(light: light, structured: "  ").text, light)
@@ -81,6 +77,18 @@ final class DictationStyleTests: XCTestCase {
         XCTAssertEqual(DictationStyleRouter.toggled(.auto, base: .auto), .structured)
         XCTAssertEqual(DictationStyleRouter.toggled(.structured, base: .auto), .auto)
         XCTAssertEqual(DictationStyleRouter.toggled(.structured, base: .structured), .light)
+    }
+
+    /// tests/fixtures/dictation_layout.json: the desktop app's too
+    func testTheSharedCases() throws {
+        for c in try SharedCases.rows("dictation_layout", "pick") {
+            let p = DictationStyle(rawValue: c["style"] as! String)!.pick(light: c["light"] as! String, structured: c["structured"] as? String)
+            XCTAssertEqual(p.text, c["want"] as? String, c["case"] as! String)
+            XCTAssertEqual(p.list, c["list"] as? Bool, c["case"] as! String)
+        }
+        for c in try SharedCases.rows("dictation_layout", "one_line") {
+            XCTAssertEqual(DictationStyleVariant.oneLine(c["text"] as! String), c["want"] as? String)
+        }
     }
 
     func testTheDefaultIsAutoEverywhereButInATerminal() {

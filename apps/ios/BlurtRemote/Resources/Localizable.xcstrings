@@ -2537,13 +2537,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在 Mac 上的 Blurt 设置中修改。"
+            "value" : "在 Mac 上 Blurt 的“远程控制”中修改。"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Change it in Blurt’s Settings on the Mac."
+            "value" : "Change it in Remote Control in Blurt on the Mac."
           }
         }
       }
@@ -2553,13 +2553,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "在电脑上的 Blurt 设置中修改。"
+            "value" : "在电脑上 Blurt 的“远程控制”中修改。"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Change it in Blurt’s Settings on the computer."
+            "value" : "Change it in Remote Control in Blurt on the computer."
           }
         }
       }
@@ -2615,13 +2615,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "若要查看屏幕，请在 %@ 的 Blurt 设置中允许。"
+            "value" : "若要查看屏幕，请在 %@ 上 Blurt 的“远程控制”中允许。"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To see the screen, allow it in Blurt’s Settings on %@."
+            "value" : "To see the screen, allow it in Remote Control in Blurt on %@."
           }
         }
       }
@@ -2631,13 +2631,13 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "若要查看屏幕，请在 Mac 的 Blurt 设置中允许。"
+            "value" : "若要查看屏幕，请在 Mac 上 Blurt 的“远程控制”中允许。"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "To see the screen, allow it in Blurt’s Settings on your Mac."
+            "value" : "To see the screen, allow it in Remote Control in Blurt on your Mac."
           }
         }
       }
@@ -3008,18 +3008,18 @@
         }
       }
     },
-    "Windows protects this window. On %@, open Blurt Settings → Remote Control and turn on “Allow at the lock and login screens”." : {
+    "Windows protects this window. In Blurt on %@, open Remote Control and turn on “Allow at the lock and login screens”." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "此窗口受 Windows 保护。请在 %@ 上前往 Blurt 设置 → 远程控制，打开“允许在锁屏和登录界面连接”。"
+            "value" : "此窗口受 Windows 保护。请在 %@ 的 Blurt 中前往“远程控制”，打开“允许在锁屏和登录界面连接”。"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Windows protects this window. On %@, open Blurt Settings → Remote Control and turn on “Allow at the lock and login screens”."
+            "value" : "Windows protects this window. In Blurt on %@, open Remote Control and turn on “Allow at the lock and login screens”."
           }
         }
       }
@@ -3546,7 +3546,7 @@
         }
       }
     },
-    "Check that Blurt is running and both are on the same network. To connect from anywhere, set a relay in Blurt’s Settings → Remote Control on the computer." : {
+    "Check that Blurt is running and both are on the same network. To connect from anywhere, set a relay in Blurt’s Remote Control on the computer." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -3872,7 +3872,7 @@
         }
       }
     },
-    "Put this iPhone and the computer on the same network. To connect from anywhere, set a relay in Blurt’s Settings → Remote Control on the computer first." : {
+    "Put this iPhone and the computer on the same network. To connect from anywhere, set a relay in Blurt’s Remote Control on the computer first." : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {

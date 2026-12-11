@@ -1868,7 +1868,8 @@ final class Dictation {
     static func polish(_ raw: String, timeout: Double, loadBudget: Double, vocab: [[String: Any]], context: [String: Any]?,
                        variant: String? = nil, cloud: [String: Any]? = nil) -> [String: Any]? {
         // nothing to tidy: polish.py would answer "short" without its model — no wait for a server or a load
-        if DictationStitch.nothingToPolish(raw) {
+        // (a terminal's "Git status." is a command to write properly: polish.py looks at it however short)
+        if variant != "terminal", DictationStitch.nothingToPolish(raw) {
             var r: [String: Any] = ["ok": true, "raw": raw, "text": raw, "fell_back": false, "reason": "short", "ms": 0, "load_ms": 0]
             // …but one that continues the field's sentence ("I think ▮" + "Fine.") asks a model already loaded whether
             // its capital is only a sentence start's (polish.py `case`: answered at once, never a load)

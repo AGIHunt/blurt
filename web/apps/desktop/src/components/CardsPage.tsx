@@ -9,6 +9,7 @@ import { Icon } from '@blurt/icons';
 import { api, listen, type CardInfo, type HotkeyRow } from '../api';
 import { i18n, t } from '../i18n';
 import { useMenu, type MenuEntry } from './Menu';
+import { PageHead } from './PageHead';
 import './pages.css';
 import { revealLabel } from '../reveal';
 
@@ -27,11 +28,12 @@ function ago(sec: number): string {
     : new Intl.DateTimeFormat(loc, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d);
 }
 
-export function CardsPage({ hotkeys, onSnap, onToast }: {
+export function CardsPage({ hotkeys, onSnap, onToast, onTab }: {
   hotkeys: HotkeyRow[];
   platform: string;
   onSnap: () => void;
   onToast: (m: string, undo?: () => void) => void;
+  onTab: (tab: string) => void;
 }) {
   const [data, setData] = useState<{ current: CardInfo[]; history: CardInfo[] } | null>(null);
   const [q, setQ] = useState('');
@@ -135,23 +137,17 @@ export function CardsPage({ hotkeys, onSnap, onToast }: {
   return (
     <div className="pg" data-testid="cards-page">
       <div className="pg-col wide">
-        <header className="pg-head">
-          <div className="pg-head-text">
-            <h1 className="pg-title">{t('cards.title')}</h1>
-            <div className="pg-sub">{t('cards.subtitle')}</div>
-          </div>
-          <div className="pg-head-acts">
-            <button onClick={onSnap} title={[t('cards.action.snap.tip'), snapKey].filter(Boolean).join(' · ')} data-testid="cards-snap">
-              <Icon name="snap" size={14} />{t('cards.action.snap')}
-            </button>
-            <button onClick={() => void api.voice().catch(() => {})} title={[t('cards.action.voice.tip'), label('voice')].filter(Boolean).join(' · ')}>
-              <Icon name="mic" size={14} />{t('cards.action.voice')}
-            </button>
-            {!!data?.current.length && (
-              <button onClick={() => void api.revealCards().catch(() => {})} title={t('cards.action.show_top.tip')}>{t('cards.action.show_top')}</button>
-            )}
-          </div>
-        </header>
+        <PageHead page="cards" tab="all" onTab={onTab} sub={t('cards.subtitle')}>
+          <button onClick={onSnap} title={[t('cards.action.snap.tip'), snapKey].filter(Boolean).join(' · ')} data-testid="cards-snap">
+            <Icon name="snap" size={14} />{t('cards.action.snap')}
+          </button>
+          <button onClick={() => void api.voice().catch(() => {})} title={[t('cards.action.voice.tip'), label('voice')].filter(Boolean).join(' · ')}>
+            <Icon name="mic" size={14} />{t('cards.action.voice')}
+          </button>
+          {!!data?.current.length && (
+            <button onClick={() => void api.revealCards().catch(() => {})} title={t('cards.action.show_top.tip')}>{t('cards.action.show_top')}</button>
+          )}
+        </PageHead>
 
         {none ? (
           <div className="pg-empty big" data-testid="cards-empty">

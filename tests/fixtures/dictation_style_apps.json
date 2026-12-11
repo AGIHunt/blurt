@@ -1,0 +1,29 @@
+{
+  "what": "Each app's style in Settings (BlurtCore DictationStyleApps / DictationStyleChoice, the desktop app's web/apps/desktop/src/appstyles.ts): which apps are listed and what a choice stores. styles: record.dictation.styles as stored; polish: record.dictation.polish (\"off\" or null).",
+  "rows": [
+    {"case": "the most used, then More apps", "used": ["a", "b", "c", "d", "e", "f", "g", "h", "i"], "styles": {}, "shown": ["a", "b", "c", "d", "e"], "more": ["f", "g", "h", "i"]},
+    {"case": "an app with its own style always shows: a used one in its place, one never used after them", "used": ["a", "b", "c", "d", "e", "f", "g", "h", "i"], "styles": {"apps": {"g": "structured", "zed": "verbatim", "alpha": "light"}}, "shown": ["a", "b", "c", "d", "e", "g", "alpha", "zed"], "more": ["f", "h", "i"]},
+    {"case": "back to the default on this visit, or just added: the row stays", "used": ["a", "b", "c", "d", "e", "f", "g", "h", "i"], "styles": {}, "kept": ["g", "zed"], "added": ["new", "f"], "shown": ["a", "b", "c", "d", "e", "f", "g", "zed", "new"], "more": ["h", "i"]},
+    {"case": "one left over isn't worth a click", "used": ["a", "b", "c", "d", "e", "f"], "styles": {}, "shown": ["a", "b", "c", "d", "e", "f"], "more": []},
+    {"case": "nothing dictated yet", "used": [], "styles": {}, "shown": [], "more": []}
+  ],
+  "effective": [
+    {"case": "polish on: as stored", "styles": {"default": "verbatim", "chat": "auto", "apps": {"slack": "structured", "term": "verbatim"}}, "polish": null, "want": {"default": "verbatim", "chat": "auto", "apps": {"slack": "structured", "term": "verbatim"}}},
+    {"case": "polish off: styles stored beside it are not in effect", "styles": {"default": "verbatim", "chat": "auto", "apps": {"slack": "structured", "term": "verbatim"}}, "polish": "off", "want": {"default": "verbatim", "apps": {"term": "verbatim"}}}
+  ],
+  "set": [
+    {"case": "the user's own choice isn't learned any more", "styles": {"apps": {"notes": "structured", "mail": "auto"}, "learned": ["mail", "notes"]}, "polish": null, "app": "notes", "style": "light", "want": {"apps": {"notes": "light", "mail": "auto"}, "learned": ["mail"]}, "want_polish": null},
+    {"case": "back to the default", "styles": {"apps": {"notes": "light", "mail": "auto"}, "learned": ["mail"]}, "polish": null, "app": "mail", "style": null, "want": {"apps": {"notes": "light"}}, "want_polish": null},
+    {"case": "an app that polishes under Verbatim turns polish on for itself", "styles": {"default": "verbatim"}, "polish": "off", "app": "notes", "style": "structured", "want": {"default": "verbatim", "apps": {"notes": "structured"}}, "want_polish": null},
+    {"case": "the last one back: polish off again", "styles": {"default": "verbatim", "apps": {"notes": "structured"}}, "polish": null, "app": "notes", "style": null, "want": {"default": "verbatim"}, "want_polish": "off"},
+    {"case": "one app's choice doesn't wake the styles stored while polish was off", "styles": {"default": "verbatim", "chat": "auto", "apps": {"slack": "structured", "term": "verbatim"}}, "polish": "off", "app": "notes", "style": "light", "want": {"default": "verbatim", "apps": {"notes": "light", "term": "verbatim"}}, "want_polish": null},
+    {"case": "nothing turned on: what is stored stays stored", "styles": {"default": "verbatim", "apps": {"slack": "structured"}}, "polish": "off", "app": "notes", "style": "verbatim", "want": {"default": "verbatim", "apps": {"slack": "structured", "notes": "verbatim"}}, "want_polish": "off"}
+  ],
+  "choose": [
+    {"case": "Verbatim turns polish off", "styles": {}, "style": "verbatim", "want": {"default": "verbatim"}, "want_polish": "off"},
+    {"case": "unless an app has a style that polishes", "styles": {"apps": {"notes": "structured"}}, "style": "verbatim", "want": {"default": "verbatim", "apps": {"notes": "structured"}}, "want_polish": null},
+    {"case": "or a kind of app", "styles": {"chat": "light"}, "style": "verbatim", "want": {"default": "verbatim", "chat": "light"}, "want_polish": null},
+    {"case": "Auto is the default: not stored", "styles": {"default": "light"}, "style": "auto", "want": {}, "want_polish": null},
+    {"case": "another one is", "styles": {}, "style": "light", "want": {"default": "light"}, "want_polish": null}
+  ]
+}

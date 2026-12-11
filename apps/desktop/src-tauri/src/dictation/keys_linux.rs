@@ -13,7 +13,7 @@
 
 use std::fs::File;
 use std::io::Read;
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering::SeqCst};
 use std::sync::mpsc::Sender;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -29,10 +29,11 @@ pub struct KeyEvent {
 pub static ESC_TAKEN: AtomicBool = AtomicBool::new(false);
 /// Esc cancels the listening take (reported; it also reaches the app).
 pub static ESC_DICTATION: AtomicBool = AtomicBool::new(false);
-/// The cancel key's modifier (record.dictation.cancel_key): 0 Esc alone, 1 Ctrl+Esc, 2 Shift+Esc.
-pub static CANCEL_MODS: AtomicU8 = AtomicU8::new(0);
-/// The dictation key is either Alt (record.dictation.key), not right Alt only: the left one is then masked too.
-pub static EITHER_ALT: AtomicBool = AtomicBool::new(false);
+/// The cancel key (record.dictation.cancel_key; trigger.rs `ComboKey::pack`), Esc alone to start with.
+pub static CANCEL: AtomicU32 = AtomicU32::new(0x1B);
+/// Which Alt is the dictation key (record.dictation.key), so which one used alone is masked: 0 the right one, 1 either,
+/// 2 none (another key was chosen).
+pub static ALT_KEY: AtomicU8 = AtomicU8::new(0);
 
 /// Enter and Esc as a rewrite's buttons: never here. Nothing keeps a key from the app in front (evdev only reads, the portal has
 /// shortcuts with modifiers), and an Enter that also reached the chat would send the old text.
@@ -349,8 +350,8 @@ fn read_device(mut f: File) {
         for ev in buf[..n].chunks_exact(24) {
             let Some((code, down)) = key_event(ev) else { continue };
             set_held(code, down);
-            // right Alt, and left Alt (56) when either one is the dictation key
-            if down && (code == 100 || (code == 56 && EITHER_ALT.load(SeqCst))) {
+            // the Alt that is the dictation key: the right one (100), or the left one (56) too
+            if down && (code == 100 && ALT_KEY.load(SeqCst) < 2 || code == 56 && ALT_KEY.load(SeqCst) == 1) {
                 super::insert_linux::mask_alt();
             }
             send(to_vk(code), down);

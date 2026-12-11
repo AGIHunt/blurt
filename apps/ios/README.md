@@ -26,7 +26,7 @@ The app is Blurt Remote on the [App Store](https://apps.apple.com/app/blurt-remo
 With a free Apple account the app stops opening after 7 days: connect the iPhone and press ⌘R again. A paid Apple
 Developer account keeps it for a year.
 
-Then pair: Blurt on the computer (Mac, Windows or Linux) → Settings → Remote Control → Add Device… shows a QR code. Scan it in
+Then pair: Blurt on the computer (Mac, Windows or Linux) → Remote Control → Add Device… shows a QR code. Scan it in
 the app, or with the Camera. Away from the computer, use its Copy Link and tap Paste on the app's pairing screen.
 
 ## Develop

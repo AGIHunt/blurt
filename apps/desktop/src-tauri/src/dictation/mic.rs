@@ -3,18 +3,58 @@
 //! (segmenter.rs). Opened on the clean key-down, before the trigger decides, so the first syllable isn't lost.
 
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
 pub const SR: u32 = 16_000;
 pub const FRAME: usize = 320;
 
+/// A microphone of Blurt's is open: a dictation, a voice note, a snap's note, the phone's (the Mac's MicUse). The
+/// history's player goes silent on it, so a recording played back is never heard by the mic.
+static OPEN: AtomicUsize = AtomicUsize::new(0);
+static ON_USE: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+
+pub fn in_use() -> bool {
+    OPEN.load(SeqCst) > 0
+}
+
+/// Called as the first one opens (before it does) and as the last one closes.
+pub fn on_use(f: impl Fn() + Send + Sync + 'static) {
+    let _ = ON_USE.set(Box::new(f));
+}
+
+struct InUse;
+
+impl InUse {
+    fn new() -> InUse {
+        if OPEN.fetch_add(1, SeqCst) == 0 {
+            InUse::say();
+        }
+        InUse
+    }
+    fn say() {
+        if let Some(f) = ON_USE.get() {
+            f();
+        }
+    }
+}
+
+impl Drop for InUse {
+    fn drop(&mut self) {
+        if OPEN.fetch_sub(1, SeqCst) == 1 {
+            InUse::say();
+        }
+    }
+}
+
 pub struct Mic {
     stream: Option<cpal::Stream>,
     pub device: String,
     /// the test mic (BLURT_TEST_MIC_WAV) stops when this goes
     _stop: Option<std::sync::mpsc::Sender<()>>,
+    _in_use: InUse,
 }
 
 /// Linear resampling from the device's rate to 16 kHz, carried across callbacks.
@@ -56,6 +96,7 @@ impl Mic {
         if let Some(p) = std::env::var_os("BLURT_TEST_MIC_WAV").filter(|p| !p.is_empty()) {
             return Self::test_wav(std::path::PathBuf::from(p), tx);
         }
+        let in_use = InUse::new();
         let host = cpal::default_host();
         let chosen = name.and_then(|n| {
             host.input_devices().ok()?.find(|d| d.name().ok().as_deref() == Some(n))
@@ -107,6 +148,7 @@ impl Mic {
             stream: Some(stream),
             device: name,
             _stop: None,
+            _in_use: in_use,
         })
     }
 
@@ -114,13 +156,13 @@ impl Mic {
     /// is dropped. None: no phone connected.
     pub fn phone(tx: Sender<Vec<f32>>) -> Option<Mic> {
         let (device, stop) = crate::remote::phone_mic(tx, false)?;
-        Some(Mic { stream: None, device, _stop: Some(stop) })
+        Some(Mic { stream: None, device, _stop: Some(stop), _in_use: InUse::new() })
     }
 
     /// A voice note's mic: the phone's when a note started from it asked for that (remote.rs `voice_note`), else this one.
     pub fn for_note(tx: Sender<Vec<f32>>) -> Result<Mic, String> {
         if let Some((device, stop)) = crate::remote::phone_mic(tx.clone(), true) {
-            return Ok(Mic { stream: None, device, _stop: Some(stop) });
+            return Ok(Mic { stream: None, device, _stop: Some(stop), _in_use: InUse::new() });
         }
         Self::open(tx)
     }
@@ -170,6 +212,7 @@ impl Mic {
             stream: None,
             device: "test wav".into(),
             _stop: Some(stop_tx),
+            _in_use: InUse::new(),
         })
     }
 }

@@ -80,7 +80,7 @@ Without the app, the skill works on its own: `npx skills add AGIHunt/blurt -g`.
 
 ## Remote Control
 
-On the computer you want to control, open Settings → Remote Control → Add Device…. Scan the code with your phone, or paste the pairing link on
+On the computer you want to control, open Remote Control → Add Device…. Scan the code with your phone, or paste the pairing link on
 another computer. When both show the same digits, click Allow on the computer.
 
 - **Phone to computer**: an iPhone, iPad, or Android phone or tablet controls a Mac, Windows or Linux computer. The phone's talk key dictates on

@@ -51,7 +51,7 @@ V2EX and Product Hunt. Counts and quotes are in [facts.md §3](positioning/facts
 | Names and mixed languages come out wrong | Words, a list of names and terms the speech model listens for, learned from your fixes (as hints, never as replacements), plus the text around the cursor. |
 | The microphone stays on; privacy | Speech is processed on your Mac. The microphone is on only while you dictate. No screenshots are taken for dictation. |
 | Slow | About 0.3–0.5 s from releasing the key to the text on the test Mac. |
-| The hotkey clashes with Fn | Blurt keeps `Fn` for dictation and tells you when macOS or another dictation app also reacts to it. In Settings > Dictation you can choose another key: Option, right Command, right Control, or a shortcut of your own. |
+| The hotkey clashes with Fn | Blurt keeps `Fn` for dictation and tells you when macOS or another dictation app also reacts to it. In Dictation > Options you can choose another key: Option, right Command, right Control, or a shortcut of your own. |
 | Long dictations collapse into "[Pasted N lines]" in Claude Code | Terminals and code editors get the text on one line. |
 
 Not built yet: keeping a dictation's audio until the paste is confirmed, and a setting that limits dictation to your

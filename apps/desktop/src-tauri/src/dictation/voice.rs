@@ -533,7 +533,7 @@ pub fn structure(runner: &crate::scripts::Runner, said: &str, structured: bool) 
     if !structured || said.trim().is_empty() {
         return (said.to_string(), None);
     }
-    let p = super::engine::polish_text(runner, said, None, true, false);
+    let p = super::engine::structure_note(runner, said);
     let s = p.polished.filter(|_| !p.fell_back);
     voice_rules::structure_keep(said, s.as_deref())
 }

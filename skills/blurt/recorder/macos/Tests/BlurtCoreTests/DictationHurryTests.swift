@@ -6,13 +6,16 @@ final class DictationHurryTests: XCTestCase {
         h.step(sinceStop: t, wordsIn: words, canStandby: can, standbyAsked: asked, standbyIn: sb)
     }
 
-    func testPolishIsWaitedForThreeSeconds() {
-        let h = DictationHurry(listAsked: false, cloud: false, seconds: 10)
-        XCTAssertEqual(step(h, 2.9, words: 2), .wait)
-        XCTAssertEqual(step(h, 3.0, words: 2), .type)
-        // words that came late still get a second of polish
-        XCTAssertEqual(step(h, 4.0, words: 0.5), .wait)
-        XCTAssertEqual(step(h, 4.6, words: 1.0), .type)
+    /// tests/fixtures/dictation_hurry.json: the desktop app's too
+    func testTheSharedCases() throws {
+        for c in try SharedCases.rows("dictation_hurry", "limits") {
+            let h = DictationHurry(limit: c["limit"] as? Double, listAsked: c["list_asked"] as! Bool, cloud: c["cloud"] as! Bool, seconds: c["seconds"] as! Double)
+            XCTAssertEqual(h.type, c["type"] as! Double, accuracy: 1e-9, c["case"] as! String)
+        }
+        for c in try SharedCases.rows("dictation_hurry", "waits") {
+            let h = DictationHurry(limit: c["limit"] as? Double, listAsked: false, cloud: false, seconds: 10)
+            XCTAssertEqual(step(h, c["t"] as! Double, words: c["words_in"] as? Double, can: false), c["want"] as? String == "type" ? .type : .wait, c["case"] as! String)
+        }
     }
 
     func testALateSpeechModelGetsAStandby() {
@@ -24,13 +27,6 @@ final class DictationHurryTests: XCTestCase {
         XCTAssertEqual(step(h, 3.5, asked: true, in: true), .typeStandby)
         // no macOS recogniser: the speech model is waited for (DictationTakeDeadline ends it)
         XCTAssertEqual(step(h, 30, can: false), .wait)
-    }
-
-    func testAListAskedForAndAServiceGetLonger() {
-        XCTAssertEqual(DictationHurry(listAsked: true, cloud: false, seconds: 10).type, 4.5)
-        XCTAssertEqual(DictationHurry(listAsked: false, cloud: true, seconds: 10).type, 3.0)
-        XCTAssertEqual(DictationHurry(listAsked: false, cloud: true, seconds: 300).type, 4.5)
-        XCTAssertEqual(DictationHurry(limit: 1, listAsked: false, cloud: false, seconds: 5).type, 1)
     }
 
     func testTheMachineIsKeptWithTheTake() throws {
