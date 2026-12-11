@@ -1,4 +1,4 @@
-// Settings → Dictation → Style by app: the apps the user dictates into (from the history, most used first) and the ones
+// Dictation → Options → Style by app: the apps the user dictates into (from the history, most used first) and the ones
 // with a style of their own, each with a pop-up; the rest behind "More apps", any other through Add App…. Which apps,
 // in what order, and what a choice stores: BlurtCore's DictationStyleApps. A dictation's detail changes the same
 // setting (DictationAppStyleMenu, MainWindow/DictationPage.swift).

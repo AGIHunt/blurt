@@ -1,29 +1,29 @@
-// Home (docs/design/capabilities.md): the main window's first page. Top to bottom:
+// Home (docs/design/capabilities.md §5): the main window's first page. Top to bottom:
 //
-//   the five capabilities   one box, always all five in the same order (dictation, cards, screen text, recording,
-//                           phone). A row: the capability's glyph and name, one line under it — what it does, or the
-//                           one thing standing in its way with the button that fixes it —, its keys, its switch. An
-//                           off row keeps its place: dimmed, no keys, the switch off.
-//   waiting for you         one quiet line each: new items and items to verify (Recording on), cards hanging under the
-//                           notch (Cards on).
-//   recent                  one timeline of what was made with the capabilities that are on (BlurtCore HomeFeed):
-//                           dictations, cards, text from the screen (⌥C / ⌥T), recordings with their state (BlurtCore
-//                           Recordings, RecordingViews), items, newest first under their days. Nothing made yet: Peep and the
-//                           one thing to try per capability.
+//   the features    a small card each, in one row (two in a narrow window), the features that are on in their one order:
+//                   the glyph and the name, its keys — or who is connected —, and the one thing that needs the user: a
+//                   taken key, a permission, a download, items waiting. A card never used yet says what the feature does.
+//                   A click opens the feature's page. No switches here (2026-12-11): turning a feature off is in
+//                   Settings → General, and a switch beside what you open every day was mistaken for Settings itself.
+//   what is off     one quiet line, "Off: Recording & Items  Manage…" → Settings → General.
+//   recent          one timeline of what was made with the features that are on (BlurtCore HomeFeed): dictations, cards,
+//                   text from the screen (⌥C / ⌥T), recordings with their state (BlurtCore Recordings, RecordingViews),
+//                   items, newest first under their days. Nothing made yet: Peep and one line.
 //
-// The facts in the rows are read from where the rest of the app reads them (SpeechSetup.menuRow as the menu-bar menu,
+// The facts on the cards are read from where the rest of the app reads them (SpeechSetup.menuRow as the menu-bar menu,
 // DictationHistoryModel.pageStatus as the Dictation page, HotkeyCenter's states, AgentHub's check, PhoneStatus), never
 // checked a second way here.
 //
 // The keyboard (HomeKeyView is the page's first responder; BlurtCore HomeFeed.Walk decides where a key goes):
-//   ↑ ↓      line by line through the page          ← →   along a capability's line: its row, its fix, its switch
-//   Tab ⇧Tab every row, fix and switch, the links, the timeline as one stop
-//   ↩ Space  the stop's action (a row: its place; a switch: flips it) — in the timeline ↩ is the row's main action
-//            (a dictation, a card or a screen text is copied, an item opens) and ⌘C copies
+//   ← → ↑ ↓  along the cards and down the page, line by line
+//   Tab ⇧Tab every card and fix, the links, the timeline as one stop
+//   ↩ Space  the stop's action (a card: its page) — in the timeline ↩ is the row's main action (a dictation, a card or
+//            a screen text is copied, an item opens) and ⌘C copies
 //   Esc      lets go of the selection
 //
 // Test commands (`home …` on the shell channel): state | show | toggle <capability> | key <down|up|left|right|tab|
-// backtab|return|space|esc|copy> | point <stop>|off | select <stop> | act <entry id> | scroll <y> | focus [off] | press <key>. Each ends with a `home_state` event.
+// backtab|return|space|esc|copy> | point <stop>|off | select <stop> | act <entry id> | scroll <y> | focus [off] | press <key> |
+// used <capability,…|none>. Each ends with a `home_state` event.
 import AppKit
 import Combine
 import SwiftUI
@@ -45,7 +45,10 @@ final class HomePage: FullPage {
             let m = p.model
             switch a.first ?? "state" {
             case "show": MainWindowController.shared.showHome()
-            case "toggle": if let c = Capability(rawValue: rest) { m.set(c, on: !c.isOn) }
+            case "toggle": if let c = Capability(rawValue: rest) { SettingsFeatures.shared.set(c, on: !c.isOn) }
+            case "used":            // the features counted as used before (first-use cards, for a screenshot)
+                Config.shared.set("app.used_features", rest == "none" ? nil : rest.split(separator: ",").map(String.init))
+                m.testUsed = Set(rest.split(separator: ",").compactMap { Capability(rawValue: String($0)) })
             case "key": m.testKey(rest)
             case "point": m.pointed = rest == "off" || rest.isEmpty ? nil : HomeModel.stop(named: rest)
             case "select": m.select(HomeModel.stop(named: rest), keyboard: false)
@@ -97,20 +100,21 @@ struct HomeKey: Equatable {
     var dim = false
 }
 
-/// A capability's row.
-struct HomeRow: Equatable, Identifiable {
+/// A feature's card.
+struct HomeCard: Equatable, Identifiable {
     enum Tone: String { case what, note, trouble }
     let capability: Capability
-    var on: Bool
-    /// what the line under the name is: what the capability does, a quiet fact (a phone is connected, a download
-    /// runs), or the one thing standing in its way (attention ink)
+    /// what the words under the name are: what the feature does (until it is used once), a quiet fact (a phone is
+    /// connected, a download runs, items wait), or the one thing standing in its way (attention ink)
     var tone = Tone.what
-    var text: String
-    /// the one button after the line, and what it does (HomeModel.fix)
+    var text = ""
+    /// the count of new items, in the mint pill before the words (system.md §3.3: the one "new" mark)
+    var pill: Int?
+    /// the one button under the words, and what it does (HomeModel.fix)
     var fix: String?
     var fixKind: String?
     var keys: [HomeKey] = []
-    /// more about the line (a taken key: by what), as its tooltip
+    /// more about the words (a taken key: by what), as their tooltip
     var tip: String?
 
     var id: String { capability.rawValue }
@@ -125,44 +129,17 @@ struct HomeRow: Equatable, Identifiable {
         case .phone: return "laptopcomputer.and.iphone"
         }
     }
-    /// its Settings pane (one that isn't there yet opens General: SettingsController.show)
-    var pane: String {
-        switch capability {
-        case .dictation: return "dictation"
-        case .cards: return "cards"
-        case .screenText: return "screentext"
-        case .recording: return "recording"
-        case .phone: return "remote"
-        }
-    }
-}
-
-/// A line under the box: something waiting for the user, and where it is.
-struct HomeWaiting: Equatable, Identifiable {
-    var id: String
-    var glyph: String
-    /// the count of new items, in the mint pill (system.md §3.3: the one "new" mark)
-    var pill: Int?
-    var text: String
-    var link: String
-}
-
-/// The empty state's line for a capability: the one thing to try, its key inside the sentence — or, when the
-/// capability can't run yet, the row's own fix.
-struct HomeTry: Equatable, Identifiable {
-    var id: String
-    var before = ""
-    var caps: [String] = []
-    var after = ""
-    var trouble: String?
-    var fix: String?
-    var capability: Capability
+    /// its options: a feature page's Options tab, Recording & Projects in Settings
+    var pane: String { SettingsCatalog.pane(of: capability)?.id ?? "general" }
 }
 
 @MainActor
 final class HomeModel: ObservableObject {
-    @Published private(set) var rows: [HomeRow] = []
-    @Published private(set) var waiting: [HomeWaiting] = []
+    @Published private(set) var cards: [HomeCard] = []
+    /// the features that are off, in their order
+    @Published private(set) var off: [Capability] = []
+    /// the cards in a row at the page's width (the view says: HomeCards)
+    @Published var columns = 5
     @Published private(set) var feed = HomeFeed.Feed()
     @Published private(set) var days: [HomeFeed.Day] = []
     /// where the keyboard is; a timeline row here is the selection (a click selects too)
@@ -171,7 +148,7 @@ final class HomeModel: ObservableObject {
     @Published private(set) var keyboard = false
     /// the page has the keyboard (its key view is the first responder of the key window)
     @Published var focused = false
-    /// what the pointer is over (rows and timeline rows report it; tests set it: `home point …`)
+    /// what the pointer is over (cards and timeline rows report it; tests set it: `home point …`)
     @Published var pointed: HomeFeed.Stop?
     /// the timeline row just copied: its button shows the check for 1.2 s
     @Published private(set) var copied: String?
@@ -193,6 +170,10 @@ final class HomeModel: ObservableObject {
     private var agentReady: Bool?
     /// the same, for a recording's row (Organize, or Set Up an Agent…)
     var recAgent: Bool? { agentReady }
+    /// the features used at least once (Capability.used; read with the feed, which shows it too)
+    private var used: Set<Capability> = []
+    /// tests (`home used …`): instead of what the histories say
+    var testUsed: Set<Capability>? { didSet { refresh() } }
     private var shown = false
     private var timer: Timer?
     private var watching = false
@@ -232,14 +213,14 @@ final class HomeModel: ObservableObject {
         let facts: [Notification.Name] = [Capability.didChange, HotkeyCenter.didChange, Dictation.settingsChanged, Dictation.translateConfigChanged,
                                           RemoteServer.statusChanged, RemoteServer.devicesChanged]
         for n in facts {
-            // (a switch changes what the timeline lists; the others only the rows)
+            // (a switch changes what the timeline lists; the others only the cards)
             let feed = n == Capability.didChange
             nc.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.changed(feed: feed) } }
         }
         let made: [Notification.Name] = [DictationHistory.changed, .blurtCardsChanged, .blurtTakenChanged, .blurtJobsChanged,
                                          .blurtScreenTextChanged]
         for n in made { nc.addObserver(forName: n, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.changed(feed: true) } } }
-        // the speech model, its download and the permissions are observable objects: their changes redraw the rows
+        // the speech model, its download and the permissions are observable objects: their changes redraw the cards
         DictationModels.shared.objectWillChange.sink { [weak self] _ in self?.changed(feed: false) }.store(in: &bag)
         ModelDownloads.shared.objectWillChange.sink { [weak self] _ in self?.changed(feed: false) }.store(in: &bag)
         PermissionGuide.shared.objectWillChange.sink { [weak self] _ in self?.changed(feed: false) }.store(in: &bag)
@@ -268,23 +249,23 @@ final class HomeModel: ObservableObject {
         if v != indexVersion { refresh() } else { refreshFacts() }
     }
 
-    /// Everything: the rows, the lines under them and the timeline.
+    /// Everything: the timeline (what was used is read with it), then the cards.
     func refresh() {
         feedDue = false
-        refreshFacts()
         reloadFeed()
+        refreshFacts()
     }
 
-    /// The rows and the lines under them (cheap: no file is read).
+    /// The cards and what is off (cheap: no file is read).
     func refreshFacts() {
-        let r = Capability.allCases.map(row)
-        if r != rows { rows = r }
-        let w = makeWaiting()
-        if w != waiting { waiting = w }
+        let gone = Capability.allCases.filter { !$0.isOn }
+        if gone != off { off = gone }
+        let r = Capability.allCases.filter(\.isOn).map(card)
+        if r != cards { cards = r }
         keepCursor()
     }
 
-    // MARK: the rows
+    // MARK: the cards
 
     private func what(_ c: Capability) -> String {
         // (the key's short name, as Settings → General writes the same sentence)
@@ -298,25 +279,30 @@ final class HomeModel: ObservableObject {
     }
 
     /// The shown keys that don't work (taken by another app or another Blurt, a macOS shortcut, set twice): the
-    /// row says so with the way to Settings → Shortcuts.
-    private func conflict(_ actions: [HotAction], into r: inout HomeRow) {
+    /// card says so with the way to Settings → Shortcuts.
+    private func conflict(_ actions: [HotAction], into r: inout HomeCard) {
         let bad = actions.filter { Hotkeys.shared.state($0).isConflict }
         guard let first = bad.first else { return }
         let labels = bad.map { hk($0) }.filter { !$0.isEmpty }
         guard !labels.isEmpty else { return }
         r.tone = .trouble
-        // (a row shows two keys at most: "⌥A and ⌥V")
+        // (a card shows two keys at most: "⌥A and ⌥V")
         r.text = labels.count == 1 ? T("home.keys.taken", labels[0])
             : T("home.keys.taken_many", labels.dropFirst().reduce(labels[0]) { T("home.keys.and", $0, $1) })
-        // what the capability does stays one hover away (the line now says what's in its way)
-        r.tip = [what(r.capability), Hotkeys.shared.state(first).text].filter { !$0.isEmpty }.joined(separator: "\n")
+        r.tip = Hotkeys.shared.state(first).text
         r.fix = T("home.keys.change")
         r.fixKind = "keys"
     }
 
-    private func row(_ c: Capability) -> HomeRow {
-        var r = HomeRow(capability: c, on: c.isOn, text: what(c))
-        guard r.on else { return r }
+    private func card(_ c: Capability) -> HomeCard {
+        var r = HomeCard(capability: c)
+        facts(c, &r)
+        // never used yet, and nothing in its way: what it does
+        if r.text.isEmpty, r.fix == nil, !used.contains(c) { r.tone = .what; r.text = what(c) }
+        return r
+    }
+
+    private func facts(_ c: Capability, _ r: inout HomeCard) {
         switch c {
         case .dictation:
             r.keys = [HomeKey(caps: Dictation.key.combo.map(Keycaps.keys) ?? [Dictation.keyShort.trimmingCharacters(in: .whitespaces)], tip: T("feature.dictation"))]
@@ -340,7 +326,7 @@ final class HomeModel: ObservableObject {
                     r.fix = T("dictation.toast.no_model.settings"); r.fixKind = "choose_model"
                 }
             case nil:
-                // another copy of Blurt hears the key (menuRow says nothing then): said here as the ⌥ rows say theirs,
+                // another copy of Blurt hears the key (menuRow says nothing then): said here as the ⌥ cards say theirs,
                 // the key quiet, with the Dictation page's way out — not "Press Fn" (dogfood 2026-11-21)
                 if Dictation.shared.deferredTo != nil, !HotkeySettings.solo {
                     let key = Dictation.keyShort.trimmingCharacters(in: .whitespaces)
@@ -370,6 +356,7 @@ final class HomeModel: ObservableObject {
             }
         case .cards:
             r.keys = [key(.snap), key(.voice)].compactMap { $0 }
+            if let n = AppEnvironment.island?.hangingCount, n > 0 { r.tone = .note; r.text = TP("home.waiting.cards", n) }
             conflict([.snap, .voice], into: &r)
         case .screenText:
             // copying needs nothing; translating needs a model (ScreenTextCopy.needsModel: no cloud model and no
@@ -379,17 +366,24 @@ final class HomeModel: ObservableObject {
             conflict([.text, .translateText], into: &r)
         case .recording:
             r.keys = [key(.toggleRecord)].compactMap { $0 }
-            if agentReady == false {
-                // no agent CLI to organize in the background: said quietly with the other way to do it (asking an
-                // agent that has the skill, in its chat) — recording itself works
-                r.tone = .note; r.text = T("home.recording.no_agent")
-                r.fix = T("home.recording.set_up_agent"); r.fixKind = "agent"
-            } else {
-                conflict([.toggleRecord], into: &r)
+            // what waits in the Inbox, in the window's own words ("3 new · 2 to verify": MainWindowController.needsYou),
+            // the new count as the pill: the card opens it
+            let n = MainWindowController.shared.model.counts
+            if n.new > 0 || n.toVerify > 0 {
+                r.tone = .note
+                r.pill = n.new > 0 ? n.new : nil
+                r.text = ((n.new > 0 ? [T("home.waiting.new")] : []) + (n.toVerify > 0 ? [T("main.inbox.verify", n.toVerify)] : [])).joined(separator: " · ")
             }
+            if agentReady == false, used.contains(.recording) {
+                // no agent CLI to organize in the background: the way to set one up, quietly (recording itself works); the
+                // other way, asking an agent that has the skill in its chat, is its tooltip
+                r.fix = T("home.recording.set_up_agent"); r.fixKind = "agent"
+                r.tip = T("home.recording.no_agent")
+            }
+            conflict([.toggleRecord], into: &r)
         case .phone:
-            // the Phone page's own words (PhoneStatus): who is connected, or that nobody is; no phone paired yet:
-            // what the capability does, and the way to add one; paired but this Mac can't be controlled: that
+            // the page's own words (PhoneStatus): who is connected, or that nobody is; paired but this Mac can't be
+            // controlled: that; no device paired yet: what the feature does
             if let line = PhoneStatus.line {
                 if PhoneStatus.needsAttention {
                     r.tone = .trouble; r.text = T("home.phone.needs_access")
@@ -397,16 +391,13 @@ final class HomeModel: ObservableObject {
                 } else {
                     r.tone = .note; r.text = line
                 }
-            } else {
-                r.fix = T("phone.menu.add"); r.fixKind = "phone"
             }
         }
-        return r
     }
 
     /// Dictation's line about this Mac's more accurate models while dictation already works: the download with Stop,
     /// the offer after a Stop, or the retry after it broke off.
-    private func betterModels(_ dm: DictationModels, into r: inout HomeRow) {
+    private func betterModels(_ dm: DictationModels, into r: inout HomeCard) {
         let dl = ModelDownloads.shared
         let better = dm.recommendedASR
         let betterMissing = better.map { !$0.installed && $0.builtin != true } ?? false
@@ -452,54 +443,6 @@ final class HomeModel: ObservableObject {
         hub.check(hub.order()) { [weak self] st in
             let ok = st.contains { $0.state.usable }
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.agentReady = ok; self?.changed(feed: false) } }
-        }
-    }
-
-    private func makeWaiting() -> [HomeWaiting] {
-        var out: [HomeWaiting] = []
-        if Capability.recording.isOn {
-            let c = MainWindowController.shared.model.counts
-            if c.new > 0 || c.toVerify > 0 {
-                // the window's own words ("6 new · 2 to verify": MainWindowController.needsYou), the new count as the pill
-                let parts = (c.new > 0 ? [T("home.waiting.new")] : []) + (c.toVerify > 0 ? [T("main.inbox.verify", c.toVerify)] : [])
-                out.append(HomeWaiting(id: "inbox", glyph: "tray", pill: c.new > 0 ? c.new : nil, text: parts.joined(separator: " · "),
-                                       link: T("home.waiting.open_inbox")))
-            }
-        }
-        if Capability.cards.isOn, let n = AppEnvironment.island?.hangingCount, n > 0 {
-            out.append(HomeWaiting(id: "cards", glyph: "rectangle.stack", pill: nil, text: TP("home.waiting.cards", n), link: T("home.waiting.show")))
-        }
-        return out
-    }
-
-    /// The try-line for a capability whose key is taken: what its row says about it, with the same fix.
-    private func taken(_ a: HotAction, _ r: HomeRow) -> HomeTry? {
-        guard Hotkeys.shared.state(a).isConflict, r.tone == .trouble else { return nil }
-        return HomeTry(id: r.capability.rawValue, trouble: r.text, fix: r.fix, capability: r.capability)
-    }
-
-    /// The empty state's lines: per capability that is on, the one thing to try.
-    var tries: [HomeTry] {
-        rows.filter(\.on).compactMap { r in
-            let c = r.capability
-            func line(_ key: String, _ caps: [String]) -> HomeTry? {
-                guard !caps.isEmpty else { return nil }
-                let parts = Loc.string(key, table: table(of: key)).components(separatedBy: "%@")     // (the raw sentence: the key is drawn in the gap).map { $0.trimmingCharacters(in: .whitespaces) }
-                return HomeTry(id: c.rawValue, before: parts.first ?? "", caps: caps, after: parts.count > 1 ? parts[1] : "", capability: c)
-            }
-            switch c {
-            case .dictation:
-                // it can't run yet: the fix, not a promise
-                if r.tone == .trouble { return HomeTry(id: c.rawValue, trouble: r.text, fix: r.fix, capability: c) }
-                return line("home.try.dictation", r.keys.first?.caps ?? [])
-            // a key that is taken would be a dead promise: the row's own "⌥A is taken · Change Key…" instead
-            case .cards: return taken(.snap, r) ?? line("home.try.cards", KeyCaps.split(hk(.snap)))
-            case .screenText: return taken(.text, r) ?? line("home.try.screen_text", KeyCaps.split(hk(.text)))
-            case .recording: return taken(.toggleRecord, r) ?? line("home.try.recording", KeyCaps.split(hk(.toggleRecord)))
-            case .phone:
-                guard PhoneStatus.line == nil else { return nil }        // a phone is paired already
-                return HomeTry(id: c.rawValue, before: T("home.try.phone"), capability: c)
-            }
         }
     }
 
@@ -564,7 +507,19 @@ final class HomeModel: ObservableObject {
             feed = f
             days = HomeFeed.days(f.entries)
         }
+        noteUsed(dictated: !ds.isEmpty, carded: !cs.isEmpty, read: !sts.isEmpty, recorded: !rs.isEmpty || !its.isEmpty)
         keepCursor()
+    }
+
+    /// The features with something to show for them have been used; so has a history switched off by hand.
+    private func noteUsed(dictated: Bool, carded: Bool, read: Bool, recorded: Bool) {
+        if let t = testUsed { used = t; return }
+        var now = Capability.used()
+        let seen: [(Capability, Bool)] = [(.dictation, dictated || Dictation.retentionDays == 0), (.cards, carded),
+                                          (.screenText, read || ScreenTextCopy.historyDays == 0), (.recording, recorded),
+                                          (.phone, PhoneStatus.line != nil || !ViewerStore.shared.computers.isEmpty)]
+        for (c, yes) in seen where yes && !now.contains(c) { Capability.markUsed(c); now.insert(c) }
+        used = now
     }
 
     func entry(_ id: String) -> HomeFeed.Entry? { feed.entries.first { $0.id == id } }
@@ -597,8 +552,8 @@ final class HomeModel: ObservableObject {
     // MARK: the keyboard's walk
 
     var walk: HomeFeed.Walk {
-        HomeFeed.Walk(on: rows.filter(\.on).map(\.capability), fixes: rows.filter { $0.fix != nil }.map(\.capability),
-                      waiting: waiting.map(\.id), entries: feed.entries.map(\.id), closing: closing.map(\.id))
+        HomeFeed.Walk(cards: cards.map(\.capability), columns: columns, fixes: cards.filter { $0.fix != nil }.map(\.capability),
+                      links: off.isEmpty ? [] : ["manage"], entries: feed.entries.map(\.id), closing: closing.map(\.id))
     }
 
     private func keepCursor() {
@@ -650,8 +605,7 @@ final class HomeModel: ObservableObject {
         case "tab", "backtab": select(w.tab(from: cursor, forward: name == "tab"), keyboard: true)
         case "return", "space":
             switch cursor {
-            case .row(let c)?: open(c)
-            case .toggle(let c)?: set(c, on: !c.isOn)
+            case .card(let c)?: open(c)
             case .fix(let c)?: fix(c)
             case .link(let id)?: link(id)
             case .entry(let id)?:
@@ -672,13 +626,12 @@ final class HomeModel: ObservableObject {
 
     func testKey(_ name: String) { emit(["event": "home_key", "key": name, "taken": key(name)]) }
 
-    /// A stop by its test name: "row:cards", "toggle:phone", "fix:dictation", "link:inbox", or an entry's id.
+    /// A stop by its test name: "card:cards", "fix:dictation", "link:manage", or an entry's id.
     static func stop(named s: String) -> HomeFeed.Stop {
         let p = s.split(separator: ":", maxSplits: 1).map(String.init)
         if p.count == 2, let c = Capability(rawValue: p[1]) {
             switch p[0] {
-            case "row": return .row(c)
-            case "toggle": return .toggle(c)
+            case "card": return .card(c)
             case "fix": return .fix(c)
             default: break
             }
@@ -689,8 +642,7 @@ final class HomeModel: ObservableObject {
 
     static func name(of s: HomeFeed.Stop?) -> String {
         switch s {
-        case .row(let c)?: return "row:" + c.rawValue
-        case .toggle(let c)?: return "toggle:" + c.rawValue
+        case .card(let c)?: return "card:" + c.rawValue
         case .fix(let c)?: return "fix:" + c.rawValue
         case .link(let id)?: return "link:" + id
         case .entry(let id)?: return id
@@ -700,13 +652,12 @@ final class HomeModel: ObservableObject {
 
     // MARK: what the stops do
 
-    /// A capability's row: its place.
+    /// A card: the feature's page, as it was left (Recording & Items has the Inbox).
     func open(_ c: Capability) {
-        guard c.isOn else { return select(.toggle(c), keyboard: true) }      // an off row only points at its switch
         emit(["event": "home", "action": "open", "capability": c.rawValue])
         let w = MainWindowController.shared
         switch c {
-        case .dictation: w.showDictation()
+        case .dictation: w.go(.dictation)
         case .cards: w.go(.cards)
         case .screenText: w.go(.screenText)
         case .recording: w.go(.inbox)
@@ -714,17 +665,9 @@ final class HomeModel: ObservableObject {
         }
     }
 
-    func settings(_ r: HomeRow) {
+    func settings(_ r: HomeCard) {
         emit(["event": "home", "action": "settings", "pane": r.pane])
         AppEnvironment.settings?.show(pane: r.pane)
-    }
-
-    func set(_ c: Capability, on: Bool) {
-        guard c.isOn != on else { return }
-        let ok = Capability.set(c, on: on)
-        emit(["event": "home", "action": "set", "capability": c.rawValue, "on": on, "ok": ok])
-        if on, c == .recording { agentReady = nil; checkAgent() }
-        refresh()                 // (CapabilityWatch's notice follows on the next turn: the switch answers now)
     }
 
     /// Home's offer, one model at a time with its own size: this Mac's recogniser while it is missing, then its
@@ -738,9 +681,9 @@ final class HomeModel: ObservableObject {
         }
     }
 
-    /// The one button of a row's line.
+    /// The one button on a card.
     func fix(_ c: Capability) {
-        guard let kind = rows.first(where: { $0.capability == c })?.fixKind else { return }
+        guard let kind = cards.first(where: { $0.capability == c })?.fixKind else { return }
         emit(["event": "home", "action": "fix", "capability": c.rawValue, "kind": kind])
         switch kind {
         case "permission": Dictation.shared.openSetup(from: "home")
@@ -763,8 +706,7 @@ final class HomeModel: ObservableObject {
         emit(["event": "home", "action": "link", "id": id])
         let w = MainWindowController.shared
         switch id {
-        case "inbox": w.go(.inbox)
-        case "cards": w.go(.cards)
+        case "manage": AppEnvironment.settings?.show(pane: "general/general.features")
         case "all.dictation": w.showDictation()
         case "all.cards": w.go(.cards)
         case "all.screen_text": w.go(.screenText)
@@ -829,17 +771,16 @@ final class HomeModel: ObservableObject {
 
     var state: [String: Any] {
         ["event": "home_state",
-         "rows": rows.map { r -> [String: Any] in
-             ["id": r.id, "on": r.on, "tone": r.tone.rawValue, "text": r.text, "fix": r.fix ?? NSNull(), "fix_kind": r.fixKind ?? NSNull(),
+         "cards": cards.map { r -> [String: Any] in
+             ["id": r.id, "tone": r.tone.rawValue, "text": r.text, "pill": r.pill ?? NSNull(), "fix": r.fix ?? NSNull(), "fix_kind": r.fixKind ?? NSNull(),
               "keys": r.keys.map { $0.caps.joined() + ($0.dim ? "?" : "") }]
          },
-         "waiting": waiting.map { ["id": $0.id, "pill": $0.pill ?? NSNull(), "text": $0.text, "link": $0.link] as [String: Any] },
+         "off": off.map(\.rawValue), "columns": columns,
          "feed": feed.entries.prefix(8).map { ["id": $0.id, "source": $0.source, "text": String($0.text.prefix(60)),
                                               "time": DictationHistoryModel.time($0.time)] },
          "count": feed.entries.count, "ids": feed.entries.map(\.id),
          "days": days.map { DictationHistoryModel.dayTitle($0.day) + " (\($0.rows.count))" },
          "kinds": feed.kinds.map(\.rawValue), "cut": feed.cut.map(\.rawValue).sorted(),
-         "tries": feed.isEmpty ? tries.map { $0.trouble ?? $0.before + $0.caps.joined() + $0.after } : [],
          "cursor": HomeModel.name(of: cursor), "keyboard": keyboard, "focused": focused, "copied": copied ?? NSNull()]
     }
 }

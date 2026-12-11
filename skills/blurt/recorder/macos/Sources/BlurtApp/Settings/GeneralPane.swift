@@ -1,10 +1,9 @@
 // Settings → General: what every feature shares, on one short page — two boxes and a closing line.
 //   Features     the five things Blurt does (BlurtCore Capabilities.swift), each with its switch: its glyph and name as
 //                in the main window's sidebar, one line on what it does (Home.strings). Off means gone — its
-//                shortcuts are given back, and it is not in the menus, the main window or Settings (its pane leaves
-//                the sidebar at once; the footnote says so). The switch stays here, so it is one click from back.
-//                Dictation's is the same switch as Settings → Dictation's own (SettingsFeatures.set). A link to
-//                something of an off capability lands on its row here (SettingsCatalog.landing).
+//                shortcuts are given back, and it is not in the menus or the sidebar (the footnote says so). The only
+//                place with the switches (2026-12-11; Home had them too): Home's one line on what is off leads here.
+//                A link to something of an off capability lands on its row here (SettingsCatalog.landing).
 //   App          open at login (LoginItem: the assistant's switch too, so a test build never registers itself), the
 //                menu-bar icon, the notch at rest, the words under the notch while you speak (record.live_text, on:
 //                Capture/LiveTranscript.swift — dictation's and the voice note's alike, so it is the app's; not shown
@@ -12,9 +11,8 @@
 //   About        one quiet line under the boxes: Blurt and its version, Check for Updates…, User Guide, Setup
 //                Assistant… as brand-ink text buttons; a skill / app contract mismatch is said above it in attention
 //                ink, with How to Update, for as long as it lasts.
-// Each capability's own settings are on its pane (v1.0.23: before, Recording, Voice notes and Cards were boxes here —
-// CardsPane.swift, RecordingPane.swift; the projects have ProjectsPane.swift; the Dictation Lab is under Dictation's
-// Advanced). Rows and their descriptions come from SettingsCatalog; longer explanations are behind each row's ⓘ.
+// A feature's own settings are on its page, in its Options tab (CardsPane.swift, DictationPane.swift,
+// ScreenTextPane.swift, RemotePane.swift); the recording's are the next page but two (RecordingPane.swift). Rows and their descriptions come from SettingsCatalog; longer explanations are behind each row's ⓘ.
 // Every pop-up is the same width (SettingsMetrics.controlWidth), so the controls share one column.
 import AppKit
 import Combine
@@ -36,7 +34,7 @@ final class GeneralModel: ObservableObject {
 
     init() {
         reload()
-        // the key was changed in Settings → Dictation while this page is kept
+        // the key was changed in Dictation → Options while this page is kept
         keyWatch = NotificationCenter.default.publisher(for: Dictation.settingsChanged).receive(on: RunLoop.main).sink { [weak self] _ in
             let k = Dictation.keyShort(Dictation.key)
             if self?.dictationKey != k { self?.dictationKey = k }

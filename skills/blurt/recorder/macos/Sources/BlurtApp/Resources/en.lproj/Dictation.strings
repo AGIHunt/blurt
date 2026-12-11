@@ -82,7 +82,6 @@
 /* Settings → Dictation */
 "dictation.settings.tab" = "Dictation";
 "dictation.settings.section" = "Dictation";
-"dictation.settings.enable" = "Dictate into any app";
 "dictation.settings.key" = "Shortcut";
 "dictation.settings.key.custom" = "Custom…";
 "dictation.settings.mode" = "Start and stop";
@@ -111,13 +110,13 @@
 "dictation.polish.seconds" = "%@ s";
 "dictation.cancel" = "Cancel";
 
-"dictation.history.section" = "History";
 "dictation.history.keep" = "Keep dictation history for";
+/* the menu over the history, at its right: "Keep for 30 days" */
+"dictation.history.kept" = "Keep for %@";
 "dictation.history.days" = "%ld days";
 "dictation.history.keep_audio" = "Keep the audio";
 "dictation.history.keep_audio.detail" = "Recordings and the text near the cursor are deleted with the history. When this is off, they aren’t kept.";
 "dictation.history.keep_audio.detail.days" = "Recordings and the text near the cursor are deleted after %@. When this is off, they aren’t kept.";
-"dictation.history.open" = "Open History…";
 "dictation.history.keep_audio.short" = "Recordings are deleted after %@";
 "dictation.history.keep_audio.short.off" = "History is off";
 "dictation.history.clear" = "Clear History…";
@@ -138,7 +137,7 @@
 "dictation.history.empty.title" = "No dictations yet";
 "dictation.history.empty.body" = "Press %@ in any app to start and again to stop. The text is typed at the cursor and saved here.";
 "dictation.history.empty.off_title" = "History is off";
-"dictation.history.empty.off_body" = "Dictations aren’t saved. To save them, go to Settings > Dictation.";
+"dictation.history.empty.off_body" = "Dictations aren’t saved. To save them, choose how long to keep them at the top right.";
 "dictation.history.no_match" = "No dictations match “%@”";
 "dictation.history.today" = "Today";
 "dictation.history.yesterday" = "Yesterday";
@@ -463,7 +462,7 @@
 "dictation.style.learn.verbatim" = "Always use Verbatim in %@?";
 "dictation.style.learn.yes" = "Yes";
 "dictation.style.learn.no" = "No";
-"dictation.style.learn.done" = "Saved. You can change this in Settings > Dictation.";
+"dictation.style.learn.done" = "Saved. You can change this in Dictation > Options.";
 "dictation.style.section" = "Style";
 "dictation.style.keys" = "While talking, double-tap ⇧ for Structured. Press %@ to change the last dictation’s style.";
 "dictation.style.keys.no_hotkey" = "While talking, double-tap ⇧ for Structured.";
@@ -549,7 +548,6 @@
 "dictation.words.info.used.value" = "%ld";
 "dictation.words.info.heard" = "Often heard as";
 "dictation.words.info.added" = "Added";
-"dictation.settings.enable.detail" = "Speak, and the text is typed at the cursor.";
 "dictation.style.default" = "Style";
 "dictation.style.by_app.detail" = "Chat, code, mail and notes can each have their own.";
 "dictation.history.saved" = "History";
@@ -588,8 +586,8 @@
 "dictation.toast.not_sent.secure" = "Not sent: the cursor is in a password field";
 "dictation.toast.not_sent.copied" = "Copied, not sent";
 "dictation.toast.copied.not_sent" = "Copied, not sent · paste with ⌘V";
-"dictation.toast.hold_mode" = "Hold %@ to talk (you can switch to tap in Settings)";
-"dictation.toast.tap_mode" = "Let go, then tap %@ to start talking (you can switch to hold in Settings)";
+"dictation.toast.hold_mode" = "Hold %@ to talk (you can switch to tap in Dictation > Options)";
+"dictation.toast.tap_mode" = "Let go, then tap %@ to start talking (you can switch to hold in Dictation > Options)";
 "dictation.toast.no_polish" = "Typed without polish · no polish model";
 "dictation.toast.apple_language" = "Recognized in %@";
 "dictation.toast.apple_language.change" = "Change…";
@@ -643,7 +641,6 @@
 "dictation.style.by_app.pair" = "%1$@: %2$@";
 "dictation.text.section" = "Style and words";
 "dictation.vocab.summary.detail" = "Names and terms are written as they appear here.";
-"dictation.history.summary" = "%1$ld saved · deleted after %2$@";
 "dictation.history.dont_keep" = "Don’t keep";
 "dictation.history.summary.off" = "Not saved";
 "dictation.history.keep_audio.detail.off" = "History is off. Only recordings that couldn’t be recognized are kept, for a day.";
@@ -651,7 +648,7 @@
 "dictation.models.missing" = "Not downloaded · %@";
 "dictation.models.download" = "Download";
 "dictation.notice.needs" = "Dictation needs %@";
-"dictation.data.section" = "History and models";
+"dictation.data.section" = "Audio and models";
 "dictation.models.asr_missing" = "speech model not downloaded";
 "dictation.models.polish_missing" = "polish model not downloaded";
 "dictation.models.get_in_speech" = "Download in Models & API…";

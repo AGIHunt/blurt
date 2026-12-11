@@ -3,31 +3,38 @@
 
 "home.title" = "Home";
 
+/* Home's cards: a click goes to the feature's page; the context menu opens its options (the recording's are in Settings).
+   The line under them says which features are off; Manage… goes to Settings > General */
+"home.card.options" = "%@ Options…";
+"home.card.settings" = "%@ Settings…";
+"home.off" = "Off: %@";
+"home.off.sep" = ", ";
+"home.off.manage" = "Manage…";
+
 "feature.dictation" = "Dictation";
 "feature.cards" = "Cards";
 "feature.screen_text" = "Text & Translation";
 "feature.recording" = "Recording & Items";
-/* the one name of the feature (phones and computers): Home's row, the sidebar, the page, ⌘K, the Go menu, the Settings pane */
+/* the one name of the feature (phones and computers): Home's card, the sidebar, the page, ⌘K, the Go menu */
 "feature.phone" = "Remote Control";
 "feature.off_notice" = "%@ is off";
 "feature.turn_on" = "Turn On";
+/* the tabs of a feature's page (FeaturePage.swift, the Dictation page): its own content, and its options */
+"feature.tab.history" = "History";
+"feature.tab.all" = "All";
+"feature.tab.devices" = "Devices";
+"feature.tab.options" = "Options";
 
-/* one sentence per capability: what it does, with its full stop (Settings, General shows it as a description too). The line under each name on Home — two lines at most at the window's
-   narrowest (900 pt), one at its usual width. %@ is the dictation key's short name (Dictation.keyShort: "Fn", "right Option") */
+/* one sentence per capability: what it does, with its full stop: under its switch in Settings > General, and on Home's card of a
+   feature not used yet (narrow, a few lines). %@ is the dictation key's short name (Dictation.keyShort: "Fn", "right Option") */
 "feature.dictation.what" = "Press %@ and speak to type at the cursor.";
 "feature.cards.what" = "Snaps and voice notes saved as cards under the notch. Drag them into any app.";
 "feature.screen_text.what" = "Copy or translate text from anywhere on screen.";
 "feature.recording.what" = "Record your screen while you talk. Your agent turns it into items, filed by project.";
 "feature.phone.what" = "Use your phone to control this Mac, or this Mac to control another computer.";
 
-/* a capability's row: a click goes to its place; the context menu opens its settings; the switch's tooltip is
-   written for its state */
-"home.row.open" = "Go to %@";
-"home.row.settings" = "%@ Settings…";
-"home.switch.tip.on" = "When off, %@ shortcuts, menu items and settings are hidden.";
-"home.switch.tip.off" = "When on, %@ shortcuts, menu items and settings are shown.";
 
-/* what stands in a capability's way, on its row, followed by one button. %@ is a shortcut (⌥A; several: "⌥A and ⌥V") */
+/* what stands in a capability's way, on its card, over one button. %@ is a shortcut (⌥A; several: "⌥A and ⌥V") */
 "home.keys.taken" = "%@ is taken";
 "home.keys.taken_many" = "%@ are taken";
 "home.keys.and" = "%1$@ and %2$@";
@@ -42,14 +49,10 @@
 "home.phone.needs_access" = "Phone can’t control your Mac yet";
 "home.phone.look" = "Show";
 
-/* the two lines under the box: items waiting for you (the count sits in the mint pill, then this word), cards under
-   the notch */
+/* Recording & Items' card: items waiting for you (the count sits in the mint pill, then this word) */
 "home.waiting.new" = "new";
-"home.waiting.open_inbox" = "Open Inbox";
-"home.waiting.show" = "Show";
 
 /* Recent: dictations, cards and items in one timeline */
-"home.recent" = "Recent";
 "home.entry.snap" = "Snap";
 "home.entry.voice" = "Voice note";
 "home.entry.file" = "File";
@@ -59,25 +62,20 @@
 "home.all.cards" = "Show All Cards";
 "home.all.items" = "Show All Items";
 
-/* nothing made yet: one sentence per capability that is on; its key is drawn where %@ is */
+/* nothing made yet */
 "home.empty.title" = "No Recent Activity";
 "home.empty.all_off" = "All features are off. Turn one on to use it.";
-"home.try.dictation" = "Press %@ to dictate";
-"home.try.cards" = "Press %@ to snap; drag the card into any app";
-"home.try.screen_text" = "Press %@ to copy text from the screen";
-"home.try.recording" = "Press %@ to start recording";
-"home.try.phone" = "Install Blurt on your phone and scan the code to pair";
 
 /* Text & Translation page (ScreenTextPage.swift) */
 "home.all.screen_text" = "Show All Text & Translations";
 "home.screen_text.summary" = "%1$ld saved · deleted after %2$@";
 "home.screen_text.summary.forever" = "%ld saved · kept until you delete them";
 "home.screen_text.summary.off" = "History is off";
-"home.screen_text.settings" = "Settings…";
+"home.screen_text.settings" = "Change…";
 "home.screen_text.search" = "Search";
 "home.screen_text.clear_search" = "Clear Search";
 "home.screen_text.empty" = "Nothing yet. Press %1$@ to copy text from an area of the screen, %2$@ to translate it.";
-"home.screen_text.empty.off" = "History is off. You can change this in Settings.";
+"home.screen_text.empty.off" = "History is off. You can change this in Options.";
 "home.screen_text.none_found" = "No matches";
 "home.screen_text.original" = "Original";
 "home.screen_text.copy_original" = "Copy Original";

@@ -1,6 +1,7 @@
-// The source list: the places (Inbox, In Progress, Unassigned, All Items, Dictation) and the projects — the folders opened in
-// Blurt, in the user's own order (ProjectStore.ordered: a folder opened goes last, dragging a project reorders, using
-// one never does — so ⌘5–⌘9 stay put) — with an "Open Folder…" button at the bottom. A project renames in place
+// The source list: Home, the features' pages, the places (Inbox, In Progress, Unassigned, All Items) and the projects —
+// the folders opened in Blurt, in the user's own order (ProjectStore.ordered: a folder opened goes last, dragging a project
+// reorders, using one never does — so ⌘5–⌘9 stay put). At its foot, always in sight: Open Folder… and Settings (2026-12-11:
+// a page of the window like the others, selected like them), two rows of the same kind in a list of their own. A project renames in place
 // (double-click, Return, Rename). Folders dropped anywhere on the sidebar open as projects; items dragged onto a
 // project (or Unassigned) move there. Vibrancy comes from NSSplitViewItem(sidebarWithViewController:).
 import AppKit
@@ -28,7 +29,7 @@ final class SidebarNode: NSObject {
     init(_ title: String, scope: Scope?, symbol: String? = nil, count: Int? = nil, children: [SidebarNode] = []) {
         self.title = title; self.scope = scope; self.symbol = symbol; self.count = count; self.children = children
     }
-    /// a row that does something instead of going somewhere (none today; such a row opens something): never selected
+    /// a row that does something instead of going somewhere (Open Folder… at the foot): never selected
     var action: (() -> Void)?
     var isGroup: Bool { scope == nil && action == nil }
 }
@@ -55,15 +56,28 @@ extension NSPasteboard.PasteboardType {
 /// Return on a project renames it in place (Finder's sidebar does the same for its items).
 final class SidebarOutline: NSOutlineView {
     var onReturn: (() -> Bool)?
+    /// ↓ on the last row, ↑ on the first: into the sidebar's other list (the places, the foot). true: gone there.
+    var onEnd: ((_ down: Bool) -> Bool)?
     override func keyDown(with e: NSEvent) {
+        let plain = e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty
+        if plain, e.keyCode == 125, selectedRow >= 0, selectedRow == numberOfRows - 1, onEnd?(true) == true { return }
+        if plain, e.keyCode == 126, selectedRow >= 0, selectedRow <= firstPickable, onEnd?(false) == true { return }
         if [36, 76].contains(e.keyCode), e.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty, onReturn?() == true { return }
         super.keyDown(with: e)
+    }
+    /// The first row a selection can be on (a heading, Open Folder… can't be selected).
+    private var firstPickable: Int {
+        (0..<numberOfRows).first { item(atRow: $0).map { delegate?.outlineView?(self, shouldSelectItem: $0) ?? true } ?? false } ?? 0
     }
 }
 
 final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate {
     let model: MainModel
     let outline = SidebarOutline()
+    /// Open Folder… and Settings, under the list
+    let foot = SidebarOutline()
+    private var footNodes: [SidebarNode] = []
+    private var footHeight: NSLayoutConstraint?
     private(set) var renaming: InlineRename?
     private var rebuildAfterRename = false
     var roots: [SidebarNode] = []
@@ -121,46 +135,59 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         outline.onReturn = { [weak self] in self?.renameSelected() ?? false }
         scroll.documentView = outline
 
-        // Notes' "New Folder": a plus and the words, in the rows' own size and ink (secondary), not a faint caption
-        let open = NSButton(title: " " + T("project.open_folder"), image: Look.symbol("plus", "", size: 12, weight: .medium) ?? NSImage(),
-                            target: self, action: #selector(openTapped))
-        open.bezelStyle = .recessed
-        open.isBordered = false
-        open.imagePosition = .imageLeading
-        open.contentTintColor = .secondaryLabelColor
-        open.font = .systemFont(ofSize: 13)
-        open.toolTip = T("main.sidebar.open_folder.tip")
-        open.setAccessibilityLabel(T("project.open_folder"))   // not the symbol's own name ("New Folder")
-        openButton = open
-        // Settings at the foot's other end, as on Windows and Linux: with ⌘, and the menus the only ways in, people who had added
-        // an API key looked for its place in this window and found none (2026-12-10)
-        let gear = NSButton(image: Look.symbol("gearshape", "", size: 14, weight: .regular) ?? NSImage(), target: self, action: #selector(settingsTapped))
-        gear.bezelStyle = .recessed
-        gear.isBordered = false
-        gear.contentTintColor = .secondaryLabelColor
-        gear.toolTip = T("menu.settings") + " ⌘,"
-        gear.setAccessibilityLabel(T("menu.settings"))
+        // the foot: the same rows in a list of their own, so they never scroll away
+        let footCol = NSTableColumn(identifier: .init("foot"))
+        foot.addTableColumn(footCol)
+        foot.outlineTableColumn = footCol
+        foot.headerView = nil
+        foot.style = .sourceList
+        foot.rowSizeStyle = .default
+        foot.indentationPerLevel = 0
+        foot.autoresizesOutlineColumn = false
+        foot.backgroundColor = .clear
+        foot.dataSource = self
+        foot.delegate = self
+        foot.target = self
+        foot.action = #selector(footClicked)
+        foot.setAccessibilityLabel(T("main.sidebar.foot"))
+        let footScroll = FootScrollView()
+        footScroll.drawsBackground = false
+        footScroll.automaticallyAdjustsContentInsets = false
+        footScroll.verticalScrollElasticity = .none
+        footScroll.horizontalScrollElasticity = .none
+        footScroll.documentView = foot
+        // the arrows walk through both lists as one
+        outline.onEnd = { [weak self] down in
+            guard down, let self, let s = self.footNodes.last?.scope else { return false }
+            self.view.window?.makeFirstResponder(self.foot)
+            self.actions?.sidebarSelected(s)
+            return true
+        }
+        foot.onEnd = { [weak self] down in
+            guard !down, let self, self.outline.numberOfRows > 0 else { return false }
+            self.view.window?.makeFirstResponder(self.outline)
+            self.outline.selectRowIndexes([self.outline.numberOfRows - 1], byExtendingSelection: false)
+            return true
+        }
         let root = NSView()
-        // a hairline over the footer while rows go on under it: the last row cut by the list's edge read as drawn under
-        // "+ Open Folder…" at the window's smallest height
+        // a hairline over the foot while rows go on under it: the last row cut by the list's edge read as drawn under
+        // Open Folder… at the window's smallest height
         let rule = NSBox()
         rule.boxType = .separator
         rule.isHidden = true
         footerRule = rule
-        for v in [scroll, rule, open, gear] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v) }
+        let height = footScroll.heightAnchor.constraint(equalToConstant: 60)
+        footHeight = height
+        for v in [scroll, rule, footScroll] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v) }
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: root.topAnchor), scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor), scroll.bottomAnchor.constraint(equalTo: open.topAnchor, constant: -8),
+            scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor), scroll.bottomAnchor.constraint(equalTo: footScroll.topAnchor, constant: -2),
             rule.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 12),
             rule.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -12),
             rule.bottomAnchor.constraint(equalTo: scroll.bottomAnchor),
-            open.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
-            open.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -10),
-            gear.centerYAnchor.constraint(equalTo: open.centerYAnchor),
-            gear.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
-            gear.widthAnchor.constraint(equalToConstant: 28),
-            gear.heightAnchor.constraint(equalToConstant: 28),
-            gear.leadingAnchor.constraint(greaterThanOrEqualTo: open.trailingAnchor, constant: 6),
+            footScroll.leadingAnchor.constraint(equalTo: root.leadingAnchor), footScroll.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            footScroll.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -6),
+            height,
         ])
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(updateFooterRule), name: NSView.boundsDidChangeNotification,
@@ -172,13 +199,29 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         view.frame = NSRect(x: 0, y: 0, width: 220, height: 600)
     }
 
-    @objc func openTapped() { actions?.openFolder() }
-    @objc func settingsTapped() { AppEnvironment.settings?.show(pane: nil) }
+    /// Open Folder… (with Recording on: the projects are its) and Settings.
+    private func rebuildFoot() {
+        let open = SidebarNode(T("project.open_folder"), scope: nil, symbol: "plus")
+        open.tip = T("main.sidebar.open_folder.tip")
+        open.action = { [weak self] in self?.actions?.openFolder() }
+        let settings = SidebarNode(T("settings.window.title"), scope: .settings, symbol: "gearshape")
+        settings.tip = T("menu.settings") + " ⌘,"
+        footNodes = (Capability.recording.isOn ? [open] : []) + [settings]
+        foot.reloadData()
+        foot.layoutSubtreeIfNeeded()
+        footHeight?.constant = footNodes.isEmpty ? 0 : ceil(foot.rect(ofRow: footNodes.count - 1).maxY + 4)
+    }
+
+    /// A click on Open Folder…: do it; the selection stays where it was.
+    @objc private func footClicked() {
+        guard footNodes.indices.contains(foot.clickedRow) else { return }
+        footNodes[foot.clickedRow].action?()
+    }
 
     private var footerRule: NSBox?
     private weak var listScroll: NSScrollView?
 
-    /// The footer's hairline shows while some row is below the list's visible bottom.
+    /// The foot's hairline shows while some row is below the list's visible bottom.
     @objc private func updateFooterRule() {
         guard let s = listScroll, let r = footerRule else { return }
         let more = outline.bounds.height - s.contentView.documentVisibleRect.maxY > 1
@@ -224,10 +267,9 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         }
         // The sidebar follows the capabilities (BlurtCore Capabilities.swift), one place each, and a capability that is
         // off has no place: Home (always), Dictation, Cards, Phone — pages of their own — then Recording's two groups,
-        // the items' places and the projects they are filed in. Screen Text has no place: it leaves nothing behind
-        // but the clipboard (Home has its tile).
+        // the items' places and the projects they are filed in.
         var pages = [place(T("home.title"), .home, "house", nil)]
-        // what was dictated into other apps (DictationPage.swift); text typed at a cursor, as Settings → Dictation,
+        // what was dictated into other apps (DictationPage.swift); text typed at a cursor, as its Settings switch,
         // the menu bar and ⌘K mark it (the mic is a voice note's)
         if Capability.dictation.isOn {
             pages.append(place(T("dictation.history.sidebar"), .dictation, "character.cursor.ibeam", nil, ax: T("main.sidebar.dictation.ax")))
@@ -269,9 +311,9 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         let projects = SidebarNode(T("main.sidebar.projects"), scope: nil, children: projectNodes)
         projectsGroup = recording && !projectNodes.isEmpty ? projects : nil
         let selected = selectedScope
+        rebuildFoot()
         // no bare "Projects" header before the first one; neither group with Recording off
         roots = pages + (recording ? [items] : []) + (projectsGroup.map { [$0] } ?? [])
-        openButton?.isHidden = !recording
         reloading = true
         outline.reloadData()
         for r in roots where r.isGroup { outline.expandItem(r) }
@@ -279,7 +321,9 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         reloading = false
     }
 
-    var selectedScope: Scope? { (outline.item(atRow: outline.selectedRow) as? SidebarNode)?.scope }
+    var selectedScope: Scope? {
+        (outline.item(atRow: outline.selectedRow) as? SidebarNode)?.scope ?? (foot.item(atRow: foot.selectedRow) as? SidebarNode)?.scope
+    }
 
     /// A click on an action row: do it; the selection stays where it was.
     @objc func clicked() {
@@ -295,6 +339,12 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         let was = reloading
         reloading = true
         defer { reloading = was }
+        if let row = footNodes.firstIndex(where: { $0.scope == scope }) {
+            outline.deselectAll(nil)
+            if foot.selectedRow != row { foot.selectRowIndexes([row], byExtendingSelection: false) }
+            return
+        }
+        foot.deselectAll(nil)
         guard let n = find(roots) else { outline.deselectAll(nil); return }
         let row = outline.row(forItem: n)
         if row >= 0, outline.selectedRow != row { outline.selectRowIndexes([row], byExtendingSelection: false) }
@@ -303,10 +353,10 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     // MARK: data source
 
     func outlineView(_ o: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
-        (item as? SidebarNode)?.children.count ?? roots.count
+        (item as? SidebarNode)?.children.count ?? (o === foot ? footNodes : roots).count
     }
     func outlineView(_ o: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
-        (item as? SidebarNode)?.children[index] ?? roots[index]
+        (item as? SidebarNode)?.children[index] ?? (o === foot ? footNodes : roots)[index]
     }
     func outlineView(_ o: NSOutlineView, isItemExpandable item: Any) -> Bool { (item as? SidebarNode)?.isGroup ?? false }
     func outlineView(_ o: NSOutlineView, isGroupItem item: Any) -> Bool { (item as? SidebarNode)?.isGroup ?? false }
@@ -346,7 +396,11 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     }
 
     func outlineViewSelectionDidChange(_ notification: Notification) {
-        guard !reloading, let s = selectedScope else { return }
+        guard !reloading, let o = notification.object as? NSOutlineView, let s = (o.item(atRow: o.selectedRow) as? SidebarNode)?.scope else { return }
+        // one selection in the two lists
+        reloading = true
+        (o === foot ? outline : foot).deselectAll(nil)
+        reloading = false
         actions?.sidebarSelected(s)
     }
 
@@ -364,8 +418,6 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
 
     /// The projects group node (where a dragged project lands); nil while there is none.
     private var projectsGroup: SidebarNode?
-    /// "Open Folder…" at the foot: the projects' (hidden with Recording off)
-    private weak var openButton: NSButton?
 
     func outlineView(_ o: NSOutlineView, validateDrop info: NSDraggingInfo, proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
         let pb = info.draggingPasteboard
@@ -582,6 +634,11 @@ final class SourceCell: NSTableCellView, InlineEditable {
 
     /// The current project's mark: the scope (a target), small and quiet — "Make Current Project" uses the same glyph.
     static let currentImage = Look.symbol("scope", T("main.project.current_mark"), size: 11, weight: .medium)
+}
+
+/// The foot's two rows never scroll: the wheel over them moves the list above.
+private final class FootScrollView: NSScrollView {
+    override func scrollWheel(with e: NSEvent) { nextResponder?.scrollWheel(with: e) }
 }
 
 /// A count at the end of a sidebar row. What's new for you (the Inbox, a project's inbox) is a mint pill with

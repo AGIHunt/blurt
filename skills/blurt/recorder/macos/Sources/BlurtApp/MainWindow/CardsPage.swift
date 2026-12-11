@@ -3,11 +3,11 @@
 // ⌥H again while it is in front hides it, the keyboard back in the app the user was in (MainWindowController.toggleCards).
 // The cards under the notch (HangingCards) stay where cards are dragged from mid-work.
 //
-// One column (FullPageFrame): a row with the search field and, trailing, Voice Note ⌥V and Snap ⌥A (the user's own keys
+// Two tabs (FeaturePage.swift): All, the cards, and Options (Settings/CardsPane.swift). All is one column: a row with the search field and, trailing, Voice Note ⌥V and Snap ⌥A (the user's own keys
 // as keycaps) — with several cards selected, "3 cards" and Copy / Delete in their place; then two sections —
 //   Current N    the cards under the notch, newest first (Snapper.cards), with Show Under the Notch at the heading's end
 //   History N    used in other apps, the last one used first (Snapper.recentlyTaken); how long they are kept
-//                (Settings → Cards → History: 7 days, 30 days, until deleted) once, quietly; a card on its last day
+//                (Options → History: 7 days, 30 days, until deleted) once, quietly; a card on its last day
 //                says so in attention ink
 // — a CardTile each, in rows of as many as fit, widened so a row fills the column. With no card at all: the app's one
 // empty state, saying the one next thing, with the two buttons. A search that finds nothing says so.
@@ -58,8 +58,10 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
 
     var isEmpty: Bool { hangingCount == 0 && usedCount == 0 }
     var searching: Bool { !CardsPageRules.terms(query).isEmpty }
-    var hasFocusedCard: Bool { selected != nil }
-    var hasCards: Bool { !tiles.isEmpty }
+    var hasFocusedCard: Bool { selected != nil && onCards }
+    var hasCards: Bool { !tiles.isEmpty && onCards }
+    /// the tab with the cards is on show, not the page's options
+    private var onCards: Bool { MainActor.assumeIsolated { FeatureTab.cards.tab == .main } }
 
     private var tiles: [CardTile] { board.tiles }
     /// the selection (BlurtCore CardSelection: indices through both sections in order) and the keyboard's card in it
@@ -207,7 +209,7 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
                                                s.ref.map { ($0 as NSString).lastPathComponent }])
     }
 
-    /// History's heading note: how long its cards are kept (Settings → Cards → History).
+    /// History's heading note: how long its cards are kept (Cards → Options → History).
     static func keptNote() -> String {
         let d = Snapper.historyDays
         return d < 0 ? T("cards.history.kept_forever") : T("cards.history.kept", d)
@@ -323,7 +325,7 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
         findMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             guard let self, self.shown, let w = self.root.window, e.window === w, w.attachedSheet == nil,
                   e.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
-                  e.charactersIgnoringModifiers?.lowercased() == "f", !self.isEmpty else { return e }
+                  e.charactersIgnoringModifiers?.lowercased() == "f", !self.isEmpty, self.onCards else { return e }
             self.focusSearch()
             return nil
         }
@@ -334,6 +336,7 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
     /// A key with the keyboard on the grid (BlurtCore CardsPageRules.action; ⇧ with an arrow extends the selection);
     /// false: not one of the page's.
     func key(_ e: NSEvent) -> Bool {
+        guard onCards else { return false }
         let mods = e.modifierFlags.intersection([.command, .option, .control])
         let cmdC = mods == .command && e.keyCode == 8
         guard mods.isEmpty || cmdC, let k = CardPreview.panelKey(e) else { return typeToSearch(e) }
@@ -552,7 +555,7 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
     /// keyboard on it) · find (⌘F) · searchkey down|return|esc · key left|right|up|down|space|return|delete|esc|copy ·
     /// `key … shift` (an arrow with ⇧) · type TEXT (typed with the keyboard on the grid) · post KEYCODE [cmd|shift]
     /// [CHARS] (a real key event to the window) · editcopy / editall / editdelete (Edit ▸ Copy / Select All / Delete) ·
-    /// select N · click N · cmd N (⌘-click) · shift N (⇧-click) · all (⌘A) · toggle [key] (⌥H) · keep 7|30|-1 (Settings → Cards → History) · double N · hover [N] · copy N · copied N ·
+    /// select N · click N · cmd N (⌘-click) · shift N (⇧-click) · all (⌘A) · toggle [key] (⌥H) · keep 7|30|-1 (Cards → Options → History) · double N · hover [N] · copy N · copied N ·
     /// copysel · deletesel (the row's buttons) · drag N PASTEBOARD [CLASS] (what dragging tile N out carries) · menu N ·
     /// delete N · preview [N] · previewclose · previewstep ±1 — N is a capture's number. Every one ends with a
     /// "cards_page" event: what shows, in order, and what is selected.
@@ -617,7 +620,7 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
         case "cmd": if let t = tile(1) { clicked(t, count: 1, modifiers: .command) }
         case "shift": if let t = tile(1) { clicked(t, count: 1, modifiers: .shift) }
         case "all": focusGrid(); selectAllInSection()
-        case "keep":                                    // keep 7|30|-1: Settings → Cards → History, as its popup sets it
+        case "keep":                                    // keep 7|30|-1: Cards → Options → History, as its popup sets it
             if a.count > 1, let d = Int(a[1]) { MainActor.assumeIsolated { CardsModel().setHistoryDays(d) } }
         case "toggle":                                  // toggle [key]: ⌥H, with the window counted as in front (key) or not
             MainWindowController.shared.toggleCards(via: "test", assumeKey: a.contains("key"))
@@ -661,7 +664,8 @@ struct CardsPageContent: View {
     @ObservedObject var page: CardsPage
 
     var body: some View {
-        FullPageFrame(title: T("cards.title"), subtitle: T("cards.subtitle")) {
+        FeaturePage(pane: .cards, tab: .cards) {
+            Text(T("cards.subtitle")).font(.system(size: 13)).foregroundStyle(.secondary).padding(.bottom, 16)
             if page.isEmpty {
                 // no card anywhere: the one next thing, and the two ways to do it
                 EmptyStateContent(title: T("cards.empty.title"), message: emptyMessage) {

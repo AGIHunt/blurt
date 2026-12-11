@@ -246,18 +246,18 @@ extension App {
                   "selection": c?.selection.count ?? 0, "title": c?.title ?? NSNull(), "app": c?.app ?? NSNull()])
         case "settings-scroll": NotificationCenter.default.post(name: DictationPane.scrollRequest, object: rest)
         case "clear":
-            // clear ask: Settings → Dictation's Clear History… (scrolled to its row first) | clear key return|esc: a real
+            // clear ask: Clear History… in the menu over the history | clear key return|esc: a real
             // key event to the question's sheet (which button answers ↩ / Esc) | clear click cancel|clear
             MainActor.assumeIsolated {
                 let a = rest.split(separator: " ").map(String.init)
                 switch a.first ?? "ask" {
                 case "ask":
-                    SettingsController.shared.show(pane: "dictation")
+                    SettingsController.shared.show(pane: "dictation/dictation.history_saved")
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                         NotificationCenter.default.post(name: DictationPane.scrollRequest, object: "clear")
                     }
                 case "key":
-                    guard let w = NSApp.windows.first(where: { $0.isSheet && $0.isVisible && $0.sheetParent is SettingsWindow }) else { return }
+                    guard let w = NSApp.windows.first(where: { $0.isSheet && $0.isVisible && $0.sheetParent is MainWindow }) else { return }
                     let esc = a.count > 1 && a[1] == "esc"
                     if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                                 windowNumber: w.windowNumber, context: nil, characters: esc ? "\u{1b}" : "\r",
@@ -284,7 +284,7 @@ extension App {
                 case "select": DictationHistoryWindow.shared.testSelect((a.count > 1 ? a[1] : "").split(separator: ",").map(String.init))
                 case "feedback": DictationHistoryWindow.shared.testFeedback()
                 case "player": DictationHistoryWindow.shared.testPlayer(a.count > 1 ? a[1] : "")   // play | seek S | drag S | speed | space
-                case "tab": DictationHistoryWindow.shared.testTab(a.count > 1 ? a[1] : "history")    // history | words | lab
+                case "tab": DictationHistoryWindow.shared.testTab(a.count > 1 ? a[1] : "history")    // history | words | options | lab
                 case "key": DictationHistoryWindow.shared.testKey(a.count > 1 ? a[1] : "")       // delete | cmd+c | cmd+z | cmd+f | esc | up | down
                 // edit [ID] (opens the editor) | correct ID TEXT (saves a correction, as "Save Correction" does)
                 case "edit": DictationHistoryWindow.shared.testEdit(a.count > 1 ? a[1] : nil)

@@ -1,5 +1,4 @@
-// Settings → Cards (v1.0.23: its own pane, named as the capability is everywhere; before, the Voice notes and Cards
-// boxes of General). Three boxes, in the order a card is made and used:
+// Cards → Options (MainWindow/FeaturePage.swift; 2026-12-11, before that a pane of Settings). Three sections, in the order a card is made and used:
 //   Snaps           macOS's own screenshots as cards too (record.collect_system_shots), the shutter sound
 //                   (record.snap_sound, off).
 //   Voice notes     how one ends — one choice, press the key again or a 1.5 s pause (record.voice.end_on_pause, off:
@@ -16,8 +15,7 @@
 //                   apps stay on the Cards page — 7 days (the default, left out of the config), 30 days, Forever
 //                   (record.cards.history_days: 7 / 30 / -1; BlurtCore TakenCaptures). A shorter choice moves what is
 //                   past it to the Trash at once (Snapper.expireTaken), as dictation's history does.
-// Where new snaps and voice notes are filed is with the projects (Settings → Projects), which belong to Recording &
-// Items. The pane is there only while the Cards capability is on (SettingsCatalog.paneShown); links to these rows'
+// Where new snaps and voice notes are filed is with the projects (Settings → Recording & Projects). Links to these rows'
 // old ids in General land here (SettingsCatalog.movedRows).
 import AppKit
 import SwiftUI

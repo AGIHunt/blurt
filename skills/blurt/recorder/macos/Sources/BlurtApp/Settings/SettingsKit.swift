@@ -1,6 +1,6 @@
-// Shared pieces of the Settings panes and the setup assistant: the one look of every pane — SettingsPage (the page under
-// the pane's name in the toolbar: an optional lead line, its groups, scrolling to a row a search or a link asked for,
-// kept in view while the page still grows), SettingsGroup (a section: a secondary heading over its rows in one rounded
+// Shared pieces of the settings and the setup assistant: the one look of every page of them — SettingsPage (the page
+// under its name, or under a feature page's tabs: an optional lead line, its groups, scrolling to a row a search or a
+// link asked for, kept in view while the page still grows), SettingsGroup (a section: a secondary heading over its rows in one rounded
 // box, System Settings' grouped form), SettingsLine (one line of a box, hairlines between lines), SettingRow /
 // SettingToggle (a setting: title, ⓘ for a longer explanation and a one-line description from SettingsCatalog on the
 // left, one control on the right), ChoicePopup (every pop-up, one width: the page's one control column), RowMenu (a
@@ -153,8 +153,8 @@ extension Color {
 }
 
 extension View {
-    /// A page's ground (a pane, the search results), and under the window's transparent titlebar a band of it that
-    /// fades out downwards: rows scrolled up go under it softly instead of being cut by the window's top edge.
+    /// A page's ground (its settings, the search results), and at its top a band of it that fades out downwards: rows
+    /// scrolled up go under the page's title softly instead of being cut by it.
     func settingsPageGround() -> some View {
         frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(SettingsMetrics.ground)
@@ -174,8 +174,9 @@ extension View {
     }
 }
 
-/// A pane's page: its title (and an optional lead line under it), then its groups, scrolling. It scrolls to the row or
-/// the section a search, a link or `show(pane: "speech/dictation")` asked for and flashes it (SettingsFlash.request).
+/// A page of settings: its title (and an optional lead line under it), then its groups, scrolling — on Settings, or in
+/// a feature page's Options tab, which has the title (`settingsLayout`, FeaturePage.swift). It scrolls to the row or the
+/// section a search, a link or `show(pane: "speech/dictation")` asked for and flashes it (SettingsFlash.request).
 struct SettingsPage<Content: View>: View {
     let pane: SettingsPane
     var lead: AnyView?
@@ -186,6 +187,7 @@ struct SettingsPage<Content: View>: View {
     /// It lets go after 8 s (2 s more after each change), 20 s at most, or as soon as the user scrolls, clicks or
     /// types: never a page that jumps back under the user.
     @State private var hold: Hold?
+    @Environment(\.settingsLayout) private var layout
     private struct Hold { let id: String; let anchor: UnitPoint; let since: Date; var until: Date }
     /// `subtitle`: the page's one lead line (what the page does) — the same place and inset on every page.
     init(_ pane: SettingsPane, subtitle: String? = nil, @ViewBuilder content: () -> Content) {
@@ -201,19 +203,29 @@ struct SettingsPage<Content: View>: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            if layout == .page { SettingsPageTitle(title: pane.title) }
+            groups
+        }
+        .background(SettingsMetrics.ground)
+        .environment(\.settingsPaneID, pane.rawValue)
+        .background { if SettingsTestKeyLook.on { SettingsTestKeyLook.Reader() } }
+    }
+
+    private var groups: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
-                // the pane's name is the window's title (in the toolbar): the page starts with its lead or first group,
-                // at SettingsMetrics.firstTop on every page
+                // the page starts with its lead or first group, at SettingsMetrics.firstTop on every page
                 VStack(alignment: .leading, spacing: 0) {
                     if let l = lead { l }
                     content
                         // every row button outlined, as the pop-ups (a button that sets its own style keeps it)
                         .buttonStyle(SettingsOutlinedButtonStyle())
                 }
-                .padding(.horizontal, SettingsMetrics.gutter).padding(.top, SettingsMetrics.pageTop).padding(.bottom, 24)
-                .frame(maxWidth: SettingsMetrics.pageWidth, alignment: .leading)
-                .frame(maxWidth: .infinity)
+                .padding(.leading, layout.leading).padding(.trailing, layout.trailing)
+                .padding(.top, SettingsMetrics.pageTop).padding(.bottom, 24)
+                .frame(maxWidth: layout.width, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: layout == .leading ? .leading : .center)
                 .coordinateSpace(name: SettingsGrid.space)
                 // (a preference doesn't come out of a ScrollView: the height is watched in place)
                 .background(GeometryReader { g in Color.clear.onChange(of: g.size.height) { _ in keep(proxy) } })
@@ -222,8 +234,6 @@ struct SettingsPage<Content: View>: View {
             .onReceive(flash.$request) { _ in go(proxy) }
         }
         .settingsPageGround()
-        .environment(\.settingsPaneID, pane.rawValue)
-        .background { if SettingsTestKeyLook.on { SettingsTestKeyLook.Reader() } }
     }
 
     /// The page grew or shrank: the row a request landed on goes back where it was put, while the hold lasts.
@@ -240,7 +250,7 @@ struct SettingsPage<Content: View>: View {
     /// until that settles; a repeat where it already is moves nothing. A row that isn't shown (its condition is off)
     /// leaves the page at its section.
     private func go(_ proxy: ScrollViewProxy) {
-        guard let r = flash.request, r.pane == pane.rawValue else { return }
+        guard let r = flash.request, r.place == SettingsPlace(pane.rawValue) else { return }
         let section = SettingsCatalog.entry(r.id)?.section
         let anchor = section == r.id || SettingsCatalog.section(r.id) != nil ? UnitPoint.top : UnitPoint(x: 0.5, y: 0.25)
         UserInput.shared.watch()
@@ -675,7 +685,7 @@ struct InfoButton: View {
 }
 
 /// A switch drawn here, in the brand accent, instead of by AppKit. The native `.switch` paints its ON track with the
-/// window's accent only while the window is key: Blurt is a menu-bar app and SettingsWindow shows without taking focus
+/// window's accent only while the window is key: Blurt is a menu-bar app and its window can show without taking focus
 /// (orderFrontRegardless), so macOS drew an ON switch as the same neutral grey as OFF — it read as off while it was on,
 /// and `.tint` does not change the inactive appearance. This style draws the track itself: the brand accent when on, a
 /// neutral grey when off, the same in a key or a background window. Footprint and knob match the native small switch.

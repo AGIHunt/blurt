@@ -3,7 +3,7 @@
 // left, its shortcut on the right as small keycaps that are the recorder: click (or Tab to it and press Space) and it
 // listens. Four short sections (SettingsCatalog.shortcutSections):
 // Capture (record, snap, voice note), While recording (pause, the pen — its hold key, record.draw_key, is the
-// pen row's second line, a menu), Dictation (its key, set in Settings → Dictation, where its row's link leads; reformat)
+// pen row's second line, a menu), Dictation (its key, set in Dictation → Options, where its row's link leads; reformat)
 // and Open and switch (project, cards, the menu-bar menu, the main window). Restore Defaults closes the page.
 //
 // A capability that is turned off (BlurtCore Capabilities.swift) has no keys: its rows are not drawn
@@ -30,7 +30,7 @@
 // never a silent duplicate. Every change (set, clear, swap, restore) can be undone with ⌘Z. The recorder works from the keyboard: Tab reaches it (focus ring), Space or Return starts recording,
 // Delete clears it.
 //
-// Dictation's two keys (its key, its cancel key) are chosen in Settings → Dictation from a pop-up (KeyPopup) whose last
+// Dictation's two keys (its key, its cancel key) are chosen in Dictation → Options from a pop-up (KeyPopup) whose last
 // choice, Custom…, is this same recorder in the pop-up's place, with the same refusals and the same swap question.
 
 import AppKit
@@ -906,7 +906,7 @@ struct ShortcutsPane: View {
         }
     }
 
-    /// Dictation's key: set in Settings → Dictation; shown here as read-only keycaps, with the way there.
+    /// Dictation's key: set in Dictation → Options; shown here as read-only keycaps, with the way there.
     var dictationRow: some View {
         // "Tap or hold · double-tap to send": the double tap presses Return, so it is said wherever the key is
         let mode = Loc.t("dictation.mode.\(Dictation.mode.rawValue)", table: "Dictation")
@@ -920,7 +920,7 @@ struct ShortcutsPane: View {
     }
 }
 
-/// The dictation key on the Shortcuts page: read-only keycaps (it is set in Settings → Dictation) in the same fixed well
+/// The dictation key on the Shortcuts page: read-only keycaps (it is set in Dictation → Options) in the same fixed well
 /// as every recorder, flush with the trailing edge; the whole well is one button there, with the recorders' faint
 /// ground under the pointer. While another copy of Blurt hears the key: the keycaps quiet (the page's notice says why).
 struct DictationKeyButton: View {

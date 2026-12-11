@@ -2,7 +2,7 @@
 // they send into pointer moves, keys and dictation.
 //
 //  • listens only once a phone is paired (or a QR code is showing). No paired phone, no open port.
-//  • pairing (Settings → Phone): a QR code with a fresh key, good for one connection within two minutes, renewed while the
+//  • pairing (Remote Control → Options): a QR code with a fresh key, good for one connection within two minutes, renewed while the
 //    page shows it. Used over the relay, where a photo of it would otherwise do from anywhere, someone at the Mac has to allow it. The connection that uses it spends it, is sent a new key over the sealed session, and becomes a paired
 //    device once the phone says it has kept that key. So a photo of the code, or a screen recording, is worth nothing later.
 //  • found through Bonjour (`_blurt-remote._tcp`, including peer-to-peer Wi-Fi, so two devices with no shared network still
@@ -36,7 +36,7 @@ final class RemoteServer {
         var shown: String { RemoteAlias.shown(name, alias: alias) }
     }
 
-    /// Published to whoever shows the phone (the Phone page, Settings → Phone, the menu-bar menu, Home), always on the
+    /// Published to whoever shows the phone (the Phone page, Remote Control → Options, the menu-bar menu, Home), always on the
     /// main thread: `statusChanged` / `devicesChanged`.
     struct Status: Equatable {
         var listening = false
@@ -55,7 +55,7 @@ final class RemoteServer {
         /// before that, so the one showing is always good): the code card's "1:40 left"
         var pairingRenews: Date?
         var failure: String?
-        /// how the connected phone reaches this Mac (Settings → Phone → Away from home)
+        /// how the connected phone reaches this Mac (Remote Control → Options → Away from home)
         var path: Path?
         /// why away from home doesn't work right now, when it doesn't
         var away: AwayProblem?
@@ -932,12 +932,12 @@ final class RemoteServer {
     private var relayAt: String?
     /// the code that let a phone in over the relay: its connection carries that session until it ends
     private var spentCode: String?
-    /// Set up by the owner (Settings → Phone, tools/remote-relay). No address, no relay: Blurt doesn't run one.
+    /// Set up by the owner (Remote Control → Options, tools/remote-relay). No address, no relay: Blurt doesn't run one.
     /// Never set here, as against cleared by the owner: only then may a phone offer the one it knows.
     static var relayUnset: Bool { Config.shared["record.remote.relay_url"] == nil }
     static var relayAddress: String? { (Config.shared["record.remote.relay_url"] as? String).flatMap(RemoteRelay.address) }
     static var relayOn: Bool { relayAddress != nil }
-    /// Settings → Phone → Blurt go-between (free, best effort): on unless the owner turned it off
+    /// Remote Control → Options → Blurt go-between (free, best effort): on unless the owner turned it off
     static var goBetweenOn: Bool { Config.shared["record.remote.go_between"] as? Bool ?? true }
     /// Blurt's go-between, when it's the way in: no relay of the owner's own, and the switch on
     static var meetAddress: String? { relayAddress == nil && goBetweenOn ? RemoteRelay.goBetween : nil }
@@ -950,7 +950,7 @@ final class RemoteServer {
         guard let s, s.features.contains(RemoteFeature.move) else { return nil }
         return Self.meetAddress
     }
-    /// Settings → Remote Control: paired devices may see when this Mac went to sleep (its relay keeps the time); on unless turned off
+    /// Remote Control → Options: paired devices may see when this Mac went to sleep (its relay keeps the time); on unless turned off
     static var sayAsleep: Bool { Config.shared["record.remote.say_asleep"] as? Bool ?? true }
     enum FocusedField { case plain, password, unanswered }
     /// Whether the focused element is a password field (Accessibility; this Mac has it to take a phone's input). A terminal's Secure
@@ -979,7 +979,7 @@ final class RemoteServer {
         return (role as? String) == "AXSecureTextField" || (sub as? String) == (kAXSecureTextFieldSubrole as String) ? .password : .plain
     }
 
-    /// Settings → Phone: a paired phone may ask for the screen
+    /// Remote Control → Options: a paired phone may ask for the screen
     static var screenAllowed: Bool { Config.shared["record.remote.screen"] as? Bool ?? true }
 
     func relayChanged() {

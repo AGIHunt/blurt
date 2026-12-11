@@ -1,7 +1,5 @@
 /* 远程控制页（MainWindow/PhonePage.swift、PhonePageViews.swift）。 */
 
-"phone.settings" = "设置…";
-"phone.settings.tip" = "远程控制设置";
 /* 没有报上名字的手机 */
 "phone.unnamed" = "手机";
 
@@ -89,7 +87,6 @@
 "phone.tips.away.ok" = "在其他网络中通过自建中转连接。";
 
 /* 设置 → 远程控制（Settings/RemotePane.swift）开头指向这一页的一句 */
-"phone.pane.show" = "查看设备";
 
 /* 本机控制的电脑（Viewer/，docs/design/remote-desktop-viewer.md）。统一用语：docs/design/copy.md */
 "viewer.menu" = "电脑…";
@@ -122,7 +119,7 @@
 "viewer.add.check.title" = "核对 %@ 上的数字";
 "viewer.add.waiting" = "正在等待 %@";
 "viewer.add.failed.title" = "未能添加 %@";
-"viewer.no_direct.help" = "从这个网络无法直接连到 %1$@。请在 %1$@ 上打开 Blurt 设置 → 远程控制，填写中转地址。在同一网络下不需要中转。";
+"viewer.no_direct.help" = "从这个网络无法直接连到 %1$@。请在 %1$@ 上打开 Blurt，在“远程控制 > 选项”中填写中转地址。在同一网络下不需要中转。";
 "viewer.add.check" = "如果 %@ 显示相同的数字，请点“配对”。";
 "viewer.add.pair" = "配对";
 "viewer.add.allow" = "请在 %@ 上点“允许”。";
@@ -162,7 +159,7 @@
 "viewer.ended" = "%@ 断开了连接。";
 "viewer.reconnect" = "重新连接";
 "viewer.take_over" = "接管";
-"viewer.screen_off" = "若要查看屏幕，请在 %@ 上打开 Blurt 设置 → 远程控制并允许。";
+"viewer.screen_off" = "若要查看屏幕，请在 %@ 上打开 Blurt，在“远程控制 > 选项”中允许。";
 "viewer.screen_permission" = "%@ 需要屏幕录制权限。";
 "viewer.screen_failed" = "无法显示 %@ 的屏幕。指针和按键仍可使用。";
 /* Blurt's public relay has no picture free (docs/design/remote-go-between.md §The public relay) */

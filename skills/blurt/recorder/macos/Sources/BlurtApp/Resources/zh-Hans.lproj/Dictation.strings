@@ -82,7 +82,6 @@
 /* 设置 → 听写 */
 "dictation.settings.tab" = "听写";
 "dictation.settings.section" = "听写";
-"dictation.settings.enable" = "在任意 App 里听写";
 "dictation.settings.key" = "快捷键";
 "dictation.settings.key.custom" = "自定义…";
 "dictation.settings.mode" = "开始和结束";
@@ -111,13 +110,13 @@
 "dictation.polish.seconds" = "%@ 秒";
 "dictation.cancel" = "取消";
 
-"dictation.history.section" = "历史";
 "dictation.history.keep" = "听写历史保留时间";
+/* 历史列表上方右侧的菜单：“保留 30 天” */
+"dictation.history.kept" = "保留 %@";
 "dictation.history.days" = "%ld 天";
 "dictation.history.keep_audio" = "保留录音";
 "dictation.history.keep_audio.detail" = "录音和光标附近的文字会与历史一起删除。关闭后，这些内容不会保留。";
 "dictation.history.keep_audio.detail.days" = "录音和光标附近的文字会在%@后删除。关闭后，这些内容不会保留。";
-"dictation.history.open" = "打开听写历史…";
 "dictation.history.keep_audio.short" = "录音会在%@后删除";
 "dictation.history.keep_audio.short.off" = "历史已关闭";
 "dictation.history.clear" = "清空历史…";
@@ -138,7 +137,7 @@
 "dictation.history.empty.title" = "还没有听写";
 "dictation.history.empty.body" = "在任意 App 中按一下%@开始听写，再按一下结束。文字输入到光标处，并保存在这里。";
 "dictation.history.empty.off_title" = "历史已关闭";
-"dictation.history.empty.off_body" = "听写的文字不会保存。若要保存，请前往“设置 > 听写”更改。";
+"dictation.history.empty.off_body" = "听写的文字不会保存。若要保存，请在右上方选择保留时间。";
 "dictation.history.no_match" = "没有包含“%@”的听写";
 "dictation.history.today" = "今天";
 "dictation.history.yesterday" = "昨天";
@@ -463,7 +462,7 @@
 "dictation.style.learn.verbatim" = "在%@中始终输入原话？";
 "dictation.style.learn.yes" = "好";
 "dictation.style.learn.no" = "不用";
-"dictation.style.learn.done" = "已保存。可在“设置 > 听写”中更改。";
+"dictation.style.learn.done" = "已保存。可在“听写 > 选项”中更改。";
 "dictation.style.section" = "风格";
 "dictation.style.keys" = "说话时双击 ⇧ 切换为结构化。按 %@ 更改上一条听写的风格。";
 "dictation.style.keys.no_hotkey" = "说话时双击 ⇧ 切换为结构化。";
@@ -549,7 +548,6 @@
 "dictation.words.info.used.value" = "%ld 次";
 "dictation.words.info.heard" = "常被识别为";
 "dictation.words.info.added" = "添加时间";
-"dictation.settings.enable.detail" = "说话时，文字输入到光标处。";
 "dictation.style.default" = "风格";
 "dictation.style.by_app.detail" = "聊天、代码、邮件和笔记可分别设置风格。";
 "dictation.history.saved" = "听写历史";
@@ -588,8 +586,8 @@
 "dictation.toast.not_sent.secure" = "未发送：光标在密码框中";
 "dictation.toast.not_sent.copied" = "文字已拷贝，未发送";
 "dictation.toast.copied.not_sent" = "已拷贝，未发送 · ⌘V 粘贴";
-"dictation.toast.hold_mode" = "按住%@ 说话（可在设置中改为按一下）";
-"dictation.toast.tap_mode" = "松开后按一下%@ 开始说话（可在设置中改为按住）";
+"dictation.toast.hold_mode" = "按住%@ 说话（可在“听写 > 选项”中改为按一下）";
+"dictation.toast.tap_mode" = "松开后按一下%@ 开始说话（可在“听写 > 选项”中改为按住）";
 "dictation.toast.no_polish" = "本次未润色 · 未下载润色模型";
 "dictation.toast.apple_language" = "按%@识别";
 "dictation.toast.apple_language.change" = "更改…";
@@ -643,7 +641,6 @@
 "dictation.style.by_app.pair" = "%1$@：%2$@";
 "dictation.text.section" = "风格和词库";
 "dictation.vocab.summary.detail" = "名字和术语会按此处的写法输入。";
-"dictation.history.summary" = "已存 %1$ld 条 · %2$@后删除";
 "dictation.history.dont_keep" = "不保存";
 "dictation.history.summary.off" = "不保存";
 "dictation.history.keep_audio.detail.off" = "历史已关闭，只有识别失败的录音会保留一天。";
@@ -651,7 +648,7 @@
 "dictation.models.missing" = "未下载 · %@";
 "dictation.models.download" = "下载";
 "dictation.notice.needs" = "听写还需要：%@";
-"dictation.data.section" = "历史和模型";
+"dictation.data.section" = "录音和模型";
 "dictation.models.asr_missing" = "语音模型未下载";
 "dictation.models.polish_missing" = "润色模型未下载";
 "dictation.models.get_in_speech" = "前往“模型与 API”下载…";

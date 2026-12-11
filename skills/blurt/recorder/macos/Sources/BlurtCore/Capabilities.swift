@@ -1,9 +1,9 @@
 // The five things Blurt does, as one list the whole app is arranged by (docs/design/capabilities.md): the main
-// window's sidebar, the Home page's tiles, Settings' panes, the menu-bar menu, the onboarding and the shortcuts all
+// window's sidebar, Home's cards, the pages with their options, the menu-bar menu, the onboarding and the shortcuts all
 // follow it — and each can be turned off as a whole. Off means gone: its shortcuts are given back to the system, its
-// menu rows, sidebar place, Settings pane, island buttons and onboarding rows are not shown, and nothing of it runs
-// or downloads in the background. Home (and Settings → General) lists all five with their switches, so an off one is
-// one click from back.
+// menu rows, sidebar place, card, options, island buttons and onboarding rows are not shown, and nothing of it runs
+// or downloads in the background. Settings → General has the five switches, and only it (2026-12-11; before, Home
+// had them too); Home says in one line what is off, with the way there.
 //
 //   dictation    Fn → text at the cursor                                   record.dictation.enabled (as before)
 //   cards        snap (⌥A) and voice note (⌥V) → cards under the notch      app.capabilities.cards
@@ -37,6 +37,19 @@ public enum Capability: String, CaseIterable, Sendable {
         guard config.set(c.configKey, on ? nil : false) else { return false }
         NotificationCenter.default.post(name: didChange, object: c.rawValue)
         return true
+    }
+
+    /// The ones used at least once: Home's card says what a feature does until then, and only its shortcut after
+    /// (app.used_features; kept apart from the histories, which are emptied or not kept at all).
+    public static func used(in config: Config = .shared) -> Set<Capability> {
+        Set((config["app.used_features"] as? [String] ?? []).compactMap(Capability.init(rawValue:)))
+    }
+
+    /// Notes a first use; nothing is written the second time.
+    public static func markUsed(_ c: Capability, in config: Config = .shared) {
+        let now = used(in: config)
+        guard !now.contains(c) else { return }
+        config.set("app.used_features", allCases.filter { now.contains($0) || $0 == c }.map(\.rawValue))
     }
 
     /// A capability was turned on or off (posted on the thread that changed it; the app's listeners hop to main).
