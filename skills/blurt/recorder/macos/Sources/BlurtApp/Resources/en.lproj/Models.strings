@@ -88,7 +88,7 @@
 "models.job.translate" = "Translate";
 "models.job.translate.detail" = "Dictation translation (⌘) and screen translation (⌥T).";
 "models.job.vision" = "Copy Text from Screen";
-"models.job.vision.off" = "Read on this Mac. “More accurate recognition” is off.";
+"models.job.vision.off" = "Text is read on this Mac. “More accurate recognition” is off.";
 "models.job.vision.detail" = "Makes Copy Text from Screen (⌥C) more accurate.";
 "models.job.goes.text" = "Text is sent to %@.";
 "models.job.goes.images" = "Screenshots go to %@.";
