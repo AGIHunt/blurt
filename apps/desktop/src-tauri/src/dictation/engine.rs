@@ -3026,6 +3026,19 @@ pub(super) fn recognise(
     recognise_with(runner, wav, prior, purpose, &AsrCtx::default(), None)
 }
 
+/// A whole note, with the model as it is loaded.
+pub fn recognise_note(runner: &crate::scripts::Runner, wav: &std::path::Path) -> Result<String, String> {
+    recognise(runner, wav, "", None)
+}
+
+/// A note's piece or window: heard once more when it failed (by a new server when the old one hung), before the note
+/// gives up on its pieces and has the whole recording heard.
+pub(super) fn recognise_piece(runner: &crate::scripts::Runner, wav: &std::path::Path, prior: &str) -> Result<String, String> {
+    recognise(runner, wav, prior, None).or_else(|code| {
+        if AsrFailure::definite(Some(&code)) { Err(code) } else { recognise(runner, wav, prior, None) }
+    })
+}
+
 /// `recognise` with the field's text before the cursor (`before`: a model with `field_context_chars` hears it; the
 /// server neither logs it nor answers it back) and a way to give up while the answer is out (Esc).
 pub(super) fn recognise_with(

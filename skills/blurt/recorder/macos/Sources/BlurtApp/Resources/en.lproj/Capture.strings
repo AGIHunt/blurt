@@ -333,7 +333,7 @@
 "capture.voice.done_tip" = "Finish the voice note";
 "capture.voice.sound_settings" = "Sound Settings";
 "capture.voice.time_left" = "%@ left";
-"capture.voice.maxed" = "Reached the %@ limit. Voice note saved.";
+"capture.voice.maxed" = "Time limit reached. Voice note saved.";
 "capture.voice.words_failed" = "Couldn’t transcribe";
 "capture.voice.needs_model" = "Voice notes need a speech model · recording kept";
 "capture.voice.structured" = "Structured";

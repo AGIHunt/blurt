@@ -333,7 +333,7 @@
 "capture.voice.done_tip" = "结束这条语音备注";
 "capture.voice.sound_settings" = "声音设置";
 "capture.voice.time_left" = "还剩 %@";
-"capture.voice.maxed" = "已达到 %@ 上限，语音备注已保存";
+"capture.voice.maxed" = "已到时长上限，语音备注已保存";
 "capture.voice.words_failed" = "转写失败";
 "capture.voice.needs_model" = "语音备注需要语音模型，录音已保留";
 "capture.voice.structured" = "结构化";

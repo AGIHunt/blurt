@@ -1938,6 +1938,12 @@ A take may last an hour (5 minutes, then 30, before).
   does, takes 86 s and 3.1 GB with Qwen3-ASR 1.7B, so the take's own deadline is 10 minutes at most (it was 3). Not measured:
   a real hour said into a microphone, an hour through a cloud recogniser, any of it on a real Windows or Linux computer.
 
+**Voice notes** (⌥V) have the same hour (10 minutes before); a snap's spoken note keeps its 2 minutes, the founder's call, and a
+screen recording never had a limit. On Windows and Linux both kinds of note are now on the disk while they are said
+(`NoteAudio`, in `$BLURT_HOME/tmp/voice`), and the next launch files one a crash cut off (`capture.rs recover_notes`); the
+Mac did that for voice notes and now does it for a snap's spoken note too (`CaptureRestore.cutOffNotes`). A whole note
+heard again gets time by its length: it used to be given up on after 60 s.
+
 ### Terminal (2026-12-11)
 
 In a terminal a take is a command as often as a sentence for the agent running in it. Light's prompt had one sentence about it

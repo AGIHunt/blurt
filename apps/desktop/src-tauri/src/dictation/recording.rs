@@ -1,7 +1,10 @@
 //! A take's recording (docs/design/dictation.md §An hour): on the disk while it is being said, and only its last minutes
 //! in memory. Nothing here is the system's: tests below, on any machine.
 
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
+
+use serde_json::{json, Value};
 
 const SR: u32 = 16_000;
 
@@ -144,6 +147,118 @@ impl WavFile {
     }
 }
 
+/// A spoken note's recording (voice.rs, snap_voice.rs): its file waits in a folder of its own while the note is being said
+/// and recognised, beside a line that says whose it is, then moves to where the note is kept. Dropped without `keep`, both
+/// go; left behind by a crash, the next launch finds them (`cut_off`).
+pub struct NoteAudio {
+    mem: TakeAudio,
+    file: Option<WavFile>,
+    wav: PathBuf,
+    about: PathBuf,
+    /// the move failed: the files stay for the next launch
+    leave: bool,
+}
+
+impl NoteAudio {
+    pub fn start(dir: &Path, tag: &str, about: &Value) -> NoteAudio {
+        let (wav, line) = (dir.join(format!("{tag}.wav")), dir.join(format!("{tag}.json")));
+        let ready = std::fs::create_dir_all(dir).and_then(|()| std::fs::write(&line, about.to_string()));
+        let file = ready.and_then(|()| WavFile::create(&wav)).ok();
+        NoteAudio { mem: TakeAudio::default(), file, wav, about: line, leave: false }
+    }
+
+    pub fn add(&mut self, samples: &[f32]) {
+        self.mem.add(samples);
+        if let Some(f) = &self.file {
+            f.append(samples);
+            self.mem.forget();
+        }
+    }
+
+    pub fn len(&self) -> usize {
+        self.mem.len()
+    }
+
+    pub fn part(&self, s: usize, e: usize) -> &[f32] {
+        self.mem.part(s, e)
+    }
+
+    /// The whole recording as a closed file (nothing is added after this).
+    pub fn whole(&mut self) -> std::io::Result<&Path> {
+        if let Some(f) = self.file.take() {
+            if !f.finish().is_ok_and(|n| n == self.mem.len()) {
+                write_wav(&self.wav, self.mem.held())?;
+            }
+        } else if !self.wav.is_file() {
+            write_wav(&self.wav, self.mem.held())?;
+        }
+        Ok(&self.wav)
+    }
+
+    /// The recording goes to `to`.
+    pub fn keep(mut self, to: &Path) -> std::io::Result<()> {
+        let r = self.whole().map(Path::to_path_buf).and_then(|wav| move_file(&wav, to));
+        self.leave = r.is_err();
+        r
+    }
+}
+
+impl Drop for NoteAudio {
+    fn drop(&mut self) {
+        if self.leave || std::thread::panicking() {
+            return;
+        }
+        if let Some(f) = self.file.take() {
+            let _ = f.finish();
+        }
+        let _ = std::fs::remove_file(&self.wav);
+        let _ = std::fs::remove_file(&self.about);
+    }
+}
+
+/// Renamed, or copied where the folder is on another disk.
+pub fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
+    if let Some(d) = to.parent() {
+        std::fs::create_dir_all(d)?;
+    }
+    std::fs::rename(from, to).or_else(|_| std::fs::copy(from, to).and_then(|_| std::fs::remove_file(from)))
+}
+
+/// A note a crash cut off.
+#[derive(Debug)]
+pub struct CutOff {
+    pub wav: PathBuf,
+    /// what `NoteAudio::start` was told
+    pub about: Value,
+    pub seconds: f64,
+    /// when its last second was written
+    pub ended: std::time::SystemTime,
+}
+
+/// The notes in `dir` begun before `launched`, oldest first; those under a second long are removed.
+pub fn cut_off(dir: &Path, launched: std::time::SystemTime) -> Vec<CutOff> {
+    let mut out: Vec<CutOff> = vec![];
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let line = e.path();
+        if line.extension().is_none_or(|x| x != "json") || e.metadata().and_then(|m| m.modified()).map_or(true, |t| t >= launched) {
+            continue;
+        }
+        let wav = line.with_extension("wav");
+        let about = std::fs::read(&line).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(json!({}));
+        let m = std::fs::metadata(&wav).ok();
+        let seconds = m.as_ref().map_or(0.0, |m| m.len().saturating_sub(44) as f64 / f64::from(2 * SR));
+        match m.and_then(|m| m.modified().ok()).filter(|_| seconds >= 1.0) {
+            Some(ended) => out.push(CutOff { wav, about, seconds, ended }),
+            None => {
+                let _ = std::fs::remove_file(&wav);
+                let _ = std::fs::remove_file(&line);
+            }
+        }
+    }
+    out.sort_by_key(|c| c.ended);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -198,6 +313,45 @@ mod tests {
         assert_eq!(a.part(3550 * sr, 3551 * sr), &vec![10.0; sr][..]);
         assert_eq!(a.part(3599 * sr, 3700 * sr).len(), sr);
         assert!(a.part(0, sr).is_empty());
+    }
+
+    #[test]
+    fn a_note_waits_in_its_folder_until_it_is_kept() {
+        let d = tmp("notes-kept");
+        let mut a = NoteAudio::start(&d, "v1", &json!({"project": "p"}));
+        a.add(&vec![0.5; 3 * SR as usize]);
+        assert_eq!((a.len(), a.part(0, 10).len()), (3 * SR as usize, 10));
+        assert_eq!(read(a.whole().unwrap()).1, 3 * SR as usize);
+        let to = tmp("session").join("shots").join("001.wav");
+        a.keep(&to).unwrap();
+        assert_eq!(read(&to).1, 3 * SR as usize);
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0);
+        // not kept: nothing stays
+        let mut b = NoteAudio::start(&d, "v2", &json!({}));
+        b.add(&[0.5; 320]);
+        drop(b);
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_note_a_crash_cut_off_is_found() {
+        let d = tmp("notes-cut");
+        let begin = |tag: &str, seconds: usize| {
+            let mut a = NoteAudio::start(&d, tag, &json!({"tag": tag}));
+            a.add(&vec![0.5; seconds * SR as usize]);
+            a.whole().unwrap();
+            std::mem::forget(a); // as a crash: nothing cleans up
+        };
+        begin("long", 2);
+        begin("slip", 0);
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        let launched = std::time::SystemTime::now();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        begin("now", 2); // the one being said in this run
+        let c = cut_off(&d, launched);
+        assert_eq!(c.iter().map(|c| c.about["tag"].as_str().unwrap()).collect::<Vec<_>>(), ["long"]);
+        assert_eq!(c[0].seconds, 2.0);
+        assert!(!d.join("slip.json").exists() && d.join("now.json").exists());
     }
 
     #[test]

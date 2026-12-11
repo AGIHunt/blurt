@@ -451,7 +451,7 @@ function voiceHint(): string {
   if (!v) return '';
   let s = voiceEndHint();
   if (voiceElapsed() < 10) s += ` · ${t('island.voice.esc_hint')}`;
-  const limit = (v as { limit?: number }).limit;
+  const limit = v.limit?.max;
   if (limit) {
     const left = Math.max(0, Math.ceil(limit - voiceElapsed()));
     if (left <= 60) s += ` · ${t('island.voice.time_left', { time: clock(left) })}`;

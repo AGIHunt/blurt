@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
-pub use super::recording::{write_wav, TakeAudio, WavFile};
+pub use super::recording::{write_wav, NoteAudio, TakeAudio, WavFile};
 
 pub const SR: u32 = 16_000;
 pub const FRAME: usize = 320;

@@ -97,7 +97,7 @@
   "island.voice.esc_hint": "Esc 丢弃",
   "voice.nothing": "未检测到声音，请检查麦克风",
   "voice.discarded": "语音备注已丢弃",
-  "voice.maxed": "已达到 {min} 分钟上限，语音备注已保存",
+  "voice.maxed": "已到时长上限，语音备注已保存",
   "voice.dictation_busy": "正在听写，请先结束听写",
   "picker.lead_snap": "拖动框选，或点击窗口截图",
   "picker.lead_record": "拖动框选，或点击窗口录制",

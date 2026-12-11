@@ -5,8 +5,8 @@
 // note, bad for a long one. Now you end it:
 //  • press once: listening starts; press ⌥V again (or the island's Done) to finish. A pause no longer
 //    ends it — unless Settings → General → "End a voice note when I pause" (record.voice.end_on_pause, off) is on:
-//    then 1.5 s of silence after you spoke does, as before (record.voice.silence_ms). 10 minutes at most
-//    (record.voice.max_seconds, 600; the right ear shows the time, the island the time left in the last minute);
+//    then 1.5 s of silence after you spoke does, as before (record.voice.silence_ms). An hour at most
+//    (record.voice.max_seconds, 3600; 10 minutes until 2026-12-11; the right ear shows the time, the island the time left in the last minute);
 //    nothing heard within 20 s (8 s with end_on_pause) = nothing filed.
 //  • hold longer than 0.35 s: push-to-talk — it ends when you let go.
 //  • record.voice.mode: auto (both, default) | toggle | hold.
@@ -100,7 +100,9 @@ final class VoiceInput {
     static var endOnPause: Bool { (recordConfig()["voice"] as? [String: Any])?["end_on_pause"] as? Bool ?? false }
     static func setEndOnPause(_ on: Bool) { Config.shared.set("record.voice.end_on_pause", on ? true : nil) }
     /// the longest voice note (seconds)
-    var maxSeconds: Double { max(30, (settings["max_seconds"] as? Double) ?? 600) }
+    var maxSeconds: Double { max(30, (settings["max_seconds"] as? Double) ?? VoiceInput.longest) }
+    /// (a snap's spoken note keeps its 2 minutes: NoteBubble.maxListen)
+    static let longest = 3600.0
     /// transcribe while talking (off: the whole wav after stop, the old path)
     var streams: Bool { settings["stream"] as? Bool ?? true }
     var rehears: Bool { (settings["rehear"] as? Bool ?? true) && !AppleSpeech.cloudSelected }   // a cloud service bills every pass
@@ -251,7 +253,7 @@ final class VoiceInput {
         v.onFirstAudio = { [weak self, weak v] in if let v = v, self?.voice === v, DictationSound.start.play() { v.cueStarted() } }     // as dictation's
         v.onEnd = { [weak self] e in
             guard let self = self, self.voice === v else { return }
-            if e == .maxed { island.toast(Loc.t("capture.voice.maxed", table: "Capture", Island.clock(self.maxSeconds)), actionTitle: nil, action: nil) }
+            if e == .maxed { island.toast(Loc.t("capture.voice.maxed", table: "Capture"), actionTitle: nil, action: nil) }
             self.finish(keep: e != .noSpeech, ended: true, via: e == .micLost ? "mic_lost" : "\(e)")
         }
         let live = LiveTranscript.shared.begin(.voice)
@@ -463,7 +465,10 @@ final class VoiceInput {
         let until = Date().addingTimeInterval(15)
         while !WarmServer.running("asr-serve") && Date() < until && serverStarting { usleep(50_000) }
         var code: String?
-        if let r = WarmServer.call("asr-serve", req, timeout: 60) {
+        // a piece is seconds long; a whole note, heard once more or after a relaunch, may be an hour
+        let size = (try? FileManager.default.attributesOfItem(atPath: wav.path))?[.size] as? Int ?? 0
+        let limit = max(60, DictationASRFailure.serverTimeout(audioSeconds: Double(size) / (NoteVoice.rate * 2)))
+        if let r = WarmServer.call("asr-serve", req, timeout: limit) {
             if r["ok"] as? Bool == true { return r }
             code = r["code"] as? String
         }
@@ -471,7 +476,7 @@ final class VoiceInput {
         var out: [String: Any]?
         Task.detached {
             do {
-                out = try await ScriptRunner.shared.json("transcribe.py", ["note", wav.path, "--language", "auto"], timeout: 120)
+                out = try await ScriptRunner.shared.json("transcribe.py", ["note", wav.path, "--language", "auto"], timeout: limit + 60)
             } catch ScriptError.failed(_, let stdout, _) {
                 out = Scripts.json(stdout)      // a non-zero exit still printed its {"ok": false, "code": …} line
             } catch ScriptError.timeout {
@@ -721,7 +726,7 @@ final class VoiceNoteStream {
             }
             // what no piece or window will need again (a hard cut's next piece starts 0.8 s back, never before this)
             let drop = (rehear ? min(pieceStart, windowStart) : pieceStart) - base
-            if drop > 0 { audio.removeFirst(min(drop, audio.count)); base = pieceStart }
+            if drop > 0 { let n = min(drop, audio.count); audio.removeFirst(n); base += n }
         }
         interimIfDue()
     }
