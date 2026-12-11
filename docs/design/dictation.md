@@ -1723,9 +1723,24 @@ polish above — stays the default everywhere and never restructures. Which styl
   under the title on what the chosen one does
   (`BlurtCore/DictationStyleChoice`, over the keys the engine already reads: Verbatim = `polish: "off"` plus
   `styles.default: "verbatim"`, so its takes say Verbatim in the history; the others = `polish` unset plus their
-  style as `styles.default`, Light unset). Folded under *By kind of app* (not shown for Verbatim): one picker per
-  category (*Same as above (…)* or a style), the apps set on their own, *Offer a list when a take sounds like one*,
+  style as `styles.default`, Light unset). Folded under *By kind of app* (not shown while polish is off): one picker per
+  category (*Default (…)* or a style), *Offer a list when a take sounds like one*,
   *Suggest an app's style from how I switch*, the polish time limit and the keys.
+- **Style by app** (2026-12-11; `BlurtCore/DictationStyleApps`, `Settings/DictationAppStyles.swift`): the apps' own styles
+  came out of that folded row, where nobody found them, into a group of their own. It lists the apps the user really
+  dictates into (the history's, most takes first, the five most used), then every other app with a style of its own,
+  each with its icon and a pop-up: *Default (Light)* in secondary — the style it gets from its category or the default —
+  or one of the four. The rest are behind *More apps (N)* (never for one app alone); *Add App…* picks any other. Left
+  out: Blurt's own windows and apps no longer on this Mac, unless a style is stored for them. The order is made once a
+  visit and a row changed on this visit stays, so nothing moves under the pointer; an added app is only stored once it
+  gets a style. A style chosen here is no longer *Learned*.
+  A dictation's detail has the same setting as *Style in this app*, under the style that ran.
+- **An app's style under Verbatim.** Verbatim used to switch polish off for everything, so an app's own style did
+  nothing while the list would have said *Structured*. Now polish goes off only when nothing has a polishing style of
+  its own: with one, `styles.default` stays `verbatim`, `polish` stays unset, and the router decides per take (a take in
+  a Verbatim app already skipped polish). Configs from before with `polish: "off"` and styles stored beside it work as
+  they did: those styles are not in effect, the list shows *Default (Verbatim)*, and giving one app a style doesn't wake
+  the others.
 - **History detail** reports the style that **ran** (`DictationEntryReport.styleRan`: Verbatim when nothing polished
   the take — style, polish off, no model, a fall-back —, Light when Structured's pass gave nothing back or Auto made no
   list) and what polish did (`DictationEntryReport.polish`: the model by name, typed as heard, too short, off, or *No
@@ -2575,6 +2590,16 @@ mainland China). Until then dictation types the raw transcript. `mlx-lm` is adde
 recordings wait in `audio/.deleted/` for two minutes and Undo puts them back, so Retry and Add to Lab still work on
 the restored row (v0.9 dogfood: the audio went at once). Launch's retention and Clear History empty that folder.
 
+**Playing a recording** (2026-12-11; `BlurtCore/DictationPlayback` has the rules, `MainWindow/DictationPlayer.swift` the
+player): one row under the detail's header, above the text so it stays in one place from entry to entry — Play / Pause, a
+bar to click or drag (silent while dragged), the time, and 1× / 1.5× (`app.dictation_play_speed`). It is there for a take
+that failed too, and while correcting, when listening again helps most; no recording, or its file gone: no row. Space
+plays or pauses with the list (or nothing in particular) focused, never while typing; another control with the keyboard
+focus keeps its Space. Nothing starts by itself. It stops at the beginning when another entry is selected, the tab, the
+page or the window goes; it **pauses, keeping its place, the moment Blurt listens or records** (`MicUse`: any
+`NoteVoice`, posted before the microphone opens, or a recording from its countdown on), and can't be started until that
+ends, so the mic never hears it. Show Recording in Finder stays in ⋯ and the row's menu.
+
 **The page** says the one step in the way of a first dictation (`DictationPageStatus`): off → on, the key's
 permission → Turn On, **the speech model** → "还没有语音模型（2.5 GB）" with **下载** and its progress while it comes
 down (before: "✓ 听写已开启" with no model), and only then "听写已开启"; the list's header says a missing model in place
@@ -2644,7 +2669,9 @@ never touched.
 | `style_asked` | the suggestions already asked (`BUNDLE\|STYLE`), whatever the answer |
 | `style_hint_shown` | how often ⇧ → Structured was explained on the island (`DictationStyleToggleHint`: twice, then the ear's list mark alone) |
 
-App state (not settings): `app.dictation_tips` (`{"takes", "send", "list", "reformat"}`: the first takes' tips shown,
+The apps' styles are *Style by app* on the page, the categories' *By kind of app* (§Styles); both are `styles`.
+
+App state (not settings): `app.dictation_play_speed` (`1.5`; unset = 1×: the history's player), `app.dictation_tips` (`{"takes", "send", "list", "reformat"}`: the first takes' tips shown,
 §Takes in flight), `app.dictation_notices` (the day each once-a-day notice was last said).
 
 ## Lab
@@ -2799,6 +2826,12 @@ by tag (`length:short`, `feature:correction` …).
 
 (Each entry describes the code of its time; later work may have replaced what it checked — the model-first entry says
 what went.)
+
+- Playing a recording, Style by app (2026-12-11; an isolated test build, `dev.blurt.recorder.histstyles`, a scratch
+  `BLURT_HOME` with a made-up history and `say` audio at 1/1000 of its level): `swift test --filter
+  'DictationPlaybackTests|DictationStyleAppsTests|DictationStyleChoiceTests|SettingsCatalogTests'`; in the app, through
+  `dictation history player play|seek S|drag S|speed|style STYLE|-|space` (a real Space key event to its own window) and
+  `dictation settings-scroll appstyle:BUNDLE=STYLE|-`, `appstyle:add=BUNDLE`, `more_apps`.
 
 - Live text (`promo/cases/v0.9-polish/livetext/`, not in git: `audio/` the three `say` clips, `results/` the takes
   (`results-r3.jsonl`, `summary-r3.txt`, `waits.txt`; the two earlier rounds with the wall-clock release kept for the

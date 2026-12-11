@@ -10,7 +10,13 @@ import ScreenCaptureKit
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var picker: PickerController?
     /// The recording under way. Its own shortcuts (Pause, Draw, Finish) are global keys only while it is.
-    var rec: Recorder? { didSet { if (rec == nil) != (oldValue == nil) { applyCapabilityHotkeys() } } }
+    var rec: Recorder? {
+        didSet {
+            guard (rec == nil) != (oldValue == nil) else { return }
+            applyCapabilityHotkeys()
+            NotificationCenter.default.post(name: MicUse.changed, object: nil)
+        }
+    }
     var countdownWin: NSWindow?
     /// Ends a running countdown without starting the take (Finish or Discard pressed during it).
     var countdownCancel: (() -> Void)?

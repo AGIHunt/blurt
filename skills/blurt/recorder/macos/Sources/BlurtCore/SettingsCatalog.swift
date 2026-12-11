@@ -236,6 +236,7 @@ public enum SettingsCatalog {
         // the history, the models. Permissions are a notice at the top only while one is missing.
         sec("dictation.main", "dictation.settings.section", "Dictation"),
         sec("dictation.text", "dictation.text.section", "Dictation"),
+        sec("dictation.apps", "dictation.style.apps.section", "Dictation"),
         sec("dictation.translation", "dictation.translate.section", "Dictation"),
         sec("dictation.data", "dictation.data.section", "Dictation"),
         sec("dictation.advanced", "settings.general.section.developer"),
@@ -369,6 +370,8 @@ public enum SettingsCatalog {
                 fold: "dictation.by_app"),
             row("dictation.polish_timeout", "dictation.text", D("dictation.polish.timeout"), detail: D("dictation.polish.timeout.detail"),
                 fold: "dictation.by_app"),
+            // the apps dictated into, each with its style: the rows come from the history
+            whole("dictation.apps"),
             // translate mode (docs/design/dictation-translate.md): into what — its own, not ⌥T's (2026-10-30) — and the
             // model that translates (Settings → Models' Translate row, said here)
             row("dictation.translate", "dictation.translation", D("dictation.translate.settings.title"), detail: D("dictation.translate.settings.detail")),

@@ -610,6 +610,13 @@
 "main.dictation.details.open" = "已展开";
 "main.dictation.details.closed" = "已收起";
 "main.dictation.reveal_audio" = "在访达中显示录音";
+"main.dictation.play" = "播放";
+"main.dictation.play.tip" = "播放（空格）";
+"main.dictation.pause" = "暂停";
+"main.dictation.pause.tip" = "暂停（空格）";
+"main.dictation.play.speed" = "播放速度";
+"main.dictation.play.position" = "播放位置";
+"main.dictation.info.app_style" = "此 App 的风格";
 "main.dictation.info.model.gone" = "%@ · 已从本机删除";
 "main.dictation.info.polish.gone" = "已从本机删除的模型";
 "main.dictation.info.model.choose" = "选择…";
