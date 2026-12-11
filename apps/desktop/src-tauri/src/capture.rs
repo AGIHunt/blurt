@@ -523,6 +523,29 @@ fn rec_chrome(app: &AppHandle, e: &StatusEvent) {
     }
 }
 
+/// The bytes appended to `file` past `*offset` since the last call (empty when nothing new; `*offset` resets if
+/// the file was rewritten). Advances `*offset` only past complete lines, so a line still being written is read
+/// again next tick.
+fn read_new(file: &Path, offset: &mut usize) -> Vec<u8> {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(file) else {
+        return Vec::new();
+    };
+    let len = f.metadata().map(|m| m.len() as usize).unwrap_or(0);
+    if len < *offset {
+        *offset = 0; // rewritten from scratch
+    }
+    if *offset >= len || f.seek(SeekFrom::Start(*offset as u64)).is_err() {
+        return Vec::new();
+    }
+    let mut fresh = Vec::new();
+    let _ = f.read_to_end(&mut fresh);
+    if let Some(end) = fresh.iter().rposition(|&b| b == b'\n') {
+        *offset += end + 1;
+    }
+    fresh
+}
+
 /// While the take runs (the Mac's RecordingWatch, once a second): the newest line of live/transcript.jsonl goes under
 /// the island as the live caption (record.live_caption, default on) — a line closed while paused waits for the resume.
 fn watch_live(app: &AppHandle, session: &Path) {
@@ -539,13 +562,10 @@ fn watch_live(app: &AppHandle, session: &Path) {
             if !same {
                 break;
             }
-            let raw = std::fs::read(&file).unwrap_or_default();
-            if raw.len() < offset {
-                offset = 0; // rewritten from scratch
-            }
-            if let Some(end) = raw[offset..].iter().rposition(|&b| b == b'\n') {
-                let chunk = String::from_utf8_lossy(&raw[offset..offset + end + 1]).into_owned();
-                offset += end + 1;
+            // only the new tail: re-reading the whole transcript every second is O(n²) over a long take
+            let fresh = read_new(&file, &mut offset);
+            if let Some(end) = fresh.iter().rposition(|&b| b == b'\n') {
+                let chunk = String::from_utf8_lossy(&fresh[..end + 1]).into_owned();
                 if let Some(t) = chunk.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter_map(|v| v["text"].as_str().map(str::to_owned)).next_back() {
                     pending = Some(t);
                 }

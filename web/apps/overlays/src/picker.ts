@@ -28,24 +28,35 @@ const asked = params.get('purpose');
 const purpose = asked === 'screenshot' || asked === 'text' || asked === 'translate' ? asked : 'record';
 const textMode = purpose === 'text' || purpose === 'translate';
 const snapMode = purpose !== 'record';
-const last = parseRect(params.get('last'));
+/** Rust sends rects in this window's physical px; WebKit draws in CSS px. On XWayland the two scales differ, so
+    convert here — the page is the only side that knows its own devicePixelRatio. */
+const physical = params.get('units') === 'phys';
+const toCss = (r: CssRect | null): CssRect | null =>
+  r && physical ? { x: r.x / devicePixelRatio, y: r.y / devicePixelRatio, w: r.w / devicePixelRatio, h: r.h / devicePixelRatio } : r;
+const toPhysical = (r: CssRect): CssRect =>
+  physical ? { x: r.x * devicePixelRatio, y: r.y * devicePixelRatio, w: r.w * devicePixelRatio, h: r.h * devicePixelRatio } : r;
+const last = toCss(parseRect(params.get('last')));
 /** the visible windows under this one, top first (Windows: Rust lists them); absent: no window picking (Linux) */
 const wins: CssRect[] | null = (() => {
   const raw = params.get('wins');
   if (raw === null) return null;
   try {
-    return (JSON.parse(raw) as number[][]).filter((r) => r.length === 4).map(([x, y, w, h]) => ({ x, y, w, h }));
+    return (JSON.parse(raw) as number[][]).filter((r) => r.length === 4).map(([x, y, w, h]) => toCss({ x, y, w, h })!);
   } catch {
     return [];
   }
 })();
 /** the work area (minus the taskbar), CSS px of this window */
-const work = parseRect(params.get('work'));
+const work = toCss(parseRect(params.get('work')));
 /** the first few pickers (snap.rs hint_budget): the full key legend, and the hovered window's "Click to snap this
     window" — the label keeps its own budget, so ? (the legend off) never takes the one cue a click needs */
 const firstUses = params.get('legend') !== '0';
 let legend = firstUses;
 document.body.classList.toggle('text', textMode);
+/** XWayland doesn't draw the crosshair over a native Wayland window, so text mode frames the picker (CSS) and shows
+    one short hint: it goes after a moment, or on the first drag. Display only — no effect on choosing or reading. */
+let textHint = textMode;
+if (textMode) setTimeout(() => { textHint = false; render(); }, 1800);
 
 const W = () => innerWidth;
 const H = () => innerHeight;
@@ -113,6 +124,10 @@ function hintHtml() {
     .join('')}${back}`;
 }
 
+function textHintHtml() {
+  return `${iconSvg('text-viewfinder', { size: 15, className: 'ic' })}<span class="lead">${t('picker.drag_text')}</span>`;
+}
+
 function barHtml() {
   const b = (a: string, label: string, key: string) =>
     `<button data-a="${a}" title="${t('picker.tip_key', { what: label, key })}"><span>${label}</span><span class="key">${key}</span></button>`;
@@ -159,9 +174,9 @@ function render() {
     Object.assign(size.style, above ? { left: '-2px', top: '-32px' } : { left: '8px', top: '10px' });
   }
   // the how-to: bottom centre, above the taskbar; at the top when the hovered window covers that spot
-  hint.hidden = frozen || !!rect || drawing || textMode;
+  hint.hidden = frozen || !!rect || drawing || (textMode && !textHint);
   if (!hint.hidden) {
-    const html = hintHtml();
+    const html = textMode ? textHintHtml() : hintHtml();
     if (html !== hintBuilt) hint.innerHTML = hintBuilt = html;
     const wa = work ?? { x: 0, y: 0, w: W(), h: H() };
     const hw = hint.offsetWidth;
@@ -209,7 +224,7 @@ function finish(r: CssRect | null) {
     frozen = true;
     render();
   }
-  void host.emit(EV.picked, { rect: r });
+  void host.emit(EV.picked, { rect: r && toPhysical(r) });
   if (host.host === 'browser') document.body.dataset.picked = JSON.stringify(r);
 }
 
@@ -232,6 +247,7 @@ function useLast() {
 
 addEventListener('pointerdown', (e) => {
   if (done || e.button !== 0 || (e.target as HTMLElement).closest('.bar')) return;
+  if (textMode) textHint = false;
   (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
   const p = { x: e.clientX, y: e.clientY };
   if (e.detail === 2 && rect && contains(rect, p.x, p.y) && !textMode) return confirm();
@@ -344,6 +360,14 @@ addEventListener('keydown', (e) => {
     rect = { ...rect, x: rect.x + nudge[e.key][0], y: rect.y + nudge[e.key][1] };
     render();
   }
+});
+
+// A pointer path that needs no keyboard focus: XWayland pickers do get pointer events (the drag proves it), so a
+// right-click cancels even when a native Wayland app holds the keyboard and the page never sees Esc.
+addEventListener('contextmenu', (e) => {
+  if (done) return;
+  e.preventDefault();
+  finish(null);
 });
 
 bar.addEventListener('click', (e) => {

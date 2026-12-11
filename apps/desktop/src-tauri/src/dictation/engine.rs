@@ -50,6 +50,8 @@ use super::flow::{
 };
 use super::insert::{self as ins, Front};
 use super::keys::{self as keys_win, KeyEvent};
+/// live interim words: the pure scheduler (the Mac's DictationLiveDecode)
+use super::live_decode::{self, LiveDecode, Ticket as LiveTicket};
 use super::mic::{self, Mic};
 use super::paste_policy::{self, landing, send as send_policy, Decision, Situation};
 use super::prefs::{Prefs, Style};
@@ -82,6 +84,8 @@ enum Msg {
     Frame(Vec<f32>),
     /// a job came back from the speech server: (take, slot, text or error code, ms)
     Heard(u64, Slot, Result<String, String>, u64),
+    /// an interim decode came back from its own worker (finals never queue behind it)
+    Interim(u64, LiveTicket, InterimResult),
     /// the field around the cursor, read at the take's start
     Context(u64, Option<Context>),
     /// the other dictation apps running now (Typeless, Wispr Flow)
@@ -259,6 +263,10 @@ struct Take {
     next_start: usize,
     /// the pieces' transcripts (None: not back yet — or the covered last piece, which only its window hears)
     texts: Vec<Option<String>>,
+    /// the scheduler for interim words (the Mac's DictationLiveDecode)
+    live: LiveDecode,
+    /// latest interim text per open piece: (seq, text); never typed, only shown
+    interims: HashMap<usize, (usize, String)>,
     covered_last: bool,
     planner: Planner,
     /// the windows heard again: None not back, Some(None) failed or empty, Some(Some(text))
@@ -320,11 +328,12 @@ impl Take {
         pieces || self.windows.iter().any(|(_, r)| r.is_none()) || self.whole == Some(None)
     }
 
-    /// The text heard so far for the live panel: the pieces' transcripts in order, up to the first not back.
+    /// The text heard so far for the live panel: the finished pieces joined as the transcript is, then the latest
+    /// interim text of the piece still being said (the Mac's `DictationLiveDecode.compose`). Nothing here is typed:
+    /// the take's typed text still comes from `rehear::typed` over the finished pieces and windows.
     fn live(&self) -> String {
-        let shown: Vec<String> = self.texts.iter().map_while(|x| x.clone()).collect();
-        let pauses = self.seg.pauses();
-        stitch::join_pieces(&shown, &pauses[..shown.len().min(pauses.len())])
+        let (committed, pending) = live_decode::compose_live(&self.texts, &self.interims, &self.hard, &self.pauses());
+        committed + &pending
     }
 
     fn pauses(&self) -> Vec<Option<f64>> {
@@ -409,6 +418,8 @@ struct Engine {
     app: AppHandle,
     tx: Sender<Msg>,
     asr: Sender<Job>,
+    /// interim notes: a worker of their own, so finals can reach the server while one decodes
+    interim: Sender<InterimJob>,
     paste: Sender<Done>,
     trigger: DictationTrigger,
     mic: Option<Mic>,
@@ -779,6 +790,7 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
     }
     let _ = INBOX.set(tx.clone());
     let asr = asr_worker(app.clone(), tx.clone());
+    let interim = interim_worker(tx.clone());
     let paste = paste_worker(app.clone(), tx.clone());
     let prefs = Prefs::from_json(&cfg());
     let t = make_trigger(&prefs);
@@ -788,6 +800,7 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
         app: app.clone(),
         tx: tx.clone(),
         asr,
+        interim,
         paste,
         trigger: t,
         mic: None,
@@ -950,6 +963,7 @@ impl Engine {
                 }
                 Ok(Msg::Frame(f)) => self.frame(f),
                 Ok(Msg::Heard(n, slot, r, ms)) => self.heard(n, slot, r, ms),
+                Ok(Msg::Interim(n, ticket, r)) => self.interim_heard(n, ticket, r),
                 Ok(Msg::Context(n, c)) => {
                     if let Some(t) = self.take.as_mut().filter(|t| t.n == n) {
                         if let Some(s) = &t.stream {
@@ -1035,6 +1049,7 @@ impl Engine {
             self.apply(out);
         }
         self.missed();
+        self.maybe_interim();
         if let Some(at) = self.miss_hold_at {
             if at.elapsed().as_secs_f64() >= self.trigger.double_tap_window + 0.15 {
                 self.miss_hold_at = None;
@@ -1377,6 +1392,18 @@ impl Engine {
         });
         let name = front.as_ref().map(display_name).unwrap_or_default();
         self.remind_remembered(&stem, &name, base, translate);
+        // live words: `record.live_text` off or an explicit `live_partial: false` turns them off; unset follows the
+        // machine (light / minimal RAM tiers get none), as on the Mac (docs/design/dictation.md §Live text).
+        let conf = settings::read_config();
+        let live_text = conf.pointer("/record/live_text").and_then(Value::as_bool).unwrap_or(true);
+        let partial = conf.pointer("/record/dictation/live_partial").and_then(Value::as_bool);
+        let live_off = if !live_text || partial == Some(false) {
+            Some(live_decode::Off::Setting)
+        } else if partial.is_none() && !live_decode::LiveDecode::tier_allows(ram_gb().unwrap_or(64.0)) {
+            Some(live_decode::Off::Tier)
+        } else {
+            None
+        };
         self.take = Some(Take {
             n,
             id: format!(
@@ -1393,6 +1420,8 @@ impl Engine {
             hard: vec![],
             next_start: 0,
             texts: vec![],
+            live: LiveDecode::new(SR as f64, live_off),
+            interims: HashMap::new(),
             covered_last: false,
             planner: Planner::new(self.prefs.rehear_window, SR as f64),
             windows: vec![],
@@ -1559,12 +1588,12 @@ impl Engine {
 
     /// A piece's or a window's audio to the speech worker. `first`: the first piece it covers (its context is the
     /// text before it).
-    fn queue_job(&self, n: u64, slot: Slot, s: usize, e: usize, first: usize) {
+    fn queue_job(&mut self, n: u64, slot: Slot, s: usize, e: usize, first: usize) {
         let t = self
             .take
-            .as_ref()
+            .as_mut()
             .filter(|t| t.n == n)
-            .or_else(|| self.flight.iter().find(|t| t.n == n));
+            .or_else(|| self.flight.iter_mut().find(|t| t.n == n));
         let Some(t) = t else { return };
         let dir = audio_dir().join("pieces");
         let _ = std::fs::create_dir_all(&dir);
@@ -1576,6 +1605,10 @@ impl Engine {
         let wav = dir.join(name);
         let samples = &t.audio[s.min(t.audio.len())..e.min(t.audio.len())];
         if mic::write_wav(&wav, samples).is_ok() {
+            // counted only when the request really goes out (the scheduler's final-first gate)
+            if matches!(slot, Slot::Piece(_)) {
+                t.live.final_queued();
+            }
             let _ = self.asr.send(Job {
                 n,
                 slot,
@@ -1593,6 +1626,7 @@ impl Engine {
             return;
         };
         keys_win::ESC_DICTATION.store(false, SeqCst);
+        t.live.stop(); // key-up: no new interim, but one in flight still shows until its piece is final
         t.stopped_at = Some(Instant::now());
         t.duration = t.audio.len() as f64 / SR as f64;
         let (start, end) = (t.next_start, t.audio.len());
@@ -1800,20 +1834,24 @@ impl Engine {
         let Some(t) = t else { return };
         t.asr_ms += ms;
         match slot {
-            Slot::Piece(i) => match r {
-                Ok(s) => {
-                    let s = after_hard_cut(&t.hard, &t.texts, i, s);
-                    if let Some(x) = t.texts.get_mut(i) {
-                        *x = Some(s);
+            Slot::Piece(i) => {
+                match r {
+                    Ok(s) => {
+                        let s = after_hard_cut(&t.hard, &t.texts, i, s);
+                        if let Some(x) = t.texts.get_mut(i) {
+                            *x = Some(s);
+                        }
+                    }
+                    Err(code) => {
+                        if let Some(x) = t.texts.get_mut(i) {
+                            *x = Some(String::new());
+                        }
+                        t.failed.get_or_insert(code);
                     }
                 }
-                Err(code) => {
-                    if let Some(x) = t.texts.get_mut(i) {
-                        *x = Some(String::new());
-                    }
-                    t.failed.get_or_insert(code);
-                }
-            },
+                // its final text is in (or failed): release the final-first gate, drop stale interims
+                t.live.final_done(i);
+            }
             Slot::Window(k) => {
                 let covers_last = t.covered_last && t.windows.get(k).is_some_and(|(w, _)| w.last + 1 == t.texts.len());
                 let answer = match r {
@@ -1856,6 +1894,91 @@ impl Engine {
             island::send(&self.app, json!({"op": "live", "text": live}));
         }
         self.finish_ready();
+    }
+
+    /// About once a second the open piece's audio so far goes to the warm server as an interim note. The scheduler
+    /// is pure (`live_decode.rs`); this just cuts the samples, writes a temp wav and hands it to its own worker.
+    fn maybe_interim(&mut self) {
+        let Some(t) = self.take.as_mut() else { return };
+        if t.cloud || t.stream.is_some() || t.live.off.is_some() {
+            return;
+        }
+        let piece = t.pieces.len();
+        let piece_start = t.next_start;
+        let audio_end = t.audio.len();
+        let has_speech = t.seg.piece_has_speech();
+        let now = t.started.elapsed().as_secs_f64();
+        let Some(ticket) = t.live.next(now, piece, piece_start, audio_end, has_speech) else { return };
+        let n = t.n;
+        let prior = t.prior(piece);
+        let before = t.before();
+        let dir = audio_dir().join("pieces");
+        let _ = std::fs::create_dir_all(&dir);
+        let wav = dir.join(format!("{}-i{}-{}.wav", t.id, piece, ticket.seq));
+        if mic::write_wav(&wav, &t.audio[ticket.start..ticket.end]).is_err() {
+            // the ticket is already in flight in the scheduler: report a failure so it is released
+            let _ = self.tx.send(Msg::Interim(n, ticket, InterimResult::Failed));
+            return;
+        }
+        let (audio_s, window_s, interval) = (
+            (ticket.end - piece_start) as f64 / SR as f64,
+            (ticket.end - ticket.start) as f64 / SR as f64,
+            t.live.interval(),
+        );
+        eprintln!(
+            "dictation_interim: n={n} piece={piece} seq={} audio_s={audio_s:.2} window_s={window_s:.2} interval={interval:.2} sent",
+            ticket.seq
+        );
+        let _ = self.interim.send(InterimJob {
+            n,
+            ticket,
+            wav,
+            prior,
+            before,
+        });
+    }
+
+    /// An interim answer: feed the pure scheduler, keep the text if it isn't stale, and refresh the island. Unlike a
+    /// final piece it never goes through `finish_ready` (nothing is typed or filed from an interim).
+    fn interim_heard(&mut self, n: u64, ticket: LiveTicket, r: InterimResult) {
+        if dropped(n) {
+            return;
+        }
+        let listening = self.take.as_ref().is_some_and(|t| t.n == n);
+        let t = if listening {
+            self.take.as_mut()
+        } else {
+            self.flight.iter_mut().find(|t| t.n == n)
+        };
+        let Some(t) = t else { return };
+        let was_off = t.live.off;
+        let (answer, result, text) = match r {
+            InterimResult::Text(text, seconds) => (live_decode::Answer::Text(seconds), "text", Some(text)),
+            InterimResult::Interrupted => (live_decode::Answer::Interrupted, "interrupted", None),
+            InterimResult::Unsupported => (live_decode::Answer::Unsupported, "unsupported", None),
+            InterimResult::Failed => (live_decode::Answer::Failed, "failed", None),
+        };
+        let shown = t.live.done(ticket, answer);
+        if shown {
+            if let Some(text) = text {
+                t.interims.insert(ticket.piece, (ticket.seq, text));
+            }
+        }
+        if was_off.is_none() && t.live.off.is_some() {
+            eprintln!("dictation_interim_off: n={n} reason={:?}", t.live.off.unwrap());
+        }
+        let chars: usize = t.interims.values().map(|(_, s)| s.chars().count()).sum();
+        eprintln!(
+            "dictation_interim: n={n} piece={} seq={} result={result} shown={shown} chars={chars} interval={:.2}",
+            ticket.piece,
+            ticket.seq,
+            t.live.interval()
+        );
+        if listening && shown {
+            let live = t.live();
+            crate::remote::live(&live);
+            island::send(&self.app, json!({"op": "live", "text": live}));
+        }
     }
 
     /// Hand the oldest stopped takes whose words are all in to the paste worker, in order — or say what went wrong.
@@ -2005,6 +2128,9 @@ impl Engine {
             hard: vec![],
             next_start: 0,
             texts: vec![],
+            // a Retry take never listens: no interim words for it
+            live: LiveDecode::new(SR as f64, Some(live_decode::Off::Setting)),
+            interims: HashMap::new(),
             covered_last: false,
             planner: Planner::new(self.prefs.rehear_window, SR as f64),
             windows: vec![],
@@ -2587,6 +2713,25 @@ struct Job {
     temp: bool,
 }
 
+/// An interim note's answer. The Mac's `DictationLiveDecode.Answer` plus the text to show.
+enum InterimResult {
+    Text(String, f64),
+    Interrupted,
+    Unsupported,
+    Failed,
+}
+
+/// An interim request: its own worker, not the final pieces' serial queue. That worker opens a connection of its
+/// own, so a final piece arriving during it is a *waiting connection* on the speech server and interrupts the
+/// interim decode (`transcribe.py serve`'s `stop_check`) instead of waiting behind it in our queue.
+struct InterimJob {
+    n: u64,
+    ticket: LiveTicket,
+    wav: PathBuf,
+    prior: String,
+    before: AsrCtx,
+}
+
 /// One worker: pieces and windows are recognised in the order they were said (one warm server, one at a time). A
 /// take Esc stopped has its jobs skipped, and one in flight given up on.
 fn asr_worker(app: AppHandle, back: Sender<Msg>) -> Sender<Job> {
@@ -2610,6 +2755,86 @@ fn asr_worker(app: AppHandle, back: Sender<Msg>) -> Sender<Job> {
                 let _ = std::fs::remove_file(&j.wav);
             }
             if back.send(Msg::Heard(n, j.slot, r, t0.elapsed().as_millis() as u64)).is_err() {
+                break;
+            }
+        }
+    });
+    tx
+}
+
+/// Physical memory in GB, for `live_decode::tier_allows` (transcribe.py `tier_for`). On Linux /proc always has it;
+/// Windows has the API; elsewhere we can't tell and let the machine run interims (an explicit live_partial=false
+/// still turns them off).
+#[cfg(target_os = "linux")]
+fn ram_gb() -> Option<f64> {
+    let s = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let kb = s
+        .lines()
+        .find_map(|l| l.strip_prefix("MemTotal:").and_then(|v| v.split_whitespace().next()).and_then(|v| v.parse::<f64>().ok()))?;
+    Some(kb / (1024.0 * 1024.0))
+}
+
+#[cfg(windows)]
+fn ram_gb() -> Option<f64> {
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut m = MEMORYSTATUSEX {
+        dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    unsafe { GlobalMemoryStatusEx(&mut m).ok()? };
+    Some((m.ullTotalPhys as f64 / (1024.0 * 1024.0 * 1024.0) * 10.0).round() / 10.0)
+}
+
+#[cfg(not(any(target_os = "linux", windows)))]
+fn ram_gb() -> Option<f64> {
+    None
+}
+
+/// One interim decode through the warm server only: no CLI fallback, no server start. A missing server, a timeout
+/// or an error is `Failed` (tried again at the next interval); a quick backend answers whole, a slow one that
+/// can't stop halfway answers `interim_unsupported`, and a waiting final piece interrupts it.
+fn recognise_interim(wav: &Path, prior: &str, field: &AsrCtx, give_up: &dyn Fn() -> bool) -> InterimResult {
+    if !server::running(server::ASR) {
+        return InterimResult::Failed;
+    }
+    let conf = cfg();
+    let language = conf.get("language").and_then(Value::as_str).unwrap_or("auto");
+    let mut req = json!({"cmd": "note", "wav": wav.to_string_lossy(), "language": language,
+                         "vocab": true, "no_download": true, "prior": prior,
+                         "purpose": "dictation", "interim": true});
+    for (k, v) in [("before", &field.before), ("hint", &field.hint), ("app", &field.app)] {
+        if !v.is_empty() {
+            req[k] = json!(v);
+        }
+    }
+    // an interim is meant to be quick: never wait many seconds on a slow model
+    let timeout = Duration::from_secs_f64(AsrFailure::server_timeout(wav_seconds(wav)).min(6.0));
+    let t0 = Instant::now();
+    match server::call(server::ASR, &req, timeout, Some(give_up)) {
+        Some(v) if v["ok"] == json!(true) => {
+            InterimResult::Text(v["text"].as_str().unwrap_or("").trim().to_string(), t0.elapsed().as_secs_f64())
+        }
+        Some(v) if v["code"] == json!("interrupted") => InterimResult::Interrupted,
+        Some(v) if v["code"] == json!("interim_unsupported") => InterimResult::Unsupported,
+        _ => InterimResult::Failed,
+    }
+}
+
+/// Interims have their own worker: final pieces must be able to reach the server while one is decoding, or the
+/// server's stop check (a waiting connection) can never fire and a final waits for the whole interim decode.
+fn interim_worker(back: Sender<Msg>) -> Sender<InterimJob> {
+    let (tx, rx) = channel::<InterimJob>();
+    std::thread::spawn(move || {
+        while let Ok(j) = rx.recv() {
+            let n = j.n;
+            if dropped(n) {
+                let _ = std::fs::remove_file(&j.wav);
+                continue;
+            }
+            let give_up = move || dropped(n);
+            let r = recognise_interim(&j.wav, &j.prior, &j.before, &give_up);
+            let _ = std::fs::remove_file(&j.wav);
+            if back.send(Msg::Interim(n, j.ticket, r)).is_err() {
                 break;
             }
         }

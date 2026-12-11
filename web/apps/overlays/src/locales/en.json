@@ -101,6 +101,7 @@
   "voice.dictation_busy": "Dictation in progress. Finish it first.",
   "picker.lead_snap": "Drag an area or click a window to snap it",
   "picker.lead_record": "Drag an area or click a window to choose what to record",
+  "picker.drag_text": "Drag to select text",
   "picker.window_snap": "Click to snap this window",
   "picker.window_record": "Click to choose this window",
   "picker.full_screen": "Full screen",

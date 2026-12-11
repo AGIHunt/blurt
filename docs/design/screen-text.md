@@ -88,6 +88,8 @@
 - 设置侧栏：通用 / 听写 / **截图取字** / 模型 / 快捷键 …（`SettingsCatalog` 的 pane `screentext`，`ScreenTextPane.swift`）。
   页面两组：「取字（⌥C）」——精确识别（原「通用 → 截图取字」，旧行 id 在 `movedRows` 里重定向）；「翻译（⌥T）」——
   「⌥T 翻译成」[自动 ▾ + 各语言] 和它自己的「用云端模型翻译」。通用页不再有这一组。
+- `record.screen_text.paste`（bool，默认 `true`）：关掉后 ⌥C / ⌥T 只把文字放进剪贴板，不往前台输入框粘；卡片和刘海那一行照常
+  （2026-12-07，Linux GNOME 下取字常常只是想拷贝；听写的粘贴规则不走这里）。目前只提供配置文件键，设置页没有勾选框。
 - 存储：`record.screen_text.translate = {"cloud": bool, "target": …}`（BlurtCore `ScreenTranslateConfig`）。迁移：第一次启动时
   （`ScreenTextCopy.migrateTranslateConfig`）原来的 `record.dictation.translate.target / cloud` 留给听写，⌥T 从「自动」开始，
   云端开关沿用听写当时的值；写入后键存在就不再迁移。

@@ -251,6 +251,15 @@ fn copy(app: &AppHandle, draft: &str, grab: &Grab) {
     }
 }
 
+/// `record.screen_text.paste` (default `true`): when `false`, Alt+Shift+C / Alt+Shift+T put the text on the clipboard
+/// only — no Ctrl+V into the app in front. Dictation is untouched: it never calls `deliver`. The copy is still a copy
+/// the user made, so the card and the island line stay as they are (2026-12-07).
+fn paste_enabled(cfg: &Value) -> bool {
+    cfg.pointer("/record/screen_text/paste")
+        .and_then(Value::as_bool)
+        .unwrap_or(true)
+}
+
 /// `text` on the clipboard, and Ctrl+V'd into the app in front when the paste rules say so (`may_paste`: false for a
 /// text that isn't what was asked for — a failed translation's original). What became of it: for a paste, once the
 /// field, read back, shows the text, or once that can't be told (at most 1.5 s).
@@ -264,7 +273,9 @@ fn deliver(text: &str, may_paste: bool) -> Outcome {
         sit.focus_secure = f.password;
         sit.focus_is_text = f.editable;
     }
-    let paste = may_paste && paste_policy::screen_text::decide(&sit) == paste_policy::screen_text::Decision::Paste;
+    let paste = may_paste
+        && paste_enabled(&crate::settings::read_config())
+        && paste_policy::screen_text::decide(&sit) == paste_policy::screen_text::Decision::Paste;
     ins::set_text(text);
     if !paste {
         return Outcome::Copied;
@@ -534,4 +545,20 @@ fn close_card(app: &AppHandle) {
         let _ = w.destroy();
     }
     card_gone(app);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::paste_enabled;
+    use serde_json::json;
+
+    #[test]
+    fn copy_only_switch_defaults_to_pasting() {
+        assert!(paste_enabled(&json!({})));
+        assert!(paste_enabled(&json!({"record": {"screen_text": {"refine": "on"}}})));
+        assert!(paste_enabled(&json!({"record": {"screen_text": {"paste": true}}})));
+        assert!(!paste_enabled(&json!({"record": {"screen_text": {"paste": false}}})));
+        // a malformed value never silently changes the upstream default
+        assert!(paste_enabled(&json!({"record": {"screen_text": {"paste": "off"}}})));
+    }
 }

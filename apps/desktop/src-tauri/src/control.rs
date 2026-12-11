@@ -207,6 +207,8 @@ fn granted(app: &AppHandle) -> bool {
     if c.grants.lock().unwrap().allows() {
         return true;
     }
+    // the `asking` guard is held across `ask()` on purpose: while one request waits for the user's answer,
+    // any further requests queue here behind the lock instead of stacking their own Ask windows
     let _one = c.asking.lock().unwrap();
     if c.grants.lock().unwrap().allows() {
         return true;

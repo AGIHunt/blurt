@@ -25,7 +25,15 @@ the first build changed and what it was tested on.
   onboarding asks for it with Blurt's window in front. After that, 0.33 s per shot from the background.
 - **Overlays (island, cards, picker, note): run the app under XWayland** (`GDK_BACKEND=x11`). Native Wayland
   centres the island and ignores keep-above. Under XWayland it sits where we put it, stays on top and takes no focus,
-  which is what `blurt-capture`'s overlay code already assumes on Linux.
+  which is what `blurt-capture`'s overlay code already assumes on Linux. The picker (2026-12-07) sends its rects in
+  window **physical** px and lets the page convert with `devicePixelRatio`: on GNOME 48 XWayland `Monitor::scale_factor`
+  reports 2 while WebKit's `devicePixelRatio` is 1.7, so converting in Rust (the old way) put the picked area ~18 %
+  further right/down and OCR read text below the selection. On more than one monitor the picker covers the whole
+  desktop instead of the monitor under the pointer: an XWayland client gets no pointer motion over native Wayland
+  windows, so `cursor_position()` goes stale (measured: fixed at `(2656,1514)` on the left monitor while the pointer
+  was being moved on the right primary) and the picker used to open on the wrong screen. A single desktop-wide window
+  does not work either — XWayland anchors it at the primary's work area, leaving the other monitor uncovered — so one
+  picker window per monitor is opened and the first drag wins.
 - **OCR and speech: unchanged.** RapidOCR (`screen_ocr.py`) and sherpa-onnx are the same Python code as on Windows.
   Polish is cloud-only, as on Windows; the key goes in the Secret Service instead of Credential Manager.
 
@@ -44,7 +52,11 @@ Portal probes are small Python/Gio scripts that register the host app id `dev.bl
 
 Portal versions on 26.04: GlobalShortcuts 1, RemoteDesktop 2 (device types 7), Clipboard 1, ScreenCast 5,
 Screenshot 2, InputCapture 1. mutter has **no** `ext_data_control` / `wlr_data_control`, so `wl-copy` style
-clipboard tools don't work in the background.
+clipboard tools don't work in the background. On GNOME 48 (Debian 13, xdg-desktop-portal-gnome 48.0) a
+successful `BindShortcuts` answers with code 2 — the backend leaves its `response` variable unset — while
+the accelerators are grabbed and the shortcut list is in the payload. `hotkeys.rs::portal::start` treats 2
+as a successful bind when `ListShortcuts` returns shortcuts, then goes on to receive `Activated`; otherwise
+every global shortcut is silently dead.
 
 ## The dictation key
 
