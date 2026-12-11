@@ -457,7 +457,7 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   ⌘V*; a double tap's Return is then not pressed, and the notch says so in the same line: *Copied, not sent · paste
   with ⌘V*.
 - **A dictation you forgot.** One dictation can be up to 30 minutes long. After 20 seconds without speech the
-  notch says *Still listening · Fn to finish · Esc to cancel*; after 3 minutes without speech a hands-free dictation ends
+  notch says *Still listening · Fn to finish · Esc to cancel*; after 3 minutes without speech a dictation you started with a tap ends
   and types what you said. In the last minute the clock counts down in amber with a quiet *1 minute left*. A tap while
   that line shows doesn't start a new one.
 - **No speech model yet.** Fn doesn't listen; the notch says *No speech model yet* with its size and **Download**, which starts it in the download queue above —
@@ -465,7 +465,7 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   missing. While it is already coming down, the notch says how far it is instead. A dictation never downloads a
   model by itself. If recognizing a dictation fails anyway, the recording is kept and the notch says so with
   **Try Again**; once the model is there, the notch offers it once more. The Dictation page lists it too, with
-  Retry. It never says "didn't catch anything" for that. The Dictation page says it too, with **Download** and the
+  **Try Again**. It never says "didn't catch anything" for that. The Dictation page says it too, with **Download** and the
   download's progress, and only says dictation is on once the model is there.
 - **Dictating into the middle of a sentence.** Blurt looks at the text on both sides of the cursor and inserts only
   what's new: put the cursor in 「我知道你就是▮的。」, say 「就是从老家回来的」, and you get 「我知道你就是从老家回来的。」 —
@@ -523,7 +523,7 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   happens, with *Stop*.
 - **Each app remembers.** Turn on Structured (⇧) or Translate (⌘) in an app and it stays on there until you switch it
   back; after an hour away the notch reminds you as the next take starts. An app with a style of its own is in *Dictation → Options → Style by app*,
-  where you can change it or take it out; the apps where dictation is always translated are listed under *Translate
+  where you can change it, or choose *Default* to undo it; the apps where dictation is always translated are listed under *Translate
   dictation into*.
 - **Nothing heard?** The notch names the microphone it listened with — "No speech detected (AirPods)", or "No
   sound from AirPods" when that mic gave only silence (muted, the wrong input, a headset still connecting) — and
@@ -553,7 +553,7 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   get the words exactly as spoken. The model comes with *Download Recommended Models* in the setup assistant (or
   download it in Settings → Models & API); the recommended one depends on your Mac's memory. *Verbatim* types the raw
   transcript.
-- **Styles.** By default every app gets *Auto* (terminals get *Light*): the tidy-up above, laid out by what you said. With a cloud service for
+- **Styles.** By default every app gets *Auto* (terminals get *Light*): the tidy-up above, with paragraphs or a list when that suits what you said. With a cloud service for
   polish, longer dictations are split into paragraphs and points you list become a list; on this Mac's own model, only
   points you clearly counted off become a list. Your wording and tone stay. *Light* is the same tidy-up without any
   layout. A little depends on the app: in chat apps (WeChat, Slack, Feishu, Telegram…) the model is asked to keep
@@ -1016,18 +1016,18 @@ Gemini CLI 或 Grok。装了 Blurt skill 的 Agent 也能在对话里整理，Wo
 - **边说边翻译。** 听写时双击 ⌘（左右都行），或点刘海里的小鸡，这段话就翻译后再输入。“听写 → 选项 → 听写翻译语言”：“自动”（默认）是你的语言 ↔ 另一种，列表里会写出这一对（比如“自动：简体中文 ↔ English”；系统是英文、第二语言是日语时是“自动：English ↔ 日本語”）：说你自己的语言就译成另一种，说别的语言就译成你的语言；也可以选 English、简体中文、繁體中文、日本語、한국어、Français、Deutsch、Español、Português、Italiano、Русский，说的已经是这种语言时按原话输入。⌥T 截图翻译有它自己的设置（读和写的方向通常相反）。用哪个模型翻译看“设置 → 模型与 API”的“翻译”一行：加了 DeepSeek 或阿里云百炼的 Key 就用 DeepSeek V4.1 Flash（更好，约 1 秒），没有就用本机润色模型。
 - **云服务。** “设置 → 模型与 API → 云端模型 API”：添加 DeepSeek（推荐，一条听写约 ¥0.001）或阿里云百炼的 API Key，不用选模型。Key 存在钥匙串里；“测试”会显示“正常 · 320 毫秒”或原因。在“各项任务用哪个模型”里，润色、翻译、截图取字各自列出本机和 Blurt 为这件事实测过的云端模型（DeepSeek V4.1 Flash；截图取字用 Qwen3.6 Flash），下面写明文字发给谁。其他模型（Kimi、GLM、Gemini、Claude、OpenRouter、自己的服务）在这件事菜单里的“高级 → 自定义模型…”：服务、Key 和模型 ID，标着“未经测试”；“保存”前先拿这件事试一次（一句话，截图取字是一张带字的小图），没通过就什么都不存。以前设好的模型照旧能用，那一行会推荐实测过的模型，点“切换”就换。Blurt 每天到 blurt.work 查一次有没有更新的列表。百炼的 Key 也能做语音识别。编程套餐的订阅也能用在这里：MiniMax Token Plan 的 Key（以 `sk-cp-` 开头）直接填在 MiniMax 服务里；其他给出兼容 OpenAI 或兼容 Anthropic 的接口地址和 Key 的服务，选“自定义接口（兼容 OpenAI）”或“自定义接口（兼容 Anthropic）”——比如 OpenCode Go：接口地址 `https://opencode.ai/zen/go/v1`（兼容 OpenAI），Key 在 opencode.ai/console 获取。这类套餐是卖给编程 Agent 用的（OpenCode Go 的条款写的是 "designed for OpenCode and other coding agents"），用之前先确认你的套餐允许别的 App 调用。同一个套餐也可以用来让 Blurt 整理：在 OpenCode 或 Claude Code 里用上这个套餐，再在“设置 → Agent”里选它。Windows 和 Linux 上，“设置 → 模型与 API”各项任务的菜单里同样有“高级 → 自定义模型…”，Key 存在 Windows 凭据管理器或系统钥匙圈里。
 - **通过 Agent 设置。** 如果你在用编程 Agent（Claude Code、Codex、Gemini CLI、Kimi 等），“添加云服务…”旁边的“通过 Agent 设置…”（设置助手的云服务一行也有）会给你一句指令，粘贴给它就行（或者直接让它“设置 Blurt 的模型”）。它会读取本机信息，问你语音和文字能否上传、主要说哪些语言，给出方案，打开各服务获取 API Key 的页面；你登录并创建 Key 后，它把 Key 交给 Blurt、为每项任务选好模型，并试一次听写。登录、实名认证和付款由你完成；Key 会经过 Agent，保存在钥匙串中。它第一次改设置前，Blurt 会先问你“允许”或“不允许”。页面上会逐项列出进度，可随时“停止”。
-- **每个 App 记住你的选择。** 在某个 App 里打开结构化（⇧）或翻译（⌘）后，在这个 App 里一直保持，直到你再切回；隔一小时再用，开始时刘海会提示一句。有自己风格的 App 列在“听写 → 选项 → 各 App 的风格”里，可以在那里更改或移除；一直翻译的 App 列在“听写翻译语言”下面。
+- **每个 App 记住你的选择。** 在某个 App 里打开结构化（⇧）或翻译（⌘）后，在这个 App 里一直保持，直到你再切回；隔一小时再用，开始时刘海会提示一句。有自己风格的 App 列在“听写 → 选项 → 各 App 的风格”里，可以在那里更改，选“默认”就恢复；一直翻译的 App 列在“听写翻译语言”下面。
 - **没听到？** 刘海上会写出这次用的是哪个麦克风——“未检测到语音（AirPods）”，或者这个麦克风全程没有声音时（静音了、选错了输入、耳机还在连接）写“AirPods 没有声音”——点“换麦克风…”打开“听写 → 选项”的麦克风。
 - 在“听写 → 选项”（或设置助手）里可以把按键换成**右 Option**、**任一 Option 键**、**右 Command** 或**右 Control**（仅单独按下时触发，⌘C 等组合键照常使用），也可以选**自定义…**，设为功能键或自己的组合键。取消听写的按键也可以这样更换。方式可以换成只用“按一下开始，再按一下结束”或只用“按住说话”。以前没改过按键的，现在默认是 Fn；自己选过的按键保持不变。
 - **Fn 和 macOS。** macOS 自己也会用 Fn（“系统设置 → 键盘 → 按下 🌐 键时”：表情、切换输入法或系统听写）。开启“辅助功能”后，Blurt 会把 Fn 留给自己，macOS 的这个功能就不会同时触发（“Fn 仅用于听写”，默认开启）。这项系统设置也会响应 Fn 时，“听写 → 选项”会提示，点**去设置…**会打开键盘设置，并告诉你改哪一项。Blurt 不会替你改它。如果 Typeless 或 Wispr Flow 正在运行，这一页也会提示：两边都会响应 Fn，退出其中一个，或者给其中一个换个键。用 Fn 听写完一段、或者它们刚打开时，刘海上也会提示一次（每天一次），点**改用右 Option** 就马上换键。
 - **风格**（“听写 → 选项”）有四种，选一种：**原话**（语音模型听到的原样，不润色）、**轻度润色**、**结构化**或**自动**（默认）。它们用的润色模型和识别模型都在“设置 → 模型与 API → 听写”里选：推荐组合会写明一共多大，一个**下载**按钮就好；“听写 → 选项”显示正在用哪个，可以点“在‘模型与 API’中更换…”。
 - **润色**（轻度润色）在本机跑一个小模型：去掉语气词（嗯、那个、um、uh）和口吃，加标点。其余你说的话都保留——中途改口（“周三，不对，周四”“at two, I mean three”）时，前后两种说法都照你说的打出来；只想要改口后那一版，用下面的“结构化”。说到一半停下来换口气不算一句话结束：句号只加在句子真正说完的地方。它不改写、不总结、不翻译、不回答问题。一旦输出像在做这些，或者超过时限（3 秒），这次就不润色，直接输入识别原文。模型在设置助手的“下载推荐模型”里一起装好（也可以在“设置 → 模型与 API”里下载），推荐哪个取决于本机的内存。选“原话”就直接输入识别原文。
-- **风格。** 默认所有 App 都是“自动”（终端是“轻度润色”）：做上面这些整理，再按内容排版。润色用云服务时，说得长会分段，列举的要点会排成列表；用本机模型时，只有明确数出来的要点才会排成列表。用词和语气都不改。“轻度润色”做同样的整理，但不排版。按 App 稍有不同：在聊天 App（微信、Slack、飞书、Telegram 等）里会让模型保留“吧、呢、啊”这类语气词，只有一句话时不加句号；在代码编辑器里不换行，打成一行。想要更整齐（一定整理成列表，或者只留改口后的说法）时：
+- **风格。** 默认所有 App 都是“自动”（终端是“轻度润色”）：做上面这些整理，内容适合时再分段或排成列表。润色用云服务时，说得长会分段，列举的要点会排成列表；用本机模型时，只有明确数出来的要点才会排成列表。用词和语气都不改。“轻度润色”做同样的整理，但不排版。按 App 稍有不同：在聊天 App（微信、Slack、飞书、Telegram 等）里会让模型保留“吧、呢、啊”这类语气词，只有一句话时不加句号；在代码编辑器里不换行，打成一行。想要更整齐（一定整理成列表，或者只留改口后的说法）时：
   - **说话时双击 ⇧**（随时都行，说到一半也行，按住 Fn 说话时也行）：这一条就是“结构化”，刘海右侧会出现清单标记（头两次还会有一句短话说明它做什么）。松开按键后，同一个本地模型会把整段话再过一遍：你收回或重说的部分（不管你怎么说的）会去掉，你一条条数出来或列出来的要点会排成编号清单，前面那句话留作标题——只有真的在列举时才排，否则还是一段话。它不改写、不总结：结果一旦丢了内容，就打轻度润色的版本。这会多花一点时间（M 系列 Mac 上大约多 0.1–0.3 秒）。再双击 ⇧ 切回。单按一下 ⇧ 不触发（除非把“听写 → 选项 → 结构化 / 翻译快捷键”改成“按一下”）。听写时点一下刘海也一样。紧跟在清单后面说的内容，会另起一段。
   - **说话时双击 ⌘**（或点刘海里的小鸡）**翻译**：说的话翻译成上面“听写翻译语言”里选的语言再输入。打开时刘海上有一个小的语言标签（EN、中，“自动”是 ⇄……），字幕显示的是你说的原话，停下后输入译文。加了 AI 服务 Key 就用它，否则用本机的润色模型；翻译不成时输入原文，刘海上会说明。再双击 ⌘ 关掉。⇧⌘ 同时按不算，单按一下 ⇧ 或 ⌘ 也不触发（除非把触发方式改成“按一下”）。
   - **⌥L 更改上一条听写的风格**：轻度润色 → 结构化 → 原话（语音模型听到的原样）→ 轻度润色，刘海上可以**撤销**。只有那段文字还和输入时一模一样，才会在原处替换；你改过它的话，会按你改过的文字重排，放进剪贴板，输入框里的文字不动。文字还在输入时按下，会等它输入完：重排的就是你刚看到的那一条。较长的一条按普通段落打进去以后，模型会在后台看一下它是不是清单（输入从不等它）；是的话，刘海上会出现几秒“整理成列表”。“整理成列表”和“撤销”只属于它们那一条：开始下一段听写时就会消失，不会改到更新的文字。
   - 说出来的话不会切换风格：“帮我列个清单”“make a list”就照字面打出来，因为这往往是说给 AI Agent 的指令。
-  - **在终端里**，说出来的命令会打成命令，比如“git status”“npm run dev 杠杠 port 三千”。不是命令的话，照你说的打成一行。Blurt 不会替你按回车。
+  - **在终端里**，说出来的命令会按命令的写法输入，比如“git status”“npm run dev 杠杠 port 三千”。其他内容照你说的输入，不换行。Blurt 不会替你按回车。
   - “听写 → 选项”里的“各 App 的风格”列出你最常听写的 App，每个都可以单独选风格；其余的在“更多 App”里，也可以点“添加 App…”添加。历史里每条听写的“此 App 的风格”是同一个设置。
   - “听写 → 选项”风格下的“按 App 类型”可以按 App 类别（聊天、代码和终端、邮件、笔记和文档、其他 App）选：默认、轻度润色、原话、结构化或自动。如果你在某个 App 里总是同样地切换（三次以上），刘海上会问一次要不要把它设成这个 App 的风格；它从不自己改，学到的风格列在“各 App 的风格”里，选“默认”就恢复。
 - **常用信息**（听写 → 选项）：给常用的内容起个名字，比如邮箱、公司地址。听写时在需要它的地方说出名称（“发到我的工作邮箱”），输入的就是内容；只是谈到它（“我的工作邮箱收不到信”）时，照你说的打。常用信息只保存在本机，不会发给云服务，也不在反馈报告里。

@@ -120,7 +120,7 @@
 "viewer.add.check.title" = "Check the Digits on %@";
 "viewer.add.waiting" = "Waiting for %@";
 "viewer.add.failed.title" = "Couldn’t Add %@";
-"viewer.no_direct.help" = "%1$@ can’t be reached directly from this network. In Blurt on %1$@, open Remote Control and set a relay address. On the same network, no relay is needed.";
+"viewer.no_direct.help" = "%1$@ can’t be reached directly from this network. In Blurt on %1$@, go to Remote Control > Options and set a relay address. On the same network, no relay is needed.";
 "viewer.add.check" = "If %@ shows these digits, click Pair.";
 "viewer.add.pair" = "Pair";
 "viewer.add.allow" = "Click Allow on %@.";

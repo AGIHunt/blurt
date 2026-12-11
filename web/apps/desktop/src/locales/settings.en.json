@@ -418,7 +418,7 @@
  "st.dictation.sounds": "Sound when listening starts",
  "st.dictation.stop_sound": "Sound when listening stops",
  "st.dictation.style.auto": "Auto",
- "st.dictation.style.auto.detail": "Lays text out by what you say, with points as a list.",
+ "st.dictation.style.auto.detail": "Adds paragraphs or a list when it suits what you said, in your own words.",
  "st.dictation.style.apps.section": "Style by app",
  "st.dictation.style.apps.add": "Add App…",
  "st.dictation.style.apps.none": "To set a style for an app, add it here.",

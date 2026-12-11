@@ -137,7 +137,7 @@
 "dictation.history.empty.title" = "No dictations yet";
 "dictation.history.empty.body" = "Press %@ in any app to start and again to stop. The text is typed at the cursor and saved here.";
 "dictation.history.empty.off_title" = "History is off";
-"dictation.history.empty.off_body" = "Dictations aren’t saved. To save them, go to the top right and choose how long to keep them.";
+"dictation.history.empty.off_body" = "Dictations aren’t saved. To save them, choose how long to keep them in the menu at the top right.";
 "dictation.history.no_match" = "No dictations match “%@”";
 "dictation.history.today" = "Today";
 "dictation.history.yesterday" = "Yesterday";
@@ -511,7 +511,7 @@
 /* Settings → Dictation's style, models and words summary; the Dictation page's Words tab (MainWindow/DictationWords.swift) */
 "dictation.style.light.detail" = "Removes filler and repeated words, and adds punctuation.";
 "dictation.style.structured.detail" = "Applies corrections you make as you speak, and turns points into a list.";
-"dictation.style.auto.detail" = "Lays text out by what you say, with points as a list.";
+"dictation.style.auto.detail" = "Adds paragraphs or a list when it suits what you said, in your own words.";
 "dictation.style.by_app" = "By kind of app";
 "dictation.style.follow" = "Default (%@)";
 "dictation.models.section" = "Models";
