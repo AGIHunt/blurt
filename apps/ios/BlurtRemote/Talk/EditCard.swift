@@ -29,6 +29,8 @@ final class EditCard: UIView, UITextViewDelegate {
     private(set) var shows = Shows.none
     /// the computer's picture is under it, with what was done: a result is its check, Undo and Edit, and a line no wider than it is
     private var picture = false
+    /// the buttons are off the picture (EditRail): only words are here, and nothing where the picture says enough
+    private var railed = false
     private var bare: Bool { if picture, case .applied = shows { true } else { false } }
     private let label = UILabel()
     private let check = UIImageView(image: UIImage(systemName: "checkmark.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .semibold)))
@@ -112,12 +114,13 @@ final class EditCard: UIView, UITextViewDelegate {
         edit.font = Self.font(15, .semibold, most: 20, traitCollection)
     }
 
-    func show(_ s: Shows, picture on: Bool = false) {
-        let changed = s != shows || on != picture
+    func show(_ s: Shows, picture on: Bool = false, rail: Bool = false) {
+        let changed = s != shows || on != picture || rail != railed
         let was = shows
         shows = s
         picture = on
-        isHidden = s == .none
+        railed = rail
+        isHidden = s == .none || rail && (s == .alone || bare)
         edit.refresh()
         guard changed, s != .none else { return }
         let alone = s == .alone
@@ -135,8 +138,9 @@ final class EditCard: UIView, UITextViewDelegate {
         // at work the button has only room to turn: what's happening is said beside it, under what was said
         let working = { if case let .working(t) = s { !t.isEmpty } else { false } }()
         if working { title.text = Self.working }
-        title.isHidden = !preview && !working
-        edit.isHidden = preview
+        title.isHidden = !preview && (!working || rail)
+        edit.isHidden = preview || rail
+        if rail { for b in [undo, cancel] { b.isHidden = true } }
         label.isHidden = preview || alone || bare
         more.isHidden = !preview
         setNeedsLayout()
@@ -243,6 +247,21 @@ final class EditCard: UIView, UITextViewDelegate {
             let rest = Self.inset + ceil(title.font.lineHeight) + 8 + Self.between + Self.buttonH + Self.inset
             return CGSize(width: width, height: min(most, rest + t))
         }
+        if railed {
+            func high(_ lines: Int) -> CGFloat { ceil(label.font.lineHeight * CGFloat(lines)) + Self.above * 2 }
+            var lines = Self.lines
+            switch shows {
+            case .listening, .working: while lines > 1, high(lines) > gap { lines -= 1 }
+            default: break
+            }
+            label.numberOfLines = lines
+            label.lineBreakMode = .byTruncatingTail
+            label.attributedText = words(inner)
+            let said = label.sizeThatFits(CGSize(width: inner, height: .greatestFiniteMagnitude))
+            // a line takes no more than it needs; words being said would move as it grew
+            let narrow: Bool = { if case .line = shows { true } else { false } }()
+            return CGSize(width: narrow ? min(width, ceil(said.width) + Self.inset * 2) : width, height: ceil(said.height) + Self.above * 2)
+        }
         if bare { return CGSize(width: Self.edge + Self.mark + self.width(of: undo) + Self.apart + edit.width + Self.edge, height: edit.height + Self.edge * 2) }
         let over = stacked(width), base = edit.height + Self.edge * 2, line = label.font.lineHeight
         func high(_ text: CGFloat) -> CGFloat { over ? base + Self.above / 2 + ceil(text) : max(base, ceil(text) + 16) }
@@ -296,6 +315,7 @@ final class EditCard: UIView, UITextViewDelegate {
             apply.frame = side(CGRect(x: b.maxX - w, y: y, width: w, height: Self.buttonH))
             return
         }
+        if railed { return label.frame = b }
         guard shows != .alone else { return edit.frame = bounds }
         edit.frame = side(buttonFrame(in: bounds.size))
         let row = side(edit.frame), uw = width(of: undo)
@@ -341,6 +361,94 @@ final class EditCard: UIView, UITextViewDelegate {
     override func hitTest(_ p: CGPoint, with e: UIEvent?) -> UIView? {
         let v = super.hitTest(p, with: e)
         return v is UIControl || (isPreview && v != nil) ? v : nil
+    }
+}
+
+/// On the phone's side with the picture on, the edit's buttons are off it: Edit where Find Pointer is, and over it, where Settings is, Undo or
+/// Cancel while there's one to offer (founder, 2026-12-11). The rail has no other room: its gap is the island's.
+@MainActor
+final class EditRail {
+    let edit = EditButton()
+    let other = RailButton()
+    private(set) var on = false
+    private(set) var offers: RemoteBlurtCommand?
+    var onAnswer: ((RemoteBlurtCommand) -> Void)?
+    /// A button that has just come where another was takes no touch: that one was for the other.
+    static let settles = 0.5
+
+    init() {
+        for b in [edit, other] as [UIControl] { b.isHidden = true }
+        other.addAction(UIAction { [weak self] _ in
+            guard let self, let c = offers else { return }
+            Haptics.tick()
+            onAnswer?(c)
+        }, for: .touchUpInside)
+    }
+
+    /// Returns whether Find Pointer's and Settings' places are taken.
+    func show(_ s: EditCard.Shows, rail: Bool, find: UIView, settings: UIView) -> (find: Bool, settings: Bool) {
+        let now: Bool, offer: RemoteBlurtCommand?, idle: Bool
+        switch s {
+        case .none, .preview: (now, offer, idle) = (false, nil, false)
+        case .alone, .typed, .line: (now, offer, idle) = (rail, nil, false)
+        case .listening: (now, offer, idle) = (rail, .dictationCancel, false)
+        // Cancel stays till the answer is here, when Undo takes its place: Settings would only flash between them
+        case .working: (now, offer, idle) = (rail, .dictationCancel, true)
+        case .applied: (now, offer, idle) = (rail, .editUndo, false)
+        }
+        let command = now ? offer : nil
+        if now != on { settle([edit, find]) }
+        if command != offers { settle([other, settings]) }
+        on = now
+        offers = command
+        edit.isHidden = !now
+        other.isHidden = command == nil
+        if let command { other.title = command == .editUndo ? String(localized: "Undo") : String(localized: "Cancel") }
+        other.isEnabled = !idle
+        edit.talk = find.bounds.size
+        edit.frame = find.frame
+        other.frame = settings.frame
+        edit.refresh()
+        return (now, command != nil)
+    }
+
+    private func settle(_ views: [UIView]) {
+        for v in views { v.isUserInteractionEnabled = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.settles) { for v in views { v.isUserInteractionEnabled = true } }
+    }
+}
+
+/// A word in the rail, as small as it takes to fit.
+final class RailButton: UIControl {
+    private let label = UILabel()
+    var title = "" { didSet { if title != oldValue { label.text = title; accessibilityLabel = title } } }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        label.font = .systemFont(ofSize: 15, weight: .semibold)
+        label.textAlignment = .center
+        label.adjustsFontSizeToFitWidth = true
+        label.minimumScaleFactor = 0.7
+        label.baselineAdjustment = .alignCenters
+        addSubview(label)
+        isAccessibilityElement = true
+        accessibilityTraits = .button
+        paint()
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func paint() {
+        backgroundColor = isHighlighted ? Theme.slabLatched.withAlphaComponent(0.4) : Theme.slabPressed
+        label.textColor = isEnabled ? Theme.mark : Theme.faint
+    }
+    override var isHighlighted: Bool { didSet { paint() } }
+    override var isEnabled: Bool { didSet { paint(); accessibilityTraits = isEnabled ? .button : [.button, .notEnabled] } }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        layer.cornerRadius = bounds.height / 2
+        label.frame = bounds.insetBy(dx: 4, dy: 0)
     }
 }
 

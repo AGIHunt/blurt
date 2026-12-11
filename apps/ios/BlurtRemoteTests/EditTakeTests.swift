@@ -507,6 +507,54 @@ final class EditTakeTests: XCTestCase {
         XCTAssertTrue(e.point(inside: CGPoint(x: -2, y: -3), with: nil))
     }
 
+    /// On its side with the picture on, the buttons take Find Pointer's and Settings' places, and the card has only what the picture doesn't show.
+    @MainActor
+    func testInTheRailTheButtonsAreOffThePicture() {
+        for size in [CGSize(width: 667, height: 375), CGSize(width: 844, height: 390), CGSize(width: 874, height: 402), CGSize(width: 956, height: 440)] {
+            for left in [false, true] {
+                let l = PadLayout(size: size, safe: size.width > 700 ? UIEdgeInsets(top: 0, left: 62, bottom: 21, right: 62) : .zero, lefty: false, islandLeft: left, drawerOpen: true,
+                                  surround: PadSurround(), board: false)
+                XCTAssertTrue(l.landscape)
+                let r = EditRail(), find = UIView(frame: l.findButton), settings = UIView(frame: l.settingsButton), c = EditCard(), name = "\(size) \(left)"
+                func show(_ s: EditCard.Shows, rail: Bool = true) -> [Bool] {
+                    c.show(s, picture: true, rail: rail)
+                    let t = r.show(s, rail: rail, find: find, settings: settings)
+                    XCTAssertEqual([t.find, t.settings], [!r.edit.isHidden, !r.other.isHidden], "one or the other, never both or neither")
+                    r.edit.layoutIfNeeded()
+                    XCTAssertEqual(r.edit.frame, l.findButton)
+                    XCTAssertEqual(r.other.frame, l.settingsButton)
+                    XCTAssertFalse(r.edit.frame.intersects(l.pad), name)
+                    XCTAssertGreaterThanOrEqual(r.edit.frame.width, r.edit.word + 5, "\(name): the word whole")
+                    if rail, !c.isHidden, s != .preview("new") { XCTAssertTrue(c.subviews.allSatisfy { $0.isHidden || !($0 is UIControl) }, "\(name) \(s): its buttons are in the rail") }
+                    return [t.find, t.settings, !c.isHidden]
+                }
+                XCTAssertEqual(show(.none), [false, false, false])
+                XCTAssertEqual(show(.alone), [true, false, false])
+                XCTAssertFalse(r.edit.isUserInteractionEnabled, "a touch meant for Find Pointer")
+                XCTAssertEqual(show(.listening(final: "change it", pending: "")), [true, true, true])
+                XCTAssertEqual(r.offers, .dictationCancel)
+                XCTAssertEqual(show(.working("change it")), [true, true, true])
+                XCTAssertFalse(r.other.isEnabled)
+                XCTAssertEqual(show(.applied(2)), [true, true, false])
+                XCTAssertEqual(r.offers, .editUndo)
+                XCTAssertTrue(r.other.isEnabled)
+                XCTAssertFalse(r.other.isUserInteractionEnabled, "a touch meant for Cancel")
+                var sent: [RemoteBlurtCommand] = []
+                r.onAnswer = { sent.append($0) }
+                r.other.sendActions(for: .touchUpInside)
+                XCTAssertEqual(sent, [.editUndo])
+                XCTAssertEqual(show(.line("Nothing changed")), [true, false, true])
+                XCTAssertLessThan(c.size(width: 440, most: 400, gap: 0).width, 200, "no wider than it is")
+                XCTAssertEqual(show(.preview("new")), [false, false, true])
+                XCTAssertEqual(show(.alone, rail: false), [false, false, true])
+            }
+        }
+        let r = EditRail(), v = UIView()
+        _ = r.show(.applied(1), rail: true, find: v, settings: v)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.7))
+        for b in [r.edit, r.other, v] as [UIView] { XCTAssertTrue(b.isUserInteractionEnabled) }
+    }
+
     /// Undo and Edit are 16 pt apart, for either hand, beside the words or under them, and Undo stays in the card.
     @MainActor
     func testUndoIsClearOfEdit() {

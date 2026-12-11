@@ -1773,11 +1773,15 @@ final class Link: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + max(0, n.timeIntervalSinceNow) + 0.05, execute: w)
     }
 
-    /// the computer's picture is on the stage (PadViewController)
+    /// a result's buttons are over the computer's picture, not beside it (PadViewController)
     var pictureOn = false { didSet { if pictureOn != oldValue { saidGoes() } } }
 
     /// A finger on the picture, with something said over it.
-    func glanced() { if edit.said != nil { change { $0.glanced() } } }
+    func glanced() {
+        guard edit.said != nil else { return }
+        if case .applied? = edit.said, !pictureOn { return }        // its buttons are in nobody's way
+        change { $0.glanced() }
+    }
 
     private func saidGoes() {
         saidEnds?.cancel()

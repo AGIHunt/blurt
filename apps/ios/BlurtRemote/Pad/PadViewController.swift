@@ -85,6 +85,8 @@ final class PadViewController: UIViewController {
     private let liveBack = UIView()
     /// voice edit's words, in the live words' place (Talk/EditCard.swift)
     private let editCard = EditCard()
+    /// … and its buttons off the picture, on the phone's side
+    private let editRail = EditRail()
     /// what the pad says when the connection isn't simply there (StatusCard.swift)
     private let card = StatusCard()
     private var follower = StatusFollower()
@@ -322,6 +324,8 @@ final class PadViewController: UIViewController {
         transferButton.addAction(UIAction { [weak self] _ in Haptics.tick(); self?.showTransfer() }, for: .touchUpInside)
         view.addSubview(editCard)
         editCard.onAnswer = { Link.shared.answer($0) }
+        for b in [editRail.edit, editRail.other] as [UIView] { view.addSubview(b) }
+        editRail.onAnswer = { Link.shared.answer($0) }
         view.addSubview(toast)
         toast.onPhotos = { [weak self] in self?.saveCopiedImage() }
         findButton.addAction(UIAction { _ in Haptics.tick(); Link.shared.send(.system(.findCursor)) }, for: .touchUpInside)
@@ -540,6 +544,7 @@ final class PadViewController: UIViewController {
             self?.talk.level(v)
             self?.editCells.forEach { $0.level(v) }
             self?.editCard.edit.level(v)
+            self?.editRail.edit.level(v)
         }.store(in: &bag)
         Publishers.CombineLatest3(l.$displays, l.$shownDisplay, l.$pinnedDisplay).receive(on: RunLoop.main).sink { [weak self] d, s, p in
             self?.screenButton.update(displays: d, shown: s, pinned: p)
@@ -594,7 +599,7 @@ final class PadViewController: UIViewController {
         return switch l.edit.said {
         case nil: l.edit.alone ? .alone : .none
         // the picture shows the words themselves, and that they're back: the card said them again, over it (founder, 2026-12-11)
-        case .typed?, .undone? where showing: .alone
+        case .typed? where showing, .undone? where showing: .alone
         case let .typed(t)?: .typed(t)
         case let .applied(n, change)?: .applied(n, change: change)
         case let .preview(t)?: .preview(t)
@@ -810,7 +815,6 @@ final class PadViewController: UIViewController {
         guard on != showing else { return }
         if !on { screenButton.closeMap() }
         showing = on
-        Link.shared.pictureOn = on
         setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
         drawerOpen = !on
         keysPutAway()
@@ -1062,14 +1066,19 @@ final class PadViewController: UIViewController {
         liveText.frame = CGRect(x: hint.midX - wordsW / 2, y: chipsTop - 6 - fit, width: wordsW, height: fit)
         liveBack.frame = liveText.frame.insetBy(dx: -10, dy: -6)
         // a voice edit has the card instead (EditCard), by the thumb
-        editCard.show(editShows(), picture: showing)
+        let rail = l.landscape && showing && !typing && !full && !l.findButton.isEmpty
+        Link.shared.pictureOn = showing && !rail
+        editCard.show(editShows(), picture: showing, rail: rail)
+        let taken = editRail.show(editCard.shows, rail: rail, find: findButton, settings: settingsButton)
+        if taken.find { findButton.isHidden = true }
+        if taken.settings { settingsButton.isHidden = true }
         liveText.isHidden = ![.none, .alone].contains(editCard.shows)
         liveBack.isHidden = !hasWords || liveText.isHidden
         if editCard.shows != .none {
             // the thumb is where the talk key is: on its side that's the end away from the island, whichever hand
             var left = typing ? Prefs.shared.lefty : talk.frame.midX < padFrame.minX + hint.midX
             // the phone on its side with the picture on: at the right, whichever way round, where a thumb is too. What's being written starts at the
-            // left, and the card was over the start of it (founder, 2026-12-11). There's no place off the picture: the gap in the rail is the island's
+            // left, and the card was over the start of it (founder, 2026-12-11). Its buttons are in the rail (EditRail)
             if l.landscape, showing, !typing, !full { left = false }
             editCard.lefty = left
             editCard.edit.talk = talk.frame.isEmpty ? EditButton.most : talk.frame.size

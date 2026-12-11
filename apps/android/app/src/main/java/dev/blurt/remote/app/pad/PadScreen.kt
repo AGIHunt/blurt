@@ -93,6 +93,12 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
     private val appsCell = KeyCell(c)
     /** what a dictation typed and the Edit button, and what comes of an edit */
     private val line = EditLine(c)
+    /** … and its buttons off the picture, on the phone's side */
+    private val rail = dev.blurt.remote.app.talk.EditRail(c)
+    /** there's a rail, and a picture beside it */
+    private var railNow = false
+    /** what has just come where something else was, until when it takes no touch */
+    private val fresh = HashMap<View, Long>()
     private var liveWords: CharSequence = ""
     private val allCells get() = dockCells + listOf(arrowCell, appsCell) + list.cells + quickCells
     private val strip = PageStrip(c)
@@ -216,6 +222,8 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
         addView(exitFull)
         exitFull.visibility = GONE
         for (b in listOf(drawerButton, screenButton, keyboardButton, settingsButton, findButton, transferButton)) addView(b)
+        addView(rail.edit)
+        addView(rail.other)
         addView(displayButton)
         displayButton.onTap = { Remote.link.nextDisplay() }
         displayButton.onHold = { sheets.displays() }
@@ -331,7 +339,7 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
             }
         }
         scope.launch { l.live.collect { (f, p) -> words(f, p) } }
-        scope.launch { l.level.collect { v -> talk.level(v); line.key.level(v); editCells.forEach { it.level(v) } } }
+        scope.launch { l.level.collect { v -> talk.level(v); line.key.level(v); rail.edit.level(v); editCells.forEach { it.level(v) } } }
         scope.launch { Remote.prefs.changed.collect { applyPrefs() } }
         scope.launch { l.displayAspect.collect { requestLayout() } }
         scope.launch { l.legends.collect { board.invalidate() } }
@@ -370,11 +378,11 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
         editCells.forEach { it.showEdit() }
         // structuring and translating are for words that get typed, and an edit's Cancel is on its card
         chips.forEach { it.visibility = if (p == RemoteDictationPhase.LISTENING && e.stage == VoiceEdit.Stage.IDLE) VISIBLE else GONE }
-        if (e.said != saidNow || showing != saidOver) {
+        if (e.said != saidNow || Remote.link.editOver != saidOver) {
             saidNow = e.said
-            saidOver = showing
+            saidOver = Remote.link.editOver
             main.removeCallbacks(seen)
-            val stays = e.said?.let { VoiceEdit.stays(it, showing) } ?: 0
+            val stays = e.said?.let { VoiceEdit.stays(it, Remote.link.editOver) } ?: 0
             // read aloud, it takes as long as it takes: until the next take
             val aloud = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
             if (stays > 0 && !aloud) main.postDelayed(seen, stays)
@@ -392,7 +400,12 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
         val words = if (liveWords.isNotEmpty() || e.stage != VoiceEdit.Stage.LISTENING) liveWords
             else SpannableStringBuilder().append(context.getString(R.string.edit_say), ForegroundColorSpan(Theme.caption), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         val s = if (Remote.link.state.value == Link.State.CONNECTED && Remote.link.canEdit.value) EditLine.of(context, e, words, showing) else null
-        line.show(s)
+        line.show(s, railNow)
+        rail.show(s, railNow) { find, settings ->
+            val until = android.os.SystemClock.uptimeMillis() + dev.blurt.remote.app.talk.EditRail.SETTLES
+            if (find) { fresh[rail.edit] = until; fresh[findButton] = until }
+            if (settings) { fresh[rail.other] = until; fresh[settingsButton] = until }
+        }
         liveText.text = if (e.dictating || s == null || s.kind == EditLine.Kind.ALONE) liveWords else ""
         liveText.visibility = if (liveText.text.isEmpty()) GONE else VISIBLE
         requestLayout()
@@ -648,6 +661,7 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
         pad2.letGo()
         talk.letGo()
         line.key.letGo()
+        rail.edit.letGo()
         allCells.forEach { it.letGo() }
         board.letGo()
         Remote.sticky.letGo()
@@ -726,6 +740,19 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
         v.measure(MeasureSpec.makeMeasureSpec(rr - l, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(b - t, MeasureSpec.EXACTLY))
         v.layout(l, t, rr, b)
     }
+
+    /** A button that has just come where another was: the touch was for the other one. */
+    override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN) return false
+        fresh.values.removeAll { it <= e.eventTime }
+        swallows = fresh.keys.any { it.visibility == VISIBLE && e.x >= it.left && e.x < it.right && e.y >= it.top && e.y < it.bottom }
+        return swallows
+    }
+
+    private var swallows = false
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean = swallows || super.onTouchEvent(e)
 
     private fun show(v: View, on: Boolean) { v.visibility = if (on) VISIBLE else GONE }
 
@@ -822,6 +849,13 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
             show(b, keys && !typing)
             b.slab = railed
         }
+        val nowRail = l.landscape && showing && !fullNow && !typing && !l.findButton.isEmpty
+        Remote.link.editOver = showing && !nowRail
+        if (nowRail != railNow) { railNow = nowRail; main.post { showTake() } }
+        place(rail.edit, l.findButton)
+        place(rail.other, l.settingsButton)
+        if (nowRail && rail.on) show(findButton, false)
+        if (nowRail && rail.offer != null) show(settingsButton, false)
         show(displayButton, keys && !typing && !l.displayButton.isEmpty)
         if (!l.displayButton.isEmpty) place(displayButton, l.displayButton)
         displayButton.slab = railed
@@ -885,7 +919,7 @@ class PadScreen(c: Context, private val sheets: Sheets) : ViewGroup(c) {
             val lw = min(pw - 16, EditLine.MOST)
             val thumb = if (talkFrame.isEmpty) !l.lefty else talkFrame.centerX >= padFrame.centerX
             // the phone on its side with the picture on: at the right, whichever way round, where a thumb is too. What's being written starts at the
-            // left, and the card was over the start of it (founder, 2026-12-11)
+            // left, and the card was over the start of it (founder, 2026-12-11). Its buttons are in the rail (EditRail)
             val right = thumb || (l.landscape && showing && !fullNow && !boardOpen)
             // under a whole picture there may be room of the stage's own
             val v = Remote.screen.port.rect

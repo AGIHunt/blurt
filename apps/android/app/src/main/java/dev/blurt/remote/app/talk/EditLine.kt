@@ -82,6 +82,8 @@ class EditLine(c: Context) : ViewGroup(c) {
     private var button = 0
     var shown: Shown? = null
         private set
+    /** the buttons are off the picture (EditRail): only words are here, and nothing where the picture says enough */
+    private var railed = false
 
     init {
         visibility = GONE
@@ -147,12 +149,13 @@ class EditLine(c: Context) : ViewGroup(c) {
         sizes()
     }
 
-    fun show(s: Shown?) {
+    fun show(s: Shown?, rail: Boolean = false) {
         key.refresh()
-        if (s == shown) return
+        if (s == shown && rail == railed) return
         val was = shown
         shown = s
-        visibility = if (s == null) GONE else VISIBLE
+        railed = rail
+        visibility = if (s == null || rail && (s.kind == Kind.ALONE || s.kind == Kind.DONE)) GONE else VISIBLE
         if (s == null) return
         fun on(v: View, yes: Boolean) { v.visibility = if (yes) VISIBLE else GONE }
         val preview = s.kind == Kind.PREVIEW
@@ -167,15 +170,15 @@ class EditLine(c: Context) : ViewGroup(c) {
         // at work the button has room only for the ring: what it does is said beside it, under what was said
         val working = s.kind == Kind.WORKING && s.words.toString() != context.getString(R.string.edit_working)
         title.setText(if (working) R.string.edit_working else R.string.edit_preview)
-        on(title, preview || working)
+        on(title, preview || working && !rail)
         on(scroll, preview)
-        on(key, !preview)
-        on(cancel, s.kind == Kind.LISTENING)
+        on(key, !preview && !rail)
+        on(cancel, s.kind == Kind.LISTENING && !rail)
         val done = s.kind == Kind.APPLIED || s.kind == Kind.DONE
-        on(undo, done)
-        on(check, done)
+        on(undo, done && !rail)
+        on(check, done && !rail)
         // its words aren't shown, so they're said
-        if (s.kind == Kind.DONE) announceForAccessibility(s.words)
+        if (s.kind == Kind.DONE && s != was) announceForAccessibility(s.words)
         on(discard, preview)
         on(accept, preview)
         if (preview) {
@@ -216,6 +219,16 @@ class EditLine(c: Context) : ViewGroup(c) {
             return setMeasuredDimension(width, rest + scroll.measuredHeight)
         }
         if (s.words.isEmpty()) return setMeasuredDimension(width, button + inset * 2)
+        if (railed) {
+            val room = width - text * 2
+            val line = words.lineHeight
+            val lines = if (s.kind == Kind.LINE) Int.MAX_VALUE else (LINES downTo 1).firstOrNull { it * line + (TOP * 2).dp.toInt() <= free } ?: 1
+            newest(s.words, room, lines)
+            words.measure(exactly(room), any)
+            // a line takes no more than it needs; words being said would move as it grew
+            if (s.kind == Kind.LINE && words.lineCount == 1) words.measure(exactly(min(room, ceil(words.layout.getLineWidth(0)).toInt() + 1)), any)
+            return setMeasuredDimension(words.measuredWidth + text * 2, words.measuredHeight + (TOP * 2).dp.toInt())
+        }
         if (s.kind == Kind.DONE) {
             check.measure(any, any)
             return setMeasuredDimension(inset * 2 + (CHECK + APART).dp.toInt() + undo.measuredWidth + key.measuredWidth, button + inset * 2)
@@ -262,6 +275,7 @@ class EditLine(c: Context) : ViewGroup(c) {
             val x0 = if (right) x else w - x - v.measuredWidth
             v.layout(x0, y, x0 + v.measuredWidth, y + v.measuredHeight)
         }
+        if (railed && s.kind != Kind.PREVIEW) return words.layout(text, TOP.dp.toInt(), text + words.measuredWidth, TOP.dp.toInt() + words.measuredHeight)
         val y = h - inset - button
         at(key, w - inset - key.measuredWidth, y)
         // beside a talk key smaller than a thumb (a small tablet's computer keyboard) the button is as small; touches count 44 dp across
@@ -307,7 +321,7 @@ class EditLine(c: Context) : ViewGroup(c) {
 
     /** A rewrite can be read and scrolled; on the rest only the buttons take a touch, and the pad has what's around them. */
     @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(e: MotionEvent): Boolean = touchDelegate?.onTouchEvent(e) == true || shown?.kind == Kind.PREVIEW
+    override fun onTouchEvent(e: MotionEvent): Boolean = (!railed && touchDelegate?.onTouchEvent(e) == true) || shown?.kind == Kind.PREVIEW
 
     companion object {
         private const val LINES = 3

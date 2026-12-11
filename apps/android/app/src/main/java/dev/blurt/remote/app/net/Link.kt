@@ -1386,7 +1386,13 @@ class Link(private val c: Context, private val vault: KeyVault) {
     }
     /** what it said has been up long enough */
     fun editSeen(s: VoiceEdit.Said) = edits { seen(s) }
-    fun editGlanced() { if (edits.state.said != null) edits { glanced() } }
+    /** a result's buttons are over the computer's picture, not beside it (PadScreen) */
+    var editOver = false
+    fun editGlanced() {
+        val s = edits.state.said ?: return
+        if (s is VoiceEdit.Said.Applied && !editOver) return // its buttons are in nobody's way
+        edits { glanced() }
+    }
 
     /** Cancel, over the live words. */
     fun cancelTake() {

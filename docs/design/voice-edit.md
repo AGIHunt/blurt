@@ -169,8 +169,13 @@ neither reads), or the buttons off the picture. With the picture on:
 - A dictation lands, or a change is undone: the Edit button alone, at once. `applied`: the check, Undo and Edit, no wider than they are (5 %), for **4 s**, then the button alone.
 - **A touch on the picture ends whatever is said**, except a rewrite that waits for its answer.
 - What the picture doesn't show keeps its words: an instruction being said, a rewrite, why nothing changed (a card no wider than its one line).
-- **On its side the card is at the picture's right, whichever way round the phone is**: what's being written starts at the left, and the card covered the start of it. Off the picture
-  was chosen for this way up, and can't be had: the gap in the rail that a screenshot shows is the Dynamic Island.
+- **On its side the buttons are off the picture altogether (founder):** Edit takes **Find Pointer's place in the rail**, and Undo, or Cancel while it listens and works, takes
+  **Settings'**. Drawn first in the rail's empty middle, which is the Dynamic Island: a screenshot doesn't show it. So Find Pointer can't be reached for up to 30 s after a
+  dictation, nor Settings while there's something to undo or cancel; both are rarely wanted then. Undo stays its 8 s there, and a touch on the picture leaves it. A button
+  that has just come takes no touch for half a second: that one was meant for the other (`EditRail`, both phones).
+- What still has words on its side (an instruction, why nothing changed, a rewrite with its own buttons) is a card at the picture's right, whichever way round the phone is: what's
+  being written starts at the left.
+- Full screen has no rail: the card and its buttons are over the picture, as upright.
 - With the picture off nothing has changed: the words are how one knows what landed.
 
 What it costs: a wrong change has to be seen in the picture. VoiceOver and TalkBack still say it.
