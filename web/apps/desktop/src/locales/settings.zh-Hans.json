@@ -305,7 +305,7 @@
  "st.dictation.history.keep": "听写历史保留时间",
  "st.dictation.history.keep_audio": "保留录音",
  "st.dictation.history.keep_audio.detail": "录音和光标附近的文字会与历史一起删除。关闭后，这些内容不会保留。",
- "st.dictation.history.keep_audio.detail.days": "录音和光标附近的文字会在{1}后删除。关闭后，这些内容不会保留。",
+ "st.dictation.history.keep_audio.detail.days": "录音和光标附近的文字会在 {1}后删除。关闭后，这些内容不会保留。",
  "st.dictation.history.make_item": "转为事项",
  "st.dictation.history.make_item.tip": "将这条听写转为当前项目中的事项（Ctrl+Enter）",
  "st.dictation.history.making_item": "正在生成事项…",
