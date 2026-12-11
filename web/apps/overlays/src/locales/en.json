@@ -474,7 +474,7 @@
   "dictation.edit.nothing_here": "Nothing to edit yet.",
   "dictation.edit.not_found": "Couldn’t find the text to change.",
   "dictation.edit.no_change": "Nothing changed",
-  "dictation.edit.changed": "The text changed. Nothing was edited.",
+  "dictation.edit.changed": "Not edited. The text has changed.",
   "dictation.edit.undo_changed": "The text has changed. Can’t undo.",
   "dictation.edit.unreadable": "Can’t read the text here. Select it first.",
   "dictation.edit.terminal": "In a terminal, you can only edit what you just dictated.",
