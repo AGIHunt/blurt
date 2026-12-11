@@ -418,7 +418,7 @@
  "st.dictation.sounds": "开始时的提示音",
  "st.dictation.stop_sound": "结束时的提示音",
  "st.dictation.style.auto": "自动",
- "st.dictation.style.auto.detail": "根据内容分段或整理成列表，用词不变。",
+ "st.dictation.style.auto.detail": "在轻度润色的基础上，根据内容分段或整理成列表。",
  "st.dictation.style.apps.section": "各 App 的风格",
  "st.dictation.style.apps.add": "添加 App…",
  "st.dictation.style.apps.none": "若要为 App 单独设置风格，请先添加该 App。",

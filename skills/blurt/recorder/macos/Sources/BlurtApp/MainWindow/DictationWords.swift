@@ -302,7 +302,11 @@ struct DictationWordsList: View {
     @ViewBuilder var hint: some View {
         let sep = T("dictation.vocab.list_sep")
         if w.newWord.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Text(T("dictation.words.about"))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(T("dictation.words.about"))
+                // an address to type by its name is looked for here first (two simulated beginners of two, 2026-12-11)
+                TextLinkButton(T("dictation.words.saved_link")) { AppEnvironment.settings?.show(pane: "dictation/dictation.saved") }
+            }
         } else if !w.duplicates.isEmpty && w.addable.isEmpty {
             Text(T("dictation.words.duplicate", w.duplicates.joined(separator: sep)))
         } else if w.addable.count > 1 {

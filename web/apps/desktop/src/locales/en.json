@@ -757,6 +757,7 @@
   "main.banner.show_progress": "Show Progress",
   "main.banner.more": "More",
   "dictation_words.placeholder": "Add or find a word",
+  "dictation_words.saved_link": "Type an Email Address by Its Name…",
   "dictation_words.about": "Names and terms you add here are recognized more accurately.",
   "dictation_words.add_hint": "Enter adds “{w}”",
   "dictation_words.add_hint_list": "Enter adds {w}",

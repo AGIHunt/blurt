@@ -56,7 +56,7 @@ struct DictationSavedInfoGroup: View {
     @State private var hovered: String?
 
     var body: some View {
-        SettingsGroup("dictation.saved", content: {
+        SettingsGroup("dictation.saved", footer: m.items.isEmpty ? nil : T("dictation.saved.note"), content: {
             Group {
                 if m.items.isEmpty { SettingsLine { Hint(T("dictation.saved.none")) } }
                 ForEach(m.items) { row($0) }

@@ -15,6 +15,7 @@ import { api, type ProjectRow, type VocabTerm } from '../api';
 import { i18n, t } from '../i18n';
 import { isImeKey } from '../ime';
 import { inField } from '../util';
+import { openSettings } from '../settings/open';
 import { Menu, MenuItem } from './DictMenu';
 
 type Undo = { msg: string; run: () => Promise<void> };
@@ -290,6 +291,8 @@ export function DictationWords({ onToast }: { onToast: (msg: string) => void }) 
           )}
         </div>
         <p className="dw-hint" data-testid="words-hint">{hint}</p>
+        {/* an address to type by its name is looked for here first (two simulated beginners of two, 2026-12-11) */}
+        {!field.trim() && <button className="link dw-saved" onClick={() => openSettings('dictation/dictation.saved')}>{t('dictation_words.saved_link')}</button>}
       </div>
       <div className="dw-scroll">
         {noMatch ? (

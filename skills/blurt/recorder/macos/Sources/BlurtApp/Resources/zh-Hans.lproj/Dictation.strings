@@ -511,7 +511,7 @@
 /* 设置 → 听写的风格、模型、词库摘要；听写页的“词库”标签（MainWindow/DictationWords.swift） */
 "dictation.style.light.detail" = "去掉口头禅和重复的字词，并添加标点。";
 "dictation.style.structured.detail" = "以说话时更正后的内容为准，并将要点整理成列表。";
-"dictation.style.auto.detail" = "根据内容分段或整理成列表，用词不变。";
+"dictation.style.auto.detail" = "在轻度润色的基础上，根据内容分段或整理成列表。";
 "dictation.style.by_app" = "按 App 类型";
 "dictation.style.follow" = "默认（%@）";
 "dictation.models.section" = "模型";
@@ -537,6 +537,7 @@
 "dictation.words.no_match" = "没有包含“%@”的词。按 Return 添加。";
 "dictation.words.remove" = "移除 %@";
 "dictation.words.about.title" = "词库";
+"dictation.words.saved_link" = "说出名称，输入邮箱或地址…";
 "dictation.words.about" = "添加到词库的名字和术语，识别会更准确。";
 "dictation.words.info.source" = "来源";
 "dictation.words.source.manual" = "你添加的";

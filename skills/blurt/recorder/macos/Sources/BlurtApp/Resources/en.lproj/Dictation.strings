@@ -511,7 +511,7 @@
 /* Settings → Dictation's style, models and words summary; the Dictation page's Words tab (MainWindow/DictationWords.swift) */
 "dictation.style.light.detail" = "Removes filler and repeated words, and adds punctuation.";
 "dictation.style.structured.detail" = "Applies corrections you make as you speak, and turns points into a list.";
-"dictation.style.auto.detail" = "Splits what you said into paragraphs or a list where that fits, without changing your wording.";
+"dictation.style.auto.detail" = "Light, with paragraphs or a list where needed.";
 "dictation.style.by_app" = "By kind of app";
 "dictation.style.follow" = "Default (%@)";
 "dictation.models.section" = "Models";
@@ -537,6 +537,7 @@
 "dictation.words.no_match" = "No words match “%@”. Return adds it.";
 "dictation.words.remove" = "Remove %@";
 "dictation.words.about.title" = "Words";
+"dictation.words.saved_link" = "Type an Email Address by Its Name…";
 "dictation.words.about" = "Names and terms you add here are recognized more accurately.";
 "dictation.words.info.source" = "From";
 "dictation.words.source.manual" = "Added by you";

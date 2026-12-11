@@ -58,7 +58,7 @@ export function SavedInfo({ off }: { off: boolean }) {
   };
 
   return (
-    <Group id="dictation.saved"
+    <Group id="dictation.saved" footer={items?.length ? S('dictation.saved.note') : undefined}
       accessory={<button className="st-small" disabled={off} onClick={() => setEditing({ id: crypto.randomUUID(), name: '', text: '' })}>{S('dictation.saved.add')}</button>}>
       <div className={`st-set ${off ? 'off' : ''}`} inert={off}>
         {items && !items.length && !gone && <p className="da-none">{S('dictation.saved.none')}</p>}

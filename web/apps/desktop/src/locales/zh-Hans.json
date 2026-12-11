@@ -736,6 +736,7 @@
   "main.banner.show_progress": "查看进度",
   "main.banner.more": "更多",
   "dictation_words.placeholder": "添加或查找词",
+  "dictation_words.saved_link": "说出名称，输入邮箱或地址…",
   "dictation_words.about": "添加到词库的名字和术语，识别会更准确。",
   "dictation_words.add_hint": "按 Enter 添加“{w}”",
   "dictation_words.add_hint_list": "按 Enter 添加 {w}",

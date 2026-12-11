@@ -2093,6 +2093,13 @@ tr.conflict td:first-child {
   text-wrap: balance; /* two even lines when it wraps: never a two-character tail ("容。") */
   line-break: strict;
 }
+.app button.link.dw-saved {
+  min-height: 0;
+  margin-top: 3px;
+  padding: 0;
+  font-size: 11.5px;
+  color: var(--brand-ink);
+}
 /* no words at all: one statement under the field */
 .dw-none {
   display: flex;
