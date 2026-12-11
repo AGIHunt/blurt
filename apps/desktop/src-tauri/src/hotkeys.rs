@@ -621,8 +621,8 @@ pub fn fire(app: &AppHandle, action: &str) {
 #[cfg(target_os = "linux")]
 pub mod portal {
     use super::*;
-    use ashpd::desktop::global_shortcuts::{BindShortcutsOptions, GlobalShortcuts, NewShortcut};
-    use ashpd::desktop::CreateSessionOptions;
+    use ashpd::desktop::global_shortcuts::{BindShortcutsOptions, GlobalShortcuts, ListShortcutsOptions, NewShortcut, Shortcut};
+    use ashpd::desktop::{CreateSessionOptions, ResponseError};
     use futures_util::StreamExt;
 
     /// shortcuts down now (the portal's auto-repeat sends Activated again and again while one is held)
@@ -667,6 +667,10 @@ pub mod portal {
         .await;
     }
 
+    fn labels(shortcuts: &[Shortcut]) -> HashMap<String, String> {
+        shortcuts.iter().map(|s| (s.id().to_string(), s.trigger_description().to_string())).collect()
+    }
+
     pub fn start(app: AppHandle, combos: Vec<(&'static str, Option<Combo>)>) {
         tauri::async_runtime::spawn(async move {
             let res: Result<(), ashpd::Error> = async {
@@ -687,9 +691,22 @@ pub mod portal {
                     .iter()
                     .map(|(a, t)| NewShortcut::new(a.as_str(), describe(a)).preferred_trigger(t.as_deref()))
                     .collect();
-                let bound = gs.bind_shortcuts(&session, &new, None, BindShortcutsOptions::default()).await?.response()?;
-                let labels: HashMap<String, String> =
-                    bound.shortcuts().iter().map(|s| (s.id().to_string(), s.trigger_description().to_string())).collect();
+                let request = gs.bind_shortcuts(&session, &new, None, BindShortcutsOptions::default()).await?;
+                // xdg-desktop-portal-gnome 48.0 leaves `response` uninitialized on a successful bind, so GNOME
+                // answers 2 ("other") with the shortcuts in the payload. ashpd discards the payload on any code
+                // but 0 — reading it back is the only way to tell that bind worked and to show its keys. Treating
+                // 2 as fatal here made every global shortcut (Copy, Translate, …) silently do nothing on GNOME 48.
+                let labels = match request.response() {
+                    Ok(bound) => labels(bound.shortcuts()),
+                    Err(ashpd::Error::Response(ResponseError::Other)) => {
+                        let listed = gs.list_shortcuts(&session, ListShortcutsOptions::default()).await?.response()?;
+                        if listed.shortcuts().is_empty() {
+                            return Err(ashpd::Error::Response(ResponseError::Other));
+                        }
+                        labels(listed.shortcuts())
+                    }
+                    Err(e) => return Err(e),
+                };
                 *app.state::<Hotkeys>().mode.lock().unwrap() = "portal".into();
                 *DICTATE_LABEL.lock().unwrap() = labels.get("dictate").map(|l| pretty_trigger(l));
                 {
