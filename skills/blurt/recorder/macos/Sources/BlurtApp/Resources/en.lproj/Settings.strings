@@ -406,6 +406,8 @@
 "onboarding.use.keys_note.link" = "Settings → Shortcuts";
 "onboarding.use.phone.help" = "Install the Blurt app on your phone, then pair it on the %@ page.";
 "onboarding.cap.right_option" = "right ⌥";
+"onboarding.cap.right_command" = "right ⌘";
+"onboarding.cap.right_control" = "right ⌃";
 "onboarding.dictation.title" = "Set up dictation";
 "onboarding.dictation.detail" = "Choose a key, then allow Microphone and Accessibility.";
 "onboarding.keyboard" = "Keyboard";
@@ -415,6 +417,8 @@
 "onboarding.key.fn" = "Fn";
 "onboarding.key.right_option" = "Right Option";
 "onboarding.key.either_option" = "Either Option";
+"onboarding.key.right_command" = "Right Command";
+"onboarding.key.right_control" = "Right Control";
 "onboarding.fn.detail" = "Fn only starts dictation and doesn’t trigger macOS features.";
 "onboarding.fn.ok" = "Fn is now used only for dictation.";
 "onboarding.fn.clash" = "Pressing Fn also triggers a macOS feature.";

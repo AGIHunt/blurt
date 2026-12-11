@@ -454,7 +454,7 @@ struct SettingsSearchResults: View {
     static func keys(_ e: SettingsEntry) -> [String]? {
         switch e.id {
         case "shortcuts.dictation", "shortcuts.dictation_key", "dictation.key":
-            return Dictation.enabled ? [Dictation.keyName] : []
+            return Dictation.enabled ? Dictation.keyCaps : []
         case "shortcuts.draw_key":
             switch HotkeySettings.shared.drawKey {
             case "control": return ["⌃"]

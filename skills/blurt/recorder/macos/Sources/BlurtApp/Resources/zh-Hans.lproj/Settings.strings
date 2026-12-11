@@ -403,6 +403,8 @@
 "onboarding.use.keys_note.link" = "设置 → 快捷键";
 "onboarding.use.phone.help" = "在手机上安装 Blurt App 后，在“%@”页配对。";
 "onboarding.cap.right_option" = "右 ⌥";
+"onboarding.cap.right_command" = "右 ⌘";
+"onboarding.cap.right_control" = "右 ⌃";
 "onboarding.dictation.title" = "设置听写";
 "onboarding.dictation.detail" = "选择听写键，然后允许麦克风和辅助功能权限。";
 "onboarding.keyboard" = "键盘";
@@ -412,6 +414,8 @@
 "onboarding.key.fn" = "Fn";
 "onboarding.key.right_option" = "右 Option";
 "onboarding.key.either_option" = "任一 Option";
+"onboarding.key.right_command" = "右 Command";
+"onboarding.key.right_control" = "右 Control";
 "onboarding.fn.detail" = "Fn 键仅用于听写，不触发 macOS 的其他功能。";
 "onboarding.fn.ok" = "Fn 键现在仅用于听写。";
 "onboarding.fn.clash" = "按 Fn 时，macOS 也会响应。";

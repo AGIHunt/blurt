@@ -50,11 +50,35 @@ Fn down ──▶ DictationTrigger ── arm ──▶ the mic opens now (MicEn
 
 - **Fn** (keyCode 63, `.maskSecondaryFn`) by default, like Typeless; or right ⌥ (keyCode 61, device bit
   `NX_DEVICERALTKEYMASK` 0x40), or either ⌥ (keyCodes 58 / 61, `NX_DEVICELALTKEYMASK` 0x20 / 0x40: whichever side is
-  tapped alone; both sides at once is not a tap). Pickers list Fn first.
+  tapped alone; both sides at once is not a tap), right ⌘ (54, 0x10) or right ⌃ (62, 0x2000); or a combination or an
+  F-key recorded with Custom… (next item). Pickers list Fn first.
   - Migration: `record.dictation.key` unset = Fn. ≤ 0.8 stored nothing for right ⌥ (the old default), so a user who
     never changed the key gets Fn; any key picked from now on is stored explicitly, the default included.
+  - Stored by name (`right_command`), a combination by its spec (`ctrl+Space`, `F5`: the grammar of `record.hotkeys`).
+    `DictationTrigger.Key(rawValue:)` reads both; anything else is Fn.
   Modifier-only keys can't be Carbon hotkeys, so an event tap (`flagsChanged`, `keyDown`, mouse down) feeds the state
   machine: the Fn filter (below) when the key is Fn, else a **listen-only** tap that never blocks or changes an event.
+- **A combination or an F-key** (2026-12-11) is a Carbon hot key, not the tap's: Carbon reports pressed and released (what
+  ⌥V's push-to-talk has always used), no app gets the key, and no permission is needed to hear it — the guide never asks
+  for Input Monitoring for one. `HotkeyCenter.setDictation` registers it with the actions' keys and by their rules
+  (`dictationState`); the press reaches the trigger as `.press(down:)`, which the phone's talk key sends too. The listener
+  still runs, for ⇧, ⌘, clicks and other keys. Its own keyDown, which a tap sees as well, is dropped
+  (`DictationKeys.ownCombo`), and its repeats are the same press. Its modifiers belong to the press in whatever order the
+  fingers leave: letting go of ⌃ first doesn't cancel push-to-talk, ⌃ up and down between two taps doesn't break a double
+  tap, the ⇧ of ⌥⇧D never counts as Structured's (⇧ twice alone between presses still does). Fn counts as an F-key's own.
+- **Right ⌘ and right ⌃** are pressed for shortcuts all day: any key, click or other modifier while one is down makes the
+  press a shortcut, as Fn-← is; held past the threshold first, the take it started is cancelled quietly. With right ⌘ as
+  the key only the left ⌘ asks for Translate. The listener can miss the other key while still hearing the modifier (secure
+  input on somewhere, such as Terminal's Secure Keyboard Entry; no Input Monitoring): for these two keys the press also
+  compares the system's count of keys pressed (`CGEventSource.counterForEventType`, hardware keys only; readable without any
+  permission, checked 2026-12-11 from an app that had none), and a higher count is a key that joined
+  (`DictationKeys.joinedUnheard`). ⌥ and Fn keep their old behaviour there.
+- **The same keys elsewhere.** The recorder (Custom…, in the pop-up's place in Settings → Dictation and the setup) is the
+  one Settings → Shortcuts uses: it refuses macOS's shortcuts and the common ⌘ ones with the reason, and asks to swap keys
+  an action or the cancel key has (`HotkeyCenter.owner(of:except:)` over every `Slot`); an action recording dictation's keys
+  is asked the same. Dictation is never left without a key: where it has nothing to swap for, it goes back to Fn (the cancel
+  key to Esc). A clash written into config.json by hand is said under the row, and the combination isn't registered. While a
+  recorder listens, the dictation key is off.
 - **Auto** (default, `mode` unset): a clean press released within 500 ms (`autoHold`; 300 ms until 2026-12-09, when "press Fn, then talk" presses of 0.3â0.5 s ended the take at the release: the founder's 0.49 s take held only ãæ¯ã) starts hands-free and the next
   clean press stops it (however long); held alone for 300 ms (the caller ticks at `deadline`) is push-to-talk and
   release stops it. `pushToTalk` tells the app which (push-to-talk has no "nothing said" timeout). Another key or a
@@ -63,7 +87,8 @@ Fn down ──▶ DictationTrigger ── arm ──▶ the mic opens now (MicEn
   when it went down. One tap starts, the next stops. So ⌥-letter, ⌥⇧V and Fn-← never trigger.
 - **Hold**: held alone for 250 ms starts (the caller ticks at `deadline`), release stops, and another key or a click
   joining in cancels.
-- `Esc` cancels. `arm` on a clean key-down warms the models and opens the mic while the user starts talking
+- `Esc` cancels, or the key chosen in Settings (`cancel_key`, `DictationCancelKey`: ⌃Esc, ⇧Esc, or a recorded one; Esc is
+  then a key like any other, and the chosen one is every app's own again once the take ends). `arm` on a clean key-down warms the models and opens the mic while the user starts talking
   (§Start of speech). (v1.0.4) Esc also has a Carbon hotkey for as long as a take listens (`.dictationEsc`): where the
   event tap doesn't see it — secure event input on, another tool holding the key — the hotkey still cancels. A press
   both see counts once (`Dictation.escTwin`, 0.4 s); `dictation_secure_input` logs when secure input was on.
@@ -2611,7 +2636,8 @@ never touched.
 | Key | Default |
 |---|---|
 | `enabled` | `true` |
-| `key` | `fn` (unset) \| `right_option` \| `either_option` |
+| `key` | `fn` (unset) \| `right_option` \| `either_option` \| `right_command` \| `right_control` \| a combination or an F-key (`ctrl+Space`, `F5`) |
+| `cancel_key` | `esc` (unset) \| `ctrl_esc` \| `shift_esc` \| a combination or an F-key |
 | `mode` | `auto` (unset) \| `tap` \| `hold` |
 | `fn_capture` | `true`: with Fn and Accessibility, keep the Fn press from macOS (the filter) |
 | `polish` | `light` \| `off` |
@@ -2799,6 +2825,16 @@ by tag (`length:short`, `feature:correction` …).
 
 (Each entry describes the code of its time; later work may have replaced what it checked — the model-first entry says
 what went.)
+
+- More dictation keys, a cancel key of one's own (2026-12-11): `swift test` `DictationKeyChoiceTests` (old and new stored
+  values; tap, hold, double tap and cancel for every kind of key; right ⌘ / ⌃ with a key, a click, another modifier; left
+  ⌘ alone for Translate; a combination's own modifiers in any order; who else has the keys; Carbon's pressed / released
+  events through the app's own handler), `DictationTriggerTests`, `HotkeysTests`. The isolated test build
+  (`dev.blurt.recorder.hotkeytest`, scratch `BLURT_HOME`, `BLURT_TEST_KEYS_FREE=1`): `shortcut dictation_key|dictation_cancel
+  SPEC` presses the recorder (set, refused, asks to swap, undo, a clash written by hand), `shortcutlook … menu|listen` shows
+  it, `dictation keys hot-down@0 hot-up@100` is a combination's press. With `BLURT_TEST_REAL_HOTKEYS=1` macOS accepted F20 and
+  ⌃⌥⇧⌘F19. Only a person at a keyboard can check: a real press and hold of each kind of key, which side lets go first,
+  right ⌘C / ⌘Tab / ⌘Space in quick use, and the same with Terminal's Secure Keyboard Entry on.
 
 - Live text (`promo/cases/v0.9-polish/livetext/`, not in git: `audio/` the three `say` clips, `results/` the takes
   (`results-r3.jsonl`, `summary-r3.txt`, `waits.txt`; the two earlier rounds with the wall-clock release kept for the

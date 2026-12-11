@@ -4,14 +4,22 @@
 "dictation.key.right_option" = "Right Option";
 "dictation.key.fn" = "Fn";
 "dictation.key.either_option" = "Either Option Key";
+"dictation.key.right_command" = "Right Command";
+"dictation.key.right_control" = "Right Control";
 /* the key inside a sentence ("tap %@ to talk") */
 "dictation.key.right_option.inline" = "the right Option key";
 "dictation.key.fn.inline" = "the Fn key";
 "dictation.key.either_option.inline" = "the left or right Option key";
+"dictation.key.right_command.inline" = "the right Command key";
+"dictation.key.right_control.inline" = "the right Control key";
+"dictation.key.custom.inline" = "%@";
 /* the key on the island's one line ("tap %@ to talk") */
 "dictation.key.right_option.short" = "right Option";
 "dictation.key.fn.short" = "Fn";
 "dictation.key.either_option.short" = "either Option";
+"dictation.key.right_command.short" = "right Command";
+"dictation.key.right_control.short" = "right Control";
+"dictation.key.custom.short" = "%@";
 "dictation.mode.tap" = "Tap to start, tap to stop";
 "dictation.mode.hold" = "Hold to talk";
 
@@ -76,6 +84,7 @@
 "dictation.settings.section" = "Dictation";
 "dictation.settings.enable" = "Dictate into any app";
 "dictation.settings.key" = "Shortcut";
+"dictation.settings.key.custom" = "Custom…";
 "dictation.settings.mode" = "Start and stop";
 "dictation.settings.voice_note_off" = "its shortcut is off";
 "dictation.settings.either_hint" = "Works only when pressed on its own; ⌥ shortcuts are unaffected.";

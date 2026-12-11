@@ -1,5 +1,6 @@
-// Dictation's trigger (docs/design/dictation.md): a modifier key alone — Fn (default), right ⌥ or either ⌥ — which
-// Carbon hotkeys can't register, read from an event tap (flagsChanged, keyDown, mouse down). This is the pure part:
+// Dictation's trigger (docs/design/dictation.md): a modifier key alone — Fn (default), right ⌥, either ⌥, right ⌘ or
+// right ⌃ — which Carbon hotkeys can't register, read from an event tap (flagsChanged, keyDown, mouse down); or a
+// combination or an F-key (⌃Space, F5), which comes as a Carbon hot key's pressed / released. This is the pure part:
 // events with timestamps in, start / stop / cancel out. No AppKit, no timers — the caller asks for a tick at
 // `deadline` (hold's 250 ms, auto's 500 ms) — so every sequence is unit-testable (Tests/BlurtCoreTests/DictationTriggerTests).
 //
@@ -50,51 +51,102 @@
 //                       says `.translate`: the app turns translation on or off for this take. Like ⇧, it joins
 //                       push-to-talk without cancelling it; ⌘ with a key (⌘V) is a shortcut and cancels as before.
 //                       `record.dictation.modifier_tap` puts both keys on a single tap instead (default: double).
+//                       With right ⌘ as the dictation key only the left one counts.
 //                       Input methods never use a lone ⌘, so it passes on to the app untouched. A click on the island's
 //                       left half (`.islandTranslateClick`) is the same toggle.
+//   combination         (`.press`) its own modifiers are part of the press, whatever order the fingers leave in: they
+//                       never cancel push-to-talk or break a double tap. Between presses ⇧ and ⌘ still ask for their
+//                       toggles, also when the combination has one of them.
+import Carbon.HIToolbox
 import Foundation
 
 public struct DictationTrigger {
-    public enum Key: String, CaseIterable {
-        /// Fn / 🌐 (the default), right ⌥, or either ⌥ — left or right, whichever is tapped alone
-        case fn, rightOption = "right_option", eitherOption = "either_option"
-        /// kVK_RightOption 61, kVK_Option (left) 58, kVK_Function 63
+    /// record.dictation.key, as stored: "fn", "right_option", "either_option", "right_command", "right_control", or a
+    /// combination ("ctrl+Space", "F5": KeyCombo.spec).
+    public enum Key: Hashable, RawRepresentable {
+        /// Fn / 🌐 (the default), right ⌥, or either ⌥ — left or right, whichever is tapped alone; right ⌘, right ⌃
+        case fn, rightOption, eitherOption, rightCommand, rightControl
+        /// an F-key alone, or a key with modifiers
+        case combo(KeyCombo)
+
+        /// The modifiers a picker lists, Fn first.
+        public static let modifiers: [Key] = [.fn, .rightOption, .eitherOption, .rightCommand, .rightControl]
+
+        public var rawValue: String {
+            switch self {
+            case .fn: return "fn"
+            case .rightOption: return "right_option"
+            case .eitherOption: return "either_option"
+            case .rightCommand: return "right_command"
+            case .rightControl: return "right_control"
+            case .combo(let c): return c.spec
+            }
+        }
+        public init?(rawValue: String) {
+            if let k = Key.modifiers.first(where: { $0.rawValue == rawValue }) { self = k; return }
+            guard let c = KeyCombo.parse(rawValue), !c.isEscape else { return nil }
+            self = .combo(c)
+        }
+        public var combo: KeyCombo? { if case .combo(let c) = self { return c }; return nil }
+
+        /// kVK_RightOption 61, kVK_Option (left) 58, kVK_Function 63, kVK_RightCommand 54, kVK_RightControl 62 (a
+        /// combination: none, its modifiers are not the key)
         public var keyCodes: Set<Int> {
             switch self {
             case .rightOption: return [61]
             case .fn: return [63]
             case .eitherOption: return [58, 61]
+            case .rightCommand: return [54]
+            case .rightControl: return [62]
+            case .combo: return []
             }
         }
         /// keyDowns that belong to the key's own press: the Globe key's (179) on keyboards that send one with Fn
         var ownKeyDowns: Set<Int> { self == .fn ? [179] : [] }
-        /// The flag bit that says the key `code` is down: NX_DEVICERALTKEYMASK (right ⌥), NX_DEVICELALTKEYMASK
-        /// (left ⌥), NX_SECONDARYFNMASK (Fn).
-        static func downMask(_ code: Int) -> UInt64 { code == 61 ? 0x40 : code == 58 ? 0x20 : 0x80_0000 }
+        /// A modifier of the combination, either side (with an F-key, Fn too: most keyboards need it to type one).
+        func ownsModifier(_ code: Int) -> Bool {
+            guard let c = combo else { return false }
+            switch code {
+            case 54, 55: return c.mods & cmdKey != 0
+            case 56, 60: return c.mods & shiftKey != 0
+            case 58, 61: return c.mods & optionKey != 0
+            case 59, 62: return c.mods & controlKey != 0
+            case 63: return c.isFunctionKey
+            default: return false
+            }
+        }
+        /// A modifier's flags: its own device bit (NX_DEVICE…KEYMASK; Fn: NX_SECONDARYFNMASK), the other side's, and the
+        /// bit that says either is down (kCGEventFlagMask…).
+        private static func bits(_ code: Int) -> (own: UInt64, other: UInt64, any: UInt64) {
+            switch code {
+            case 61: return (0x40, 0x20, 0x8_0000)
+            case 58: return (0x20, 0x40, 0x8_0000)
+            case 54: return (0x10, 0x08, 0x10_0000)
+            case 55: return (0x08, 0x10, 0x10_0000)
+            case 62: return (0x2000, 0x01, 0x4_0000)
+            case 59: return (0x01, 0x2000, 0x4_0000)
+            default: return (0x80_0000, 0, 0x80_0000)
+            }
+        }
         /// The key going down or up as a keyboard would say it, for a press that came from somewhere else (the iPhone
         /// remote): the same event, so the same tap, hold and double-tap rules apply.
         public func event(down: Bool, time: Double) -> Event {
-            let code = keyCodes.sorted().first ?? 63
-            return .flags(keyCode: code, flags: down ? Key.downMask(code) | (code == 63 ? 0 : 0x8_0000) : 0, time: time)
+            guard let code = keyCodes.sorted().first else { return .press(down: down, time: time) }
+            let b = Key.bits(code)
+            return .flags(keyCode: code, flags: down ? b.own | b.any : 0, time: time)
         }
         /// Whether `flags` say the key `code` went down. A real keyboard sets the device bit of the side pressed; an
         /// event another program posts (remote-control apps — UU Remote, ToDesk, Jump Desktop — that map a remote
-        /// keyboard onto this Mac, issue #39) often carries only the device-independent ⌥ bit
-        /// (kCGEventFlagMaskAlternate): with neither side's bit set, that bit is the press.
-        static func isDown(_ code: Int, _ flags: UInt64) -> Bool {
-            if flags & downMask(code) != 0 { return true }
-            guard code == 61 || code == 58 else { return false }
-            return flags & (0x20 | 0x40) == 0 && flags & 0x8_0000 != 0
+        /// keyboard onto this Mac, issue #39) often carries only the device-independent bit (kCGEventFlagMaskAlternate):
+        /// with neither side's bit set, that bit is the press.
+        public static func isDown(_ code: Int, _ flags: UInt64) -> Bool {
+            let b = bits(code)
+            return flags & b.own != 0 || flags & b.other == 0 && flags & b.any != 0
         }
-        /// Other modifiers that make a press of `code` "not alone": ⌘ ⌃ ⇧, the other ⌥ and Fn (for an ⌥) / any ⌥
-        /// (for Fn).
+        /// Other modifiers that make a press of `code` "not alone": every other one, the same one's other side included.
         static func otherMods(_ code: Int) -> UInt64 {
-            let common: UInt64 = 0x10_0000 | 0x4_0000 | 0x2_0000      // ⌘ ⌃ ⇧ (device-independent bits)
-            switch code {
-            case 61: return common | 0x20 | 0x80_0000
-            case 58: return common | 0x40 | 0x80_0000
-            default: return common | 0x8_0000
-            }
+            let b = bits(code)
+            return (0x10_0000 | 0x4_0000 | 0x2_0000 | 0x8_0000 | 0x80_0000) & ~b.any | b.other
         }
     }
     /// auto (the default): a tap is hands-free, a hold is push-to-talk; tap: tap / tap; hold: push-to-talk only
@@ -112,6 +164,8 @@ public struct DictationTrigger {
     public enum Event: Equatable {
         /// a modifier changed (CGEvent flagsChanged): its keyCode and the flags after the change
         case flags(keyCode: Int, flags: UInt64, time: Double)
+        /// the dictation key went down or up, when it is a combination (a Carbon hot key)
+        case press(down: Bool, time: Double)
         case keyDown(keyCode: Int, time: Double)
         case mouseDown(time: Double)
         /// a click on Blurt's own island (the app checks where a mouse-down landed): never cancels push-to-talk
@@ -130,7 +184,6 @@ public struct DictationTrigger {
     public var shiftTapMax = 1.0
     /// kVK_RightCommand, kVK_Command
     public static let commandCodes: Set<Int> = [54, 55]
-    static let commandMask: UInt64 = 0x10_0000
 
     /// How a modifier alone while dictating asks for its toggle (structured / translate): a double tap (the default)
     /// or a single tap (record.dictation.modifier_tap; per-key override modifier_tap_shift / modifier_tap_command).
@@ -154,7 +207,8 @@ public struct DictationTrigger {
     public var modifierTapShift: ModifierTap = .single
     public var modifierTapCommand: ModifierTap = .single
 
-    public var key: Key
+    /// Another key: a press of the old one in progress is forgotten (its release isn't this key's).
+    public var key: Key { didSet { if key != oldValue { state = .idle } } }
     public var mode: Mode
     public var tapMax = 0.4
     public var holdMin = 0.25
@@ -263,6 +317,9 @@ public struct DictationTrigger {
         return false
     }
 
+    /// The key is down alone so far, whatever its release will do: another key now makes it a shortcut.
+    public var undecided: Bool { if case .down(_, true, _) = state { return true }; return false }
+
     /// The dictation ended or was started some other way (a menu, the island, a time limit), or the app couldn't
     /// start the one the trigger asked for. `keepTap`: the tap that asked is still the first of a double tap (a start
     /// refused because a recording has the mic still lets the second tap send — Return needs no mic).
@@ -305,18 +362,22 @@ public struct DictationTrigger {
 
     public mutating func handle(_ e: Event) -> [Output] {
         switch e {
+        case let .flags(code, _, _) where key.ownsModifier(code):
+            return ownModifier(e, code)
+        case let .press(down, t):
+            return down ? keyDown(DictationTrigger.comboCode, alone: true, t) : keyUp(t)
         case let .flags(code, flags, t):
             if DictationTrigger.shiftCodes.contains(code) {
                 return shiftChanged(down: flags & DictationTrigger.shiftMask != 0, t)
             }
-            if DictationTrigger.commandCodes.contains(code), active, state == .holding || state == .idle {
-                return commandChanged(down: flags & DictationTrigger.commandMask != 0, t)
+            if DictationTrigger.commandCodes.contains(code), !key.keyCodes.contains(code), active, state == .holding || state == .idle {
+                return commandChanged(down: Key.isDown(code, flags), t)
             }
             if key.keyCodes.contains(code) {
                 // either-⌥: the other side going down or up while one is held is another key, not this one
                 if case let .down(_, _, held) = state, held != code { return otherInput(t) }
                 if state == .holding, holdingCode != code { return otherInput(t) }
-                return Key.isDown(code, flags) ? keyDown(code, flags, t) : keyUp(t)
+                return Key.isDown(code, flags) ? keyDown(code, alone: flags & Key.otherMods(code) == 0, t) : keyUp(t)
             }
             return otherInput(t)
         case let .keyDown(code, t):
@@ -332,6 +393,8 @@ public struct DictationTrigger {
             if code == DictationTrigger.escape && pending && state == .idle { lastTap = nil; return [.cancel] }
             // the Globe key's own keyDown while it is down (or just coming up) is the same press, not a shortcut
             if key.ownKeyDowns.contains(code) { return [] }
+            // the combination's key held down repeats: the same press
+            if let c = key.combo, c.code == code, state != .idle { return [] }
             return otherInput(t)
         case let .mouseDown(t):
             return otherInput(t)
@@ -344,10 +407,23 @@ public struct DictationTrigger {
         }
     }
 
-    private mutating func keyDown(_ code: Int, _ flags: UInt64, _ t: Double) -> [Output] {
+    /// the press of a combination, in `State.down`
+    private static let comboCode = -1
+
+    /// One of the combination's own modifiers changed: part of its press, so it never spoils one, cancels push-to-talk
+    /// or comes between two taps. While a take listens hands-free, ⇧ and ⌘ between presses are the toggles they always are.
+    private mutating func ownModifier(_ e: Event, _ code: Int) -> [Output] {
+        guard case let .flags(_, flags, t) = e, state == .idle else { return [] }
+        let tap = lastTap, up = startTapUp
+        defer { lastTap = tap; startTapUp = up }
+        if DictationTrigger.shiftCodes.contains(code) { return shiftChanged(down: flags & DictationTrigger.shiftMask != 0, t) }
+        if DictationTrigger.commandCodes.contains(code), active { return commandChanged(down: Key.isDown(code, flags), t) }
+        return otherInput(t)
+    }
+
+    private mutating func keyDown(_ code: Int, alone: Bool, _ t: Double) -> [Output] {
         if state == .holding || state == .waitRelease { return [] }        // a repeat of what we know
         if case let .down(_, _, held) = state, held == code { return [] }   // the same press reported again
-        let alone = flags & Key.otherMods(code) == 0
         state = .down(at: t, clean: alone, code: code)
         heldMissSaid = false
         holdingCode = code
@@ -563,16 +639,17 @@ extension DictationTrigger {
     /// A compact script of events for tests and the app's test hook (`dictation keys …`), one token per event,
     /// times in ms: "ropt-down@0 ropt-up@120", "fn-down@0 tick@500 fn-up@900", "ropt-down@0 key:9@50 ropt-up@90",
     /// "click@40", "island@40" (a click on Blurt's island), "island-translate@40" (on its left half), "esc@500",
-    /// "shift-down@0 shift-up@10". Modifier tokens: ropt, lopt, fn, shift, rshift, cmd, rcmd, ctrl; propt / plopt are
+    /// "shift-down@0 shift-up@10". Modifier tokens: ropt, lopt, fn, shift, rshift, cmd, rcmd, ctrl, rctrl; hot-down / hot-up is the
+    /// combination chosen as the key; propt / plopt are
     /// ⌥ as a remote-control app posts it (no left / right device bit).
     public static func parse(_ script: String, holding: Set<String> = []) -> [Event] {
         var held = holding
         let bits: [String: (code: Int, mask: UInt64)] = [
-            "ropt": (61, 0x80000 | 0x40), "lopt": (58, 0x80000 | 0x20), "fn": (63, 0x80_0000),
+            "rctrl": (62, 0x4_0000 | 0x2000), "ropt": (61, 0x80000 | 0x40), "lopt": (58, 0x80000 | 0x20), "fn": (63, 0x80_0000),
             // ⌥ as a remote-control app posts it: the device-independent bit only, no side
             "propt": (61, 0x80000), "plopt": (58, 0x80000),
-            "shift": (56, 0x2_0000), "rshift": (60, 0x2_0000), "cmd": (55, 0x10_0000), "rcmd": (54, 0x10_0000),
-            "ctrl": (59, 0x4_0000),
+            "shift": (56, 0x2_0000), "rshift": (60, 0x2_0000), "cmd": (55, 0x10_0000 | 0x08), "rcmd": (54, 0x10_0000 | 0x10),
+            "ctrl": (59, 0x4_0000 | 0x01),
         ]
         func flags() -> UInt64 { held.reduce(0) { $0 | (bits[$1]?.mask ?? 0) } }
         var out: [Event] = []
@@ -584,6 +661,7 @@ extension DictationTrigger {
             else if name == "island" { out.append(.islandClick(time: t)) }
             else if name == "island-translate" { out.append(.islandTranslateClick(time: t)) }
             else if name == "esc" { out.append(.keyDown(keyCode: escape, time: t)) }
+            else if name == "hot-down" || name == "hot-up" { out.append(.press(down: name == "hot-down", time: t)) }
             else if name.hasPrefix("key:"), let c = Int(name.dropFirst(4)) { out.append(.keyDown(keyCode: c, time: t)) }
             else {
                 let mp = name.split(separator: "-").map(String.init)

@@ -20,6 +20,9 @@
 //  • a macOS system shortcut (CopySymbolicHotKeys: Spotlight, screenshots, Mission Control…) → .system
 // BLURT_HOTKEY_MODS (tests) replaces the defaults' modifiers, e.g. ctrl+opt+shift+cmd.
 //
+// Dictation's key, when it is a combination or an F-key (`setDictation`), is registered and checked with the actions'
+// (`dictationState`); its cancel key is checked here too and registered by Dictation while a take listens.
+//
 // Besides the configurable actions (→ onFire), the app registers fixed keys of its own (Esc while the pen is on,
 // ↩ / Esc / F in the area picker) through registerRaw / onRaw — ids below 100; actions use 100+.
 import AppKit
@@ -63,7 +66,8 @@ public let hotkeyKeyTable: [(name: String, code: Int, glyph: String)] = {
           ("Left", kVK_LeftArrow, "←"), ("Right", kVK_RightArrow, "→"), ("Up", kVK_UpArrow, "↑"), ("Down", kVK_DownArrow, "↓"),
           ("-", kVK_ANSI_Minus, "-"), ("=", kVK_ANSI_Equal, "="), ("[", kVK_ANSI_LeftBracket, "["), ("]", kVK_ANSI_RightBracket, "]"),
           (";", kVK_ANSI_Semicolon, ";"), ("'", kVK_ANSI_Quote, "'"), (",", kVK_ANSI_Comma, ","), (".", kVK_ANSI_Period, "."),
-          ("/", kVK_ANSI_Slash, "/"), ("\\", kVK_ANSI_Backslash, "\\"), ("`", kVK_ANSI_Grave, "`")]
+          ("/", kVK_ANSI_Slash, "/"), ("\\", kVK_ANSI_Backslash, "\\"), ("`", kVK_ANSI_Grave, "`"),
+          ("Esc", kVK_Escape, "Esc")]       // dictation's cancel key only (the recorder refuses it for the rest)
     return t
 }()
 
@@ -86,10 +90,16 @@ public struct KeyCombo: Hashable {
         self.code = code
     }
 
-    /// Needs ⌃ / ⌥ / ⌘ — shift alone would steal typing — except F-keys.
-    public var isAcceptable: Bool { mods & (cmdKey | optionKey | controlKey) != 0 || isFunctionKey }
+    /// Needs ⌃ / ⌥ / ⌘ — shift alone would steal typing — except F-keys and ⇧Esc.
+    public var isAcceptable: Bool { mods & (cmdKey | optionKey | controlKey) != 0 || isFunctionKey || isEscape && mods != 0 }
 
     var isFunctionKey: Bool { key.hasPrefix("F") && key.count > 1 }
+    public var isEscape: Bool { code == kVK_Escape }
+
+    /// A key press (a CGEvent's or NSEvent's key code and flags) is this combination.
+    public func matches(code c: Int, flags: UInt64) -> Bool {
+        c == code && KeyCombo.carbonMods(NSEvent.ModifierFlags(rawValue: UInt(flags))) == mods
+    }
 
     /// The keys every Mac app (or macOS itself, outside CopySymbolicHotKeys) already gives a meaning to. As a global
     /// hotkey they would take Copy or Quit away from every app — never accepted (the recorder field says why), never
@@ -102,6 +112,7 @@ public struct KeyCombo: Hashable {
     /// F-keys are never reserved. macOS's own configurable shortcuts (⇧⌘3 / 4 / 5, Spotlight…) are .system instead.
     public var reserved: StandardShortcut? {
         guard !isFunctionKey else { return nil }
+        if isEscape { return mods & cmdKey != 0 ? .menu : nil }        // ⌥⌘Esc is Force Quit
         switch mods {
         case cmdKey:
             switch key {
@@ -189,7 +200,7 @@ public struct KeyCombo: Hashable {
         let names: [String: Int] = ["ctrl": controlKey, "control": controlKey, "opt": optionKey, "option": optionKey, "alt": optionKey,
                                     "shift": shiftKey, "cmd": cmdKey, "command": cmdKey, "win": cmdKey, "super": cmdKey, "meta": cmdKey]
         let alias: [String: String] = ["space": "Space", "spacebar": "Space", "tab": "Tab", "return": "Return", "enter": "Return",
-                                       "left": "Left", "right": "Right", "up": "Up", "down": "Down",
+                                       "left": "Left", "right": "Right", "up": "Up", "down": "Down", "esc": "Esc",
                                        "←": "Left", "→": "Right", "↑": "Up", "↓": "Down"]
         var key: String?
         for tok in s.replacingOccurrences(of: " ", with: "").split(separator: "+").map(String.init) where !tok.isEmpty {
@@ -222,6 +233,7 @@ public struct KeyCombo: Hashable {
         case "Space": return (" ", f)
         case "Tab": return ("\t", f)
         case "Return": return ("\r", f)
+        case "Esc": return ("\u{1b}", f)
         default: return (key.lowercased(), f)
         }
     }
@@ -375,6 +387,32 @@ public final class HotkeyCenter {
         var carbonID: UInt32 { 100 + UInt32(Action.allCases.firstIndex(of: self)!) }
     }
 
+    /// Whatever has a combination of its own: an action, or one of dictation's two keys (record.dictation.key /
+    /// cancel_key, set in Settings → Dictation).
+    public enum Slot: Hashable {
+        case action(Action), dictationKey, cancelKey
+
+        public var id: String {
+            switch self {
+            case .action(let a): return a.rawValue
+            case .dictationKey: return "dictation_key"
+            case .cancelKey: return "dictation_cancel"
+            }
+        }
+        public init?(id: String) {
+            let all: [Slot] = [.dictationKey, .cancelKey] + Action.allCases.map { Slot.action($0) }
+            guard let s = all.first(where: { $0.id == id }) else { return nil }
+            self = s
+        }
+        public var title: String {
+            switch self {
+            case .action(let a): return a.title
+            case .dictationKey: return Loc.t("capture.keys.dictation_key", table: "Capture")
+            case .cancelKey: return Loc.t("dictation.settings.cancel_key", table: "Dictation")
+            }
+        }
+    }
+
     public private(set) var map: [Action: KeyCombo] = [:]          // absent = off
     public private(set) var states: [Action: HotkeyResult] = [:]
     public private(set) var invalid: [Action: String] = [:]         // unparseable config entries (fall back to the default)
@@ -388,6 +426,26 @@ public final class HotkeyCenter {
     /// Finish) while nothing is being recorded, so ⌥P / ⌥D / ⌥S stay the front app's (Capability.whileRecording).
     /// They keep their place in the checks (a duplicate of one is still a duplicate) and read as set everywhere.
     public var standby: Set<Action> = []
+
+    /// Dictation's key when it is a combination or an F-key (nil: a modifier alone, or dictation is off), and whether
+    /// it is held here (not while another Blurt has it). Dictation.apply sets them.
+    public private(set) var dictationCombo: KeyCombo?
+    private var dictationHeld = false
+    public private(set) var dictationState: HotkeyResult = .off
+    /// Dictation's cancel key (nil: dictation is off). Held only while a take listens (Dictation); known here for the
+    /// conflict check.
+    public private(set) var cancelCombo: KeyCombo?
+    /// The dictation combination went down or up, and when (seconds since startup, the event's own time)
+    public var onDictationKey: ((_ down: Bool, _ time: Double) -> Void)?
+    static let dictationID: UInt32 = 90
+
+    public func setDictation(key: KeyCombo?, held: Bool, cancel: KeyCombo?) {
+        cancelCombo = cancel
+        guard key != dictationCombo || (key != nil && held != dictationHeld) else { return }
+        dictationCombo = key
+        dictationHeld = held
+        apply()
+    }
 
     public var onFire: ((Action) -> Void)?
     /// The keys of an action were let go (only voice input cares: push-to-talk)
@@ -459,6 +517,18 @@ public final class HotkeyCenter {
         Action.allCases.first { $0 != a && map[$0] == c && !disabled.contains($0) }
     }
 
+    /// The same over every slot, dictation's two keys included.
+    public func owner(of c: KeyCombo, except s: Slot) -> Slot? {
+        HotkeyCenter.owner(of: c, in: map, dictation: dictationCombo, cancel: cancelCombo, except: s, disabled: disabled)
+    }
+
+    public static func owner(of c: KeyCombo, in map: [Action: KeyCombo], dictation: KeyCombo?, cancel: KeyCombo?, except s: Slot,
+                             disabled: Set<Action> = []) -> Slot? {
+        if let a = Action.allCases.first(where: { .action($0) != s && map[$0] == c && !disabled.contains($0) }) { return .action(a) }
+        if s != .dictationKey, dictation == c { return .dictationKey }
+        return s != .cancelKey && cancel == c ? .cancelKey : nil
+    }
+
     /// "Swap": `a` gets `c`, and the action that had it (`owner(of:except:)`) gets `a`'s keys until now — an exchange,
     /// as the word says; when `a` had none, that action is left without. One config write, one apply.
     @discardableResult
@@ -494,6 +564,7 @@ public final class HotkeyCenter {
         defer { NotificationCenter.default.post(name: HotkeyCenter.didChange, object: self) }
         installHandler()
         for a in Action.allCases { unregisterRaw(a.carbonID) }
+        unregisterRaw(HotkeyCenter.dictationID)
         states = [:]
         if suspended { return }
         let others = resident ? otherInstances() : []
@@ -516,8 +587,23 @@ public final class HotkeyCenter {
             if st != noErr { states[a] = .failed(st); continue }
             states[a] = system.contains(s) ? .system : .ok
         }
+        dictationState = holdDictation(others: others, system: system, seen: seen)
         if resident { publish() }
         onChange?()
+    }
+
+    /// Dictation's combination, by the actions' rules. A test build never takes it from the Mac it runs on
+    /// (BLURT_TEST_REAL_HOTKEYS=1 does): its state is worked out, its presses come from the test hook.
+    private func holdDictation(others: [Registration], system: Set<KeyCombo>, seen: [KeyCombo: Action]) -> HotkeyResult {
+        guard let c = dictationCombo, dictationHeld else { return .off }
+        if c.reserved != nil { return .reserved }
+        if let first = seen[c] { return .duplicate(first) }
+        if let o = others.first(where: { $0.keys.contains(c) && $0.test == testBuild }) { return .taken(o.pid) }
+        if !testBuild || ProcessInfo.processInfo.environment["BLURT_TEST_REAL_HOTKEYS"] == "1" {
+            let st = registerRaw(HotkeyCenter.dictationID, code: c.code, mods: c.mods)
+            if st != noErr { return .failed(st) }
+        }
+        return system.contains(c) ? .system : .ok
     }
 
     static let testKeysFree: Bool = {
@@ -563,7 +649,9 @@ public final class HotkeyCenter {
             var id = EventHotKeyID()
             GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
                               MemoryLayout<EventHotKeyID>.size, nil, &id)
-            if GetEventKind(event) == UInt32(kEventHotKeyReleased) { HotkeyCenter.shared.release(id.id) } else { HotkeyCenter.shared.fire(id.id) }
+            let up = GetEventKind(event) == UInt32(kEventHotKeyReleased)
+            if id.id == HotkeyCenter.dictationID { HotkeyCenter.shared.onDictationKey?(!up, GetEventTime(event)) }
+            else if up { HotkeyCenter.shared.release(id.id) } else { HotkeyCenter.shared.fire(id.id) }
             return noErr
         }, 2, &specs, nil, nil)
     }
@@ -610,13 +698,15 @@ public final class HotkeyCenter {
         /// when it started (epoch s; 0 = an entry from a build that didn't say: it counts as the earliest)
         public var started: Double
         public var keys: Set<KeyCombo>
-        /// the dictation key it listens to ("fn", "right_option"…); nil = it doesn't
+        /// the dictation key it listens to ("fn", "right_option", "ctrl+Space"…); nil = it doesn't
         public var dictation: String?
         /// a test build: its key listener is simulated, so it only ever competes with other test builds
         public var test: Bool
 
         public init(pid: pid_t, started: Double, keys: Set<KeyCombo> = [], dictation: String? = nil, test: Bool = false) {
-            self.pid = pid; self.started = started; self.keys = keys; self.dictation = dictation; self.test = test
+            self.pid = pid; self.started = started; self.dictation = dictation; self.test = test
+            // a combination it dictates with is a key it holds, like the rest
+            self.keys = keys.union(dictation.flatMap(KeyCombo.parse).map { [$0] } ?? [])
         }
         public init?(json o: [String: Any]) {
             guard let pid = (o["pid"] as? NSNumber)?.int32Value else { return nil }

@@ -388,6 +388,7 @@ struct OnboardingView: View {
     @ObservedObject var m: OnboardingModel
     @StateObject var perms = Permissions()
     @ObservedObject var guide = PermissionGuide.shared
+    @ObservedObject var keys = HotkeySettings.shared
     @ObservedObject var models = ModelSetup.shared
     @FocusState private var tryFocused: Bool
     /// the API key's sheet (Settings → Models' Add Service, the key first), and the service it connected
@@ -630,6 +631,9 @@ struct OnboardingView: View {
         case .fn: return [Dictation.keyName(.fn)]          // "Fn", as on Home, Shortcuts and the menus
         case .rightOption: return [T("onboarding.cap.right_option")]
         case .eitherOption: return ["⌥"]
+        case .rightCommand: return [T("onboarding.cap.right_command")]
+        case .rightControl: return [T("onboarding.cap.right_control")]
+        case .combo(let c): return Keycaps.keys(c)
         }
     }
 
@@ -761,6 +765,9 @@ struct OnboardingView: View {
         case .fn: return T("onboarding.key.fn")
         case .rightOption: return T("onboarding.key.right_option")
         case .eitherOption: return T("onboarding.key.either_option")
+        case .rightCommand: return T("onboarding.key.right_command")
+        case .rightControl: return T("onboarding.key.right_control")
+        case .combo(let c): return c.label
         }
     }
 
@@ -772,7 +779,7 @@ struct OnboardingView: View {
     /// The pop-up's width: its longest choice and the chevron, no wider (the step's one bordered control stays small).
     static var keyPopupWidth: CGFloat {
         let f = NSFont.systemFont(ofSize: NSFont.systemFontSize)
-        let w = DictationTrigger.Key.allCases.map { (keyLabel($0) as NSString).size(withAttributes: [.font: f]).width }.max() ?? 80
+        let w = (DictationTrigger.Key.modifiers + [Dictation.key]).map { (keyLabel($0) as NSString).size(withAttributes: [.font: f]).width }.max() ?? 80
         return ceil(w) + 2 * DownChevronPopUpCell.inset + 18
     }
 
@@ -783,11 +790,12 @@ struct OnboardingView: View {
             OnbGroup(title: T("onboarding.keyboard")) {
                 // a setting, not a thing: no glyph (Settings: only lists of things carry one)
                 OnbRow(image: nil, title: T("onboarding.dictation_key"), detail: keyGesture, first: true,
-                       note: m.dictationKey == .fn ? AnyView(fnLines) : nil) {
+                       note: keyNote ?? (m.dictationKey == .fn ? AnyView(fnLines) : nil)) {
                     // the same pop-up as the language row and Settings, as wide as its longest choice
-                    ChoicePopup(label: T("onboarding.dictation_key"),
-                                choices: DictationTrigger.Key.allCases.map { ($0, OnboardingView.keyLabel($0)) },
-                                selection: Binding(get: { m.dictationKey }, set: { m.setKey($0) }), width: OnboardingView.keyPopupWidth)
+                    KeyPopup(slot: .dictationKey, label: T("onboarding.dictation_key"),
+                             choices: (DictationTrigger.Key.modifiers + (m.dictationKey.combo == nil ? [] : [m.dictationKey]))
+                                .map { ($0, OnboardingView.keyLabel($0)) },
+                             selection: Binding(get: { m.dictationKey }, set: { m.setKey($0) }), width: OnboardingView.keyPopupWidth)
                 }
             }
 
@@ -805,6 +813,13 @@ struct OnboardingView: View {
     /// the pop-up's edge above while they are all one word ("Allowed").
     var statusSlot: CGFloat {
         OnbStatus.width(permissionKinds.compactMap { OnbPermissionRow.word(kind: $0, state: perms.state($0), guide: guide) })
+    }
+
+    /// The recorder's refusal, a conflict or the swap question, as Settings → Dictation shows them.
+    var keyNote: AnyView? {
+        if let p = keys.swap, p.slot == .dictationKey { return AnyView(SwapLine(m: keys, p: p)) }
+        guard let n = keys.note(.dictationKey), n.line else { return nil }
+        return AnyView(Text(n.text).font(.system(size: 12)).foregroundStyle(Color.brandAttnInk).fixedSize(horizontal: false, vertical: true))
     }
 
     /// With Fn: macOS's own "Press 🌐 key to" — a state of the key, not a permission and not a row of its own (the walk

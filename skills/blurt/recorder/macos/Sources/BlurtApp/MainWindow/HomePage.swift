@@ -319,7 +319,7 @@ final class HomeModel: ObservableObject {
         guard r.on else { return r }
         switch c {
         case .dictation:
-            r.keys = [HomeKey(caps: [Dictation.keyShort.trimmingCharacters(in: .whitespaces)], tip: T("feature.dictation"))]
+            r.keys = [HomeKey(caps: Dictation.key.combo.map(Keycaps.keys) ?? [Dictation.keyShort.trimmingCharacters(in: .whitespaces)], tip: T("feature.dictation"))]
             let dm = DictationModels.shared
             // the menu-bar menu's first row, word for word the same decision (AppDelegate.menuNeedsUpdate)
             switch SpeechSetup.menuRow(enabled: true, deferred: Dictation.shared.deferredTo != nil,
@@ -345,7 +345,7 @@ final class HomeModel: ObservableObject {
                 if Dictation.shared.deferredTo != nil, !HotkeySettings.solo {
                     let key = Dictation.keyShort.trimmingCharacters(in: .whitespaces)
                     let keys = HotkeySettings.shared
-                    r.keys = [HomeKey(caps: [key], tip: T("dictation.status.other_instance_key", Dictation.keyInline), dim: true)]
+                    r.keys = [HomeKey(caps: r.keys.flatMap(\.caps), tip: T("dictation.status.other_instance_key", Dictation.keyInline), dim: true)]
                     r.tone = .trouble
                     r.text = T("home.keys.taken", key)
                     r.tip = T("dictation.status.other_instance_key", Dictation.keyInline)
