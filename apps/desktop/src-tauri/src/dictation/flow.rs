@@ -44,7 +44,7 @@ pub enum RunawayNotice {
 
 impl Runaway {
     /// dictation stops by itself here (seconds; 5 minutes until 2026-12-11)
-    pub const LIMIT: f64 = 1800.0;
+    pub const LIMIT: f64 = 3600.0;
     /// the clock counts down from here
     pub const COUNTDOWN_FROM: f64 = Self::LIMIT - 60.0;
     /// this long without speech: "Still listening"
@@ -687,12 +687,12 @@ mod tests {
         assert_eq!(r.feed(40.0, true, true), None);
         assert_eq!(r.feed(60.0, false, true), Some(RunawayNotice::StillListening));
         // the warning comes once, in the last minute
-        assert_eq!(r.feed(1740.0, true, true), Some(RunawayNotice::EndsSoon));
-        assert_eq!(r.feed(1750.0, true, true), None);
+        assert_eq!(r.feed(Runaway::COUNTDOWN_FROM, true, true), Some(RunawayNotice::EndsSoon));
+        assert_eq!(r.feed(Runaway::COUNTDOWN_FROM + 10.0, true, true), None);
     }
 
     /// DictationTakeFlowTests.testRunaway…: 6 s of speech, then silence — reminded once, then over after 3 minutes without
-    /// any; someone who talks on and off for half an hour is only told about the last minute
+    /// any; someone who talks on and off for an hour is only told about the last minute
     #[test]
     fn a_take_nobody_talks_in_ends() {
         let notices = |limit: f64, speaks: &dyn Fn(f64) -> bool, hands_free: bool| {
@@ -708,17 +708,17 @@ mod tests {
         let mut r = Runaway::new();
         assert_eq!(r.feed(25.0, false, false), None);
         assert_eq!(r.feed(400.0, false, false), None);
-        assert_eq!(r.feed(1741.0, true, false), Some(RunawayNotice::EndsSoon));
+        assert_eq!(r.feed(Runaway::COUNTDOWN_FROM + 1.0, true, false), Some(RunawayNotice::EndsSoon));
     }
 
     #[test]
     fn the_clock_counts_down_the_last_minute() {
         assert_eq!(Runaway::clock(0.0), ("0:00".to_string(), false));
         assert_eq!(Runaway::clock(65.4), ("1:05".to_string(), false));
-        assert_eq!(Runaway::clock(1739.9), ("28:59".to_string(), false));
-        assert_eq!(Runaway::clock(1740.0), ("\u{2212}1:00".to_string(), true));
-        assert_eq!(Runaway::clock(1799.2), ("\u{2212}0:01".to_string(), true));
-        assert_eq!(Runaway::clock(1805.0), ("\u{2212}0:00".to_string(), true));
+        assert_eq!(Runaway::clock(3539.9), ("58:59".to_string(), false));
+        assert_eq!(Runaway::clock(3540.0), ("\u{2212}1:00".to_string(), true));
+        assert_eq!(Runaway::clock(3599.2), ("\u{2212}0:01".to_string(), true));
+        assert_eq!(Runaway::clock(3605.0), ("\u{2212}0:00".to_string(), true));
     }
 
     fn shown(p: &[(&str, i64)]) -> HashMap<String, i64> {

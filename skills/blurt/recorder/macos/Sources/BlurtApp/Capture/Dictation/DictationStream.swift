@@ -271,7 +271,7 @@ final class DictationStream {
     var onLive: ((_ committed: String, _ pending: String) -> Void)?
 
     private var segmenter = DictationSegmenter(sampleRate: NoteVoice.rate)
-    private var audio: [Float] = []             // main thread
+    private var audio = TakeAudio(sampleRate: NoteVoice.rate)       // main thread
     private var pieceStart = 0
     private var pieceHard = false
     private var pieces: [Piece] = []           // appended on main, read on the queues after their block was queued
@@ -344,7 +344,7 @@ final class DictationStream {
     func append(_ x: [Float]) {
         guard !cancelled else { return }
         if audio.isEmpty { firstAudio = CACurrentMediaTime() }
-        audio += x
+        audio.append(x)
         if let cs = cloudStream {
             cs.append(x)
             // the field's text didn't come: the request goes without it rather than wait longer
@@ -364,6 +364,10 @@ final class DictationStream {
             }
         }
         interimIfDue()
+        // a take that is asked for whole at key-up keeps all of it
+        if !opt.wholeAtKeyUp {
+            audio.forget(before: min(windowStart, pieceStart, lock.locked { units.first { !$0.asrDone }?.start } ?? .max))
+        }
     }
 
     var segments: Int { lock.lock(); defer { lock.unlock() }; return pieces.count }
@@ -484,7 +488,7 @@ final class DictationStream {
     private func startStandby() {
         standbyAsked = true
         guard let from = lock.locked({ units.first { !$0.asrDone }?.start }), from < audio.count else { return }
-        let samples = Array(audio[from...])
+        let samples = audio.part(from, audio.count)
         let url = dir.appendingPathComponent("\(id)-standby.wav")
         secondQ.async {
             DictationStream.writeWav(samples, to: url)
@@ -524,7 +528,7 @@ final class DictationStream {
         emit(["event": "dictation_piece", "id": id, "index": p.index, "start": Double(start) / NoteVoice.rate,
               "end": Double(end) / NoteVoice.rate, "hard": hard, "covered": covered])
         guard !covered else { return }
-        let samples = Array(audio[max(0, start)..<min(end, audio.count)])
+        let samples = audio.part(start, end)
         // only my voice: the second transcript waits for the piece's verdict (transcribe), so it never hears what is dropped
         if opt.second, !opt.rehear, !opt.wholeAtKeyUp, !opt.voiceGate { hearSecond(p, samples) }
         asrQ.async { self.transcribe(p, samples) }      // the queues keep the stream alive until its work is done
@@ -545,7 +549,7 @@ final class DictationStream {
         guard let w else { return }
         // one piece that was heard already: the same audio, nothing to hear again
         let again = members.count > 1 || members.contains(where: \.covered)
-        let audioW = Array(audio[max(0, w.start)..<min(end, audio.count)])
+        let audioW = audio.part(w.start, end)
         let samples = again ? audioW : []
         if opt.second, !opt.voiceGate { hearSecond(w, audioW) }
         let tail = members.filter(\.covered).compactMap { interims[$0.index]?.text }.joined()
@@ -941,7 +945,7 @@ final class DictationStream {
         let index = lock.locked { pieces.count }
         guard let t = live.next(now: CACurrentMediaTime(), piece: index, pieceStart: pieceStart, audioEnd: audio.count,
                                 hasSpeech: segmenter.pieceHasSpeech) else { return logLiveOff() }
-        let samples = Array(audio[t.start..<t.end])
+        let samples = audio.part(t.start, t.end)
         let issued = CACurrentMediaTime()
         // the text so far as context, as a final piece gets it (names spelled the same way)
         let (done, gaps, hint, app, field) = lock.locked {
@@ -1088,7 +1092,7 @@ final class DictationStream {
     /// its pauses: transcribe.py DashScope.max_chunk), with the words and the field's text, while macOS's recogniser
     /// finishes the last piece. The take's deadline counts it (`hearingWhole`).
     private func askCloud() {
-        let samples = audio
+        let samples = audio.held
         let url = dir.appendingPathComponent("\(id)-take.wav")
         let ctx = lock.locked { context }
         lock.locked { hearingWhole = true; cloudAsked = CACurrentMediaTime() }

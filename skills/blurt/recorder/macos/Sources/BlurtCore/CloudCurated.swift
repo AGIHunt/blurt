@@ -234,7 +234,22 @@ public enum CloudCustom {
     public static func validAddress(_ s: String) -> Bool {
         guard let u = URL(string: s.trimmingCharacters(in: .whitespaces)), let host = u.host, !host.isEmpty else { return false }
         if u.scheme == "https" { return true }
-        return u.scheme == "http" && ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host)
+        return u.scheme == "http" && onThisMac(s)
+    }
+
+    /// A server on this Mac (Ollama, LM Studio, llama.cpp): the text stays here, and it asks for no key.
+    public static func onThisMac(_ baseURL: String) -> Bool {
+        guard let host = URL(string: baseURL.trimmingCharacters(in: .whitespaces))?.host else { return false }
+        return ["localhost", "127.0.0.1", "::1", "[::1]"].contains(host)
+    }
+
+    /// What such a server is sent, and what is kept, when no key was typed (a service without one counts as not set up).
+    public static let noKey = "none"
+
+    /// The key as typed; `noKey` when there is none and the server is on this Mac.
+    public static func key(typed: String, baseURL: String) -> String {
+        let k = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        return k.isEmpty && onThisMac(baseURL) ? noKey : k
     }
 
     /// What keeps Save from even testing: the address, the model id, the key (none typed and none saved, or one no key

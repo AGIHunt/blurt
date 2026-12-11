@@ -8,6 +8,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
+pub use super::recording::{write_wav, TakeAudio, WavFile};
+
 pub const SR: u32 = 16_000;
 pub const FRAME: usize = 320;
 
@@ -225,27 +227,4 @@ pub fn level(frame: &[f32]) -> f32 {
     let rms = (frame.iter().map(|x| x * x).sum::<f32>() / frame.len() as f32).sqrt();
     let db = 20.0 * rms.max(1e-6).log10();
     ((db + 60.0) / 60.0).clamp(0.0, 1.0)
-}
-
-/// 16-bit mono 16 kHz WAV.
-pub fn write_wav(path: &std::path::Path, samples: &[f32]) -> std::io::Result<()> {
-    use std::io::Write;
-    let n = samples.len() as u32;
-    let mut f = std::io::BufWriter::new(std::fs::File::create(path)?);
-    f.write_all(b"RIFF")?;
-    f.write_all(&(36 + n * 2).to_le_bytes())?;
-    f.write_all(b"WAVEfmt ")?;
-    f.write_all(&16u32.to_le_bytes())?;
-    f.write_all(&1u16.to_le_bytes())?;
-    f.write_all(&1u16.to_le_bytes())?;
-    f.write_all(&SR.to_le_bytes())?;
-    f.write_all(&(SR * 2).to_le_bytes())?;
-    f.write_all(&2u16.to_le_bytes())?;
-    f.write_all(&16u16.to_le_bytes())?;
-    f.write_all(b"data")?;
-    f.write_all(&(n * 2).to_le_bytes())?;
-    for &s in samples {
-        f.write_all(&((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes())?;
-    }
-    f.flush()
 }

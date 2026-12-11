@@ -300,7 +300,9 @@ it on start).
 The same data as MCP tools — server `blurt` (`uv run --script scripts/mcp_server.py`, stdio): `list_projects`,
 `list_sessions`, `search_items`, `get_item` (returns the screenshots as images), `get_transcript`, `update_item`
 (= `items.py patch`, keeps the user's edits), `mark_fixed` (fixing → in progress; fixed / wontfix → to verify),
-`bundle_items` (= `export_local.py bundle`: the hand-off .zip and a paragraph to post with it, §6). The
+`bundle_items` (= `export_local.py bundle`: the hand-off .zip and a paragraph to post with it, §6), `list_words` /
+`add_words` (the user's dictation dictionary; = `dictation_vocab.py add WORD… | --from list.csv`). To move a dictionary
+over from another dictation app: have the user export it, or read the words from that app, then add them in one call. The
 plugin registers it for Claude Code; for Codex / Kimi / OpenCode: `agents.py install <id> --mcp` (`--dry-run` first
 shows what changes). Prefer the tools when they are there; they write through items.py like everything else.
 

@@ -527,7 +527,7 @@ pub fn cloud_custom_connect(
         }
     };
     let id = svc["id"].as_str().unwrap_or("").to_string();
-    let typed = key.trim().to_string();
+    let typed = if existing.is_some() { key.trim().to_string() } else { cloud::typed_key(&key, &cloud::address(&svc).0) };
     let saved = existing.as_ref().and_then(|_| cloud::key(&id));
     let m = model.trim().to_string();
     if let Some(code) = cloud::custom_problem(&cloud::address(&svc).0, &m, &typed, saved.is_some()) {
@@ -702,7 +702,7 @@ pub fn dictation_words() -> Value {
     json!({"terms": super::words::listed(&vocab_doc())})
 }
 
-/// Edit the word list: `op` add (`term` may be "a, b, c") | remove | rename (`to`) | accept | reject | restore |
+/// Edit the word list: `op` add (`term` may be "a, b, c") | remove | remove_list (a word a line) | rename (`to`) | accept | reject | restore |
 /// suggest.
 #[tauri::command]
 pub fn dictation_words_edit(op: String, term: String, to: Option<String>) -> R<Value> {
@@ -711,6 +711,8 @@ pub fn dictation_words_edit(op: String, term: String, to: Option<String>) -> R<V
     let changed = match op.as_str() {
         "add" => words::add(&mut d, &term, &chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false)) > 0,
         "remove" => words::remove(&mut d, &term),
+        // an import's Undo: a word a line
+        "remove_list" => term.lines().fold(false, |c, t| words::remove(&mut d, t) || c),
         "rename" => words::rename(&mut d, &term, to.as_deref().unwrap_or("")),
         "accept" | "restore" => words::set_state(&mut d, &term, "active"),
         "reject" => words::set_state(&mut d, &term, "rejected"),
@@ -722,6 +724,36 @@ pub fn dictation_words_edit(op: String, term: String, to: Option<String>) -> R<V
         save_vocab(&d)?;
     }
     Ok(json!({"changed": changed, "terms": words::listed(&d)}))
+}
+
+/// Words → Import from File…: the Open dialog, then the file's words (a word a line, or a CSV from a spreadsheet or
+/// another dictation app: dictation_vocab.py `read-list`) into the list. None: cancelled. {"read": how many words the
+/// file has (null: it can't be read), "added": the new ones (Undo takes them out: op "remove_list")}.
+#[tauri::command(async)]
+pub fn dictation_words_import(app: AppHandle) -> R<Option<Value>> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(f) = app.dialog().file().add_filter("CSV, TXT", &["csv", "tsv", "txt"]).blocking_pick_file() else { return Ok(None) };
+    let path = f.into_path().map_err(|e| e.to_string())?;
+    let args = ["read-list".to_string(), path.to_string_lossy().into_owned()];
+    let read = app.state::<AppState>().runner().run("dictation_vocab.py", &args, None, Duration::from_secs(30)).unwrap_or(Value::Null);
+    if read["ok"] != json!(true) {
+        return Ok(Some(json!({"read": null, "added": []})));
+    }
+    let words = read["words"].as_array().cloned().unwrap_or_default();
+    let mut d = vocab_doc();
+    let added = super::words::add_list(&mut d, &words, &chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false));
+    if !words.is_empty() {
+        save_vocab(&d)?;
+    }
+    Ok(Some(json!({"read": words.len(), "added": added})))
+}
+
+/// Words → Export…: the user's own words as a CSV, a word a line.
+#[tauri::command(async)]
+pub fn dictation_words_export(app: AppHandle, name: String) -> R<()> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(f) = app.dialog().file().set_file_name(format!("{name}.csv")).add_filter("CSV", &["csv"]).blocking_save_file() else { return Ok(()) };
+    std::fs::write(f.into_path().map_err(|e| e.to_string())?, super::words::csv(&vocab_doc())).map_err(|e| e.to_string())
 }
 
 fn save_vocab(d: &Value) -> R<()> {

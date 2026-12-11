@@ -35,6 +35,7 @@ export function DictationWords({ onToast }: { onToast: (msg: string) => void }) 
   const [showBuiltIn, setShowBuiltIn] = useState(false);
   const [renaming, setRenaming] = useState<{ term: string; text: string } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; right?: boolean } | null>(null);
+  const [listMenu, setListMenu] = useState<{ x: number; y: number; right?: boolean } | null>(null);
   const [undo, setUndo] = useState<Undo | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const fieldRef = useRef<HTMLInputElement>(null);
@@ -122,6 +123,18 @@ export function DictationWords({ onToast }: { onToast: (msg: string) => void }) 
     await reload();
     setSelected(addable[addable.length - 1]);
   };
+  /** Import from File…: a word a line, or a CSV from a spreadsheet or another dictation app; one Undo for all of them. */
+  const importList = async () => {
+    const res = await api.dictationWordsImport().catch((e) => (onToast(String(e)), null));
+    if (!res) return;
+    const { read, added } = res;
+    if (!added.length) return onToast(t(read === null ? 'dictation_words.import_unreadable' : read ? 'dictation_words.import_known' : 'dictation_words.import_none'));
+    setField('');
+    await reload();
+    setSelected(added.length === 1 ? added[0] : null);
+    offerUndo(added.length === 1 ? t('dictation_words.accepted', { w: added[0] }) : t('dictation_words.import_added', { n: added.length }), () => edit('remove_list', added.join('\n')));
+  };
+  const exportList = () => api.dictationWordsExport(t('dictation_words.export_name')).catch((e) => onToast(String(e)));
   const remove = async (ts: VocabTerm[]) => {
     if (!ts.length) return;
     for (const x of ts) await edit('remove', x.term);
@@ -267,12 +280,19 @@ export function DictationWords({ onToast }: { onToast: (msg: string) => void }) 
   const builtInOpen = filtering || showBuiltIn;
 
   const list = (
-    <section className={`dict-list dw-list ${undo ? 'has-undo' : ''} ${menu ? 'menu-open' : ''}`} data-testid="dictation-words">
+    <section className={`dict-list dw-list ${undo ? 'has-undo' : ''} ${menu || listMenu ? 'dw-menu-open' : ''}`} data-testid="dictation-words">
       <div className="dw-field">
         <div className="searchbox">
           <Icon name="search" size={14} />
           <input ref={fieldRef} value={field} placeholder={t('dictation_words.placeholder')} aria-label={t('dictation_words.placeholder')} data-testid="words-field"
             onChange={(e) => setField(e.target.value)}
+            onPaste={(e) => {
+              // a word a line: a one-line field would run the lines together
+              const lines = e.clipboardData.getData('text').split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+              if (lines.length < 2) return;
+              e.preventDefault();
+              setField([field.trim(), ...lines].filter(Boolean).join(', '));
+            }}
             onKeyDown={(e) => {
               if (isImeKey(e)) return;
               if (e.key === 'Enter') {
@@ -333,7 +353,13 @@ export function DictationWords({ onToast }: { onToast: (msg: string) => void }) 
             )}
             {(!filtering || matching(mine).length > 0) && (
               <div className="dw-group">
-                {heading(t('dictation_words.mine'), mine.length, undefined, matching(mine).length)}
+                <div className="dw-headrow">
+                  {heading(t('dictation_words.mine'), mine.length, undefined, matching(mine).length)}
+                  <button className="icon-btn dict-ghost" aria-label={t('dictation_page.more')} aria-haspopup="menu" data-testid="words-more"
+                    onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); setListMenu({ x: r.right, y: r.bottom + 4, right: true }); }}>
+                    <Icon name="more" size={15} />
+                  </button>
+                </div>
                 {mine.length ? chips(matching(mine)) : <p className="dw-empty">{t('dictation_words.mine_empty')}</p>}
               </div>
             )}
@@ -452,6 +478,12 @@ export function DictationWords({ onToast }: { onToast: (msg: string) => void }) 
     <div className="dict-split" data-testid="dictation">
       {list}
       <aside className="detail dict-detail">{detail}</aside>
+      {listMenu && (
+        <Menu at={listMenu} onClose={() => setListMenu(null)}>
+          <MenuItem label={t('dictation_words.import')} onClick={importList} testId="words-import" />
+          <MenuItem label={t('dictation_words.export')} disabled={!mine.length} onClick={exportList} />
+        </Menu>
+      )}
       {menu && current && (
         <Menu at={menu} onClose={() => setMenu(null)}>
           <MenuItem label={t('dictation_words.rename')} keys="F2" onClick={() => beginRename(current)} />

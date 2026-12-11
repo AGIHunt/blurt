@@ -555,7 +555,7 @@
 /* takes in flight (DictationTakes.swift): cancel, the limit, no model, failures, notices, tips */
 "dictation.style.toast.structured.first" = "%@已开启，要点会整理成列表 · 再双击 ⇧ 关闭";
 "dictation.toast.cancelled" = "已取消";
-"dictation.toast.limit" = "已到 30 分钟上限，听写已结束";
+"dictation.toast.limit" = "已到 1 小时上限，听写已结束";
 "dictation.toast.ends_soon" = "还剩 1 分钟";
 "dictation.toast.quiet_end" = "3 分钟未说话，听写已结束";
 "dictation.toast.still_listening" = "听写仍在进行 · 按%1$@ 结束 · 按 %2$@ 取消";
@@ -603,6 +603,13 @@
 "dictation.history.retry" = "重试";
 
 /* the Words tab's keyboard, edits and Undo (MainWindow/DictationWords.swift) */
+"dictation.words.import" = "从文件导入…";
+"dictation.words.export" = "导出…";
+"dictation.words.import.added" = "已加入 %ld 个词";
+"dictation.words.import.known" = "文件中的词均已在词库里";
+"dictation.words.import.none" = "文件中未找到词";
+"dictation.words.import.unreadable" = "无法读取此文件。请选择文本文件或 CSV 文件。";
+"dictation.words.export.name" = "Blurt 词库";
 "dictation.words.removed" = "已移除 %@";
 "dictation.words.accepted" = "已加入 %@";
 "dictation.words.ignored" = "已忽略 %@";

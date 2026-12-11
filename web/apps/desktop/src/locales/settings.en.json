@@ -706,6 +706,7 @@
  "st.models.sheet.done": "Done",
  "st.models.sheet.key": "API key",
  "st.models.sheet.key.get": "Get a key",
+ "st.models.sheet.key.optional": "Optional",
  "st.models.sheet.key.placeholder": "Paste an API key",
  "st.models.sheet.key.stored": "Saved. Paste a new key to replace it.",
  "st.models.sheet.name": "Name",

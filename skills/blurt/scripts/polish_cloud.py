@@ -24,6 +24,7 @@ import json
 import socket
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 PRESETS = {
@@ -222,8 +223,17 @@ THINKING_OFF = {
     "api.openai.com": {"reasoning_effort": "none"},
     "openrouter.ai": {"reasoning": {"enabled": False}},
 }
+# A server of the user's own on this computer: Ollama takes the first (qwen3:8b on one sentence: 0.2 s instead of 3–6 s,
+# 2026-12-11; it leaves the second alone), llama.cpp's server, vLLM and MLX's take the second.
+THINKING_OFF_LOCAL = {"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False}}
+
+
+def on_this_computer(base_url: str) -> bool:
+    return (urllib.parse.urlsplit(base_url).hostname or "") in ("localhost", "127.0.0.1", "::1")
+
+
 NO_TEMPERATURE = ("api.openai.com", "moonshot", "minimax")      # fixed at 1 there (some refuse any other value)
-OPTIONAL = ("temperature", "thinking", "enable_thinking", "reasoning_effort", "reasoning")
+OPTIONAL = ("temperature", "thinking", "enable_thinking", "reasoning_effort", "reasoning", "chat_template_kwargs")
 _bare: set = set()      # (base URL, model) that refused an optional field: sent without them
 _no_json: set = set()   # … that refused JSON mode alone: the prompt asks for JSON anyway, and the rest stays as it was
 
@@ -253,6 +263,8 @@ def request(cfg: dict, msgs: list[dict], max_tokens: int, json_object: bool = Fa
             if host == h or host.endswith("." + h) or (h == "dashscope" and h in host):
                 body.update(extra)
                 break
+        if on_this_computer(base):
+            body.update(THINKING_OFF_LOCAL)
     if json_object and (base, cfg["model"]) not in _no_json:
         body["response_format"] = {"type": "json_object"}
     headers = {"Authorization": "Bearer " + cfg["key"], "Content-Type": "application/json"}

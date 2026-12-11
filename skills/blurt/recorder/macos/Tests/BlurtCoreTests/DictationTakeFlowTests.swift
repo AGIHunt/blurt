@@ -148,17 +148,17 @@ final class DictationTakeFlowTests: XCTestCase {
         var p = DictationRunaway()
         XCTAssertNil(p.feed(elapsed: 60, speaking: false, handsFree: false))
         XCTAssertNil(p.feed(elapsed: 400, speaking: false, handsFree: false))
-        XCTAssertEqual(p.feed(elapsed: 1741, speaking: true, handsFree: false), .endsSoon)
+        XCTAssertEqual(p.feed(elapsed: 3541, speaking: true, handsFree: false), .endsSoon)
     }
 
     func testEarClockCountsDownTheLastMinute() {
         XCTAssertEqual(DictationRunaway.clock(elapsed: 0).text, "0:00")
-        XCTAssertEqual(DictationRunaway.clock(elapsed: 1739.9).text, "28:59")
-        XCTAssertFalse(DictationRunaway.clock(elapsed: 1739.9).countdown)
-        XCTAssertEqual(DictationRunaway.clock(elapsed: 1740).text, "\u{2212}1:00")
-        XCTAssertTrue(DictationRunaway.clock(elapsed: 1740).countdown)
-        XCTAssertEqual(DictationRunaway.clock(elapsed: 1799.2).text, "\u{2212}0:01")
-        XCTAssertEqual(DictationRunaway.clock(elapsed: 1800).text, "\u{2212}0:00")
+        XCTAssertEqual(DictationRunaway.clock(elapsed: 3539.9).text, "58:59")
+        XCTAssertFalse(DictationRunaway.clock(elapsed: 3539.9).countdown)
+        XCTAssertEqual(DictationRunaway.clock(elapsed: 3540).text, "\u{2212}1:00")
+        XCTAssertTrue(DictationRunaway.clock(elapsed: 3540).countdown)
+        XCTAssertEqual(DictationRunaway.clock(elapsed: 3599.2).text, "\u{2212}0:01")
+        XCTAssertEqual(DictationRunaway.clock(elapsed: 3600).text, "\u{2212}0:00")
     }
 
     func testTipsAfterTheFirstTakes() {

@@ -80,7 +80,7 @@
   "dictation.toast.recording_busy": "录屏时听写不可用",
   "dictation.toast.mic": "麦克风不可用",
   "dictation.toast.on.auto": "听写已开启：按一下 {key} 开始说，或按住说",
-  "dictation.toast.limit": "已到 30 分钟上限，听写已结束",
+  "dictation.toast.limit": "已到 1 小时上限，听写已结束",
   "dictation.toast.quiet_end": "3 分钟未说话，听写已结束",
   "dictation.toast.first_download": "正在下载语音模型 · 下载完成后即可听写",
   "dictation.toast.no_model.downloading": "语音模型还在下载",

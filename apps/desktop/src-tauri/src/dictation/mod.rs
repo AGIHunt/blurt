@@ -14,6 +14,7 @@ pub mod learn;
 pub mod machine;
 pub mod paste_policy;
 pub mod prefs;
+pub mod recording;
 pub mod rehear;
 pub mod saved;
 pub mod sections;

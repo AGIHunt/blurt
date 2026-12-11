@@ -192,6 +192,41 @@ public final class DictationVocabulary {
         }
     }
 
+    /// A list's words (the Words tab's Import), in one write: each as `add` does. → the ones that are new here.
+    public func add(_ list: [(term: String, soundsLike: [String])]) -> [String] {
+        var added: [String] = []
+        _ = edit { all in
+            var changed = false
+            for w in list {
+                let t = w.term.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !t.isEmpty else { continue }
+                let sounds = w.soundsLike.filter { $0 != t }
+                if let i = DictationVocabulary.index(all, t) {
+                    let new = sounds.filter { !all[i].soundsLike.contains($0) }
+                    if all[i].state != .active {
+                        all[i].state = .active
+                        all[i].source = .manual
+                        added.append(all[i].term)
+                    } else if new.isEmpty { continue }
+                    all[i].soundsLike += new
+                } else {
+                    all.append(VocabTerm(term: t, soundsLike: sounds, source: .manual))
+                    added.append(t)
+                }
+                changed = true
+            }
+            return changed
+        }
+        return added
+    }
+
+    /// The words as a file other apps and spreadsheets read: a CSV of one column, a word a line.
+    public static func csv(_ terms: [VocabTerm]) -> String {
+        terms.map { t in
+            t.term.contains(where: { ",\"\n".contains($0) }) ? "\"" + t.term.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : t.term
+        }.joined(separator: "\n") + "\n"
+    }
+
     /// Removes a word: a manual one goes; a seeded one is remembered as removed (never seeded again); a learned one as
     /// rejected (never suggested again).
     public func remove(_ term: String) {

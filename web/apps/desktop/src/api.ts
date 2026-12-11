@@ -681,7 +681,10 @@ export const api = {
   /** an app's icon as Windows shows it (a PNG data URL), null when there is none: dictation/commands.rs `app_icon` */
   appIcon: (exe: string) => invoke<string | null>('app_icon', { exe }),
   dictationWords: () => invoke<{ terms: VocabTerm[] }>('dictation_words'),
-  dictationWordsEdit: (op: 'add' | 'remove' | 'rename' | 'accept' | 'reject' | 'restore' | 'suggest', term: string, to?: string) =>
+  /** the Open dialog, then the file's words into the list; null: cancelled */
+  dictationWordsImport: () => invoke<{ /** null: the file can’t be read */ read: number | null; added: string[] } | null>('dictation_words_import'),
+  dictationWordsExport: (name: string) => invoke<void>('dictation_words_export', { name }),
+  dictationWordsEdit: (op: 'add' | 'remove' | 'remove_list' | 'rename' | 'accept' | 'reject' | 'restore' | 'suggest', term: string, to?: string) =>
     invoke<Record<string, unknown>>('dictation_words_edit', { op, term, to: to ?? null }),
   feedbackSend: (ids: string[], context: boolean, preview = false) => invoke<Record<string, any>>('feedback_send', { ids, context, preview }),
   /** Volcengine Speech: App ID + Access Token, tested on a short clip, kept as one Credential Manager item */

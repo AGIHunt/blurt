@@ -456,7 +456,7 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   is ready (a long dictation, a model still loading), it is copied instead and the notch says *Copied — paste with
   ⌘V*; a double tap's Return is then not pressed, and the notch says so in the same line: *Copied, not sent · paste
   with ⌘V*.
-- **A dictation you forgot.** One dictation can be up to 30 minutes long. After 20 seconds without speech the
+- **A dictation you forgot.** One dictation can be up to 1 hour long. After 20 seconds without speech the
   notch says *Still listening · Fn to finish · Esc to cancel*; after 3 minutes without speech a dictation you started with a tap ends
   and types what you said. In the last minute the clock counts down in amber with a quiet *1 minute left*. A tap while
   that line shows doesn't start a new one.
@@ -503,7 +503,9 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   this Mac and the cloud models Blurt measured for that job (DeepSeek V4.1 Flash; Qwen3.6 Flash for screenshots), and
   say where the text goes. Any other model — Kimi, GLM, Gemini, Claude, OpenRouter, your own server — is
   *Advanced → Custom Model…* in the job's menu: the service, its key and the model ID, marked "Not tested by Blurt";
-  *Save* tries it on the job first (a sentence, or a small picture for screenshots) and keeps nothing that fails. A
+  *Save* tries it on the job first (a sentence, or a small picture for screenshots) and keeps nothing that fails.
+  A model running on your own computer works the same way: choose *Custom API (OpenAI-compatible)*, enter its *Base URL*
+  (Ollama `http://localhost:11434/v1`, LM Studio `http://localhost:1234/v1`) and the model ID, and leave the key empty. A
   model you set up before stays as it was; its row suggests the measured one with *Switch*. Blurt checks
   blurt.work for an updated list once a day. A Model Studio key also recognizes speech.
   A coding-plan subscription works here too. A MiniMax Token Plan key (it starts `sk-cp-`) goes in the MiniMax
@@ -603,6 +605,9 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   want. The recommended **speech model** (Qwen3-ASR on Apple silicon) listens for these words directly; with the
   others, polish uses them. The words help with spelling only: they never decide which language a sentence is typed
   in, so 「这个 feature 下周上线」 stays Chinese with English words in it.
+  To bring in a word list from another app, click ⋯ next to *Added* and choose *Import from File…*. Use a text file with
+  one word per line, or a CSV. You can also paste a list into the field, or ask your coding agent to add the words through Blurt’s MCP
+  server. *Export…* saves your words as a CSV.
 - **It learns from your fixes.** For a minute after a dictation, if you correct a word it typed (pool request →
   pull request), Blurt notices — once you're done: it compares what it typed with how the field reads when the
   minute is up, you move on, or you dictate again, never a half-typed word. The second time you make the same fix, or
@@ -1003,7 +1008,7 @@ Gemini CLI 或 Grok。装了 Blurt skill 的 Agent 也能在对话里整理，Wo
 - **慢的时候。** 按下结束 3 秒后文字还没好（模型还在加载），刘海上会提示“还在识别… Esc 取消”（或“还在润色…”）。语音模型停止回应时——哪怕是之前的 Blurt 留下的——下次按键会发现并换一个新的，不会让你一直等。
 - **马上说下一段。** 刚结束就再按一下 Fn（隔半秒以上，免得算成按两下），下一段马上开始听，上一段还在输入也不影响；几段按你说的先后顺序输入。
 - **只输入到原来的地方。** 文字只会输入到你开始说话时所在的 App。等文字好了你已经换到别的 App（说得很长、模型还在加载），就改成拷贝，刘海上提示“已拷贝，⌘V 粘贴”；这时按两下也不会按回车，刘海上会在同一行说明：“已拷贝，没有发送 · ⌘V 粘贴”。
-- **忘了结束的听写。** 一次听写最长 30 分钟。超过 20 秒没说话，刘海上提示“听写仍在进行 · 按 Fn 结束 · 按 Esc 取消”；按一下开始的听写，3 分钟没说话会自动结束，并输入你说的内容。最后一分钟时间变成琥珀色并开始倒数，提示“还剩 1 分钟”。这行提示还在时按的那一下不会开始新的一段。
+- **忘了结束的听写。** 一次听写最长 1 小时。超过 20 秒没说话，刘海上提示“听写仍在进行 · 按 Fn 结束 · 按 Esc 取消”；按一下开始的听写，3 分钟没说话会自动结束，并输入你说的内容。最后一分钟时间变成琥珀色并开始倒数，提示“还剩 1 分钟”。这行提示还在时按的那一下不会开始新的一段。
 - **还没有语音模型。** 按 Fn 不会开始听，刘海下方提示“还没有语音模型（大小）”和**下载**，点它就在上面的下载队列里开始下载，刘海上会说开始了，点“查看”看进度；如果你在设置里选了某个模型而它不在，下载的就是那个。已经在下载时，刘海上显示下载到哪了。听写本身从不自己下载模型。如果某一段还是没能识别，录音会保留，刘海上说明原因并给出**重试**；模型下载好以后，刘海上会再给一次重试。刘海上的提示过去以后，还可以在这几处重试：菜单栏的“**重试上一条听写**”（最近一条没能识别时，它代替“拷贝上一条听写”）、主页“最近”里写着“没能识别”的那一行（指针移上去点“重试”）、听写页里的那一条。从菜单栏或主页重试时，识别出的文字放进剪贴板，不会打进当前的 App。你按 Esc 取消的听写不会出现在菜单栏和主页，只在听写页里。这种情况不会再显示“没听到内容”。听写页也会说明还没有语音模型，给出**下载**和下载进度；模型就绪之前不会说“听写已开启”。
 - **在句子中间听写。** Blurt 会看光标前后的文字，只插入新的部分：光标放在“我知道你就是▮的。”里，说“就是从老家回来的”，得到的是“我知道你就是从老家回来的。”，不会重复“就是”，也不会多一个句号。标点和空格也会顺着句子来。它只修剪自己要输入的文字，从不改动框里已有的内容；读不到输入框文字的地方（比如微信），就照说的输入。光标前是“I think ▮”这样没说完的句子时，接着说的话不会另起一句（首字母不大写，人名除外）。在终端里，说出的命令保持命令的样子（“git status”，不大写、不加句号）；说给 Agent 的请求还是一句话。
 - **按两下 Fn 发送。** 快速按两下，就是在前台 App 里按回车。有两种用法：
@@ -1014,7 +1019,7 @@ Gemini CLI 或 Grok。装了 Blurt skill 的 Agent 也能在对话里整理，Wo
   按两下稍微慢一点（第二下在 0.8 秒内，还没说话）也算发送。文字还在处理时按键，不会丢掉这段话：这时按两下，会等文字填进去再发送——输入框里出现文字就马上回车，之后才还原你的剪贴板。刘海右侧会显示一个对勾和“已发送”；没能按回车时（没有辅助功能权限、在密码框里、文字只是拷贝了），刘海上会说明原因。在聊天 App 里的前几次听写后，会有一行小字提醒“按两下 Fn 发送”。换成其他按键也一样；不会往 Blurt 自己或密码框里按回车；不需要的话在“听写 → 选项”里关掉“双击发送”。
 - **提示音。** 麦克风真正开始收音时小鸡叫一声（可以说了），结束时啄两下；按 Esc 取消是轻轻啄一下。按了没声音，就是没开始。语音备注也一样；录屏时不出声。“听写 → 选项”里开始和结束各有一个开关。
 - **边说边翻译。** 听写时双击 ⌘（左右都行），或点刘海里的小鸡，这段话就翻译后再输入。“听写 → 选项 → 听写翻译语言”：“自动”（默认）是你的语言 ↔ 另一种，列表里会写出这一对（比如“自动：简体中文 ↔ English”；系统是英文、第二语言是日语时是“自动：English ↔ 日本語”）：说你自己的语言就译成另一种，说别的语言就译成你的语言；也可以选 English、简体中文、繁體中文、日本語、한국어、Français、Deutsch、Español、Português、Italiano、Русский，说的已经是这种语言时按原话输入。⌥T 截图翻译有它自己的设置（读和写的方向通常相反）。用哪个模型翻译看“设置 → 模型与 API”的“翻译”一行：加了 DeepSeek 或阿里云百炼的 Key 就用 DeepSeek V4.1 Flash（更好，约 1 秒），没有就用本机润色模型。
-- **云服务。** “设置 → 模型与 API → 云端模型 API”：添加 DeepSeek（推荐，一条听写约 ¥0.001）或阿里云百炼的 API Key，不用选模型。Key 存在钥匙串里；“测试”会显示“正常 · 320 毫秒”或原因。在“各项任务用哪个模型”里，润色、翻译、截图取字各自列出本机和 Blurt 为这件事实测过的云端模型（DeepSeek V4.1 Flash；截图取字用 Qwen3.6 Flash），下面写明文字发给谁。其他模型（Kimi、GLM、Gemini、Claude、OpenRouter、自己的服务）在这件事菜单里的“高级 → 自定义模型…”：服务、Key 和模型 ID，标着“未经测试”；“保存”前先拿这件事试一次（一句话，截图取字是一张带字的小图），没通过就什么都不存。以前设好的模型照旧能用，那一行会推荐实测过的模型，点“切换”就换。Blurt 每天到 blurt.work 查一次有没有更新的列表。百炼的 Key 也能做语音识别。编程套餐的订阅也能用在这里：MiniMax Token Plan 的 Key（以 `sk-cp-` 开头）直接填在 MiniMax 服务里；其他给出兼容 OpenAI 或兼容 Anthropic 的接口地址和 Key 的服务，选“自定义接口（兼容 OpenAI）”或“自定义接口（兼容 Anthropic）”——比如 OpenCode Go：接口地址 `https://opencode.ai/zen/go/v1`（兼容 OpenAI），Key 在 opencode.ai/console 获取。这类套餐是卖给编程 Agent 用的（OpenCode Go 的条款写的是 "designed for OpenCode and other coding agents"），用之前先确认你的套餐允许别的 App 调用。同一个套餐也可以用来让 Blurt 整理：在 OpenCode 或 Claude Code 里用上这个套餐，再在“设置 → Agent”里选它。Windows 和 Linux 上，“设置 → 模型与 API”各项任务的菜单里同样有“高级 → 自定义模型…”，Key 存在 Windows 凭据管理器或系统钥匙圈里。
+- **云服务。** “设置 → 模型与 API → 云端模型 API”：添加 DeepSeek（推荐，一条听写约 ¥0.001）或阿里云百炼的 API Key，不用选模型。Key 存在钥匙串里；“测试”会显示“正常 · 320 毫秒”或原因。在“各项任务用哪个模型”里，润色、翻译、截图取字各自列出本机和 Blurt 为这件事实测过的云端模型（DeepSeek V4.1 Flash；截图取字用 Qwen3.6 Flash），下面写明文字发给谁。其他模型（Kimi、GLM、Gemini、Claude、OpenRouter、自己的服务）在这件事菜单里的“高级 → 自定义模型…”：服务、Key 和模型 ID，标着“未经测试”；“保存”前先拿这件事试一次（一句话，截图取字是一张带字的小图），没通过就什么都不存。在自己电脑上运行的模型也可以这样添加：选“自定义接口（兼容 OpenAI）”，填接口地址（Ollama 是 `http://localhost:11434/v1`，LM Studio 是 `http://localhost:1234/v1`）和模型 ID，API Key 不用填。以前设好的模型照旧能用，那一行会推荐实测过的模型，点“切换”就换。Blurt 每天到 blurt.work 查一次有没有更新的列表。百炼的 Key 也能做语音识别。编程套餐的订阅也能用在这里：MiniMax Token Plan 的 Key（以 `sk-cp-` 开头）直接填在 MiniMax 服务里；其他给出兼容 OpenAI 或兼容 Anthropic 的接口地址和 Key 的服务，选“自定义接口（兼容 OpenAI）”或“自定义接口（兼容 Anthropic）”——比如 OpenCode Go：接口地址 `https://opencode.ai/zen/go/v1`（兼容 OpenAI），Key 在 opencode.ai/console 获取。这类套餐是卖给编程 Agent 用的（OpenCode Go 的条款写的是 "designed for OpenCode and other coding agents"），用之前先确认你的套餐允许别的 App 调用。同一个套餐也可以用来让 Blurt 整理：在 OpenCode 或 Claude Code 里用上这个套餐，再在“设置 → Agent”里选它。Windows 和 Linux 上，“设置 → 模型与 API”各项任务的菜单里同样有“高级 → 自定义模型…”，Key 存在 Windows 凭据管理器或系统钥匙圈里。
 - **通过 Agent 设置。** 如果你在用编程 Agent（Claude Code、Codex、Gemini CLI、Kimi 等），“添加云服务…”旁边的“通过 Agent 设置…”（设置助手的云服务一行也有）会给你一句指令，粘贴给它就行（或者直接让它“设置 Blurt 的模型”）。它会读取本机信息，问你语音和文字能否上传、主要说哪些语言，给出方案，打开各服务获取 API Key 的页面；你登录并创建 Key 后，它把 Key 交给 Blurt、为每项任务选好模型，并试一次听写。登录、实名认证和付款由你完成；Key 会经过 Agent，保存在钥匙串中。它第一次改设置前，Blurt 会先问你“允许”或“不允许”。页面上会逐项列出进度，可随时“停止”。
 - **每个 App 记住你的选择。** 在某个 App 里打开结构化（⇧）或翻译（⌘）后，在这个 App 里一直保持，直到你再切回；隔一小时再用，开始时刘海会提示一句。有自己风格的 App 列在“听写 → 选项 → 各 App 的风格”里，可以在那里更改，选“默认”就恢复；一直翻译的 App 列在“听写翻译语言”下面。
 - **没听到？** 刘海上会写出这次用的是哪个麦克风——“未检测到语音（AirPods）”，或者这个麦克风全程没有声音时（静音了、选错了输入、耳机还在连接）写“AirPods 没有声音”——点“换麦克风…”打开“听写 → 选项”的麦克风。
@@ -1031,7 +1036,7 @@ Gemini CLI 或 Grok。装了 Blurt skill 的 Agent 也能在对话里整理，Wo
   - “听写 → 选项”里的“各 App 的风格”列出你最常听写的 App，每个都可以单独选风格；其余的在“更多 App”里，也可以点“添加 App…”添加。历史里每条听写的“此 App 的风格”是同一个设置。
   - “听写 → 选项”风格下的“按 App 类型”可以按 App 类别（聊天、代码和终端、邮件、笔记和文档、其他 App）选：默认、轻度润色、原话、结构化或自动。如果你在某个 App 里总是同样地切换（三次以上），刘海上会问一次要不要把它设成这个 App 的风格；它从不自己改，学到的风格列在“各 App 的风格”里，选“默认”就恢复。
 - **常用信息**（听写 → 选项）：给常用的内容起个名字，比如邮箱、公司地址。听写时在需要它的地方说出名称（“发到我的工作邮箱”），输入的就是内容；只是谈到它（“我的工作邮箱收不到信”）时，照你说的打。常用信息只保存在本机，不会发给云服务，也不在反馈报告里。
-- **词库**（听写页的“词库”标签；“选项”里显示个数和“管理…”）：你常说的名字和术语，比如“Claude Code”“tmux”、项目名。识别和润色模型会参考这些词，“Claude”不会变成“cloud”，“option”也不会只剩“op”。它们只是提示，不是规则：你说的话不会被列表里的词替换（“视频 codec”还是 codec）。Blurt 内置了一小组你可能常提到的工具名（Claude Code、Codex、Cursor、Typeless、MCP、GitHub、OpenAI、DeepSeek、Qwen 等，收在一行里），再加上你的项目名和项目代号（单独列在“来自你的项目”下）；不想要的可以移除。推荐的**语音模型**（Apple 芯片上用 Qwen3-ASR）在识别时就会照顾这些词；用其他模型时，由润色参考它们。这些词只帮着把名字写对，不会决定一句话用哪种语言打出来：“这个 feature 下周上线”还是中文。
+- **词库**（听写页的“词库”标签；“选项”里显示个数和“管理…”）：你常说的名字和术语，比如“Claude Code”“tmux”、项目名。识别和润色模型会参考这些词，“Claude”不会变成“cloud”，“option”也不会只剩“op”。它们只是提示，不是规则：你说的话不会被列表里的词替换（“视频 codec”还是 codec）。Blurt 内置了一小组你可能常提到的工具名（Claude Code、Codex、Cursor、Typeless、MCP、GitHub、OpenAI、DeepSeek、Qwen 等，收在一行里），再加上你的项目名和项目代号（单独列在“来自你的项目”下）；不想要的可以移除。推荐的**语音模型**（Apple 芯片上用 Qwen3-ASR）在识别时就会照顾这些词；用其他模型时，由润色参考它们。这些词只帮着把名字写对，不会决定一句话用哪种语言打出来：“这个 feature 下周上线”还是中文。要导入其他 App 的词库，点“已添加”旁的 ⋯，选择“从文件导入…”，然后选择每行一个词的文本文件或 CSV。也可以将多个词粘贴到输入框，或让编程 Agent 通过 Blurt 的 MCP 服务器添加。“导出…”会将你的词存储为 CSV。
 - **它会从你的修改中学习。** 听写后一分钟内，如果你改了它打错的词（pool request → pull request），Blurt 会注意到——等你改完再看：一分钟到了、你离开了那里、或者开始下一段听写时，拿输入的文字和输入框里最后的样子比，从不拿改到一半的词。同样的修改第二次出现时，或者只是改大小写、空格（“github”→“GitHub”）时，这个词就会加入词库，刘海上显示“已把‘pull request’加入词库”，可以**撤销**。它记下的是这个词，不是替换规则，也不会把两个词连着逗号记成一个；普通单词的改动（your → you're）属于语法，不会当成新词。拿不准的会作为建议留在“词库”里，由你决定添加还是忽略。
 - **在听写页里改正一条。** 选中它，按 `E` 或 `Return`（或点“改正”），光标就在文字里，可以直接改。`⌘Return` 保存，`Esc` 取消。下面会写出发现了哪些词，并给出**加入词库**（加入后可以**撤销**）；不会自己加进去。`⌘Z` 会把原来的文字放回去，并去掉这次改正建议的词。
 - **光标附近的文字**也有帮助：开始说话时，Blurt 会读取光标前后各约 500 个字和窗口标题，让名字和文档里的写法一致。“保留录音”打开时（默认打开），它随这条听写记录一起保存，供听写实验室和反馈使用，到期一起删除；关掉后只用于这一次听写，不会保存。从不读密码框。这项和自动学习都可以在设置里关掉。

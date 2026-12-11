@@ -81,7 +81,7 @@ enum CloudText {
 
     /// A feature page's line: "DeepSeek V4.1 Flash · cloud", "Gemma 4 E2B · this Mac", "No model yet".
     @MainActor static func uses(_ job: CloudJob) -> String {
-        if let c = CloudStore.cloudModel(job) { return M("models.uses.cloud", c.model) }
+        if let c = CloudStore.cloudModel(job) { return M(CloudStore.onThisMac(job) ? "models.uses.local" : "models.uses.cloud", c.model) }
         return localModel(job).map { M("models.uses.local", $0) } ?? M("models.uses.none")
     }
 
@@ -429,12 +429,18 @@ final class CloudServiceSheetModel: ObservableObject {
                             name: info.custom ? name.trimmingCharacters(in: .whitespaces) : "")
     }
 
+    /// A new service's key as typed — none is needed for a server on this Mac.
+    var typedKey: String {
+        editing == nil ? CloudCustom.key(typed: key, baseURL: service.effectiveBaseURL) : key.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    var keyOptional: Bool { CloudCustom.onThisMac(service.effectiveBaseURL) }
+
     var canSave: Bool {
         if isOther, model.trimmingCharacters(in: .whitespaces).isEmpty || jobs.isEmpty { return false }
         if info.pairCredential {
             return !appID.trimmingCharacters(in: .whitespaces).isEmpty && (stored || !key.trimmingCharacters(in: .whitespaces).isEmpty)
         }
-        return !service.effectiveBaseURL.isEmpty && (stored || !key.trimmingCharacters(in: .whitespaces).isEmpty)
+        return !service.effectiveBaseURL.isEmpty && (stored || !typedKey.isEmpty)
     }
 
     /// Test can run: a model to ask, or (a speech-only service) the clip.
@@ -453,7 +459,7 @@ final class CloudServiceSheetModel: ObservableObject {
     /// The key to use: typed, else saved. nil + the sentence when there is none or it can't be a key. Volcengine
     /// Speech: the App ID with the token typed, else with the saved one, as the pair's one item.
     func keyToUse() async -> (String?, String?) {
-        let typed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typed = typedKey
         if info.pairCredential {
             let id = appID.trimmingCharacters(in: .whitespacesAndNewlines)
             var token = typed
@@ -573,7 +579,7 @@ final class CloudServiceSheetModel: ObservableObject {
     /// Save: the key (when typed) and the service. A new service is tested first and saved when the key works.
     func save(then done: @escaping () -> Void) {
         Task {
-            var typed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+            var typed = typedKey
             if info.pairCredential {
                 // the pair as one item: saved when the token or the App ID changed, tested first like a new service
                 let (k, problem) = await keyToUse()
@@ -763,7 +769,7 @@ struct CloudServiceSheet: View {
         GridRow {
             label(M("models.sheet.key"))
             VStack(alignment: .leading, spacing: 5) {
-                SecureField(m.stored ? M("models.sheet.key.stored") : M("models.sheet.key.placeholder"),
+                SecureField(m.stored ? M("models.sheet.key.stored") : M(m.keyOptional ? "models.sheet.key.optional" : "models.sheet.key.placeholder"),
                             text: Binding(get: { m.key }, set: { m.keyChanged($0) }))
                     .textFieldStyle(.roundedBorder)
                 if let other = m.otherService {
@@ -1082,14 +1088,19 @@ final class CustomModelModel: ObservableObject {
 
     var canSave: Bool {
         let m = model.trimmingCharacters(in: .whitespaces)
-        return check != .running && !m.isEmpty && (existing != nil || !baseURL.isEmpty && !key.trimmingCharacters(in: .whitespaces).isEmpty)
+        return check != .running && !m.isEmpty && (existing != nil || !baseURL.isEmpty && !typedKey.isEmpty)
+    }
+
+    /// A new service's key as typed — none is needed for a server on this Mac.
+    var typedKey: String {
+        existing == nil ? CloudCustom.key(typed: key, baseURL: baseURL) : key.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Save: what can be checked here first (address, model id, key), then the job itself; saved only when it passes.
     func save(then done: @escaping () -> Void) {
         let svc = service
         let m = model.trimmingCharacters(in: .whitespaces)
-        let typed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typed = typedKey
         if let p = CloudCustom.problem(baseURL: svc.effectiveBaseURL, model: m, typedKey: typed, keySaved: existing != nil) {
             switch p {
             case .address: check = .failed(M("models.check.address"))
@@ -1180,7 +1191,7 @@ struct CustomModelSheet: View {
                 GridRow {
                     label(M("models.sheet.key"))
                     VStack(alignment: .leading, spacing: 5) {
-                        SecureField(M("models.sheet.key.placeholder"), text: Binding(get: { m.key }, set: { m.key = $0; m.check = .idle }))
+                        SecureField(M(CloudCustom.onThisMac(m.baseURL) ? "models.sheet.key.optional" : "models.sheet.key.placeholder"), text: Binding(get: { m.key }, set: { m.key = $0; m.check = .idle }))
                             .textFieldStyle(.roundedBorder)
                         if let page = m.preset.endpoint(m.preset.regional ? m.region : nil)?.keyPage, let u = URL(string: page) {
                             TextLinkButton(M("models.sheet.key.get")) { NSWorkspace.shared.open(u) }

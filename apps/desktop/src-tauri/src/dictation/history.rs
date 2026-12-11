@@ -36,6 +36,16 @@ pub fn changed(app: &AppHandle) {
     let _ = app.emit("dictation://changed", json!({}));
 }
 
+/// At launch: a take Blurt crashed or quit on (its recording is there, no entry is) comes back in the history as
+/// "interrupted", with Retry. Only takes from before `launched` (epoch seconds), never the one being said now.
+pub fn recover(app: &AppHandle, launched: i64) {
+    let runner = app.state::<AppState>().runner();
+    let args = ["recover", "--started", &launched.to_string()];
+    if run(&runner, &args, None).is_ok_and(|v| v["recovered"].as_array().is_some_and(|a| !a.is_empty())) {
+        changed(app);
+    }
+}
+
 /// One line appended to history.jsonl (O_APPEND: a line lands whole) — a take written by the engine.
 pub fn append_line(row: &Value) {
     use std::io::Write;

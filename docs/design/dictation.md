@@ -1262,9 +1262,9 @@ BlurtCore's `DictationTakeFlow.swift`, `DictationTakeFlowTests`):
   (`auth`, `quota`, `network`, `bad_response`); an exception of any other kind used to come back as a bare `error`.
 - **The forgotten hands-free take** (`DictationRunaway`): after 20 s without speech (`NoteEndpointer.quietSeconds`)
   "还在听 · 按 Fn 结束 · Esc 取消"; after 3 minutes without speech a hands-free take ends by itself and what was said goes
-  in ("3 分钟未说话，听写已结束": nothing limited a forgotten take but the limit, which is 30 minutes since 2026-12-11 — it
+  in ("3 分钟未说话，听写已结束": nothing limited a forgotten take but the limit, which is an hour since 2026-12-11 — it
   was 5, and 17 of the founder's takes ran into it); in the last minute the ear counts down (`Dictation.earClock`,
-  "−0:29"); at 30:00 "已到 30 分钟上限，听写已结束" and the text goes in (into the app in front then, §Insert); the next tap within 4 s — as long as
+  "−0:29"); at 1:00:00 "已到 1 小时上限，听写已结束" and the text goes in (into the app in front then, §Insert); the next tap within 4 s — as long as
   that line shows (`DictationTrigger.limitGrace`, `endedByItself`) — is taken as the stop that came late, not a new
   take (v0.9 dogfood: a tap 2–4 s later started one under the line). The last minute shows the clock in the island's
   attention colour with one quiet "还剩 1 分钟". A new take drops what the island said about the last one: its tip, the
@@ -1911,8 +1911,32 @@ one line, and any app can be set otherwise (*Style by app*).
   lines; `DictationStyle.frayed` keeps such a one out. Paragraphs are not attempted: Gemma 4 E2B split at every sentence, moved
   facts or turned one around when asked to lay a text out, and the same question put to its probabilities at each
   sentence end (no words rewritten) didn't find the breaks the cloud model and the judges agreed on.
+- **It is the model, not the vendor, that decides.** Every service connected for Polish gets the same one request — DeepSeek,
+  Model Studio, Kimi, GLM, Claude, the user's own address; only DeepSeek Flash was measured. "On this Mac" above is the
+  small model Blurt ships with. A bigger one the user runs (Ollama, LM Studio, llama.cpp: *Custom API (OpenAI-compatible)* at
+  `http://localhost:…/v1`) is a service like any other, so it lays text out too: qwen3:8b on an M5 Max split four made-up
+  takes of 40–226 characters as DeepSeek does, in 0.8–2.8 s (first one cold); qwen3.5:4b did three of four, its cold start was
+  too late, and it left one 不对 in. A server on this computer needs no key (`CloudCustom.noKey`), is told not to think
+  (`THINKING_OFF_LOCAL`: 0.2 s instead of 3–6 s for one sentence) and its row says *on your Mac*, not *cloud*. Late or not
+  running: the shipped model, as for any service.
 - One blank line stays between paragraphs (`clean_structured`; it used to squeeze every one, also in Structured).
 - ⇧ goes to Structured and back to Auto.
+
+### An hour (2026-12-11)
+
+A take may last an hour (5 minutes, then 30, before).
+
+- **The recording is on the disk while it is being said**, on every desktop: a crash costs at most its last second. Windows and
+  Linux wrote it at the stop until now; `recording.rs` `WavFile` writes each second from a thread of its own and keeps the
+  header true, so the file is a whole WAV at any moment. At the next launch `dictation.py recover` puts a take with no entry
+  into the history as "interrupted", with Retry (the Mac's `recoverInterrupted`). A voice edit writes none: it is in no history.
+- **Memory holds its last two to four minutes** (`TakeAudio`; an hour as floats is 230 MB), and whatever the recogniser hasn't
+  answered yet. A cloud recogniser that is asked for the whole take at the end keeps all of it.
+- A piece that fails is heard once more on its own (Windows and Linux; the Mac falls back to the CLI): otherwise one failure
+  in a thousand pieces meant the whole hour again.
+- Measured on an M5 Max: the thousand pieces of an hour join in 2 ms (it happens at every piece); an hour heard whole, as Retry
+  does, takes 86 s and 3.1 GB with Qwen3-ASR 1.7B, so the take's own deadline is 10 minutes at most (it was 3). Not measured:
+  a real hour said into a microphone, an hour through a cloud recogniser, any of it on a real Windows or Linux computer.
 
 ### Terminal (2026-12-11)
 
@@ -1999,6 +2023,11 @@ polish.py; `dictation_corrections.py` gone), `tests/test_dictation_stitch.py::te
 - The Words tab shows the user's own words (added, learned) as **你的词**, the projects' names and keys under their
   own heading **来自你的项目** with where they come from (v0.9 dogfood: "Atlas Web, AW, BA" under "Your words" left the
   user wondering whether to delete them), and the built-in ones folded; the filter shows from 20 of the first two.
+- **Import and Export** (2026-12-11; the ⋯ beside the user's own words). Typeless and Wispr Flow both take a CSV, and neither
+  documents an export, so nothing reads their apps or their databases: a file is a word a line, or a CSV with one column
+  (words) or two (heard wrong, then right), with or without a header, in UTF-8, UTF-16 or GB18030 (`dictation_vocab.py
+  read-list`, one reader for every desktop). Export is the one-column CSV both of them read. Pasting a list into the field
+  works too. An agent can do the moving: MCP `list_words` / `add_words`.
 - The seed, once per launch and when the Words tab or Settings → Dictation opens, adds what's missing: each project's
   name and key (`project`; 2–40 characters, at most three words) and, as `default`, a short list of the products this
   app's users dictate about (`DictationVocabulary.builtIn`, 18): Claude Code, Claude, Codex, Cursor, Typeless, MCP,

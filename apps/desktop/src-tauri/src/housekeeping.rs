@@ -173,6 +173,7 @@ pub fn start(app: &AppHandle) {
         crate::shell_icons::refresh_once(&app.package_info().version.to_string());
         check_contract(&app);
         finish_interrupted_jobs(launched);
+        crate::dictation::history::recover(&app, launched.timestamp());
         ask_carried_over_project(&app);
         shortcuts_that_wont_work(&app);
         delete_old_videos(&app);

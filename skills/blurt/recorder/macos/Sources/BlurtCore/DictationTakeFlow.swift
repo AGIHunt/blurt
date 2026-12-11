@@ -62,8 +62,8 @@ public struct DictationPasteQueue<ID: Hashable> {
 /// the app feeds it the take's time and whether speech is heard; it says when to remind and when to warn.
 public struct DictationRunaway {
     /// dictation stops by itself here (seconds)
-    /// (5 minutes until 2026-12-11: 17 of the founder's takes ran into it)
-    public static let limit = 1800.0
+    /// (5 minutes until 2026-12-11: 17 of the founder's takes ran into it; then an hour)
+    public static let limit = 3600.0
     /// the ear counts down from here
     public static let countdownFrom = limit - 60
     /// this long without speech: "Still listening"

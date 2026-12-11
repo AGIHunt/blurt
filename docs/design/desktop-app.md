@@ -664,6 +664,8 @@ WHERE items_fts MATCH ?1 AND i.status != 'deleted' [AND i.kind IN (…)] ORDER B
 | `get_transcript` | `session: str, start?: float, end?: float` | `[{start, end, text, speaker?}]` |
 | `update_item` | `uid: str, set: object, unset?: [str]` | 和 `items.py patch` 一样（保留 `_user` 改过的字段）：`{ok, written, kept_user}` |
 | `mark_fixed` | `uid: str, state="fixed", commit?, pr?, note?, agent?` | 和 `items.py fix` 一样 |
+| `list_words` | `query?: str` | 词库里在用的词：`{words: [{term, sounds_like, source}]}`（2026-12-11） |
+| `add_words` | `words: [str \| {term, sounds_like}]` | 加进词库，下一句就生效：`{ok, added, existing}`。从别的听写 App 搬词库时由 agent 调用 |
 
 工具描述里要写明：只能用这些工具或 `items.py` 改条目，不能直接写文件。
 

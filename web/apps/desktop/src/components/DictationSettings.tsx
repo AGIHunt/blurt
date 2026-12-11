@@ -27,7 +27,7 @@ import { AppStyles } from './AppStyles';
 import { CancelKeyRow, DictationKeyRow } from './DictationKeys';
 import { SavedInfo } from './SavedInfo';
 import { KeyCaps } from './SettingsView';
-import { addSheetServices, CURATED, detectKey, dictatesOn, editStart, endpointOf, hostOf, isCustom, isRegional, listIn, offersDictation, readsInCloud, RECOGNISER, regionAddress, sheetJobs, SPEECH_PRESETS, systemRegion,
+import { addSheetServices, CURATED, detectKey, dictatesOn, editStart, endpointOf, hostOf, isCustom, isRegional, listIn, offersDictation, onThisComputer, readsInCloud, RECOGNISER, regionAddress, sheetJobs, SPEECH_PRESETS, systemRegion,
   TEXT_PRESETS, textPreset, usesOf, withReading, type Endpoint, type Region, type TextJob, type TextPreset } from '../settings/cloudPresets';
 
 type Save = (patch: Record<string, unknown>) => Promise<void>;
@@ -79,7 +79,8 @@ const routeOf = (sum: CloudSummary | null, job: string): Route | null => sum?.ro
 /** "DeepSeek V4.1 Flash · cloud" / "Not set" for a text job (the Mac's CloudText.uses). */
 function uses(sum: CloudSummary | null, job: 'polish' | 'translate', curated?: Record<string, CuratedOption[]>): string {
   const r = routeOf(sum, job);
-  return r ? S('models.uses.cloud', modelName(sum, curated, job, r)) : S('models.uses.none');
+  const here = onThisComputer(sum?.services.find((x) => x.id === r?.service)?.base_url ?? '');
+  return r ? S(here ? 'models.uses.local' : 'models.uses.cloud', modelName(sum, curated, job, r)) : S('models.uses.none');
 }
 export function useCurated() {
   const [c, setC] = useState<Record<string, CuratedOption[]>>({});
@@ -1035,8 +1036,9 @@ function AddCloudSheet({ curated, others = [], jobs = [], models = {}, onClose, 
     }
     setBusy(false);
   };
+  const noKey = !!tp && isCustom(tp) && onThisComputer(baseUrl); // a server on this computer asks for none
   const ready = tp
-    ? !!key.trim() && !!model.trim() && picked.length > 0 && (!isCustom(tp) || !!baseUrl.trim())
+    ? (!!key.trim() || noKey) && !!model.trim() && picked.length > 0 && (!isCustom(tp) || !!baseUrl.trim())
     : pair ? !!appId.trim() && !!key.trim() : !!key.trim();
   const page = ep?.page ?? info?.page;
   const getKey = page && <TextLink ink onClick={() => api.openUrl(page)}>{S('models.sheet.key.get')}</TextLink>;
@@ -1070,7 +1072,7 @@ function AddCloudSheet({ curated, others = [], jobs = [], models = {}, onClose, 
             <label className="cs-l" htmlFor="cs-key">{S(pair ? 'models.sheet.token' : 'models.sheet.key')}</label>
             <div className="cs-f">
               <input id="cs-key" className="st-field" type="password" autoComplete="off" spellCheck={false} autoFocus={!pair}
-                placeholder={S(pair ? 'models.sheet.token.placeholder' : 'models.sheet.key.placeholder')} value={key}
+                placeholder={S(pair ? 'models.sheet.token.placeholder' : noKey ? 'models.sheet.key.optional' : 'models.sheet.key.placeholder')} value={key}
                 onChange={(e) => keyChanged(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ready && !busy && connect()} />
               {getKey && <span className="cs-get">{getKey}</span>}
             </div>
@@ -1287,7 +1289,8 @@ function CustomModelSheet({ job, sum, curated, onClose, onDone }: {
     const d = existing ? null : detectKey(k);
     if (d && d !== preset.id && fresh.some((p) => p.id === d) && !(isCustom(preset) && baseUrl.trim())) pick(`new:${d}`);
   };
-  const ready = !!model.trim() && (!!existing || (!!key.trim() && (!isCustom(preset) || !!baseUrl.trim())));
+  const noKey = isCustom(preset) && onThisComputer(baseUrl); // a server on this computer asks for none
+  const ready = !!model.trim() && (!!existing || ((!!key.trim() || noKey) && (!isCustom(preset) || !!baseUrl.trim())));
   const save = async () => {
     setBusy(true);
     setMsg(null);
@@ -1322,7 +1325,7 @@ function CustomModelSheet({ job, sum, curated, onClose, onDone }: {
                 <label className="cs-l" htmlFor="cm-key">{S('models.sheet.key')}</label>
                 <div className="cs-f">
                   <input id="cm-key" className="st-field" type="password" autoComplete="off" spellCheck={false} autoFocus
-                    placeholder={S('models.sheet.key.placeholder')} value={key} onChange={(e) => keyChanged(e.target.value)} />
+                    placeholder={S(noKey ? 'models.sheet.key.optional' : 'models.sheet.key.placeholder')} value={key} onChange={(e) => keyChanged(e.target.value)} />
                   {ep?.page && <span className="cs-get"><TextLink ink onClick={() => api.openUrl(ep.page)}>{S('models.sheet.key.get')}</TextLink></span>}
                 </div>
               </>

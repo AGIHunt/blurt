@@ -147,9 +147,9 @@ const ic = (name: IconName, size = 16, cls = '') => iconSvg(name, { size, classN
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const num = (n: number) => i18n.formatNumber(n);
 const clock = (s: number) => i18n.formatDuration(s, 'clock');
-/** dictation's clock: the time so far, then — in the last minute — the time left before the 30-minute limit, with a minus
+/** dictation's clock: the time so far, then — in the last minute — the time left before the one-hour limit, with a minus
  *  ("−0:29") in the attention colour (BlurtCore DictationRunaway.clock; Rust: dictation/flow.rs `Runaway`) */
-const DICT_LIMIT = 1800;
+const DICT_LIMIT = 3600;
 const DICT_COUNTDOWN = DICT_LIMIT - 60;
 function dictClock(): string {
   const e = dictElapsed();

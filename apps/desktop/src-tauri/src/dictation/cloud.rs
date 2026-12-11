@@ -171,6 +171,20 @@ pub fn key_problem(typed_key: &str, key_saved: bool) -> Option<&'static str> {
     None
 }
 
+/// A server on this computer (Ollama, LM Studio, llama.cpp): the text stays here, and it asks for no key.
+pub fn on_this_computer(address: &str) -> bool {
+    valid_address(&address.trim().to_ascii_lowercase().replacen("https://", "http://", 1))
+}
+
+/// The key as typed; NO_KEY when there is none and the server is on this computer (the Mac's CloudCustom.key).
+pub fn typed_key(typed: &str, address: &str) -> String {
+    let k = typed.trim();
+    if k.is_empty() && on_this_computer(address) { NO_KEY.into() } else { k.into() }
+}
+
+/// What a server without keys is sent, and what is kept for it: a service without a key counts as not set up.
+const NO_KEY: &str = "none";
+
 /// An address a key may go to: https, or http only to this computer (a local server).
 pub fn valid_address(s: &str) -> bool {
     let s = s.trim();
@@ -687,6 +701,11 @@ mod tests {
         assert_eq!(p("https://api.minimax.io/v1", "MiniMax-M3", "sk-cp-abc", false), None);
         assert_eq!(p("http://localhost:11434/v1", "qwen3:8b", "", true), None);
         assert_eq!(p("http://api.example.com/v1", "m", "k", false), Some("address"));
+        // a server on this computer asks for no key
+        assert_eq!(super::typed_key(" ", "http://localhost:11434/v1"), "none");
+        assert_eq!(super::typed_key(" sk-1 ", "http://127.0.0.1:1234/v1"), "sk-1");
+        assert_eq!(super::typed_key("", "https://api.moonshot.cn/v1"), "");
+        assert!(!super::on_this_computer("https://localhost.example.com/v1"));
         assert_eq!(p("api.example.com/v1", "m", "k", false), Some("address"));
         assert_eq!(p("https://openrouter.ai/api/v1", "openai/gpt-6-mini", "k", false), None);
         assert_eq!(p("https://x.example/v1", "", "k", false), Some("model_id"));

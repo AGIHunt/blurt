@@ -642,7 +642,7 @@ public final class DictationHistory {
     /// A take's audio (dictation/audio/<id>.wav, and its streamed pieces <id>-pN.wav) is kept only when its entry
     /// says so (record.dictation.keep_audio, the Lab's "keep the next N"). A take that was dropped, cancelled, or cut
     /// short by a quit or a crash left its recording behind with no entry pointing at it: those go once they are
-    /// older than `minAge` (no take still running is that old — dictation stops at 30 minutes). The Lab's own
+    /// older than `minAge` since their last write (a take still running is written every second). The Lab's own
     /// recordings live in dictation/lab/ and are never touched. Returns the files removed.
     @discardableResult
     public func pruneOrphanAudio(keeping entries: [DictationEntry]? = nil, minAge: TimeInterval = 3600, now: Date = Date()) -> [String] {

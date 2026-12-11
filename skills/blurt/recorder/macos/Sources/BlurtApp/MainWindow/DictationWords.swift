@@ -93,6 +93,60 @@ final class DictationWordsModel: ObservableObject {
         emit(["event": "dictation_vocab", "op": "add", "term": ts.count == 1 ? ts[0] : ts.joined(separator: ", "), "terms": ts])
     }
 
+    // MARK: a list from a file, a file from the list
+
+    /// Import from File…: a word a line, or a CSV from a spreadsheet or another dictation app (dictation_vocab.py
+    /// `read-list` reads them for every desktop). One Undo takes all of them out again.
+    func importList() {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [.commaSeparatedText, .tabSeparatedText, .plainText]
+        p.allowsMultipleSelection = false
+        guard p.runModal() == .OK, let u = p.url else { return }
+        importList(from: u)
+    }
+
+    func importList(from u: URL) {
+        Scripts.call("dictation_vocab.py", ["read-list", u.path], timeout: 30) { [weak self] r in
+            guard let self else { return }
+            var words: [(term: String, soundsLike: [String])] = []
+            var read = false
+            if case .success(let o) = r {
+                read = true
+                words = (o["words"] as? [[String: Any]] ?? []).compactMap { w in
+                    (w["term"] as? String).map { ($0, w["sounds_like"] as? [String] ?? []) }
+                }
+            }
+            let before = DictationVocabulary.shared.load()
+            let added = DictationVocabulary.shared.add(words)
+            emit(["event": "dictation_vocab", "op": "import", "read": words.count, "added": added.count])
+            guard !added.isEmpty else {
+                var t = Island.Toast(text: T(!read ? "dictation.words.import.unreadable" : words.isEmpty ? "dictation.words.import.none" : "dictation.words.import.known"), actionTitle: nil, action: nil)
+                t.overOpen = true
+                t.key = "dictation.words"
+                island.toast(t)
+                return
+            }
+            self.newWord = ""
+            self.reload()
+            self.selected = added.count == 1 ? added[0] : nil
+            self.offerUndo(added.count == 1 ? T("dictation.words.accepted", added[0]) : T("dictation.words.import.added", added.count)) { [weak self] in
+                for t in added {
+                    if let b = before.first(where: { $0.term == t }) { DictationVocabulary.shared.restore(b) } else { DictationVocabulary.shared.remove(t) }
+                }
+                self?.reload()
+            }
+        }
+    }
+
+    /// Export…: the user's own words, a word a line.
+    func exportList() {
+        let p = NSSavePanel()
+        p.allowedContentTypes = [.commaSeparatedText]
+        p.nameFieldStringValue = T("dictation.words.export.name") + ".csv"
+        guard p.runModal() == .OK, let u = p.url else { return }
+        do { try DictationVocabulary.csv(mine).write(to: u, atomically: true, encoding: .utf8) } catch { NSApp.presentError(error) }
+    }
+
     /// A change to one word, with Undo: the island's line (its button) and ⌘Z both put the word back as it was.
     private func change(_ t: VocabTerm, op: String, toast key: String, _ apply: () -> Void) {
         let before = DictationVocabulary.shared.load().first { $0.term == t.term } ?? t
@@ -334,7 +388,21 @@ struct DictationWordsList: View {
         let shown = w.matching(w.mine)
         if !w.filtering || !shown.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                WordsHeading(title: T("dictation.words.mine"), count: w.mine.count)
+                HStack(spacing: 6) {
+                    WordsHeading(title: T("dictation.words.mine"), count: w.mine.count)
+                    Spacer(minLength: 8)
+                    Menu {
+                        Button(T("dictation.words.import")) { w.importList() }
+                        Button(T("dictation.words.export")) { w.exportList() }.disabled(w.mine.isEmpty)
+                    } label: {
+                        Image(nsImage: BlurtIcon.more.symbolImage(pointSize: 13)).renderingMode(.template)
+                            .accessibilityLabel(T("dictation.history.more"))
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .foregroundStyle(.secondary)
+                    .help(T("dictation.history.more"))
+                    .accessibilityLabel(T("dictation.history.more"))
+                }
                 if w.mine.isEmpty {
                     Text(T("dictation.words.mine.empty")).font(.system(size: 12)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

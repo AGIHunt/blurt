@@ -285,7 +285,9 @@ struct Take {
     started: Instant,
     wall: chrono::DateTime<chrono::Local>,
     front: Option<Front>,
-    audio: Vec<f32>,
+    audio: mic::TakeAudio,
+    /// the recording on the disk as it is said (a voice edit has none: it is in no history)
+    file: Option<mic::WavFile>,
     seg: DictationSegmenter,
     /// sample ranges of the pieces sent so far, and where the next one starts (a hard cut overlaps)
     pieces: Vec<(usize, usize)>,
@@ -350,6 +352,26 @@ impl Take {
 
     fn wav(&self) -> PathBuf {
         audio_dir().join(format!("{}.wav", self.id))
+    }
+
+    fn add(&mut self, samples: &[f32]) {
+        self.audio.add(samples);
+        if let Some(f) = &self.file {
+            f.append(samples);
+            self.audio.forget();
+        }
+    }
+
+    /// The whole recording on the disk: the file written as it was said, or — when the disk refused part of it, or there
+    /// was none — written now.
+    fn save(&mut self) -> std::io::Result<()> {
+        if let Some(f) = self.file.take() {
+            if f.finish().is_ok_and(|n| n == self.audio.len()) {
+                return Ok(());
+            }
+        }
+        let _ = std::fs::create_dir_all(audio_dir());
+        mic::write_wav(&self.wav(), self.audio.held())
     }
 
     /// Something is still out: a piece (not the covered last one), a window, the whole recording.
@@ -1562,17 +1584,25 @@ impl Engine {
         if edit.is_none() {
             self.remind_remembered(&stem, &name, base, translate);
         }
+        let id = format!("d-{}-{:04x}", wall.format("%Y%m%d-%H%M%S"), (n as u32).wrapping_mul(2654435761) >> 16);
+        let file = edit.is_none().then(|| {
+            let _ = std::fs::create_dir_all(audio_dir());
+            mic::WavFile::create(&audio_dir().join(format!("{id}.wav"))).ok()
+        });
+        let file = file.flatten();
+        if let Some(f) = &file {
+            f.append(&audio);
+        }
+        let mut take_audio = mic::TakeAudio::default();
+        take_audio.add(&audio);
         self.take = Some(Take {
             n,
-            id: format!(
-                "d-{}-{:04x}",
-                wall.format("%Y%m%d-%H%M%S"),
-                (n as u32).wrapping_mul(2654435761) >> 16
-            ),
+            id,
             started: Instant::now(),
             wall,
             front: front.clone(),
-            audio,
+            audio: take_audio,
+            file,
             seg,
             pieces: vec![],
             hard: vec![],
@@ -1712,7 +1742,7 @@ impl Engine {
         if let Some(s) = &t.stream {
             let _ = s.send(StreamMsg::Pcm(f.to_vec()));
         }
-        t.audio.extend_from_slice(f);
+        t.add(f);
         let cuts = t.seg.feed(f);
         t.spoke |= t.seg.piece_has_speech();
         let mut jobs: Vec<(Slot, usize, usize, usize)> = vec![];
@@ -1753,7 +1783,7 @@ impl Engine {
         if pieces {
             self.heard_samples(&rest);
         } else {
-            t.audio.extend_from_slice(&rest);
+            t.add(&rest);
         }
     }
 
@@ -1774,7 +1804,7 @@ impl Engine {
             Slot::Whole => unreachable!(),
         };
         let wav = dir.join(name);
-        let samples = &t.audio[s.min(t.audio.len())..e.min(t.audio.len())];
+        let samples = t.audio.part(s, e);
         if mic::write_wav(&wav, samples).is_ok() {
             let _ = self.asr.send(Job {
                 n,
@@ -1836,8 +1866,7 @@ impl Engine {
             jobs.push((Slot::Piece(np - 1), start, end, np - 1));
         }
         let n = t.n;
-        let _ = std::fs::create_dir_all(audio_dir());
-        let _ = mic::write_wav(&t.wav(), &t.audio);
+        let _ = t.save();
         if whole && !streamed {
             let _ = self.asr.send(Job { n, slot: Slot::Whole, wav: t.wav(), prior: String::new(), before: t.before(), temp: false });
         }
@@ -1875,10 +1904,12 @@ impl Engine {
             // keep_audio is already off under "Don't keep" (retention 0: prefs.rs)
             if !quiet && t.spoke && self.prefs.keep_audio && t.edit.is_none() {
                 t.duration = t.audio.len() as f64 / SR as f64;
-                let _ = std::fs::create_dir_all(audio_dir());
-                if mic::write_wav(&t.wav(), &t.audio).is_ok() {
+                if t.save().is_ok() {
                     failed_history(&t, "cancelled");
                 }
+            }
+            if let Some(f) = t.file.take() {
+                f.discard();
             }
             drop_take(t.n);
             self.close_mic();
@@ -2297,7 +2328,8 @@ impl Engine {
             started: Instant::now(),
             wall: m.wall,
             front: m.front.clone(),
-            audio: vec![],
+            audio: mic::TakeAudio::default(),
+            file: None,
             seg: DictationSegmenter::new(SR as f64),
             pieces: vec![],
             hard: vec![],
@@ -2960,7 +2992,12 @@ fn asr_worker(app: AppHandle, back: Sender<Msg>) -> Sender<Job> {
             let runner = app.state::<AppState>().runner();
             let give_up = move || dropped(n);
             LOOPED_NOW.with(|c| c.set(Some(n)));
-            let r = recognise_with(&runner, &j.wav, &j.prior, Some("dictation"), &j.before, Some(&give_up));
+            let mut r = recognise_with(&runner, &j.wav, &j.prior, Some("dictation"), &j.before, Some(&give_up));
+            // a piece that failed is heard once more (by a new server when the old one hung) before the take gives up on
+            // its pieces: an hour heard whole again takes minutes
+            if j.temp && r.as_ref().err().is_some_and(|c| !AsrFailure::definite(Some(c))) && !dropped(n) {
+                r = recognise_with(&runner, &j.wav, &j.prior, Some("dictation"), &j.before, Some(&give_up));
+            }
             LOOPED_NOW.with(|c| c.set(None));
             if j.temp {
                 let _ = std::fs::remove_file(&j.wav);

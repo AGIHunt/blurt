@@ -1261,6 +1261,8 @@ pub fn run() {
             mic_in_use,
             dictation::commands::dictation_words,
             dictation::commands::dictation_words_edit,
+            dictation::commands::dictation_words_import,
+            dictation::commands::dictation_words_export,
             dictation::commands::dictation_mics,
             dictation::commands::app_icon,
             dictation::commands::cloud_summary,

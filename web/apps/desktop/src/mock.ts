@@ -1114,8 +1114,16 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
       return r({ default: 'Microphone (Realtek(R) Audio)', devices: ['Microphone (Realtek(R) Audio)', 'Headset (Jabra Evolve2 65)'] });
     case 'dictation_words':
       return r({ terms: mockWords.filter((w) => w.state === 'active' || w.state === 'suggested') });
+    case 'dictation_words_import': {
+      const added = ['Kubernetes', 'GRPO', '通义千问'].filter((x) => !mockWords.some((y) => y.term === x && y.state === 'active'));
+      for (const term of added) mockWords.push({ term, state: 'active', source: 'manual', hits: 0, added: new Date().toISOString() });
+      return r({ read: 3, added });
+    }
+    case 'dictation_words_export':
+      return r(null);
     case 'dictation_words_edit': {
       const a = args as { op: string; term: string; to?: string | null };
+      if (a.op === 'remove_list') for (const x of mockWords) if (a.term.split('\n').includes(x.term)) x.state = 'removed';
       const w = mockWords.find((x) => x.term.toLowerCase() === a.term.toLowerCase());
       if (a.op === 'add') {
         for (const t of a.term.split(/[,，、\n]/).map((x) => x.trim()).filter(Boolean)) {
@@ -1199,9 +1207,9 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
     case 'cloud_custom_connect': {
       await new Promise((ok) => setTimeout(ok, 900));
       const own = mockServices.find((x) => x.id === args.service);
-      if (!own && !args.service && String(args.preset).startsWith('custom') && !/^https:\/\//.test(String(args.baseUrl ?? ''))) return r({ ok: false, code: 'address' });
+      if (!own && !args.service && String(args.preset).startsWith('custom') && !/^(https:\/\/|http:\/\/localhost)/.test(String(args.baseUrl ?? ''))) return r({ ok: false, code: 'address' });
       if (!String(args.model).trim()) return r({ ok: false, code: 'model_id' });
-      if (!args.service && String(args.key).trim().length < 8) return r({ ok: false, code: String(args.key).trim() ? 'auth' : 'no_key' });
+      if (!args.service && !/localhost/.test(String(args.baseUrl)) && String(args.key).trim().length < 8) return r({ ok: false, code: String(args.key).trim() ? 'auth' : 'no_key' });
       const jobs: string[] = args.jobs ?? [args.job];
       if (/nope/.test(String(args.model))) return r({ ok: false, code: 'model', ...(args.jobs ? { job: jobs[0] } : {}) });
       if (/text/.test(String(args.model)) && jobs.includes('vision')) return r({ ok: false, code: 'vision', ...(args.jobs ? { job: 'vision' } : {}) });

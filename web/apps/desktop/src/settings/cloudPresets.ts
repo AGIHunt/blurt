@@ -103,6 +103,15 @@ export function hostOf(url: string): string {
   }
 }
 
+/** a server on this computer (Ollama, LM Studio): the text stays here, and it asks for no key (cloud.rs `on_this_computer`) */
+export function onThisComputer(url: string): boolean {
+  try {
+    return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url.trim()).hostname);
+  } catch {
+    return false;
+  }
+}
+
 // ------------------------------------------------------------------ Settings → Models: the services and what uses them
 
 /** the services Blurt measured (Add Cloud Model's first part, DeepSeek first; CloudServiceSheetModel.curated) */

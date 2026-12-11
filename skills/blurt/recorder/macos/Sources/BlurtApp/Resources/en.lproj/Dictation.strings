@@ -555,7 +555,7 @@
 /* takes in flight (DictationTakes.swift): cancel, the limit, no model, failures, notices, tips */
 "dictation.style.toast.structured.first" = "%@ is on: points become a list · double-tap ⇧ to turn off";
 "dictation.toast.cancelled" = "Cancelled";
-"dictation.toast.limit" = "Stopped at the 30-minute limit";
+"dictation.toast.limit" = "Stopped at the 1-hour limit";
 "dictation.toast.ends_soon" = "1 minute left";
 "dictation.toast.quiet_end" = "Stopped after 3 minutes without speech";
 "dictation.toast.still_listening" = "Still listening · %1$@ to finish · %2$@ to cancel";
@@ -603,6 +603,13 @@
 "dictation.history.retry" = "Try Again";
 
 /* the Words tab's keyboard, edits and Undo (MainWindow/DictationWords.swift) */
+"dictation.words.import" = "Import from File…";
+"dictation.words.export" = "Export…";
+"dictation.words.import.added" = "Added %ld words";
+"dictation.words.import.known" = "Everything in this file is already in Words";
+"dictation.words.import.none" = "No words found in this file";
+"dictation.words.import.unreadable" = "Can’t read this file. Try a text or CSV file.";
+"dictation.words.export.name" = "Blurt Words";
 "dictation.words.removed" = "Removed %@";
 "dictation.words.accepted" = "Added %@";
 "dictation.words.ignored" = "Ignored %@";

@@ -42,6 +42,7 @@
 "models.sheet.base_url" = "Base URL";
 "models.sheet.key" = "API key";
 "models.sheet.key.placeholder" = "Paste an API key";
+"models.sheet.key.optional" = "Optional";
 "models.sheet.key.stored" = "Saved. Paste a new key to replace it.";
 "models.sheet.key.get" = "Get a key";
 "models.sheet.note.pair" = "Your App ID and Access Token are stored in Keychain.";

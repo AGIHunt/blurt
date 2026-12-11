@@ -706,6 +706,7 @@
  "st.models.sheet.done": "完成",
  "st.models.sheet.key": "API Key",
  "st.models.sheet.key.get": "获取 Key",
+ "st.models.sheet.key.optional": "可选",
  "st.models.sheet.key.placeholder": "粘贴 API Key",
  "st.models.sheet.key.stored": "已保存。粘贴新 Key 可替换。",
  "st.models.sheet.name": "名称",

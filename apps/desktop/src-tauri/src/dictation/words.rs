@@ -67,6 +67,50 @@ pub fn add(doc: &mut Value, typed: &str, now: &str) -> usize {
     n
 }
 
+/// A list's words (Import: dictation_vocab.py `read-list`), each as `add` does, with what it is heard as. → the new ones.
+pub fn add_list(doc: &mut Value, list: &[Value], now: &str) -> Vec<String> {
+    let mut added = vec![];
+    for w in list {
+        let Some(term) = w["term"].as_str().map(str::trim).filter(|t| !t.is_empty()) else { continue };
+        let terms = terms_mut(doc);
+        let i = match terms.iter().position(|t| same(t["term"].as_str().unwrap_or(""), term)) {
+            Some(i) => {
+                if !matches!(terms[i]["state"].as_str(), None | Some("active")) {
+                    terms[i]["state"] = json!("active");
+                    terms[i]["source"] = json!("manual");
+                    added.push(terms[i]["term"].as_str().unwrap_or(term).to_string());
+                }
+                i
+            }
+            None => {
+                terms.push(json!({"term": term, "sounds_like": [], "source": "manual", "state": "active", "added": now, "hits": 0, "seen": 0}));
+                added.push(term.to_string());
+                terms.len() - 1
+            }
+        };
+        if !terms[i]["sounds_like"].is_array() {
+            terms[i]["sounds_like"] = json!([]);
+        }
+        let have = terms[i]["sounds_like"].as_array_mut().unwrap();
+        for s in w["sounds_like"].as_array().into_iter().flatten() {
+            if s.as_str().is_some_and(|x| x != term) && !have.contains(s) {
+                have.push(s.clone());
+            }
+        }
+    }
+    added
+}
+
+/// The user's own words as a file other apps and spreadsheets read: a CSV of one column, a word a line.
+pub fn csv(doc: &Value) -> String {
+    active(doc)
+        .iter()
+        .filter(|t| matches!(t["source"].as_str(), None | Some("manual" | "learned")))
+        .filter_map(|t| t["term"].as_str())
+        .map(|t| if t.contains([',', '"', '\n']) { format!("\"{}\"\n", t.replace('"', "\"\"")) } else { format!("{t}\n") })
+        .collect()
+}
+
 /// Remove `term`: kept as removed (so it isn't suggested again). → whether it was there.
 pub fn remove(doc: &mut Value, term: &str) -> bool {
     set_state(doc, term, "removed")
@@ -178,6 +222,18 @@ mod tests {
         assert!(rename(&mut d, "blurt", "Blurt")); // its own, re-cased
         assert!(!rename(&mut d, "nope", "x"));
         assert!(!remove(&mut d, "nope"));
+    }
+
+    #[test]
+    fn a_list_goes_in_and_out() {
+        let mut d = json!({"terms": [{"term": "tmux"}, {"term": "豆包", "state": "removed", "source": "learned"}, {"term": "Swift", "source": "default"}]});
+        let list = [json!({"term": "TMUX"}), json!({"term": "豆包", "sounds_like": ["豆宝"]}), json!({"term": "Smith, Lee", "sounds_like": ["smith lee", "Smith, Lee"]}), json!({"term": " "})];
+        assert_eq!(add_list(&mut d, &list, "now"), ["豆包", "Smith, Lee"]);
+        let t = active(&d);
+        assert_eq!(t.len(), 4);
+        assert_eq!((&t[1]["sounds_like"], &t[3]["sounds_like"]), (&json!(["豆宝"]), &json!(["smith lee"])));
+        assert!(add_list(&mut d, &list, "now").is_empty());
+        assert_eq!(csv(&d), "tmux\n豆包\n\"Smith, Lee\"\n");
     }
 
     #[test]

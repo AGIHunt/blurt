@@ -80,7 +80,7 @@
   "dictation.toast.recording_busy": "Dictation is off during screen recording",
   "dictation.toast.mic": "Microphone unavailable",
   "dictation.toast.on.auto": "Dictation is on: tap {key} to talk, or hold it",
-  "dictation.toast.limit": "Stopped at the 30-minute limit",
+  "dictation.toast.limit": "Stopped at the 1-hour limit",
   "dictation.toast.quiet_end": "Stopped after 3 minutes without speech",
   "dictation.toast.first_download": "Downloading the speech model · dictation works once it’s in",
   "dictation.toast.no_model.downloading": "Speech model still downloading",

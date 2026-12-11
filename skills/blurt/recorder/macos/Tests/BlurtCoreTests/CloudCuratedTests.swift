@@ -199,6 +199,11 @@ final class CloudCuratedTests: XCTestCase {
     func testACustomModelIsCheckedBeforeItIsTried() {
         XCTAssertEqual(CloudCustom.problem(baseURL: "http://api.example.com/v1", model: "m", typedKey: "sk-1", keySaved: false), .address)
         XCTAssertNil(CloudCustom.problem(baseURL: "http://127.0.0.1:8080/v1", model: "m", typedKey: "sk-1", keySaved: false), "a server on this Mac")
+        // … and it asks for no key
+        XCTAssertEqual(CloudCustom.key(typed: " ", baseURL: "http://localhost:11434/v1"), CloudCustom.noKey)
+        XCTAssertEqual(CloudCustom.key(typed: " sk-1 ", baseURL: "http://localhost:1234/v1"), "sk-1")
+        XCTAssertEqual(CloudCustom.key(typed: "", baseURL: "https://api.moonshot.cn/v1"), "")
+        XCTAssertFalse(CloudCustom.onThisMac("https://localhost.example.com/v1"))
         XCTAssertEqual(CloudCustom.problem(baseURL: "https://api.moonshot.cn/v1", model: " ", typedKey: "sk-1", keySaved: false), .model)
         XCTAssertEqual(CloudCustom.problem(baseURL: "https://api.moonshot.cn/v1", model: "kimi k3", typedKey: "sk-1", keySaved: false), .model)
         XCTAssertEqual(CloudCustom.problem(baseURL: "https://api.moonshot.cn/v1", model: "kimi-k3", typedKey: "", keySaved: false), .key(.empty))

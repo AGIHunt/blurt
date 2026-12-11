@@ -76,7 +76,8 @@ extension DictationASRFailure {
 /// what is still left, never open-ended.
 public enum DictationTakeDeadline {
     public static let base = 45.0
-    public static let cap = 180.0
+    /// an hour heard whole again (a piece failed, or a cloud recogniser's one request) takes minutes
+    public static let cap = 600.0
     public static func seconds(audioSeconds: Double) -> Double { min(cap, base + 0.5 * max(0, audioSeconds)) }
 }
 
