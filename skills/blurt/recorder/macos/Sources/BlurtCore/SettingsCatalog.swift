@@ -262,6 +262,7 @@ public enum SettingsCatalog {
         sec("cards.snaps", "settings.cards.section.snaps"),
         sec("cards.voice", "settings.general.section.voice"),
         sec("cards.drag", "settings.cards.section.drag"),
+        sec("cards.history_section", "settings.screen_text.section.history"),
 
         // Recording & Projects: the recording itself, what becomes of it, then the projects the items are filed in
         sec("recording.capture", "settings.general.recording"),
@@ -366,15 +367,15 @@ public enum SettingsCatalog {
             whole("general.about"),
 
             // Cards (the strings keep their settings.general.* keys from when these rows were in General)
-            row("cards.collect", "cards.snaps", "settings.general.collect", more: S("settings.general.collect.hint")),
+            row("cards.collect", "cards.snaps", "settings.general.collect", detail: S("settings.general.collect.hint")),
             row("cards.snap_sound", "cards.snaps", "settings.general.snap_sound"),
             row("cards.voice_end_on_pause", "cards.voice", "settings.general.voice_end_on_pause",
-                more: S("settings.general.voice_end_on_pause.hint")),
-            row("cards.card_drag", "cards.drag", "settings.general.card_drag", more: S("settings.general.card_drag.hint")),
-            row("cards.agent_drag", "cards.drag", "settings.general.agent_drag", more: S("settings.general.agent_drag.hint")),
-            row("cards.drag_note_file", "cards.drag", "settings.general.drag_note_file", more: S("settings.general.drag_note_file.hint")),
+                detail: S("settings.general.voice_end_on_pause.hint")),
+            row("cards.card_drag", "cards.drag", "settings.general.card_drag", detail: S("settings.general.card_drag.hint")),
+            row("cards.agent_drag", "cards.drag", "settings.general.agent_drag", detail: S("settings.general.agent_drag.hint")),
+            row("cards.drag_note_file", "cards.drag", "settings.general.drag_note_file", detail: S("settings.general.drag_note_file.hint")),
             // how long History (cards used in other apps) keeps them: record.cards.history_days (BlurtCore TakenCaptures)
-            row("cards.history", "cards.drag", "settings.cards.history", detail: S("settings.cards.history.detail")),
+            row("cards.history", "cards.history_section", "settings.cards.history", detail: S("settings.cards.history.detail")),
 
             // Recording & Items
             row("recording.countdown", "recording.capture", SettingsText("app.menu.countdown", "Main")),
@@ -660,15 +661,15 @@ public enum SettingsCatalog {
     /// The language search looks in besides the UI's.
     public static var otherLanguage: String { Loc.languages.first { $0 != Loc.language } ?? "en" }
 
-    /// Why an entry was found, when its title doesn't say so: the stretch of its description, its keyword or its longer
-    /// explanation that holds the query's other words — always in the UI's language. Found only through the other
-    /// language (an English word typed in the Chinese UI): its own description, in the UI's language, untouched (or
-    /// nothing) — never a line of English inside Chinese. nil when the title holds every word, or when the entry was
+    /// Why an entry was found, when its title doesn't say so: the stretch of its description or its longer explanation
+    /// that holds the query's other words — always in the UI's language. Found by a keyword or through the other
+    /// language (an English word typed in the Chinese UI): its own description, untouched (or nothing) — never the
+    /// keyword, which is on no page ("Saved text and translations  don't keep"), nor a line of English inside Chinese. nil when the title holds every word, or when the entry was
     /// found by its section or its pane (the results show those as headings).
     public static func reason(_ e: SettingsEntry, query: String) -> String? {
         let missing = words(query).filter { !fold(title(e)).contains($0) }
         guard !missing.isEmpty else { return nil }
-        let texts = [detail(e)].compactMap { $0 } + keywordList(e.keywords, nil) + [e.more.flatMap { text($0) }].compactMap { $0 }
+        let texts = [detail(e), e.more.flatMap { text($0) }].compactMap { $0 }
         return excerpt(texts, missing) ?? detail(e)
     }
 

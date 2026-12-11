@@ -622,7 +622,7 @@
 "main.dictation.play.position" = "Playback Position";
 "main.dictation.info.app_style" = "Style in this app";
 "main.dictation.info.model.gone" = "%@ · no longer on this Mac";
-"main.dictation.info.polish.gone" = "A model no longer on this Mac";
+"main.dictation.info.polish.gone" = "Model removed";
 "main.dictation.info.model.choose" = "Choose…";
 "main.dictation.correct.title" = "Correct the text";
 "main.dictation.correct.save.tip" = "Save the correction (⌘↩)";

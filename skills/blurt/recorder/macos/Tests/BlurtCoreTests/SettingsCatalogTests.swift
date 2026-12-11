@@ -91,7 +91,7 @@ final class SettingsCatalogTests: XCTestCase {
         XCTAssertEqual(Set(SettingsCatalog.entries.filter { $0.pane == "general" }.compactMap(\.section)),
                        ["general.features", "general.app", "general.about"])
         // Cards: in the order a card is made and used
-        XCTAssertEqual(SettingsCatalog.sections.filter { $0.pane == "cards" }.map(\.id), ["cards.snaps", "cards.voice", "cards.drag"])
+        XCTAssertEqual(SettingsCatalog.sections.filter { $0.pane == "cards" }.map(\.id), ["cards.snaps", "cards.voice", "cards.drag", "cards.history_section"])
         XCTAssertEqual(SettingsCatalog.sections.filter { $0.pane == "recording" }.map(\.id),
                        ["recording.capture", "recording.items", "projects.list", "projects.capture"])
     }
@@ -455,7 +455,8 @@ final class SettingsCatalogTests: XCTestCase {
         let login = SettingsCatalog.entry("general.login")!
         XCTAssertEqual(SettingsCatalog.reason(login, query: "login"), nil)
         XCTAssertTrue(SettingsCatalog.reason(login, query: "short")?.localizedCaseInsensitiveContains("shortcuts") == true)
-        XCTAssertEqual(SettingsCatalog.reason(login, query: "startup"), "startup")
+        // found by a keyword: its own description, never the keyword
+        XCTAssertEqual(SettingsCatalog.reason(login, query: "startup"), SettingsCatalog.detail(login))
         // the sentence that holds the words, whole from its start, without its parentheses (cut at the row's end only)
         XCTAssertEqual(SettingsCatalog.excerpt(["Blurt tells you when a shortcut clashes with another Blurt action"], ["another"]),
                        "Blurt tells you when a shortcut clashes with another Blurt action")

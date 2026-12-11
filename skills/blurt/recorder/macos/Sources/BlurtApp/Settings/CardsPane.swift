@@ -133,6 +133,9 @@ struct CardsPane: View {
                                 selection: Binding(get: { m.agentPaths }, set: { m.setAgentPaths($0) }))
                 }
                 SettingToggle("cards.drag_note_file", isOn: Binding(get: { m.dragNoteFile }, set: { m.setDragNoteFile($0) }))
+            }
+
+            SettingsGroup("cards.history_section") {
                 SettingRow("cards.history") {
                     ChoicePopup(label: T("settings.cards.history"),
                                 choices: TakenCaptures.choices.map { ($0, CardsModel.historyTitle($0)) },

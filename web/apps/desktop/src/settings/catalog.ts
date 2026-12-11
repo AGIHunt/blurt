@@ -198,13 +198,13 @@ export const ENTRIES: Entry[] = (() => {
     row('general.language', 'general.app', 'settings.general.language'),
     whole('general.about'),
     // Cards (the strings keep their settings.general.* keys from when these rows were in General)
-    row('cards.collect', 'cards.snaps', 'settings.general.collect', { more: 'settings.general.collect.hint' }),
+    row('cards.collect', 'cards.snaps', 'settings.general.collect', { detail: 'settings.general.collect.hint' }),
     row('cards.snap_sound', 'cards.snaps', 'settings.general.snap_sound'),
-    row('cards.voice_end_on_pause', 'cards.voice', 'settings.general.voice_end_on_pause', { more: 'settings.general.voice_end_on_pause.hint' }),
-    row('cards.card_drag', 'cards.drag', 'settings.general.card_drag', { more: 'settings.general.card_drag.hint' }),
+    row('cards.voice_end_on_pause', 'cards.voice', 'settings.general.voice_end_on_pause', { detail: 'settings.general.voice_end_on_pause.hint' }),
+    row('cards.card_drag', 'cards.drag', 'settings.general.card_drag', { detail: 'settings.general.card_drag.hint' }),
     // what an agent app gets (card_drop.rs AGENTS + the user's list): the picture's path and the note, as a terminal
-    row('cards.agent_drag', 'cards.drag', 'settings.general.agent_drag', { more: 'settings.general.agent_drag.hint' }),
-    row('cards.drag_note_file', 'cards.drag', 'settings.general.drag_note_file', { more: 'settings.general.drag_note_file.hint' }),
+    row('cards.agent_drag', 'cards.drag', 'settings.general.agent_drag', { detail: 'settings.general.agent_drag.hint' }),
+    row('cards.drag_note_file', 'cards.drag', 'settings.general.drag_note_file', { detail: 'settings.general.drag_note_file.hint' }),
     // Recording & Items
     row('recording.countdown', 'recording.capture', 'app.menu.countdown'),
     row('recording.system_audio', 'recording.capture', 'settings.general.system_audio'),
@@ -487,7 +487,8 @@ const keywordList = (k: Key, lang: Lang) => (textIn(k, lang) ?? '').split(/[,，
 export function reason(e: Entry, query: string, here: Lang): string | undefined {
   const missing = words(query).filter((w) => !fold(textIn(e.title, here) ?? '').includes(w));
   if (!missing.length) return undefined;
-  const texts = [textIn(e.detail, here), ...keywordList(kwKey(e), here), textIn(e.more, here)].filter((s): s is string => !!s);
+  // (never the keyword it was found by: that is on no page)
+  const texts = [textIn(e.detail, here), textIn(e.more, here)].filter((s): s is string => !!s);
   return excerpt(texts, missing) ?? textIn(e.detail, here);
 }
 

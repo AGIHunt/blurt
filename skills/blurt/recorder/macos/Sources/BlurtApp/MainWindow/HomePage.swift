@@ -368,6 +368,7 @@ final class HomeModel: ObservableObject {
             // local one) — said on its key, not as trouble: ⌥C works
             let noModel = ScreenTextCopy.translateCloud == nil && Dictation.shared.polishModel == nil
             r.keys = [key(.text), key(.translateText, unavailable: noModel ? Loc.t("capture.text.translate_needs_model", table: "Capture") : nil)].compactMap { $0 }
+            if noModel, key(.translateText) != nil { r.text = T("home.screen_text.translate_needs_model") }
             conflict([.text, .translateText], into: &r)
         case .recording:
             r.keys = [key(.toggleRecord)].compactMap { $0 }

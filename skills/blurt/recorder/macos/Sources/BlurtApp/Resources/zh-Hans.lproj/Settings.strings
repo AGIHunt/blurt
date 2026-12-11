@@ -70,7 +70,7 @@
 "settings.privacy.deleted_by_default_once" = "视频中已包含声音。";
 "settings.privacy.freed" = "已释放 ";
 "settings.privacy.index_can_be_deleted" = "索引随时可以重建。";
-"settings.privacy.items_appear_spotlight" = "在 Spotlight 中显示事项";
+"settings.privacy.items_appear_spotlight" = "在“聚焦搜索”中显示事项";
 "settings.privacy.keep_raw_live_caption" = "转写后保留麦克风音频";
 "settings.privacy.local_speech_recognition_only" = "语音识别";
 "settings.privacy.macos_applies_screen_recording" = "重新打开 Blurt 后生效。";
@@ -218,7 +218,7 @@
 "settings.general.features.footer" = "关闭的功能不占用快捷键，也不会出现在菜单和侧栏中。";
 "settings.cards.section.snaps" = "截图";
 "settings.cards.section.drag" = "拖动卡片";
-"settings.cards.history" = "历史";
+"settings.cards.history" = "历史保留";
 "settings.cards.history.detail" = "拖入或粘贴到其他 App 的卡片在卡片页保留多久。";
 "settings.cards.history.days" = "%d 天";
 "settings.cards.history.forever" = "永久";

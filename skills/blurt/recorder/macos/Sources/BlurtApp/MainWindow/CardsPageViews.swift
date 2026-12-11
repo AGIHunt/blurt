@@ -142,7 +142,7 @@ final class CardsBoardView: NSView {
 
     /// "Current  6" · "History  3   Kept for 7 days": the name in the headings' weight, the count and the note quieter.
     static func heading(_ title: String, count: Int, note: String?) -> NSAttributedString {
-        let s = NSMutableAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+        let s = NSMutableAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 15, weight: .semibold),
                                                                       .foregroundColor: NSColor.labelColor])
         s.append(NSAttributedString(string: "  " + Loc.number(count),
                                     attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular),

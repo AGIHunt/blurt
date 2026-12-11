@@ -686,7 +686,7 @@ private struct LinkButton: View {
 /// The list column's header, on one line as on every feature's page (FeaturePage): the page's name, then its tabs
 /// History | Words | Options as a segmented control with a neutral selected segment (a view is where you are, not an
 /// action: never a brand fill, system.md §3.3), and on the right the view's own command or count. A narrow column takes
-/// the command's title away first, then room from the tabs and the name. With the Lab on (a developer option) there are
+/// the command's title away first, then room from the tabs; never from the name. With the Lab on (a developer option) there are
 /// four tabs and the Lab's commands: the tabs get a line of their own. Nothing else sits above the list: today's
 /// numbers are on the Today heading, what stops dictation is the banner.
 struct DictationPageHeader: View {
@@ -717,18 +717,17 @@ struct DictationPageHeader: View {
         VStack(alignment: .leading, spacing: 0) {
             Group {
                 if own {
-                    HStack(spacing: 8) { name(PageHeaderMetrics.titleSize); Spacer(minLength: 0) }
+                    HStack(spacing: 8) { name; Spacer(minLength: 0) }
                 } else {
                     ViewThatFits(in: .horizontal) {
                         line(gap: 16, titled: true)
                         line(gap: 16, titled: false)
-                        line(gap: 12, titled: false, tight: true)
-                        line(gap: 10, titled: false, tight: true, name: 17)
+                        line(gap: 8, titled: false, tight: true)
                     }
                 }
             }
             .frame(height: PageHeaderMetrics.row)
-            .padding(.leading, DictationPageHeader.titleInset).padding(.trailing, 10)
+            .padding(.leading, DictationPageHeader.titleInset).padding(.trailing, 6)
             .padding(.top, PageHeaderMetrics.top)
             .padding(.bottom, m.tab == .options || own ? PageHeaderMetrics.bottom : DictationPageHeader.gap)
             if own {
@@ -748,17 +747,17 @@ struct DictationPageHeader: View {
         }
     }
 
-    private func line(gap: CGFloat, titled: Bool, tight: Bool = false, name size: CGFloat = PageHeaderMetrics.titleSize) -> some View {
+    private func line(gap: CGFloat, titled: Bool, tight: Bool = false) -> some View {
         HStack(spacing: gap) {
-            name(size)
+            name
             segments(tight: tight)
             Spacer(minLength: 0)
             trailing(titled: titled)
         }
     }
 
-    private func name(_ size: CGFloat) -> some View {
-        Text(T("dictation.history.sidebar")).font(.system(size: size, weight: .semibold)).lineLimit(1).fixedSize()
+    private var name: some View {
+        Text(T("dictation.history.sidebar")).font(.system(size: PageHeaderMetrics.titleSize, weight: .semibold)).lineLimit(1).fixedSize()
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -796,7 +795,7 @@ struct NeutralSegments<V: Hashable>: View {
     let items: [(value: V, title: String)]
     @Binding var selection: V
     var small = false
-    /// as narrow as the words allow: a header in a narrow column
+    /// as narrow as the words allow, each segment its own: a header in a narrow column
     var tight = false
     var label: String
     /// a segment that can't be picked now (the detail's views while a correction is being edited)
@@ -805,12 +804,13 @@ struct NeutralSegments<V: Hashable>: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var width: CGFloat {
+    private func width(_ title: String) -> CGFloat {
         let font = NSFont.systemFont(ofSize: small ? 11 : 13, weight: .medium)
+        if tight { return ceil((title as NSString).size(withAttributes: [.font: font]).width + 11) }
         let widest = items.map { ($0.title as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
         // four of them (Dictation with the Lab on) still fit the list's narrowest column, with the command beside them
-        let tight = small || tight || items.count > 3
-        return ceil(max(widest + (self.tight ? 12 : tight ? 18 : 24), tight ? 48 : 68))
+        let tight = small || items.count > 3
+        return ceil(max(widest + (tight ? 18 : 24), tight ? 56 : 68))
     }
 
     var body: some View {
@@ -821,7 +821,7 @@ struct NeutralSegments<V: Hashable>: View {
                 Button { selection = i.value } label: {
                     Text(i.title).font(.system(size: small ? 11 : 13, weight: on ? .medium : .regular)).lineLimit(1)
                         .foregroundStyle(on || hovered == i.value ? .primary : .secondary)
-                        .frame(width: width, height: h)
+                        .frame(width: width(i.title), height: h)
                         .background {
                             if on {
                                 RoundedRectangle(cornerRadius: r - 2, style: .continuous)

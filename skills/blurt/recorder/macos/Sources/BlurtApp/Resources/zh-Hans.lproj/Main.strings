@@ -623,7 +623,7 @@
 "main.dictation.play.position" = "播放位置";
 "main.dictation.info.app_style" = "此 App 的风格";
 "main.dictation.info.model.gone" = "%@ · 已从本机删除";
-"main.dictation.info.polish.gone" = "已从本机删除的模型";
+"main.dictation.info.polish.gone" = "模型已删除";
 "main.dictation.info.model.choose" = "选择…";
 "main.dictation.correct.title" = "改正文字";
 "main.dictation.correct.save.tip" = "保存改正（⌘↩）";

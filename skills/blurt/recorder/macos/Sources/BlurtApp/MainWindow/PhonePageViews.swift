@@ -562,7 +562,7 @@ struct QRImage: View {
 /// rows show only while open (Settings' Advanced).
 struct PhoneSection<Content: View, Accessory: View>: View {
     var title: String
-    /// the page's first section, straight under the title: no gap of its own
+    /// the page's first section, level with the first heading of its Options tab
     var first = false
     var disclosure: Binding<Bool>?
     var content: Content
@@ -616,7 +616,7 @@ struct PhoneSection<Content: View, Accessory: View>: View {
                     .clipped()
             }
         }
-        .padding(.top, first ? 0 : SettingsMetrics.groupGap)
+        .padding(.top, first ? 7 : SettingsMetrics.groupGap)
     }
 }
 

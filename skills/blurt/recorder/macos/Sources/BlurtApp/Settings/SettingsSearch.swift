@@ -634,6 +634,6 @@ private struct ResultWash: View {
     var on: Bool
     @Environment(\.controlActiveState) private var active
     var body: some View {
-        Rectangle().fill(on ? (active == .key || SettingsTestKeyLook.on ? Color.brandTint : Color.primary.opacity(0.06)) : Color.clear)
+        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(on ? (active == .key || SettingsTestKeyLook.on ? Color.brandTint : Color.primary.opacity(0.06)) : Color.clear)
     }
 }
