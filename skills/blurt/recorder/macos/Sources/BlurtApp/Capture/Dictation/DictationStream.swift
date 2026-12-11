@@ -175,9 +175,11 @@ final class DictationStream {
     final class Section {
         let units: Range<Int>
         let raw: String
+        /// its last sentence, left for the next part: a window's end is a breath as often as a sentence's, and the
+        /// recogniser writes a full stop at either
+        let rest: String
         var text: String?           // lock
-        let done = DispatchGroup()
-        init(units: Range<Int>, raw: String) { self.units = units; self.raw = raw }
+        init(units: Range<Int>, raw: String, rest: String) { self.units = units; self.raw = raw; self.rest = rest }
     }
     static let sectionSeconds = 150.0
 
@@ -410,7 +412,7 @@ final class DictationStream {
             let done = us.prefix { $0.polished }
             return (pieces, us, windows, unitGaps, pauses, done.map(\.text), done.last?.left ?? "")
         }
-        let head = opt.polishAtKeyUp ? sectionHead() : ("", 0)
+        let head = opt.polishAtKeyUp ? sectionHead() : ("", 0, "")
         guard !us.isEmpty, !us.contains(where: \.asrFailed) else { return nil }
         // the units whose words are in, and macOS's text for the others
         let inUnits = late == nil ? us : Array(us.prefix { u in lock.locked { u.asrDone } })
@@ -422,7 +424,7 @@ final class DictationStream {
         let heard = joined(inUnits.map(\.asrText), gaps)
         let n = max(done.count, head.1)
         let rest = joined(inUnits.dropFirst(n).map(\.raw), Array(gaps.dropFirst(n)), fallback: true)
-        let text = head.1 > 0 ? DictationStream.after(head.0, rest)
+        let text = head.1 > 0 ? DictationStream.after(head.0, DictationStitch.join([head.2, rest]))
             : DictationStitch.join(done + [left.isEmpty ? rest : DictationStitch.windowInput(carry: left, piece: rest)])
         var terms: [String] = []
         for p in us { for t in p.asr?["terms"] as? [String] ?? [] where !terms.contains(t) { terms.append(t) } }
@@ -585,23 +587,22 @@ final class DictationStream {
 
     // MARK: a long take's parts
 
-    /// After a window came in (speech queue): enough said since the last part, and a sentence just ended → that part goes
-    /// to the cloud model now. Only where polish waits for key-up (`polishAtKeyUp`); window by window the text is
+    /// After a window came in (speech queue): enough said since the last part → that part, up to its last sentence but
+    /// one, goes to the cloud model now. Only where polish waits for key-up (`polishAtKeyUp`); window by window the text is
     /// polished as it comes anyway.
     private func sectionIfDue(_ w: Piece) {
         guard opt.polish, opt.polishAtKeyUp, opt.rehear, !w.last, !cancelled else { return }
-        let (us, gaps, from) = lock.locked { (windows, windowGaps(), sections.last?.units.upperBound ?? 0) }
+        let (us, gaps, from, left) = lock.locked { (windows, windowGaps(), sections.last?.units.upperBound ?? 0, sections.last?.rest ?? "") }
         guard from <= w.index, w.index < us.count else { return }
         let mine = Array(us[from...w.index])
         let secs = Double(w.end - mine[0].start) / NoteVoice.rate
-        guard secs >= DictationStream.sectionSeconds, !mine.contains(where: \.asrFailed),
-              !DictationStitch.midSentence(w.raw) || secs >= 1.5 * DictationStream.sectionSeconds else { return }
+        guard secs >= DictationStream.sectionSeconds, !mine.contains(where: \.asrFailed) else { return }
         let g = Array(gaps[from...w.index])
-        let s = Section(units: from..<(w.index + 1), raw: DictationStitch.joinPieces(mine.map(\.raw), pauses: g))
-        s.done.enter()
+        let cut = DictationStitch.commitSplit(DictationStitch.join([left, DictationStitch.joinPieces(mine.map(\.raw), pauses: g)]), atClauses: false)
+        guard !cut.commit.isEmpty else { return }       // one sentence so far: with the next window
+        let s = Section(units: from..<(w.index + 1), raw: cut.commit, rest: cut.carry + cut.end)
         lock.locked { sections.append(s) }
         polishQ.async {
-            defer { s.done.leave() }
             guard !self.cancelled, !self.lock.locked({ self.skipped }) else { return }
             let until = DispatchTime.now() + DictationStream.secondWait
             let second = DictationStitch.joinPieces(mine.map { self.secondOf($0, until: until) ?? "" }, pauses: g)
@@ -630,11 +631,11 @@ final class DictationStream {
                                    layout: style == .auto ? "auto" : nil)
     }
 
-    /// The parts laid out so far, in order, and the first unit after them. `wait`: for one still on its way (polishQ is
-    /// serial: at key-up they are through).
-    private func sectionHead() -> (text: String, next: Int) {
+    /// The parts laid out so far, in order, the first unit after them, and the sentence left for it. (polishQ is serial:
+    /// at key-up they are through.)
+    private func sectionHead() -> (text: String, next: Int, rest: String) {
         lock.locked {
-            (sections.map { $0.text ?? $0.raw }.joined(separator: "\n\n"), sections.last?.units.upperBound ?? 0)
+            (sections.map { $0.text ?? $0.raw }.joined(separator: "\n\n"), sections.last?.units.upperBound ?? 0, sections.last?.rest ?? "")
         }
     }
 
@@ -1176,7 +1177,8 @@ final class DictationStream {
             if let e = s?["cloud_error"] as? String { r.polishCloudError = r.polishCloudError ?? e }
         }
         emit(["event": "dictation_structure", "id": id, "ms": ms, "list": s?["list"] as? Bool ?? false, "light": light,
-              "fell_back": s?["fell_back"] as? Bool ?? (s == nil), "reason": s?["reason"] ?? NSNull()])
+              "fell_back": s?["fell_back"] as? Bool ?? (s == nil), "reason": s?["reason"] ?? NSNull(),
+              "model": s?["model"] ?? NSNull(), "cloud_error": s?["cloud_error"] ?? NSNull(), "hedged": s?["hedged"] ?? false])
     }
     /// Translate: the text in its style (Structured's when it picked it) through polish.py's `translate`, into the other
     /// language of the one the speech model heard — or Settings' fixed target; nothing is sent when the take is
@@ -1221,8 +1223,8 @@ final class DictationStream {
         // a long take's parts are through already: only what came after them is left
         let head = sectionHead()
         let tail = Array(us.dropFirst(head.next)), tailGaps = Array(gaps.dropFirst(head.next))
-        let tailRaw = head.next == 0 ? raw : DictationStitch.joinPieces(tail.map(\.raw), pauses: tailGaps)
-        if opt.polish, opt.polishAtKeyUp, let last = tail.last, !tailRaw.isEmpty, !lock.locked({ skipped }) {
+        let tailRaw = head.next == 0 ? raw : DictationStitch.join([head.rest, DictationStitch.joinPieces(tail.map(\.raw), pauses: tailGaps)])
+        if opt.polish, opt.polishAtKeyUp, let last = tail.last ?? us.last, !tailRaw.isEmpty, !lock.locked({ skipped }) {
             if lock.locked({ lightInStructure }) {
                 // the layout's call does Light's job too: it gets the words as heard, and the second transcript
                 let until = DispatchTime.now() + DictationStream.secondWait
@@ -1234,7 +1236,7 @@ final class DictationStream {
         }
         // polish's windows, then the clause still carried (the dictation ended in it: its ending stays); or the one
         // polish at key-up
-        let tailText = tail.last.map(\.text).flatMap { $0.isEmpty ? nil : $0 } ?? tailRaw
+        let tailText = (tail.last ?? us.last).map(\.text).flatMap { $0.isEmpty ? nil : $0 } ?? tailRaw
         var text = !opt.polish ? raw : opt.polishAtKeyUp ? DictationStream.after(head.text, tailText)
             : DictationStitch.join(us.map(\.text) + [carry + carryEnd])
         let pol = us.compactMap(\.polish)
