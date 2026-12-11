@@ -366,6 +366,7 @@ class CleanOutput(unittest.TestCase):
     def test_structured_output(self):
         self.assertEqual(polish.clean_structured("**明天要做三件事：**\n\n1. 跑测试\n2. 写文档\n"), "明天要做三件事：\n1. 跑测试\n2. 写文档")
         self.assertEqual(polish.clean_structured("## Steps\n1. Run it"), "Steps\n1. Run it")
+        self.assertEqual(polish.clean_structured("一。\n\n\n二：\n\n- 甲\n\n- 乙\n\n三。"), "一。\n\n二：\n- 甲\n- 乙\n\n三。")
         self.assertEqual(polish.list_lines("intro:\n1. a\n2. b\n- c"), 3)
         self.assertEqual(polish.without_list_marks("1. a\n2、b"), "a\nb")
 

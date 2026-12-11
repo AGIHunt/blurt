@@ -157,11 +157,13 @@ def clean_output(text: str) -> str:
 
 def clean_structured(text: str) -> str:
     """Structured's output: clean_output, then Markdown emphasis and heading marks off (plain text goes into any
-    field), blank lines squeezed."""
+    field); one blank line between paragraphs stays (every one used to go, so the parts of a long take ran together), none
+    in front of a list's lines."""
     t = clean_output(text)
     t = re.sub(r"\*\*(.+?)\*\*", r"\1", t)
     t = re.sub(r"^[ \t]*#{1,6}[ \t]+", "", t, flags=re.M)
-    t = re.sub(r"\n[ \t]*\n+", "\n", t)
+    t = re.sub(r"\n[ \t]*\n\s*", "\n\n", t)
+    t = re.sub(r"\n\n(?=[ \t]*(?:\d{1,2}[.)）、]|[-•*])[ \t])", "\n", t)
     return "\n".join(ln.rstrip() for ln in t.split("\n")).strip()
 
 

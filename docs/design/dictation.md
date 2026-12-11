@@ -1362,8 +1362,9 @@ already said most of it (`draft` in the request: the pieces' text and the last i
 The words: recognition identical in 50 of 50; Light in 55 of 60 and structuring in 59 of 60, the others a word or a comma
 apart (a pass over several tokens rounds differently from one over one). mlx-lm's sliding-window cache can't give tokens
 back once it has wrapped, so `prompt_cache` keeps those layers' tokens and shows the model its window of them. A model
-whose cache can't do it decodes as before. With polish or recognition made to hang for 6 s in the app, the text came at
-3.06–3.07 s (8 takes) — RECOGNITION_LINE
+whose cache can't do it decodes as before. With polish made to hang for 6 s in the app, the text came at
+3.06–3.07 s (8 takes). With recognition made to hang, macOS's recogniser's words came at 3.5–3.6 s (the same 8 takes, 0.87–1.0
+alike with the speech model's text, nothing said twice or missing at the join); before the standby 5.8–20 s.
 
 ## Polish
 
@@ -1899,12 +1900,15 @@ one line, and any app can be set otherwise (*Style by app*).
   What both judges still found: a take with several topics left as one block now and then (2 of 28), a correction left in
   (2), two words added once ("再删"). 1.1 s median, 2.4 s at 1000 characters — no slower than Light alone.
 - **A take over 150 s goes in parts** (`DictationStream.Section`): each part, up to a sentence end, is laid out while the
-  rest is being said, so the wait after the stop is for the last part only. A part starts a paragraph.
+  rest is being said, so the wait after the stop is for the last part only: a 294 s synthetic take, 2.1–2.2 s. A part ends before
+  its window's last sentence (the recogniser ends a window with a full stop wherever the breath was: "categories 和。"), and
+  the next one starts a paragraph.
 - **On this Mac** Auto is Light plus the structuring pass, typed only when it made a list: 58 ms median now (§Drafted
   decoding). On 220 ordinary takes it made 3 lists, one of them wrong — it went on cutting the sentences after the list into
   lines; `DictationStyle.frayed` keeps such a one out. Paragraphs are not attempted: Gemma 4 E2B split at every sentence, moved
   facts or turned one around when asked to lay a text out, and the same question put to its probabilities at each
   sentence end (no words rewritten) didn't find the breaks the cloud model and the judges agreed on.
+- One blank line stays between paragraphs (`clean_structured`; it used to squeeze every one, also in Structured).
 - ⇧ goes to Structured and back to Auto.
 
 ### Terminal (2026-12-11)
