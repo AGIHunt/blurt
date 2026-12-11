@@ -479,7 +479,7 @@ final class Link: ObservableObject {
         case .unreachable:
             PairFailure(why: why, title: String(localized: "Can’t reach \(name)."),
                         help: hasRelay ? String(localized: "Make sure \(name) is on and Blurt is open there, or scan the new code.")
-                            : String(localized: "Put this iPhone and the computer on the same network. To connect from anywhere, set a relay in Blurt’s Remote Control on the computer first."))
+                            : String(localized: "Put this iPhone and the computer on the same network. To connect from anywhere, set up your own relay on the computer first."))
         }
     }
 

@@ -449,6 +449,8 @@
   border: 1px solid transparent;
   box-shadow: none;
   border-radius: 7px;
+  /* at rest the keys themselves end on the column's edge */
+  margin-inline-end: -7px;
 }
 .app .st-key:hover:not(.rec) {
   background: var(--hover);
@@ -475,6 +477,7 @@
   text-align: center;
 }
 .app .st-key.rec {
+  margin-inline-end: 0;
   min-width: 170px;
   justify-content: space-between;
   border: 2px solid var(--brand-ink);
@@ -618,13 +621,21 @@
   padding-inline-end: 8px;
 }
 /* flat rows with hairlines between them (the Mac's), one line each */
-.st-hitwrap + .st-hitwrap .st-hit,
-.st-rgroup > .st-hit + .st-hitwrap .st-hit {
-  box-shadow: 0 -1px 0 var(--line);
+/* straight, whatever the row's corners (its selected fill is rounded) */
+.st-hitwrap + .st-hitwrap,
+.st-rgroup > .st-hit + .st-hitwrap {
+  position: relative;
 }
-.st-hitwrap + .st-hitwrap .st-hit.sel,
-.st-rgroup > .st-hit + .st-hitwrap .st-hit.sel {
-  box-shadow: none;
+.st-hitwrap + .st-hitwrap::before,
+.st-rgroup > .st-hit + .st-hitwrap::before {
+  content: '';
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 1px;
+  background: var(--line);
+}
+.st-hitwrap:has(.st-hit.sel)::before {
+  display: none;
 }
 .app .st-hit {
   display: flex;
@@ -799,6 +810,15 @@
 .st-agent {
   position: relative;
 }
+/* the switch on the row's line, clear of the version before it */
+.st-switchbox {
+  display: flex;
+  margin-inline-start: 4px;
+}
+/* a version, an edition: small, and read */
+.st-agent .st-faint {
+  color: var(--mute);
+}
 /* the drag grip takes the status mark's place on hover, inside the row's icon column (never out in the gutter) */
 .st-agent .st-icon {
   position: relative;
@@ -873,7 +893,9 @@
   box-shadow: none;
   justify-content: flex-start;
   border-radius: 0;
-  gap: 14px;
+  /* a row like the agents' above it: its icon and words in their columns */
+  padding-inline: 0;
+  min-height: 40px;
 }
 .st-cols {
   display: inline-flex;

@@ -290,6 +290,7 @@
   "dictation_page.keep.now": "保留 {days}",
   "dictation_page.days_other": "{n} 天",
   "dictation_page.dont_keep": "不保存",
+  "dictation_page.not_kept": "不保存",
   "dictation_page.clear": "清空历史…",
   "dictation_page.clear.title": "清空听写历史？",
   "dictation_page.clear.undo": "此操作无法撤销。",

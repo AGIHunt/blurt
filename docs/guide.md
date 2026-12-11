@@ -81,9 +81,9 @@ before you pick an area, with *Open Settings*. After an update macOS sometimes k
 longer works: Blurt then says *Couldn't snap — macOS needs Screen Recording allowed again* and *Re-allow…* shows how to
 remove Blurt from the list, add it again and restart it. A voice note you end yourself is kept even in a noisy room,
 and is never thrown away without asking: if Blurt heard nothing in it, the notch says *Didn't hear anything* with
-*Keep* for 8 seconds (longer while the pointer is on it); not kept, its audio goes to the Trash, never deleted. If no words come out of it, it waits as a card that says *No words recognized* with *Retry* — also with a current project, where it goes once Retry has the words, never as an
-empty item. A note whose words couldn't be transcribed says so at the notch with *Retry*, and still goes to its
-project once Retry has the words. If the microphone goes away mid-note (AirPods taken out), the note ends with what
+*Keep* for 8 seconds (longer while the pointer is on it); not kept, its audio goes to the Trash, never deleted. If no words come out of it, it waits as a card that says *No words recognized* with *Try Again* — also with a current project, where it goes once *Try Again* gets the words, never as an
+empty item. A note whose words couldn't be transcribed says so at the notch with *Try Again*, and still goes to its
+project once *Try Again* gets the words. If the microphone goes away mid-note (AirPods taken out), the note ends with what
 you said; before you said anything, a snap's note says *Mic disconnected* and you can type it instead. A recording
 that can't be finished says why — *The disk is full*, *Screen Recording was refused*, *The recorded display was
 disconnected*, *Sleep or the lock screen stopped the recording*, *Writing the video file failed* — and keeps what it
@@ -112,7 +112,7 @@ model lays out what you listed and keeps only your corrected wording ("milk, egg
 or leaves a paragraph a paragraph; the card's note is that text, and the transcript as heard is kept with the capture
 (`said_raw` in its `shots.jsonl`). Without a polish model (*Settings → Models & API*) the note keeps the transcript and
 the notch says so. `⌥V` itself and `⇧` with another key (a capital letter, `⇧`-click) never switch it, and neither
-does a single `⇧` — unless *Dictation → Options → Structured / Translate key* is set to Single tap.
+does a single `⇧` — unless *Dictation → Options → Structured / Translate key* is set to *Tap once*.
 
 **The words while you talk.** While a voice note or a dictation listens, what has been recognized so far shows in a
 small dark panel under the notch — the last two or three lines, the newest at the bottom, fading in; a snap's spoken
@@ -240,7 +240,7 @@ What you can do with a card:
   | Drop it on | You get |
   | --- | --- |
   | Notes, TextEdit, Mail, Messages, Pages, Keynote | the picture and the note together, in one go |
-  | Agents: Codex (in Codex mode), Claude Code (the Claude app's Code tab), WorkBuddy, QoderWork, Qoder, DoubaoWork, Kimi Code, Cursor, Trae, Windsurf, Antigravity, Kiro, and any app you add under Settings → Agents → Dragging Cards | the same line a terminal gets: the picture's path, then the note, one line per card. The agent opens the picture from the path, and every picture stays next to its own words. *Dragging a card into an agent → As in other apps* gives them the picture instead |
+  | Agents: Codex (in Codex mode), Claude Code (the Claude app's Code tab), WorkBuddy, QoderWork, Qoder, DoubaoWork, Kimi Code, Cursor, Trae, Windsurf, Antigravity, Kiro, and any app you add under Settings → Agents → Dragging cards | the same line a terminal gets: the picture's path, then the note, one line per card. The agent opens the picture from the path, and every picture stays next to its own words. *Dragging a card into an agent → Same as other apps* gives them the picture instead |
   | Chrome, Safari and other browsers (DeepSeek, ChatGPT, Claude…), Claude (desktop app chats), Feishu/Lark, Slack, Notion, other Electron apps, any other app | the picture as an attachment, then Blurt pastes the note into the same message box (needs Accessibility) |
   | WeChat, QQ | the picture in the message box, then Blurt pastes the note after it (needs Accessibility) |
   | VS Code, Zed, Xcode, JetBrains IDEs and other code editors | the picture; the note goes on the clipboard (*⌘V to paste the note*) — Blurt never pastes into a code editor by itself, where the cursor may be in your code |
@@ -464,7 +464,7 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   the notch says it started, *Show* shows how far it is — the model you picked in Settings if that's the one
   missing. While it is already coming down, the notch says how far it is instead. A dictation never downloads a
   model by itself. If recognizing a dictation fails anyway, the recording is kept and the notch says so with
-  **Try Again**; once the model is there, the notch offers Try Again for it again. The Dictation page lists it too, with
+  **Try Again**; once the model is there, the notch offers it once more. The Dictation page lists it too, with
   Retry. It never says "didn't catch anything" for that. The Dictation page says it too, with **Download** and the
   download's progress, and only says dictation is on once the model is there.
 - **Dictating into the middle of a sentence.** Blurt looks at the text on both sides of the cursor and inserts only
@@ -535,7 +535,7 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   chose stays.
 - **Fn and macOS.** macOS has its own use for Fn (System Settings → Keyboard → "Press 🌐 key to": emoji, input
   source or system dictation). With Accessibility allowed, Blurt keeps the Fn press to itself so that action doesn't
-  run as well (*Keep Fn for dictation*, on by default). If that macOS setting would react to Fn too, *Dictation →
+  run as well (*Use Fn only for dictation*, on by default). If that macOS setting would react to Fn too, *Dictation →
   Options* says so, and **Fix…** opens Keyboard settings with a note saying what to change. Blurt never changes it
   for you. If Typeless or Wispr Flow is running, the same page says so: both apps would react to Fn, so quit one or give one
   of them another key. The notch says it too, once a day, after a Fn dictation or when one of them opens — with
@@ -543,7 +543,7 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
 - **Style** (*Dictation → Options*) is one choice: **Verbatim** (exactly what the speech model heard, no polish),
   **Light**, **Structured** or **Auto** (the default). The polish model they use, and the speech model, are chosen in
   *Settings → Models & API → Dictation*: the recommended pair with its total size and one **Download**; *Dictation →
-  Options* shows which ones are in use, with *Change…*.
+  Options* shows which ones are in use, with *Change in Models & API…*.
 - **Polish** (Light) runs a small model on your Mac. It removes fillers (嗯, 那个, um, uh) and stutters,
   and adds punctuation. Everything else you said stays — when you correct yourself ("周三，不对，周四",
   "at two, I mean three"), both versions are typed as you said them; *Structured* (below) is the style that settles on
@@ -553,7 +553,7 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   get the words exactly as spoken. The model comes with *Download Recommended Models* in the setup assistant (or
   download it in Settings → Models & API); the recommended one depends on your Mac's memory. *Verbatim* types the raw
   transcript.
-- **Styles.** By default every app gets *Auto*: the tidy-up above, laid out by what you said. With a cloud service for
+- **Styles.** By default every app gets *Auto* (terminals get *Light*): the tidy-up above, laid out by what you said. With a cloud service for
   polish, longer dictations are split into paragraphs and points you list become a list; on this Mac's own model, only
   points you clearly counted off become a list. Your wording and tone stay. *Light* is the same tidy-up without any
   layout. A little depends on the app: in chat apps (WeChat, Slack, Feishu, Telegram…) the model is asked to keep
@@ -571,7 +571,7 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
     Auto…) and the words as you said them; the translation goes in when you stop. It uses the AI service key when you
     added one, else this Mac's polish model; if it can't translate, the original goes in and the notch says so. Double-tap
     ⌘ again to turn it off. A ⇧⌘ chord asks for neither, and a single ⇧ or ⌘ does nothing unless *Dictation → Options →
-    Structured / Translate key* is set to Single tap;
+    Structured / Translate key* is set to *Tap once*;
   - **⌥L reformats the last dictation**: Light → Structured → Verbatim (exactly what the speech model heard) → Light,
     with **Undo** at the notch. It replaces the text in the field only while it is exactly as it was typed; if you
     have edited it, your edited text is reformatted and goes to the clipboard instead, and the field stays as you left
@@ -587,7 +587,7 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   - *Style by app* (Dictation → Options) lists the apps you dictate into most, each with its own style; *More apps*
     shows the rest and *Add App…* any other. A dictation in History has the same choice as *Style in this app*.
   - *By kind of app* under Style (Dictation → Options) sets a style per kind of app (Chat, Code and terminals, Mail,
-    Notes and documents, Other): the one above, Light, Verbatim, Structured or Auto. When you keep switching the same way in one app (three times or more), the notch asks
+    Notes and documents, Other apps): *Default*, Light, Verbatim, Structured or Auto. When you keep switching the same way in one app (three times or more), the notch asks
     once whether to make that the app's style; it never changes anything by itself. What it learned is in *Style by
     app*, where *Default* undoes it.
 - **Saved info** (Dictation → Options): text you often need, such as an email address or a street address, under a name.
@@ -896,7 +896,7 @@ Gemini CLI 或 Grok。装了 Blurt skill 的 Agent 也能在对话里整理，Wo
   | 拖到 | 得到 |
   | --- | --- |
   | 备忘录、文本编辑、邮件、信息、Pages、Keynote | 图片和备注，一次一起进去 |
-  | Agent：Codex（Codex 模式下）、Claude Code（Claude App 的 Code 标签页）、WorkBuddy、QoderWork、Qoder、豆包工作、Kimi Code、Cursor、Trae、Windsurf、Antigravity、Kiro，以及你在“设置 → Agent → 拖动卡片”里加的 App | 和终端一样的一行：图片路径，后面跟备注，每张卡片一行。Agent 按路径打开图片，每张图都和自己的备注挨在一起。“把卡片拖进 Agent”选“和其他 App 一样”就改成放图片 |
+  | Agent：Codex（Codex 模式下）、Claude Code（Claude App 的 Code 标签页）、WorkBuddy、QoderWork、Qoder、豆包工作、Kimi Code、Cursor、Trae、Windsurf、Antigravity、Kiro，以及你在“设置 → Agent → 拖动卡片”里加的 App | 和终端一样的一行：图片路径，后面跟备注，每张卡片一行。Agent 按路径打开图片，每张图都和自己的备注挨在一起。“把卡片拖进 Agent”选“与其他 App 相同”就改成放图片 |
   | Chrome、Safari 等浏览器（DeepSeek、ChatGPT、Claude…）、Claude（桌面版的对话）、飞书/Lark、Slack、Notion、其他 Electron App、其他 App | 图片作为附件放进去，然后 Blurt 把备注贴进同一个输入框（需要“辅助功能”权限） |
   | 微信、QQ | 图片放进输入框，然后 Blurt 把备注贴在图片后面（需要“辅助功能”权限） |
   | VS Code、Zed、Xcode、JetBrains 系 IDE 等代码编辑器 | 图片；备注放进剪贴板（“⌘V 可粘贴”）——Blurt 不会自己往代码编辑器里粘贴，光标可能正停在你的代码里 |
@@ -1019,23 +1019,23 @@ Gemini CLI 或 Grok。装了 Blurt skill 的 Agent 也能在对话里整理，Wo
 - **每个 App 记住你的选择。** 在某个 App 里打开结构化（⇧）或翻译（⌘）后，在这个 App 里一直保持，直到你再切回；隔一小时再用，开始时刘海会提示一句。有自己风格的 App 列在“听写 → 选项 → 各 App 的风格”里，可以在那里更改或移除；一直翻译的 App 列在“听写翻译语言”下面。
 - **没听到？** 刘海上会写出这次用的是哪个麦克风——“未检测到语音（AirPods）”，或者这个麦克风全程没有声音时（静音了、选错了输入、耳机还在连接）写“AirPods 没有声音”——点“换麦克风…”打开“听写 → 选项”的麦克风。
 - 在“听写 → 选项”（或设置助手）里可以把按键换成**右 Option**、**任一 Option 键**、**右 Command** 或**右 Control**（仅单独按下时触发，⌘C 等组合键照常使用），也可以选**自定义…**，设为功能键或自己的组合键。取消听写的按键也可以这样更换。方式可以换成只用“按一下开始，再按一下结束”或只用“按住说话”。以前没改过按键的，现在默认是 Fn；自己选过的按键保持不变。
-- **Fn 和 macOS。** macOS 自己也会用 Fn（“系统设置 → 键盘 → 按下 🌐 键时”：表情、切换输入法或系统听写）。开启“辅助功能”后，Blurt 会把 Fn 留给自己，macOS 的这个功能就不会同时触发（“Fn 只用来听写”，默认开启）。这项系统设置也会响应 Fn 时，“听写 → 选项”会提示，点**去设置…**会打开键盘设置，并告诉你改哪一项。Blurt 不会替你改它。如果 Typeless 或 Wispr Flow 正在运行，设置页会提示：两边都会响应 Fn，退出其中一个，或者给其中一个换个键。用 Fn 听写完一段、或者它们刚打开时，刘海上也会提示一次（每天一次），点**改用右 Option** 就马上换键。
-- **风格**（“听写 → 选项”）有四种，选一种：**原话**（语音模型听到的原样，不润色）、**轻度润色**、**结构化**或**自动**（默认）。它们用的润色模型和识别模型都在“设置 → 模型与 API → 听写”里选：推荐组合会写明一共多大，一个**下载**按钮就好；“听写 → 选项”显示正在用哪个，可以点“更换…”。
+- **Fn 和 macOS。** macOS 自己也会用 Fn（“系统设置 → 键盘 → 按下 🌐 键时”：表情、切换输入法或系统听写）。开启“辅助功能”后，Blurt 会把 Fn 留给自己，macOS 的这个功能就不会同时触发（“Fn 仅用于听写”，默认开启）。这项系统设置也会响应 Fn 时，“听写 → 选项”会提示，点**去设置…**会打开键盘设置，并告诉你改哪一项。Blurt 不会替你改它。如果 Typeless 或 Wispr Flow 正在运行，这一页也会提示：两边都会响应 Fn，退出其中一个，或者给其中一个换个键。用 Fn 听写完一段、或者它们刚打开时，刘海上也会提示一次（每天一次），点**改用右 Option** 就马上换键。
+- **风格**（“听写 → 选项”）有四种，选一种：**原话**（语音模型听到的原样，不润色）、**轻度润色**、**结构化**或**自动**（默认）。它们用的润色模型和识别模型都在“设置 → 模型与 API → 听写”里选：推荐组合会写明一共多大，一个**下载**按钮就好；“听写 → 选项”显示正在用哪个，可以点“在‘模型与 API’中更换…”。
 - **润色**（轻度润色）在本机跑一个小模型：去掉语气词（嗯、那个、um、uh）和口吃，加标点。其余你说的话都保留——中途改口（“周三，不对，周四”“at two, I mean three”）时，前后两种说法都照你说的打出来；只想要改口后那一版，用下面的“结构化”。说到一半停下来换口气不算一句话结束：句号只加在句子真正说完的地方。它不改写、不总结、不翻译、不回答问题。一旦输出像在做这些，或者超过时限（3 秒），这次就不润色，直接输入识别原文。模型在设置助手的“下载推荐模型”里一起装好（也可以在“设置 → 模型与 API”里下载），推荐哪个取决于本机的内存。选“原话”就直接输入识别原文。
-- **风格。** 默认所有 App 都是“自动”：做上面这些整理，再按内容排版。润色用云服务时，说得长会分段，列举的要点会排成列表；用本机模型时，只有明确数出来的要点才会排成列表。用词和语气都不改。“轻度润色”做同样的整理，但不排版。按 App 稍有不同：在聊天 App（微信、Slack、飞书、Telegram 等）里会让模型保留“吧、呢、啊”这类语气词，只有一句话时不加句号；在代码编辑器里不换行，打成一行。想要更整齐（一定整理成列表，或者只留改口后的说法）时：
-  - **说话时双击 ⇧**（随时都行，说到一半也行，按住 Fn 说话时也行）：这一条就是“结构化”，刘海右侧会出现清单标记（头两次还会有一句短话说明它做什么）。松开按键后，同一个本地模型会把整段话再过一遍：你收回或重说的部分（不管你怎么说的）会去掉，你一条条数出来或列出来的要点会排成编号清单，前面那句话留作标题——只有真的在列举时才排，否则还是一段话。它不改写、不总结：结果一旦丢了内容，就打轻度润色的版本。这会多花一点时间（M 系列 Mac 上大约多 0.1–0.3 秒）。再双击 ⇧ 切回。单按一下 ⇧ 不触发（除非把“听写 → 选项 → 结构化 / 翻译快捷键”改成“单击”）。听写时点一下刘海也一样。紧跟在清单后面说的内容，会另起一段。
-  - **说话时双击 ⌘**（或点刘海里的小鸡）**翻译**：说的话翻译成上面“听写翻译语言”里选的语言再输入。打开时刘海上有一个小的语言标签（EN、中，“自动”是 ⇄……），字幕显示的是你说的原话，停下后输入译文。加了 AI 服务 Key 就用它，否则用本机的润色模型；翻译不成时输入原文，刘海上会说明。再双击 ⌘ 关掉。⇧⌘ 同时按不算，单按一下 ⇧ 或 ⌘ 也不触发（除非把触发方式改成“单击”）。
+- **风格。** 默认所有 App 都是“自动”（终端是“轻度润色”）：做上面这些整理，再按内容排版。润色用云服务时，说得长会分段，列举的要点会排成列表；用本机模型时，只有明确数出来的要点才会排成列表。用词和语气都不改。“轻度润色”做同样的整理，但不排版。按 App 稍有不同：在聊天 App（微信、Slack、飞书、Telegram 等）里会让模型保留“吧、呢、啊”这类语气词，只有一句话时不加句号；在代码编辑器里不换行，打成一行。想要更整齐（一定整理成列表，或者只留改口后的说法）时：
+  - **说话时双击 ⇧**（随时都行，说到一半也行，按住 Fn 说话时也行）：这一条就是“结构化”，刘海右侧会出现清单标记（头两次还会有一句短话说明它做什么）。松开按键后，同一个本地模型会把整段话再过一遍：你收回或重说的部分（不管你怎么说的）会去掉，你一条条数出来或列出来的要点会排成编号清单，前面那句话留作标题——只有真的在列举时才排，否则还是一段话。它不改写、不总结：结果一旦丢了内容，就打轻度润色的版本。这会多花一点时间（M 系列 Mac 上大约多 0.1–0.3 秒）。再双击 ⇧ 切回。单按一下 ⇧ 不触发（除非把“听写 → 选项 → 结构化 / 翻译快捷键”改成“按一下”）。听写时点一下刘海也一样。紧跟在清单后面说的内容，会另起一段。
+  - **说话时双击 ⌘**（或点刘海里的小鸡）**翻译**：说的话翻译成上面“听写翻译语言”里选的语言再输入。打开时刘海上有一个小的语言标签（EN、中，“自动”是 ⇄……），字幕显示的是你说的原话，停下后输入译文。加了 AI 服务 Key 就用它，否则用本机的润色模型；翻译不成时输入原文，刘海上会说明。再双击 ⌘ 关掉。⇧⌘ 同时按不算，单按一下 ⇧ 或 ⌘ 也不触发（除非把触发方式改成“按一下”）。
   - **⌥L 更改上一条听写的风格**：轻度润色 → 结构化 → 原话（语音模型听到的原样）→ 轻度润色，刘海上可以**撤销**。只有那段文字还和输入时一模一样，才会在原处替换；你改过它的话，会按你改过的文字重排，放进剪贴板，输入框里的文字不动。文字还在输入时按下，会等它输入完：重排的就是你刚看到的那一条。较长的一条按普通段落打进去以后，模型会在后台看一下它是不是清单（输入从不等它）；是的话，刘海上会出现几秒“整理成列表”。“整理成列表”和“撤销”只属于它们那一条：开始下一段听写时就会消失，不会改到更新的文字。
   - 说出来的话不会切换风格：“帮我列个清单”“make a list”就照字面打出来，因为这往往是说给 AI Agent 的指令。
   - **在终端里**，说出来的命令会打成命令，比如“git status”“npm run dev 杠杠 port 三千”。不是命令的话，照你说的打成一行。Blurt 不会替你按回车。
   - “听写 → 选项”里的“各 App 的风格”列出你最常听写的 App，每个都可以单独选风格；其余的在“更多 App”里，也可以点“添加 App…”添加。历史里每条听写的“此 App 的风格”是同一个设置。
-  - “听写 → 选项”风格下的“按 App 类型”可以按 App 类别（聊天、代码和终端、邮件、笔记和文档、其他 App）选：跟随上面、轻度润色、原话、结构化或自动。如果你在某个 App 里总是同样地切换（三次以上），刘海上会问一次要不要把它设成这个 App 的风格；它从不自己改，学到的风格列在“各 App 的风格”里，选“默认”就恢复。
+  - “听写 → 选项”风格下的“按 App 类型”可以按 App 类别（聊天、代码和终端、邮件、笔记和文档、其他 App）选：默认、轻度润色、原话、结构化或自动。如果你在某个 App 里总是同样地切换（三次以上），刘海上会问一次要不要把它设成这个 App 的风格；它从不自己改，学到的风格列在“各 App 的风格”里，选“默认”就恢复。
 - **常用信息**（听写 → 选项）：给常用的内容起个名字，比如邮箱、公司地址。听写时在需要它的地方说出名称（“发到我的工作邮箱”），输入的就是内容；只是谈到它（“我的工作邮箱收不到信”）时，照你说的打。常用信息只保存在本机，不会发给云服务，也不在反馈报告里。
 - **词库**（听写页的“词库”标签；“选项”里显示个数和“管理…”）：你常说的名字和术语，比如“Claude Code”“tmux”、项目名。识别和润色模型会参考这些词，“Claude”不会变成“cloud”，“option”也不会只剩“op”。它们只是提示，不是规则：你说的话不会被列表里的词替换（“视频 codec”还是 codec）。Blurt 内置了一小组你可能常提到的工具名（Claude Code、Codex、Cursor、Typeless、MCP、GitHub、OpenAI、DeepSeek、Qwen 等，收在一行里），再加上你的项目名和项目代号（单独列在“来自你的项目”下）；不想要的可以移除。推荐的**语音模型**（Apple 芯片上用 Qwen3-ASR）在识别时就会照顾这些词；用其他模型时，由润色参考它们。这些词只帮着把名字写对，不会决定一句话用哪种语言打出来：“这个 feature 下周上线”还是中文。
 - **它会从你的修改中学习。** 听写后一分钟内，如果你改了它打错的词（pool request → pull request），Blurt 会注意到——等你改完再看：一分钟到了、你离开了那里、或者开始下一段听写时，拿输入的文字和输入框里最后的样子比，从不拿改到一半的词。同样的修改第二次出现时，或者只是改大小写、空格（“github”→“GitHub”）时，这个词就会加入词库，刘海上显示“已把‘pull request’加入词库”，可以**撤销**。它记下的是这个词，不是替换规则，也不会把两个词连着逗号记成一个；普通单词的改动（your → you're）属于语法，不会当成新词。拿不准的会作为建议留在“词库”里，由你决定添加还是忽略。
 - **在听写页里改正一条。** 选中它，按 `E` 或 `Return`（或点“改正”），光标就在文字里，可以直接改。`⌘Return` 保存，`Esc` 取消。下面会写出发现了哪些词，并给出**加入词库**（加入后可以**撤销**）；不会自己加进去。`⌘Z` 会把原来的文字放回去，并去掉这次改正建议的词。
 - **光标附近的文字**也有帮助：开始说话时，Blurt 会读取光标前后各约 500 个字和窗口标题，让名字和文档里的写法一致。“保留录音”打开时（默认打开），它随这条听写记录一起保存，供听写实验室和反馈使用，到期一起删除；关掉后只用于这一次听写，不会保存。从不读密码框。这项和自动学习都可以在设置里关掉。
-- **权限**：“辅助功能”用来粘贴、读取光标附近的文字和听到 Fn；“输入监控”用来听到其他按键；还有麦克风。按键还听不到时，“听写 → 选项”最上面会提示；“权限”一栏列出每一项的状态（都开好时收成一行“都已开启”），以及上次在其他 App 里听到按键的时间。听不到的时候，菜单栏菜单第一行是“开启听写…”，刘海上大约每天提醒一次。这两处和设置里的“开启…”都会打开**权限向导**（见下）；开关打开后几秒内自动生效，不用重启。没有辅助功能权限、或者焦点不在输入框上时，文字会拷贝到剪贴板，刘海下方会提示“已拷贝，⌘V 粘贴”，按 `⌘V` 粘贴即可。粘贴之后，你原来的剪贴板内容会还原。光标在密码框里时既不输入也不拷贝：刘海上会说明，真要用的话点**拷贝**。
+- **权限**：“辅助功能”用来粘贴、读取光标附近的文字和听到 Fn；“输入监控”用来听到其他按键；还有麦克风。按键还听不到时，“听写 → 选项”最上面会提示；“权限”一栏列出每一项的状态（都开好时收成一行“都已开启”），以及上次在其他 App 里听到按键的时间。听不到的时候，菜单栏菜单第一行是“开启听写…”，刘海上大约每天提醒一次。这两处和“选项”里的“开启…”都会打开**权限向导**（见下）；开关打开后几秒内自动生效，不用重启。没有辅助功能权限、或者焦点不在输入框上时，文字会拷贝到剪贴板，刘海下方会提示“已拷贝，⌘V 粘贴”，按 `⌘V` 粘贴即可。粘贴之后，你原来的剪贴板内容会还原。光标在密码框里时既不输入也不拷贝：刘海上会说明，真要用的话点**拷贝**。
 - **权限向导。**“设置权限…”（设置助手、“设置 → 隐私”“听写 → 选项”）和每项权限的“允许…”会逐项引导你开启还没开的权限：Blurt 先把自己加进列表（第一次 macOS 可能弹出自己的提示），打开“系统设置”里正好那一页，再在“系统设置”窗口旁边放一个小面板告诉你怎么做，通常就是“在这里打开 Blurt 的开关”。列表里没有 Blurt 时，把面板上的 Blurt 图标拖进列表就行。面板跟着窗口走，显示每一步的状态，开关一打开就自动进入下一步；“跳过”可以留到以后。全部完成后 Blurt 回到最前面，打个勾：“好了，现在在任何 App 里都能听写。”屏幕录制权限在第一次截图或录屏需要时才问（截图失败的提示上有“允许…”），有时要重新打开 Blurt 才生效，面板和“设置 → 隐私”里有**重新打开 Blurt**按钮。Blurt 从不替你点击或修改“系统设置”里的任何东西。
 - **听写**是主窗口侧栏里的一页，在“全部事项”下面（也可以从菜单栏 →“听写历史…”、`⌥⌘D` 或命令面板进入）。它按天列出所有听写：打到了哪个 App、时间、文字，以及几个小标记：润色过、“未润色”（润色没成功，鼠标停在上面能看到原因）、用到了词库里的词。历史列表最上面有它自己的搜索框（`⌘F`；`↓` 进入结果，`Esc` 清空）。列表上方是今天的数字（听写次数、字数、大约省下的分钟）。选中一条，右边显示详情：输入的文字和语音模型识别的原文，可以分开看，也可以对照看，各有拷贝按钮。在这里还能**转为事项**（进当前项目，没有当前项目就进“未归类”）或删除，并能看到 App、时长、输入方式、文字实际是哪种风格，以及识别和润色模型的名字。第二个标签**词库**用来添加、筛选和移除你的自定义词（见上）：粘贴“Claude, Codex, tmux”一次加三个（已经有的会提示，不会重复加）；`Tab` 进入词，`←` `→` 移动，`⌫` 移除，`Return` 或双击改写法。移除、添加和忽略都会在刘海上提示，可以**撤销**（`⌘Z` 也行）。没能识别的听写会标出来，录音还在时可以**重试**。录音还在的听写可以在详情里播放（空格播放或暂停），可以拖动进度、切换 1.5 倍速；开始听写、语音备注或录屏时会自动暂停。⌥L 替换过的一条，详情里显示现在的文字，下面是最初的版本。按键：`↑` `↓` 切换，`E` / `Return` 改正，`⌘C` 拷贝，`⌫` 删除（刘海上会提示并可**撤销**，`⌘Z` 也行，录音也一起找回来），`⌘F` 搜索。还没有听写时，这一页会告诉你按哪个键，听写关着、还听不到按键或还没有语音模型时也会说明。历史默认保留 30 天（在列表上方改），每天检查一次，不只在启动时。“保留录音”（默认打开，在“选项”里）会把每条听写的录音和光标附近的文字随记录保留这 30 天；关掉后，文字输入完录音就删除。Blurt 在听写处理完之前退出的，会列为没有输入，可以**重试**。
 - 录屏时听写不可用，因为麦克风正被录屏占用。听写和语音备注不会同时听：先开始的那个用完麦克风，另一个才能用。

@@ -818,7 +818,7 @@ export function ModelsPane({ status, onToast }: { status: AppStatus; onToast: (m
         {canAdd ? (
           <Line icon="plus" title={S('models.services.add.title')} detail={S('models.services.more.detail')}>
             {win && hasAgent && <button onClick={() => setAgentSheet(true)}>{S('models.agent.button')}</button>}
-            <button className={sum?.services.length ? '' : 'primary'} onClick={() => setAdding(true)}>{S('models.services.add')}</button>
+            <button className={sum?.services.length || (dict && rec && !rec.installed) ? '' : 'primary'} onClick={() => setAdding(true)}>{S('models.services.add')}</button>
           </Line>
         ) : win && hasAgent && (
           // nothing left to add (a build with no text jobs, every curated service in): Set Up with Agent… keeps a row of its own

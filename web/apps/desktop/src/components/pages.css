@@ -8,8 +8,9 @@
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
+/* 680 px of content, as an Options tab has (.st-col): a page's tabs end on one edge */
 .pg-col {
-  max-width: 760px;
+  max-width: 752px;
   padding: 22px 32px 40px 40px;
 }
 .pg-col.wide {
@@ -728,7 +729,7 @@
   margin-top: 2px;
 }
 .sx-row-orig-k {
-  color: var(--faint);
+  color: var(--mute);
 }
 .sx-row-end {
   flex: none;

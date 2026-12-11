@@ -507,7 +507,7 @@ export function DictationView({ tab, onTab, project, onShowItem, onToast }: {
       : plural('dictation_page.count', entries.length)
     : '';
 
-  const keepText = !data ? '' : data.retention_days === 0 ? t('dictation_page.dont_keep') : t('dictation_page.keep.now', { days: plural('dictation_page.days', data.retention_days ?? 30) });
+  const keepText = !data ? '' : data.retention_days === 0 ? t('dictation_page.not_kept') : t('dictation_page.keep.now', { days: plural('dictation_page.days', data.retention_days ?? 30) });
 
   const head = (
     <PageHead page="dictation" tab={tab} onTab={onTab}>
@@ -866,8 +866,7 @@ export function DictationView({ tab, onTab, project, onShowItem, onToast }: {
                 <dt>{t('dictation_page.info.asr')}</dt>
                 <dd>
                   {modelName(e.asr_model)}
-                  {asrGone && <span className="dim"> · {t('dictation_page.info.gone')} </span>}
-                  {asrGone && <button className="link" onClick={chooseModel}>{t('dictation_page.info.choose')}</button>}
+                  {asrGone && <> <span className="dict-gone"><span className="dim">· {t('dictation_page.info.gone')} </span><button className="link" onClick={chooseModel}>{t('dictation_page.info.choose')}</button></span></>}
                 </dd>
               </>
             )}

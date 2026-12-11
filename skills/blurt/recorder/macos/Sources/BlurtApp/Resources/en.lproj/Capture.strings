@@ -71,7 +71,7 @@
 "capture.island.tip_with_key" = "%1$@ · %2$@";
 "capture.island.voice" = "Voice note";
 "capture.keys.bad_key" = "That key can’t be used";
-"capture.keys.change_it" = " · change it in Settings, under Shortcuts";
+"capture.keys.change_it" = " · change it in Settings > Shortcuts";
 "capture.keys.control" = "⌃ Control";
 "capture.keys.dictation_change" = "Change in Dictation > Options…";
 "capture.keys.duplicate" = "Same as “%@” — not active";
@@ -364,7 +364,7 @@
 "capture.sort.request_copied" = "Copied. Paste it into %@’s chat.";
 "capture.sort.set_up" = "Set Up…";
 "capture.keys.wont_work_many" = "%@ shortcuts are taken";
-"capture.keys.menu_not_working" = "%1$@ doesn’t work: %2$@. Change it in Settings, under Shortcuts.";
+"capture.keys.menu_not_working" = "%1$@ doesn’t work: %2$@. Change it in Settings > Shortcuts.";
 "capture.action.cards.detail" = "Opens the Cards page. Press again to go back to the app you were in.";
 "capture.action.reformat.detail" = "Rewrites the last dictation in another style.";
 "capture.keys.section.capture" = "Capture";

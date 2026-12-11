@@ -396,7 +396,7 @@
   "dictation.style.learn.light": "Stop making lists in {app}?",
   "dictation.style.learn.verbatim": "Always use Verbatim in {app}?",
   "dictation.style.learn.yes": "Yes",
-  "dictation.style.learn.done": "Saved · change it in Dictation > Options",
+  "dictation.style.learn.done": "Saved · you can change this in Dictation > Options",
   "rec.recovered_lost": "Recording saved · about {n} s weren’t recorded",
   "rec.partial.display_gone": "The recorded display was disconnected — the first {length} is kept",
   "rec.partial.interrupted": "Interrupted by sleep or the lock screen — the first {length} is kept",

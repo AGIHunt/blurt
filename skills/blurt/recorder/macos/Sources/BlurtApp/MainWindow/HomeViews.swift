@@ -168,7 +168,7 @@ struct HomeCardView: View {
         .onHover { inside in
             if inside { m.pointed = stop } else if m.pointed == stop { m.pointed = nil }
         }
-        .contextMenu { Button(T(c == .recording ? "home.card.settings" : "home.card.options", card.name)) { m.settings(card) } }
+        .contextMenu { Button(c == .recording ? T("home.card.settings", T("settings.kit.recording")) : T("home.card.options", card.name)) { m.settings(card) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(card.name)
         .accessibilityAddTraits(.isButton)

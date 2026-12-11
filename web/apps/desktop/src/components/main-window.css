@@ -2276,12 +2276,14 @@ body.mw-resizing * {
   background: var(--bg-2);
   border-right: 1px solid var(--line);
   box-shadow: 8px 0 24px rgb(0 0 0 / 0.14);
+  /* none of it up over the title bar */
+  clip-path: inset(0 -40px 0 0);
 }
 .mw-peek-scrim {
   position: absolute;
   inset: 44px 0 0 0;
   z-index: 44;
-  background: rgb(0 0 0 / 0.06);
+  background: var(--scrim-peek, rgb(0 0 0 / 0.06));
 }
 .app .mw-tool.on {
   background: var(--hover);

@@ -1999,6 +1999,11 @@ tr.conflict td:first-child {
   min-height: 0;
   padding: 0;
   font-size: 13px;
+  /* the way on, not a part of the sentence before it */
+  color: var(--brand-ink);
+}
+.dict-info dd .dict-gone {
+  white-space: nowrap;
 }
 /* the app's icon on a row (its initial on a tile where there is none) */
 .dict-icon {

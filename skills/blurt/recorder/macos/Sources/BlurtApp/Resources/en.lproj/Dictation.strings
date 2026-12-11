@@ -137,7 +137,7 @@
 "dictation.history.empty.title" = "No dictations yet";
 "dictation.history.empty.body" = "Press %@ in any app to start and again to stop. The text is typed at the cursor and saved here.";
 "dictation.history.empty.off_title" = "History is off";
-"dictation.history.empty.off_body" = "Dictations aren’t saved. To save them, choose how long to keep them at the top right.";
+"dictation.history.empty.off_body" = "Dictations aren’t saved. To save them, go to the top right and choose how long to keep them.";
 "dictation.history.no_match" = "No dictations match “%@”";
 "dictation.history.today" = "Today";
 "dictation.history.yesterday" = "Yesterday";
@@ -482,11 +482,11 @@
 "dictation.style.apps.more" = "More apps (%ld)";
 "dictation.saved.section" = "Saved info";
 "dictation.saved.add" = "Add…";
-"dictation.saved.none" = "Add an email or address and give it a name. Say the name while dictating to type it.";
+"dictation.saved.none" = "Add an email address or other text and give it a name. While dictating, say the name to type the text.";
 "dictation.saved.more" = "More options for %@";
 "dictation.saved.edit" = "Edit…";
 "dictation.saved.remove" = "Remove";
-"dictation.saved.name_taken" = "This name is already used.";
+"dictation.saved.name_taken" = "This name is already taken.";
 "dictation.saved.unreadable" = "Can’t save. Try again.";
 "dictation.saved.note" = "While dictating, say the name to type the text. The text stays on this Mac.";
 "dictation.saved.name" = "Name";
@@ -511,7 +511,7 @@
 /* Settings → Dictation's style, models and words summary; the Dictation page's Words tab (MainWindow/DictationWords.swift) */
 "dictation.style.light.detail" = "Removes filler and repeated words, and adds punctuation.";
 "dictation.style.structured.detail" = "Applies corrections you make as you speak, and turns points into a list.";
-"dictation.style.auto.detail" = "Adds paragraphs, or a list, where the content calls for it.";
+"dictation.style.auto.detail" = "Lays text out by what you say, with points as a list.";
 "dictation.style.by_app" = "By kind of app";
 "dictation.style.follow" = "Default (%@)";
 "dictation.models.section" = "Models";
