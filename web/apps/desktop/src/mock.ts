@@ -582,7 +582,7 @@ Where it runs decides how quick it feels: every move goes there and back. Don't 
 
 Don't change anything else on the server or the domain, and ask before opening a port or spending money. Keep credentials out of anything you print.
 
-When it's up, run \`node test.mjs <address>\` from that folder and check it passes. Then tell me the one address with its secret, like wss://relay.example.com/<secret>, and that it goes in Blurt → Settings → Remote Control → Relay Address. Reply in the language I'm writing in.`;
+When it's up, run \`node test.mjs <address>\` from that folder and check it passes. Then tell me the one address with its secret, like wss://relay.example.com/<secret>, and that it goes in Blurt → Remote Control → Options → Relay Address. Reply in the language I'm writing in.`;
 
 export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {}): Promise<T> {
   if (cmd.startsWith('remote_')) return (await mockRemote(cmd, args)) as T;
@@ -918,7 +918,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
       login = args.on;
       return r({ supported: true, enabled: login });
     case 'dictation_history':
-      return r({ entries: [...dictations].sort((a, b) => b.t.localeCompare(a.t)), retention_days: 30, enabled: true, ready: true, can_retry: true });
+      return r({ entries: [...dictations].sort((a, b) => b.t.localeCompare(a.t)), retention_days: mockCfg.record?.dictation?.retention_days ?? 30, enabled: true, ready: true, can_retry: true });
     case 'dictation_history_edit': {
       const e = args.edit ?? {};
       if (e.op === 'delete') {
