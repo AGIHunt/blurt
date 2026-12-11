@@ -92,7 +92,7 @@ agents' Connect, and a real organising run.
 
 | | Claude Code | Codex | Others with skills |
 |---|---|---|---|
-| Natural language ("start blurt", "开始口喷", "录屏提 bug") | yes: the skill's description lists them | yes: implicit skill use by description | yes where the agent reads skills |
+| Natural language ("start blurt", "开始 Blurt", "录屏提 bug") | yes: the skill's description lists them | yes: implicit skill use by description | yes where the agent reads skills |
 | Slash command | `/blurt` (personal skill, from A/B Connect or `npx -g`); `/blurt:blurt` from the plugin (newer Claude Code also takes the bare `/blurt`) | no: `/blurt` gives "Unrecognized command" (codex-rs `chat_composer.rs`); use `$blurt` or `/skills` | Cursor: `/blurt`; Gemini: `/skills` |
 | What records | with the app: the app (`open blurt://record`, one click in the notch, the app's own Screen Recording); without: `record.py start` as a child of the agent's terminal | same; Codex's sandbox may ask before running `open` or `record.py` (not checked) | same |
 
@@ -114,7 +114,7 @@ agents' Connect, and a real organising run.
   llms.txt carries the full agent steps (check the Mac, run it, hand permissions to the user, connect with the user's
   OK, ask for a new session). install.sh's last lines point the agent there. A natural-language line ("Install Blurt:
   follow https://blurt.work/llms.txt") works in agents that can fetch a URL (Claude Code, Codex with network); a bare
-  "安装口喷鸡" doesn't, since the agent doesn't know Blurt yet.
+  "安装 Blurt" doesn't, since the agent doesn't know Blurt yet.
 - **Recording from an agent goes through the app when there is one.** Before, the skill always ran `record.py
   start`. On a Mac with the app, that runs the app's recorder binary as a child of Terminal, iTerm or Codex. macOS
   then asks for Screen Recording for that host, and it only works after the host restarts. `blurt://record` already

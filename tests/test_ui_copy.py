@@ -152,7 +152,7 @@ class ShellCopy(unittest.TestCase):
         zh = self.every("zh-Hans")
         self.assertTrue(zh["Dictation.strings"]["dictation.key.fn.inline"].endswith("键"))
         self.assertEqual(zh["Settings.strings"]["settings.perm.done.no_model"], "下载语音模型后，按%@开始听写。")
-        self.assertEqual(zh["Dictation.strings"]["dictation.status.other_instance_key"], "另一个口喷鸡正在使用%@")
+        self.assertEqual(zh["Dictation.strings"]["dictation.status.other_instance_key"], "另一个 Blurt 正在使用%@")
 
     def test_one_word_for_the_words_list_and_one_name_for_the_provider(self):
         zh, en = self.every("zh-Hans"), self.every("en")
@@ -295,4 +295,25 @@ class BannedWordsEverywhere(unittest.TestCase):
                 hits = [w for w in cc.BANNED if w in line and not (rel.startswith(cc.PHONE_PATHS) and w in cc.PHONE_OK)] + (["product name in status"] if cc.PRODUCT_IN_STATUS.search(line) else [])
                 if hits:
                     bad.append(f"{p.relative_to(ROOT)}:{n}: {line.strip()[:120]}  ← {', '.join(hits)}")
+        self.assertEqual(bad, [], "\n" + "\n".join(bad))
+
+
+class TheNameIsBlurt(unittest.TestCase):
+    """The app is Blurt in every language (founder, 2026-12-11): the old Chinese name is nowhere a user or an agent reads, and Blurt
+    has one space between it and the Chinese next to it."""
+
+    def test_everywhere_a_user_reads(self):
+        files = [p for pat in ("README*.md", "docs/guide.md", "docs/faq*.md", "docs/positioning/*.md", "site/**/*.html", "site/*.txt", "site/*.js",
+                               "skills/blurt/SKILL.md", "skills/blurt/scripts/*", "skills/blurt/recorder/macos/Info.plist",
+                               "skills/blurt/recorder/macos/Sources/**/*.swift", "**/zh-Hans.lproj/*.strings*", "web/**/locales/*.json",
+                               "apps/desktop/src-tauri/locales/*.json", "apps/android/**/strings.xml", "apps/ios/**/*.xcstrings",
+                               ".claude-plugin/*.json")
+                 for p in ROOT.glob(pat) if p.is_file() and not {"node_modules", ".build", "build"} & set(p.parts)]
+        self.assertGreater(len(files), 60)
+        bad = []
+        for p in files:
+            for n, line in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                m = re.search("口喷|[\u3400-\u9fff]Blurt|Blurt[\u3400-\u9fff]", line)
+                if m and "狂喷群" not in line:      # the WeChat group keeps its name until the founder renames it
+                    bad.append(f"{p.relative_to(ROOT)}:{n}: {line[max(0, m.start() - 20):m.end() + 20].strip()}")
         self.assertEqual(bad, [], "\n" + "\n".join(bad))

@@ -54,8 +54,8 @@ final class DictationLabTests: XCTestCase {
     }
 
     func testTermsWantTheSpelling() {
-        let r = LabMetrics.termHits(["Claude Code", "tmux", "口喷鸡"], "用 claude code 开 T mux，口喷鸡")
-        XCTAssertEqual(r.hit, ["Claude Code", "口喷鸡"])
+        let r = LabMetrics.termHits(["Claude Code", "tmux", "泡泡机"], "用 claude code 开 T mux，泡泡机")
+        XCTAssertEqual(r.hit, ["Claude Code", "泡泡机"])
         XCTAssertEqual(r.missed, ["tmux"])
         XCTAssertEqual(LabMetrics.expectedTerms("在 Claude Code 里用 Claude", vocabulary: ["Claude", "Claude Code", "Codex"]),
                        ["Claude Code", "Claude"])

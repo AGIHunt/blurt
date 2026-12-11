@@ -1847,9 +1847,10 @@ polish.py; `dictation_corrections.py` gone), `tests/test_dictation_stitch.py::te
   user wondering whether to delete them), and the built-in ones folded; the filter shows from 20 of the first two.
 - The seed, once per launch and when the Words tab or Settings → Dictation opens, adds what's missing: each project's
   name and key (`project`; 2–40 characters, at most three words) and, as `default`, a short list of the products this
-  app's users dictate about (`DictationVocabulary.builtIn`, 19): Claude Code, Claude, Codex, Cursor, Typeless, MCP,
-  GitHub, worktree, tmux, OpenAI, Anthropic, ChatGPT, DeepSeek, Qwen, Gemini, Kimi, Ollama, blurt, 口喷鸡. No people's
-  names. The Words tab shows the built-in ones on one folded line; each is removable like any word.
+  app's users dictate about (`DictationVocabulary.builtIn`, 18): Claude Code, Claude, Codex, Cursor, Typeless, MCP,
+  GitHub, worktree, tmux, OpenAI, Anthropic, ChatGPT, DeepSeek, Qwen, Gemini, Kimi, Ollama, blurt. No people's
+  names. A word that leaves the list goes from the file too, unless the user removed it or used it (`dropRetired`,
+  2026-12-11: the app's Chinese name, dropped that day, had been the 19th). The Words tab shows the built-in ones on one folded line; each is removable like any word.
 - **Schema 1 → 2** (`DictationVocabulary.migrate`, once, in `seed`): the longer v0.8 seed (people's names among it:
   Sam Altman, Dario, Musk; and Grok, xAI, Llama, Midjourney, Sora …) goes where the user never touched it (still
   `default`, never used, no sounds-like of the user's own); Claude Code, Codex, blurt and 口喷鸡 (`project` then)

@@ -37,7 +37,7 @@ func ensureDefaultWorkspace() {
         let text = """
         # Blurt workspace
 
-        This folder belongs to **blurt** (口喷鸡). `inbox/` holds captures that aren't filed under a project yet:
+        This folder belongs to **blurt**. `inbox/` holds captures that aren't filed under a project yet:
         `inbox/items/*.md` are the items (one Markdown file each), `inbox/sessions/` the raw recordings and snap batches.
         Projects keep theirs in `<project>/.blurt/`. Use the `blurt` skill to work with them — e.g. "process my latest
         blurt recording" / "处理最新的录屏".

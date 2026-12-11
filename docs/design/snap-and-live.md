@@ -91,7 +91,7 @@
   `via: "marker"` 的静帧照常读（`frames.py marks` 的 `markers`、`captures.py`）；`record.py marker` 发给 App 时当作一次
   `snap`（不再记 marker 事件）；Windows / Linux 录制器（`tk_recorder.py`、Tauri）的 Alt+Shift+M 不变。
 
-**录屏会录到口喷鸡自己（BA-60…66）。** v1.0.7 之前录屏排除了本进程的所有窗口。现在口喷鸡像别的 App 一样被录进去：主窗口、设置、
+**录屏会录到 Blurt 自己（BA-60…66）。** v1.0.7 之前录屏排除了本进程的所有窗口。现在 Blurt 像别的 App 一样被录进去：主窗口、设置、
 卡片、备注框、截图流程、画笔笔迹、刘海。只排除（BlurtCore `CaptureExclusion`，窗口用 `OwnWindows.mark` 标记身份）：
 
 | 窗口 | 录屏 | 截图（⌥A / ⌥C / ⌥T） |
@@ -105,7 +105,7 @@
 滤镜在倒计时结束后才建（`Recorder.start`），排除的窗口出现或消失时（边框、刘海、开关设置）用 `updateContentFilter` 更新；
 屏幕捕获被 macOS 中断、重新开始时用同一套规则（以前重启后画笔窗口会被排除）。画笔笔迹只经由画笔窗口进视频一次：没有任何脚本再把笔画画到帧上。
 测试：`BLURT_TEST_CAPTURE_SELF=1` 让录屏和截图只包含本 App 的窗口（其余为空），在有人用的 Mac 上跑脚本不会录到别的 App。
-点击：`events.jsonl` 的 `click` 以前只来自全局监听（别的 App 的窗口）；口喷鸡自己的窗口现在也在视频里，所以加了本地监听，
+点击：`events.jsonl` 的 `click` 以前只来自全局监听（别的 App 的窗口）；Blurt 自己的窗口现在也在视频里，所以加了本地监听，
 这些点击带 `"blurt": true`。同一次按下只会到其中一个监听；BlurtCore `ClickLog` 再按时间戳和按键去重，不会记两次。
 
 **刘海上的文字（BA-64）。** 录屏展开的刘海第二行改成大白话：「截图 6 张」（BlurtCore `TakeLine`），下一行「点完成后整理到
@@ -126,13 +126,13 @@ Agent」+ 设置 Agent… / 复制说法 / 在访达中显示，不建任务。�
 App 里没有「之后再整理」的入口（检查过：只有失败录屏的提示和任务重试有「整理」）；需要时让 blurt 技能处理这个 session。
 
 **录屏的几处细节（2026-11-27，创始人录屏反馈）。**
-- 倒计时窗口改成不激活本 App 的面板（`overlayWindow` = `NSPanel` + `.nonactivatingPanel`）。以前点「现在开始」或倒计时本身会把口喷鸡
+- 倒计时窗口改成不激活本 App 的面板（`overlayWindow` = `NSPanel` + `.nonactivatingPanel`）。以前点「现在开始」或倒计时本身会把 Blurt
   切到前台，主窗口盖住要录的画面。
 - 倒计时中按「完成」/「丢弃」/「只保存视频」（倒计时面板上就写着 ⌥S）：这段直接结束，不再弹「录屏未保存」（no_frames），倒计时的
   计时器也不会再去启动已停掉的这段；「重新录屏」重新倒计时（和 Windows 的 windows-parity/recording.md §3.8 一致）。
 - 结束录屏的几种方式都在录屏行上：暂停 · 截图 · 丢弃（垃圾桶，先问「丢弃这段录屏？」）……··· · 只保存视频 · 完成。··· 只剩画笔和
   「项目：X…」。Windows / Linux 的岛同样改了。
-- 「在访达中显示」：岛和卡片是不激活的面板，口喷鸡通常不是前台 App；这时 `activateFileViewerSelecting` 在访达已开着那个文件夹时
+- 「在访达中显示」：岛和卡片是不激活的面板，Blurt 通常不是前台 App；这时 `activateFileViewerSelecting` 在访达已开着那个文件夹时
   只选中文件、访达留在后面（2026-11-27 实测：第一次到前台，第二次留在后面），`NSRunningApplication.activate` 也被系统拒绝。
   `RevealInFinder.show` 在选中后让 LaunchServices 以 `activates` 打开访达，每次都到前台。
 - 带按钮的提示在指针下停 4 s（只有文字的仍是 1.2 s），指针在按钮上时一直停着；以前指针移到「在访达中显示」途中，1.4 s 后刘海就展开盖住了它。
@@ -158,7 +158,7 @@ ScreenCaptureKit 回得慢：
 
 ## 2. 动效隐喻：下蛋，不用虫子
 
-- **一条 = 一个蛋**。口喷鸡下蛋，天然成立，而且不分种类：
+- **一条 = 一个蛋**。Blurt 下蛋，天然成立，而且不分种类：
   - issue：带小虫斑点的蛋
   - idea：**金蛋**（金点子）
   - note：白蛋
@@ -201,7 +201,7 @@ ScreenCaptureKit 回得慢：
   - ×：删除。
 - 绳子右端：「🐔 整理 N 张」和「清空」。
 - 窗口：非激活 NSPanel，所有桌面空间都显示，只有卡片区域接收鼠标，出现在指针所在的屏幕上。最多显示约 12 张，再多就叠起来。
-  （原来是 `sharingType = .none`、永远不录进去；2026-10-31 起卡片和口喷鸡的其他窗口一样会被录屏和截图拍到，见 §1b。）
+  （原来是 `sharingType = .none`、永远不录进去；2026-10-31 起卡片和 Blurt 的其他窗口一样会被录屏和截图拍到，见 §1b。）
 
 ## 4. 分层提速
 

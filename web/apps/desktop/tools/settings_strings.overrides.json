@@ -13,7 +13,7 @@
  ],
  "win.privacy.mic.off": [
   "Off in Windows Settings: Blurt can’t hear you.",
-  "已在 Windows 设置中关闭：口喷鸡听不到声音。"
+  "已在 Windows 设置中关闭：Blurt 听不到声音。"
  ],
  "win.privacy.mic.none": [
   "No microphone found.",
@@ -57,7 +57,7 @@
  ],
  "win.general.notify.hint": [
   "Only while Blurt isn’t in front, and never with sound.",
-  "仅在口喷鸡不在前台时通知，且不发出声音。"
+  "仅在 Blurt 不在前台时通知，且不发出声音。"
  ],
  "win.about.updates.latest": [
   "You’re up to date",
@@ -65,7 +65,7 @@
  ],
  "win.about.updates.available": [
   "Blurt {1} is available",
-  "口喷鸡 {1} 可以更新了"
+  "Blurt {1} 可以更新了"
  ],
  "win.about.updates.checking": [
   "Checking…",
@@ -81,7 +81,7 @@
  ],
  "win.dictation.restart": [
   "Takes effect the next time Blurt opens.",
-  "下次打开口喷鸡时生效。"
+  "下次打开 Blurt 时生效。"
  ],
  "win.history.days.forever": [
   "Forever",
@@ -169,7 +169,7 @@
  ],
  "win.storage.home": [
   "Blurt data",
-  "口喷鸡数据"
+  "Blurt 数据"
  ],
  "win.storage.inbox": [
   "Unassigned items",
@@ -197,7 +197,7 @@
  ],
  "win.storage.restart": [
   "Takes effect after Blurt restarts.",
-  "重新打开口喷鸡后生效。"
+  "重新打开 Blurt 后生效。"
  ],
  "win.keys.system": [
   "Clashes with a Windows shortcut: {1}",
@@ -305,7 +305,7 @@
  ],
  "win.storage.logs.detail": [
   "What Blurt wrote while it ran",
-  "口喷鸡运行时写下的记录"
+  "Blurt 运行时写下的记录"
  ],
  "win.storage.index": [
   "Search index",
@@ -373,7 +373,7 @@
  ],
  "win.storage.location.pick": [
   "Choose where Blurt keeps its data",
-  "选择口喷鸡存放数据的位置"
+  "选择 Blurt 存放数据的位置"
  ],
  "win.storage.location.reset": [
   "Move Back to the User Folder",
@@ -385,7 +385,7 @@
  ],
  "win.storage.location.confirm": [
   "Move {1} of data to {2}? Blurt copies it there and restarts. The old copy is deleted after the restart.",
-  "把 {1} 数据移到 {2}？口喷鸡会复制过去并重新打开，重新打开后删除原来的数据。"
+  "把 {1} 数据移到 {2}？Blurt 会复制过去并重新打开，重新打开后删除原来的数据。"
  ],
  "win.storage.location.redownload": [
   "Python and its packages are downloaded again the first time they are needed.",
@@ -421,11 +421,11 @@
  ],
  "win.storage.location.error.has_data": [
   "That folder already has Blurt data in it. Choose an empty one.",
-  "这个文件夹里已经有口喷鸡的数据，请选择空文件夹。"
+  "这个文件夹里已经有 Blurt 的数据，请选择空文件夹。"
  ],
  "win.storage.location.error.not_writable": [
   "Blurt can't write to that folder.",
-  "口喷鸡无法写入这个文件夹。"
+  "Blurt 无法写入这个文件夹。"
  ],
  "win.storage.location.error.no_space": [
   "Not enough space there: needs {1}, {2} free.",
@@ -461,7 +461,7 @@
  ],
  "win.storage.python.detail": [
   "Runs Blurt's scripts",
-  "运行口喷鸡的脚本"
+  "运行 Blurt 的脚本"
  ],
  "win.storage.uv_cache": [
   "Python packages",
@@ -481,6 +481,6 @@
  ],
  "models.custom.lead": [
   "Enter any model your service offers. Blurt hasn’t tested these models, so each one is tried once before it’s saved.",
-  "可以填写服务提供的任意模型。口喷鸡没有测试过这些模型，保存前会先试用一次。"
+  "可以填写服务提供的任意模型。Blurt 没有测试过这些模型，保存前会先试用一次。"
  ]
 }

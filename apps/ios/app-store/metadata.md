@@ -24,7 +24,7 @@ Install the Blurt companion app on a Mac, Windows or Linux computer. Open Remote
 
 ## 简体中文
 
-- 名称 — 口喷鸡远程控制
+- 名称 — Blurt 远程控制
 - 副标题 — 触控板、快捷键和语音听写
 - 关键词 — 远程控制,桌面共享,触控板,语音听写,快捷键,电脑投屏,鼠标
 - 技术支持网址 — https://blurt.work/support/#zh-Hans
@@ -33,14 +33,14 @@ Install the Blurt companion app on a Mac, Windows or Linux computer. Open Remote
 
 ### 描述
 
-用 iPhone 或 iPad 控制你的电脑。口喷鸡把触控板、自定义快捷键、实时桌面画面和麦克风放在你手边。
+用 iPhone 或 iPad 控制你的电脑。Blurt 把触控板、自定义快捷键、实时桌面画面和麦克风放在你手边。
 
 - 看电脑的实时画面，轻点、滚动和拖动，双指捏合就能放大细节。
 - 使用电脑键盘，或自定义快捷键和分页。
 - 在设备间传输照片和文件，也可获取电脑上拷贝的内容。
 - 对着 iPhone 或 iPad 听写，把文字输到电脑上，也可以改用电脑的麦克风。
 
-先在 Mac、Windows 或 Linux 电脑上安装口喷鸡桌面端。打开“远程控制”，选择“添加设备”，再用移动端扫描二维码。在两端确认配对数字一致。无需注册账号。
+先在 Mac、Windows 或 Linux 电脑上安装 Blurt 桌面端。打开“远程控制”，选择“添加设备”，再用移动端扫描二维码。在两端确认配对数字一致。无需注册账号。
 
 ## App Review notes
 

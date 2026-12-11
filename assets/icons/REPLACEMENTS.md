@@ -15,7 +15,7 @@ Every occurrence is replaced. WP4, WP6 and WP7 had finished, so I edited their f
 
 | File | Was | Now |
 |---|---|---|
-| App/AppDelegate.swift · first-run toast | `口喷鸡已常驻 🐔` | `toast(…, icon: .chicken)`: chicken attachment before the text |
+| App/AppDelegate.swift · first-run toast | `Blurt 已常驻 🐔` | `toast(…, icon: .chicken)`: chicken attachment before the text |
 | App/AppDelegate.swift · status item while recording | `"● 00:12"` / `"❚❚ 00:12"` | `b.image = BlurtIcon.recordFill / .pauseFill .image(size: 11, color: red / amber)` with the title `" 00:12"` |
 | App/AppDelegate.swift · recents menu | `📸 3`, `✓`, `✗ why` | title `3 张` / `3 shots`; `it.image` = `BlurtIcon.snap` (shots) or `.video` (SF); the `attributedTitle` ends with a `.check` (secondary) or `.x` (red) + why |
 | App/AppDelegate.swift · "Process with X" | `  ✗ why` | `attributedTitle`: name + `BlurtIcon.x.label(why, …, iconColor: .systemRed, preferSymbol: true)` |

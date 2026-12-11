@@ -72,7 +72,7 @@ public final class DictationVocabulary {
     /// names (docs/design/dictation.md §Custom words). Removable: a removed one is never seeded again.
     public static let builtIn: [String] = [
         "Claude Code", "Claude", "Codex", "Cursor", "Typeless", "MCP", "GitHub", "worktree", "tmux",
-        "OpenAI", "Anthropic", "ChatGPT", "DeepSeek", "Qwen", "Gemini", "Kimi", "Ollama", "blurt", "口喷鸡",
+        "OpenAI", "Anthropic", "ChatGPT", "DeepSeek", "Qwen", "Gemini", "Kimi", "Ollama", "blurt",
     ]
 
     /// The file format this code writes; an older file is migrated once by `seed`.
@@ -86,7 +86,7 @@ public final class DictationVocabulary {
     ]
     static let retiredSoundsLikes: [String: [String]] = [
         "Claude Code": ["cloud code", "clock code", "claude co"], "Codex": ["codec", "codecs", "kodex"],
-        "blurt": ["blurred", "blurr"], "口喷鸡": ["口喷机", "口碰鸡"], "ChatGPT": ["chat gpt"],
+        "blurt": ["blurred", "blurr"], "ChatGPT": ["chat gpt"],
         "Typeless": ["type less", "TypePlus"], "OpenClaw": ["open claw"], "tmux": ["t mux"], "GitHub": ["git hub"],
         "worktree": ["work tree"],
     ]
@@ -278,6 +278,7 @@ public final class DictationVocabulary {
         let file = readFile()
         var all = file.terms
         if let s = file.schema, s < DictationVocabulary.schema { DictationVocabulary.migrate(&all) }
+        DictationVocabulary.dropRetired(&all)
         var added: [String] = []
         for (t, source) in want where DictationVocabulary.index(all, t) == nil && !added.contains(t) {
             all.append(VocabTerm(term: t, source: source))
@@ -308,6 +309,18 @@ public final class DictationVocabulary {
             let retired = (t.source == .builtIn && retiredSeed.contains(t.term)) || (t.source == .project && !seedable(project: t.term))
             guard retired else { return t }
             guard t.state == .active, t.hits > 0 || !t.soundsLike.isEmpty else { return nil }
+            var kept = t
+            kept.source = .learned
+            return kept
+        }
+    }
+
+    /// A built-in word this version no longer has goes from the file, unless the user removed it (remembered) or used
+    /// it: then it stays as their own word. (The app's Chinese name was one until 2026-12.)
+    static func dropRetired(_ all: inout [VocabTerm]) {
+        all = all.compactMap { t in
+            guard t.source == .builtIn, t.state == .active, !builtIn.contains(t.term) else { return t }
+            guard t.hits > 0 || !t.soundsLike.isEmpty else { return nil }
             var kept = t
             kept.source = .learned
             return kept

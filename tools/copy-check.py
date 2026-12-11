@@ -18,11 +18,12 @@ FILES = ["*.strings", "*.stringsdict", "*/locales/*.json", "*strings.xml", "*.xc
 # being shown, so PHONE_OK lifts that one there.
 BANNED = ["牵线", "一键", "赋能", "丝滑", "随手", "递给", "就出字", "这台 Mac", "这台Mac",
           "seamless", "supercharge", "unleash", "magic", "go-between", "Go-between",
-          "那边", "这边", "那里", "Someone at"]
-# product name inside a status or error line: allowed in names like 欢迎使用口喷鸡, so only flagged next to these words
+          "那边", "这边", "那里", "Someone at",
+          "口喷"]   # the old Chinese name: the app is Blurt in every language (founder, 2026-12-11)
+# product name inside a status or error line: allowed in names like 欢迎使用 Blurt, so only flagged next to these words
 PHONE_OK = {"这台 Mac", "这台Mac"}
 PHONE_PATHS = ("apps/ios/", "apps/android/")
-PRODUCT_IN_STATUS = re.compile(r"(未经|已被|无法|不能|正在)[^\"<]{0,6}(口喷鸡|Blurt)(?!技能| MCP| ?Remote| Test|之外)")
+PRODUCT_IN_STATUS = re.compile(r"(未经|已被|无法|不能|正在)[^\"<]{0,6}Blurt(?! ?技能| MCP| ?Remote| Test|之外)")
 
 # zh-Hans quotes (founder, 2026-12-01, for both products): “设置”, nested ‘…’; never 「」 or 『』; no space between a quote
 # mark and the Chinese next to it: 在“设置”中.
@@ -93,7 +94,7 @@ def main() -> None:
         print(f"{current}: {text}")
         shown += 1
         # the guide is long-form prose: 那里 and the like are fine there; it is checked for 复制 only
-        hits = [w for w in BANNED if w in text and current != "docs/guide.md" and not (current.startswith(PHONE_PATHS) and w in PHONE_OK)] + (["product name in status"] if PRODUCT_IN_STATUS.search(text) else [])
+        hits = [w for w in BANNED if w in text and not (w == "口喷" and "狂喷群" in text) and current != "docs/guide.md" and not (current.startswith(PHONE_PATHS) and w in PHONE_OK)] + (["product name in status"] if PRODUCT_IN_STATUS.search(text) else [])
         if "复制" in text and not COPY_OK.search(text):
             hits.append("复制: the Copy action is 拷贝")
         if hits:

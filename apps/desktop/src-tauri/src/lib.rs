@@ -85,10 +85,10 @@ pub fn show_main(app: &AppHandle) {
     }
 }
 
-/// The main window's title in the UI language (口喷鸡 / Blurt), as the Mac's window is named.
+/// The main window's title: the app's name, as the Mac's window is named.
 pub fn retitle(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
-        let _ = w.set_title(&l10n::t("tray.tooltip")); // the app's name: 口喷鸡 / Blurt
+        let _ = w.set_title(&l10n::t("tray.tooltip")); // the app's name
     }
 }
 

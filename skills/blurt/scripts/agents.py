@@ -1516,7 +1516,7 @@ MANUAL_PROMPT = {
           "your own skills folder under the name blurt. Then add an MCP server named blurt that runs {uv} with the "
           "arguments run --script {server}. When both are in place, call the blurt MCP tool hello to check the "
           "connection, and tell me what you changed.",
-    "zh": "请为你自己装上口喷鸡（Blurt）。口喷鸡的 skill 是文件夹 {skill}（里面有 SKILL.md）：把它链接或复制到你自己的 skills "
+    "zh": "请为你自己装上 Blurt。Blurt 的 skill 是文件夹 {skill}（里面有 SKILL.md）：把它链接或复制到你自己的 skills "
           "文件夹，名字叫 blurt。再添加一个名为 blurt 的 MCP 服务器，命令是 {uv}，参数是 run --script {server}。两样都装好后，"
           "调用 blurt 的 MCP 工具 hello 检查连接，并告诉我你改了哪些设置。",
 }
@@ -1675,8 +1675,8 @@ WORK_PROMPT = {
 }
 TITLE = {"en": {"one": "{id} · {title} (Blurt hand-off)", "id_only": "{id} (Blurt hand-off)",
                 "many": "{n} items · {project} (Blurt hand-off)", "bare": "{n} items (Blurt hand-off)"},
-         "zh": {"one": "{id} · {title}（口喷鸡交接）", "id_only": "{id}（口喷鸡交接）",
-                "many": "{n} 个事项 · {project}（口喷鸡交接）", "bare": "{n} 个事项（口喷鸡交接）"}}
+         "zh": {"one": "{id} · {title}（Blurt 交接）", "id_only": "{id}（Blurt 交接）",
+                "many": "{n} 个事项 · {project}（Blurt 交接）", "bare": "{n} 个事项（Blurt 交接）"}}
 TITLE_MAX = 120
 
 

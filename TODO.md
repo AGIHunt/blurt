@@ -14,7 +14,7 @@
   — 2026-10-18 on a Windows Server 2022 VM over RDP: full pipeline, ddagrab→gdigrab fallback, no-mic path OK.
   Still open: a real mic (WASAPI), high DPI, multi-monitor, hardware encoders (#7: h264_qsv passes the lavfi probe but starves)
 - [x] End-to-end Feishu export with lark-cli (multi-attachment cells, resumable)
-- [x] Logo (口喷鸡, 3 variants in assets/)
+- [x] Logo (3 variants in assets/)
 - [x] Project homepage: `site/` (static, zh + en), on Cloudflare Pages → blurt.work (`site/README.md`)
 - [ ] Windows sound/notification polish; macOS menu-bar "stop" button (today: say "done" in chat)
 

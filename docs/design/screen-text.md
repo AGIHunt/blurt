@@ -105,12 +105,12 @@
 - 存储：`record.screen_text.translate = {"cloud": bool, "target": …}`（BlurtCore `ScreenTranslateConfig`）。迁移：第一次启动时
   （`ScreenTextCopy.migrateTranslateConfig`）原来的 `record.dictation.translate.target / cloud` 留给听写，⌥T 从「自动」开始，
   云端开关沿用听写当时的值；写入后键存在就不再迁移。
-- **「自动」以用户为准（global-first），两个功能同一条规则**（BlurtCore `TranslateAutoPair`）：home = 用户自己的语言——在口喷鸡
+- **「自动」以用户为准（global-first），两个功能同一条规则**（BlurtCore `TranslateAutoPair`）：home = 用户自己的语言——在 Blurt
   里选了界面语言就用它，否则用系统的首选语言列表里第一个在翻译列表里的（都没有就是 English）；other = home 不是英语时是
   English；home 是英语时是系统里下一个在列表里的语言，没有就没有配对：「自动」只把别的语言译成英语，英语原样保留，
   行下面一行字提示「要翻译英语，请选一种语言」。规则：home 的文字 → other，其他 → home。标签照列表里的写法（各语言自己的名字）：
   「自动：简体中文 ↔ English」「Auto: English ↔ 日本語」；没有配对时「自动：译成English」/「Auto: into English」。系统语言从用户的全局偏好读
-  （口喷鸡选了界面语言时会改掉本进程的 AppleLanguages）。
+  （Blurt 选了界面语言时会改掉本进程的 AppleLanguages）。
 - polish.py：目标写成 `auto:H|O`（`auto_pair`），prompt 里的那对语言就是 H 和 O；旧的 `auto`（中文 ↔ 英文）照样认。没有配对时发 `H|keep`。
   听写的「自动」：语音模型判出的语种是 home → other（没有 other 就按原话输入），是列表里别的语言 → home，没判出 → `auto:H|O`。
   ⌥T 的方向由 App 先判（§1g），模型只收到一种目标语言。
@@ -124,7 +124,7 @@
   - 方向：本机模型（Gemma 4 E2B）收到「是简体中文就译成英文，否则译成简体中文」这种二选一的指令时不可靠：实测一句英文原样返回、
     一句日文译成了英文；同一模型收到「译成简体中文」时 5 句全对。所以 ⌥T 先用 Apple 的语种识别（`NLLanguageRecognizer`，
     统计模型，看整段文字，不是词表）判出语种，再只给模型一种目标语言（BlurtCore `TranslateDirection.plan`）：
-    「自动」= 你的语言 → 另一种，其他任何语言 → 你的语言。「你的语言」是口喷鸡的界面语言，没选就是系统首选语言（`TranslateAutoPair`）：
+    「自动」= 你的语言 → 另一种，其他任何语言 → 你的语言。「你的语言」是 Blurt 的界面语言，没选就是系统首选语言（`TranslateAutoPair`）：
     中文用户是中英互译、日文等译成中文；日文用户是日英互译、其他译成日文；只有英语的用户，其他语言译成英文。把握不到 0.6 时照旧发
     `auto:H|O` 让模型判。固定语言：已经是这种语言就不送模型，直接「已是 X · 已复制原文」；否则只发 `X`。
   - 「正在翻译…」：完成那一行（「已复制」等短句）走刘海两侧的 ear，那条路没有替换同 key 的「正在翻译…」，它就挂满 30 秒。

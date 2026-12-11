@@ -292,7 +292,7 @@ def guard(raw: str, out: str, allowed: set[str] | None = None, terms: list[str] 
     if any(key(t) and key(t) in key(raw) and key(t) not in key(out_for_units) for t in terms or []):
         return verdict("term")
     # words spoken in one script came back in the other (a translation, or English terms turned into Chinese). A
-    # misheard word replaced by a custom word or a context word ("口喷机" → "口喷鸡", "cloud" → "Claude") is neither.
+    # misheard word replaced by a custom word or a context word ("登鸡牌" → "登机牌", "cloud" → "Claude") is neither.
     cjk = re.compile(rf"[{_CJK}]")
     stems = {u.rstrip("s") for u in out_set}
     lost_latin = [u for u in set(core_u) if u.isalpha() and u.isascii() and u not in out_set and u.rstrip("s") not in stems]
@@ -1583,8 +1583,8 @@ def auto_pair(target: str) -> tuple[str, str] | None:
 
 def translate_system(target: str = "auto", pair: tuple[str, str] = ("zh", "en"), terms: bool = False,
                      spoken: bool = False) -> str:
-    """`terms`: the message starts with a "Words:" line (dictation: the user's own names and terms — without it 口喷鸡
-    came out as "spray chicken"); `spoken`: the text is a dictation, which may still have hesitations in it."""
+    """`terms`: the message starts with a "Words:" line (dictation: the user's own names and terms — without it a
+    Chinese product name came out word for word); `spoken`: the text is a dictation, which may still have hesitations in it."""
     auto = auto_pair(target)
     a, b = (TRANSLATE_TARGETS.get(x, x) for x in (auto or pair))
     into, _, also = target.partition("|")

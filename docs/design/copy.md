@@ -4,7 +4,7 @@ Every word a user sees: the Mac app (`*.lproj/*.strings`), the desktop app (`web
 (`apps/android/**/strings.xml`, `apps/ios`), the README, the site and release notes. English and Chinese are equals. Read this before
 writing or changing any of them, and give it to any agent that will.
 
-**One standard with Blurt Keyboard** (口喷鸡输入法, the iPhone voice keyboard, founder 2026-12-03). Its copy.md
+**One standard with Blurt Keyboard** (the iPhone voice keyboard, founder 2026-12-03). Its copy.md
 (`~/workspace/blurt-keyboard/docs/design/copy.md`) copies "The standard" below word for word and keeps a shared terms table.
 Change one, change the other. Where one product has already named a thing, the other uses that word.
 
@@ -48,7 +48,12 @@ How Apple and Figma do it:
 - **Use words people already use, one per concept.** No coined terms and no metaphors. A word that works in a chat or a design doc is not a UI
   term: 牵线 explained the go-between in conversation, but in the app it's 公共连接服务. A design doc's working name ("go-between") stays in the
   code and the docs.
-- **No product name inside status or error text.** 未经测试, not 未经口喷鸡测试.
+- **The app is Blurt in every language** (founder, 2026-12-11). Its old Chinese name, 口喷鸡, is gone: readers found 口喷 vulgar, and one put
+  off trying the app because the name made it look careless. One space between Blurt and the Chinese next to it, none before punctuation or a
+  quote mark: 打开 Blurt 后重试，在 Blurt“设置”中. Peep, the chick, stays. `tools/copy-check.py` and `tests/test_ui_copy.py` fail on the old
+  name; it stays only in records of the past (measurements, release notes, old/new tables) and, until the founder renames them, as the name of
+  the WeChat group and the word that gets you in.
+- **No product name inside status or error text.** 未经测试, not 未经 Blurt 测试.
 - **Never:** 这台 Mac (use 本机, or leave it out); counts phrased as 有 5 个 (write 已下载 5 个); fillers (好了, 换上, 认得, 都会, 再加, 随手,
   递给, 就出字); anthropomorphic lines about the system; 一键, 赋能, 丝滑, seamless, supercharge, unleash, magic.
 - **Say who or what, never where from the reader's side.** Name the device or the place: “%@ 断开了连接。”, not “%@ 那边断开了连接。”;
@@ -101,7 +106,7 @@ release (`python3 tools/copy-check.py v<last release>`), and the founder reads t
 | Connection paths | 同一网络 · 直连 · Tailscale · 虚拟局域网 · 自建中转 · 公共连接服务 | Same network · Direct · Tailscale · Virtual network · Own relay · Public connection service |
 | One computer driving another (remote-desktop-viewer.md) | 电脑 · 添加电脑 · 打开窗口 · 连接 · 移除 | Computers · Add Computer · Open Window · Connect · Remove |
 | A computer's state in that list (sentence case: a state line, not a label) | 已连接 · 可连接 · 离线 · 需要自建中转 · 中转无响应 | Connected · Available · Offline · Needs its own relay · Relay not responding |
-| That row's button and tooltip when it needs its own relay | 重试 · 从这个网络无法直接连到 X。请在 X 上打开口喷鸡设置 → 远程控制，填写中转地址。在同一网络下不需要中转。 | Try Again · X can't be reached directly from this network. On X, open Blurt Settings → Remote Control and set a relay address. On the same network, no relay is needed. |
+| That row's button and tooltip when it needs its own relay | 重试 · 从这个网络无法直接连到 X。请在 X 上打开 Blurt 设置 → 远程控制，填写中转地址。在同一网络下不需要中转。 | Try Again · X can't be reached directly from this network. On X, open Blurt Settings → Remote Control and set a relay address. On the same network, no relay is needed. |
 | Add Computer's two ways in, and the digits step (the joining side confirms first, then the computer: 2026-11-26) | 同一网络 · 其他网络 · 核对 X 上的数字 · 如果 X 显示相同的数字，请点“配对”。 · 请在 X 上点“允许”。 | On this network · On another network · Check the Digits on X · If X shows these digits, click Pair. · Click Allow on X. |
 | The same on a phone's card | 核对 X 上的数字 · 如果 X 显示 123456，请轻点“配对”。 · 等待电脑确认 · 请在 X 上点“允许”。 | Check the Digits on X · If X shows 123456, tap Pair. · Waiting for your computer · Click Allow on X. |
 | When the pairing code on screen gives way to a new one (the Mac renews it; the desktop app's expiring code says 还剩 1:40) | 1:40 后更换二维码 | New code in 1:40 |

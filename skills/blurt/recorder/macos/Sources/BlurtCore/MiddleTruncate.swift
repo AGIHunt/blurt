@@ -1,4 +1,4 @@
-// A name shortened in its middle ("口喷鸡 iOS…截断）") until the line it is in fits — as the sidebar and the switcher show a
+// A name shortened in its middle ("示例项目 iOS…截断）") until the line it is in fits — as the sidebar and the switcher show a
 // long project name (NSLineBreakMode.byTruncatingMiddle), for a line built from several parts where AppKit can't do it
 // (the island's "Filed to <name> · <id>", whose long name wrapped with one character alone on its second line).
 public enum MiddleTruncate {

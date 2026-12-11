@@ -1,7 +1,7 @@
 /* Capture (P5): the island and its hanging cards, voice input, snaps, the picker, shortcuts */
 
 "capture.action.cards" = "显示卡片";
-"capture.action.main" = "打开口喷鸡窗口";
+"capture.action.main" = "打开 Blurt 窗口";
 "capture.action.menu" = "打开菜单栏菜单";
 "capture.action.pause" = "暂停 / 继续";
 "capture.action.pen" = "打开或关闭画笔";
@@ -59,7 +59,7 @@
 "capture.filed" = "已归入 %1$@ · %2$@";
 "capture.hotkey.hint" = "%1$@ %2$@";
 "capture.hotkey.tip" = "（%@）";
-"capture.island.ax" = "口喷鸡刘海";
+"capture.island.ax" = "Blurt 刘海";
 "capture.island.hello" = "已就绪";
 "capture.island.sort_failed" = "整理失败";
 "capture.island.organize" = "整理";
@@ -85,7 +85,7 @@
 "capture.keys.restore" = "恢复默认";
 "capture.keys.state_off" = "已关闭";
 "capture.keys.system" = "与 macOS 系统快捷键冲突";
-"capture.keys.taken" = "另一个口喷鸡正在使用它";
+"capture.keys.taken" = "另一个 Blurt 正在使用它";
 "capture.keys.taken_or_twice" = "已被其他 App 占用或重复";
 "capture.keys.title" = "快捷键";
 "capture.keys.type" = "按下新的快捷键…";
@@ -141,7 +141,7 @@
 "capture.note.ph_voice_busy" = "正在录制语音备注，可在此输入文字";
 "capture.note.ph_mic_gone" = "麦克风已断开，可输入文字";
 "capture.note.ph_no_mic" = "麦克风不可用，可输入文字";
-"capture.note.ph_mic_off" = "口喷鸡没有麦克风权限，可输入文字";
+"capture.note.ph_mic_off" = "Blurt 没有麦克风权限，可输入文字";
 "capture.note.st_voice" = "Tab 采用识别结果 · 直接打字可替换";
 "capture.note.st_voice_short" = "Tab 采用";
 "capture.note.st_pick" = "↑↓ 选择 · ↩ 确定 · Esc 返回";
@@ -182,7 +182,7 @@
 "capture.picker.start" = "开始录屏";
 "capture.picker.window_record" = "单击选择这个窗口";
 "capture.picker.window_snap" = "单击给此窗口截图";
-"capture.prompt.shots" = "用 blurt skill 处理这批素材：%@\n这是截图模式的 session（mode: shots，没有录屏视频）。shots.jsonl 的每一行是一条素材，锚定一个事项：\"type\": \"shot\" 是截图（就是这个事项的首帧；.marked.png 上已经有用户的笔迹；有 .wav 的是语音备注，先转写），\"type\": \"voice\" 是没有图的语音备注（\"said\" 有就是转写，没有就转写 wav）。\n这是口喷鸡 App 发起的无人值守后台运行：不要提问，也不要启动审核页；写好 items.json 后用两三句话总结。";
+"capture.prompt.shots" = "用 blurt skill 处理这批素材：%@\n这是截图模式的 session（mode: shots，没有录屏视频）。shots.jsonl 的每一行是一条素材，锚定一个事项：\"type\": \"shot\" 是截图（就是这个事项的首帧；.marked.png 上已经有用户的笔迹；有 .wav 的是语音备注，先转写），\"type\": \"voice\" 是没有图的语音备注（\"said\" 有就是转写，没有就转写 wav）。\n这是 Blurt App 发起的无人值守后台运行：不要提问，也不要启动审核页；写好 items.json 后用两三句话总结。";
 "capture.rec.discard" = "丢弃";
 "capture.rec.discard_q" = "丢弃这段录屏？";
 "capture.rec.discard_also" = "同时丢弃：%@";
@@ -376,11 +376,11 @@
 "capture.keys.clear" = "删除快捷键";
 "capture.keys.taken_banner.detail" = "位置：%@。退出后，这些快捷键即可使用。";
 "capture.keys.taken_banner.detail_unknown" = "将其退出后，这些快捷键即可使用。";
-"capture.keys.quit_other" = "退出另一个口喷鸡";
+"capture.keys.quit_other" = "退出另一个 Blurt";
 "capture.keys.quitting" = "正在退出…";
 "capture.keys.hold_line" = "或按住 %@画图";
 "capture.keys.hold_off" = "按住画图已关闭";
-"capture.keys.quit_others" = "退出其他口喷鸡";
+"capture.keys.quit_others" = "退出其他 Blurt";
 "capture.keys.taken_banner.detail_many" = "全部退出后，这些快捷键即可使用。";
 "capture.keys.none" = "未设置";
 "capture.keys.swap.ask_outcome" = "与“%1$@”互换？“%1$@”将使用 %2$@。";

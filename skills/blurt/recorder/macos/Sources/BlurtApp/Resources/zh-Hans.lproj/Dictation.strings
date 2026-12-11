@@ -86,7 +86,7 @@
 "dictation.status.fix" = "开启…";
 "dictation.listener.tap" = "所有 App 中可用。";
 "dictation.listener.monitor" = "所有 App 中可用。";
-"dictation.listener.tap_local" = "仅在口喷鸡窗口中可用。";
+"dictation.listener.tap_local" = "仅在 Blurt 窗口中可用。";
 "dictation.listener.none" = "未运行。";
 "dictation.heard.other" = "上次在其他 App 中使用：%@。";
 "dictation.heard.never" = "若要测试，请在其他 App 中按%@。";
@@ -586,8 +586,8 @@
 /* the speech model through the download manager, the key with another Blurt (shell) */
 "dictation.mode.send_suffix" = "双击发送";
 "dictation.models.downloading" = "正在下载 · %1$@ / %2$@";
-"dictation.status.other_instance" = "另一个口喷鸡正在使用听写键";
-"dictation.status.other_instance.detail" = "退出另一个口喷鸡后，即可在此使用。";
+"dictation.status.other_instance" = "另一个 Blurt 正在使用听写键";
+"dictation.status.other_instance.detail" = "退出另一个 Blurt 后，即可在此使用。";
 "dictation.toast.model_downloading" = "语音模型还在下载（%1$@ / %2$@）";
 "dictation.toast.model_downloading.action" = "查看";
 "dictation.toast.model_started" = "正在下载语音模型（%1$@）· 完成后按%2$@ 听写";
@@ -627,7 +627,7 @@
 "dictation.models.asr_missing" = "语音模型未下载";
 "dictation.models.polish_missing" = "润色模型未下载";
 "dictation.models.get_in_speech" = "前往“模型与 API”下载…";
-"dictation.status.other_instance_key" = "另一个口喷鸡正在使用%@";
+"dictation.status.other_instance_key" = "另一个 Blurt 正在使用%@";
 "dictation.models.small_missing" = "需下载一个小文件";
 "dictation.models.n_missing" = "%ld 个待下载";
 
@@ -681,7 +681,7 @@
 
 /* Send Feedback (DictationFeedback.swift, docs/design/feedback.md) */
 "dictation.feedback.button" = "发送反馈";
-"dictation.feedback.button.tip" = "将听写发送给口喷鸡开发者，用于复现和改进识别";
+"dictation.feedback.button.tip" = "将听写发送给 Blurt 开发者，用于复现和改进识别";
 "dictation.feedback.title" = "发送反馈";
 "dictation.feedback.note" = "选择识别或格式有误的听写发送给我们，用于改进听写。";
 "dictation.feedback.all" = "全选";
@@ -689,8 +689,8 @@
 "dictation.feedback.text_only" = "仅文字";
 "dictation.feedback.context" = "附带光标附近的文字";
 "dictation.feedback.context.detail" = "听写时光标附近的文字，有助于重现问题。";
-"dictation.feedback.what" = "会发送：每条的原始录音、识别和润色每一步的结果、最终文字和你的更正，以及设备配置、口喷鸡版本、听写设置、模型和词库里的词。";
-"dictation.feedback.where" = "保存在 Cloudflare 上的私有存储中，14 天内删除，只有口喷鸡开发者可以读取。不记录账号和 IP 地址。";
+"dictation.feedback.what" = "会发送：每条的原始录音、识别和润色每一步的结果、最终文字和你的更正，以及设备配置、Blurt 版本、听写设置、模型和词库里的词。";
+"dictation.feedback.where" = "保存在 Cloudflare 上的私有存储中，14 天内删除，只有 Blurt 开发者可以读取。不记录账号和 IP 地址。";
 "dictation.feedback.too_large" = "超过 100 MB，请减少所选条数";
 "dictation.feedback.sending" = "正在发送…";
 "dictation.feedback.cancel" = "取消";

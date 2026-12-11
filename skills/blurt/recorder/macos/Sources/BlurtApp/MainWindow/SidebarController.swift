@@ -520,7 +520,7 @@ final class SourceCell: NSTableCellView, InlineEditable {
         mark.contentTintColor = .secondaryLabelColor
         mark.isHidden = true
         mark.setContentCompressionResistancePriority(.required, for: .horizontal)
-        // a long project name keeps both ends ("口喷鸡 iOS…截断）"): the tooltip has it whole
+        // a long project name keeps both ends ("示例项目 iOS…截断）"): the tooltip has it whole
         title.lineBreakMode = .byTruncatingMiddle
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         key.font = .monospacedSystemFont(ofSize: 10, weight: .regular)

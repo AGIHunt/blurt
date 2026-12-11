@@ -179,12 +179,12 @@ class CloudCheck(unittest.TestCase):
         os.environ["DASHSCOPE_BASE_URL"] = self.base + "/compatible-mode/v1"
         b = T.DashScope(type("A", (), {"model": "qwen-audio-3.1-asr-flash", "prompt": None, "language": "zh"})())
         b.speed = 1
-        b.set_vocab([{"term": "Blurt"}, {"term": "口喷鸡"}])
+        b.set_vocab([{"term": "Blurt"}, {"term": "泡泡机"}])
         b.set_field("x" * 500 + "我刚截了")
         self.assertEqual(b.transcribe(T.np.zeros(1600, T.np.float32))[0][2], "Testing, one, two, three.")
         self.assertEqual(len(Service.seen), 1)        # known from the test before: straight to the own API
         body = Service.seen[0]["body"]
-        self.assertEqual(body["parameters"]["vocabulary"], {"Blurt": 50, "口喷鸡": 50})
+        self.assertEqual(body["parameters"]["vocabulary"], {"Blurt": 50, "泡泡机": 50})
         self.assertEqual(body["parameters"]["language_hints"], ["zh"])
         ctx = body["input"]["messages"][0]
         self.assertEqual(ctx["role"], "user")
