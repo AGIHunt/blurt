@@ -314,6 +314,6 @@ class TheNameIsBlurt(unittest.TestCase):
         for p in files:
             for n, line in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
                 m = re.search("口喷|[\u3400-\u9fff]Blurt|Blurt[\u3400-\u9fff]", line)
-                if m and "狂喷群" not in line:      # the WeChat group keeps its name until the founder renames it
+                if m:
                     bad.append(f"{p.relative_to(ROOT)}:{n}: {line[max(0, m.start() - 20):m.end() + 20].strip()}")
         self.assertEqual(bad, [], "\n" + "\n".join(bad))

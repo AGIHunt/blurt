@@ -119,7 +119,7 @@ More:
 
 ## Community
 
-Questions, feedback and release news are in the WeChat group 口喷鸡狂喷群. To join, reply 口喷 to the WeChat account AGI Hunt. Bugs and ideas
+Questions, feedback and release news are in the WeChat group Blurt 用户群. To join, reply blurt to the WeChat account AGI Hunt. Bugs and ideas
 are welcome as [GitHub issues](https://github.com/AGIHunt/blurt/issues).
 
 <p align="center"><sub>MIT · Made by <a href="https://github.com/AGIHunt">AGI Hunt</a></sub></p>
