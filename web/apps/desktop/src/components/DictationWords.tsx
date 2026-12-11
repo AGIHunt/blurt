@@ -9,7 +9,7 @@
 // (Ctrl+Z too). The detail column only tells: the chosen word, where it came from, how often dictation used it, what
 // it was heard as (Edit Spelling and Remove in its ⋯).
 // The words are hints to the models, never replacements.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '@blurt/icons';
 import { api, type ProjectRow, type VocabTerm } from '../api';
 import { i18n, t } from '../i18n';
@@ -26,7 +26,7 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 /** What the field would add: one word per comma (or 、 ; a line) — as words.rs `add` splits it. */
 const entriesOf = (s: string) => s.split(/[,，、;；\n]/).map((x) => x.trim()).filter(Boolean);
 
-export function DictationWords({ header, onToast, onCount }: { header: ReactNode; onToast: (msg: string) => void; onCount?: (n: number) => void }) {
+export function DictationWords({ onToast }: { onToast: (msg: string) => void }) {
   const [terms, setTerms] = useState<VocabTerm[] | null>(null);
   const [projects, setProjects] = useState<ProjectRow[]>([]);
   const [field, setField] = useState('');
@@ -50,12 +50,6 @@ export function DictationWords({ header, onToast, onCount }: { header: ReactNode
   const projectWords = active.filter((x) => x.source === 'project').sort(byName);
   const builtIn = active.filter((x) => x.source === 'default').sort(byName);
   const suggestions = all.filter((x) => x.state === 'suggested');
-  // the page header's "26 words" (the Mac's subtitle on this tab too)
-  useEffect(() => {
-    if (terms) onCount?.(active.length);
-  }, [terms]);
-
-  // the field: what it finds while it is one word (a list being pasted finds nothing), what Enter adds
   const entries = entriesOf(field);
   const query = entries.length > 1 ? '' : field.trim();
   const filtering = !!query;
@@ -273,7 +267,6 @@ export function DictationWords({ header, onToast, onCount }: { header: ReactNode
 
   const list = (
     <section className={`dict-list dw-list ${undo ? 'has-undo' : ''} ${menu ? 'menu-open' : ''}`} data-testid="dictation-words">
-      {header}
       <div className="dw-field">
         <div className="searchbox">
           <Icon name="search" size={14} />

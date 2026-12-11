@@ -1,13 +1,12 @@
-// Settings → Remote Control (the Mac's Settings/RemotePane.swift): the options only. On This Computer (whether a phone
-// may show this screen) and Away from home (an own relay, the public connection service, Set Up a Relay). The devices
-// themselves, paired and to pair, are on the Remote Control page (PhonePage.tsx); its first row here goes there.
+// Remote Control → Options (the Mac's Settings/RemotePane.swift): On This Computer (whether a phone may show this
+// screen) and Away from home (an own relay, the public connection service, Set Up a Relay). The devices themselves,
+// paired and to pair, are the page's first tab (PhonePage.tsx).
 // A new device always needs a yes, with the same six digits it shows; the question shows over the whole window wherever it
 // is (PhoneAsk), and Allow is never the default (Return and Esc say no, and a click in the first moment after the question
 // appears answers nothing). The host: src-tauri/src/remote.rs, docs/design/remote-protocol.md §The desktop app.
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@blurt/icons';
-import { api, type AppStatus, type RemoteStatus } from '../api';
-import type { Place } from '../places';
+import { api, type RemoteStatus } from '../api';
 import { StatusDot } from '../components/StatusDot';
 import { Group, Page, Row, S, Switch, TextLink, Toggle } from './kit';
 import { APP_PAGES, apply, awayLine, groupDigits, plainOverInternet, relayAddress, timeLeft, useNow, useRemoteStatus } from './phone';
@@ -17,19 +16,13 @@ import './settings.css';
 
 type RelayState = 'idle' | 'checking' | 'ok' | 'failed' | 'invalid';
 
-export function PhonePane({ onGo }: { status: AppStatus; onGo?: (p: Place) => void }) {
+export function PhonePane() {
   const r = useRemoteStatus();
   // the service couldn't be installed or removed (a declined UAC prompt is the user's answer, not a failure)
   const [svcFailed, setSvcFailed] = useState(false);
   if (!r) return <Page id="phone"><p className="st-lead">{S('settings.loading')}</p></Page>;
   return (
-    <Page id="phone" lead={
-      // the devices are on their page: the lead says so and goes there (search's QR, pair, add, computer land here)
-      <span data-setting="phone.devices">
-        {S('phone.devices.lead', S('feature.phone'))}{' '}
-        {onGo && <TextLink ink onClick={() => onGo('phone')}>{S('phone.devices.show')}</TextLink>}
-      </span>
-    }>
+    <Page id="phone">
       <Group id="phone.options">
         {r.service !== null && (
           <Toggle id="phone.service" on={!!r.service} detail={S(svcFailed ? 'phone.service.failed' : 'phone.service.detail')} warn={svcFailed}

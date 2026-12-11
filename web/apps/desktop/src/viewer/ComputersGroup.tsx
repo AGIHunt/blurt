@@ -56,7 +56,7 @@ export function ComputersGroup() {
   return (
     <>
       <h2 className="pg-h2">{S('computers.section')}</h2>
-      <section className="pg-box" data-testid="computers">
+      <section className="pg-box" data-testid="computers" data-setting="phone.computers">
         {none && !adding && !s.pairing && (
           <EmptyLine icon="screen" title={S('computers.none')} detail={S('computers.add.detail')}>
             <button className="ph-act" onClick={() => setAdding(true)} data-testid="computers-add">{S('computers.add')}</button>
