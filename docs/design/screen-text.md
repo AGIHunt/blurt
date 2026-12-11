@@ -15,6 +15,20 @@
 4. 开了二次识别：剪贴板先是第一段结果；第二段读完后，**只要剪贴板还是这份草稿**（这期间没复制别的），就换成修正后的版本。
    立刻粘贴拿到草稿，稍后粘贴拿到修正版，永远不会覆盖用户自己复制的东西。
 
+## 1a′. 系统识别引擎自己出错时（2026-12-11）
+
+- 现象：⌥C 连按 8 次都说「该区域未识别到文字」。系统日志里每次都是 Vision 在 10 毫秒内报错（`CRImageReaderError 1`，E5RT Code 13），
+  代码用 `try?` 把报错当成了“没有文字”。
+- 原因：Vision 把编译好的模型放在 App 自己的 Caches 里（`com.apple.e5rt.e5bundlecache`）。磁盘快满时（当时用了 96%）系统会清缓存，
+  只留下文件夹；正在运行的 App 还去找那些文件，于是一直报错，重启 App 才好。
+- 实测（运行中抽走缓存）：再读一次没用；清掉残留后用旧版模型（revision 2）读一次，1–2 秒，常规识别随即恢复，但一个进程里只灵一次；
+  之后只有另一个进程能读，它读完，本进程也恢复。
+- 现在（`ScreenText.reading`）：报错 → 清残留、用旧版模型唤醒、重读 → 还不行就用 `--read-text` 起一个自己的进程读（图片走 stdin，不落盘，
+  `ScreenTextApart`）→ 都不行才说「无法识别文字，请再试一次」。「未识别到文字」只用于真的没有文字。
+- 超过 1 秒显示「正在识别文字…」：机器负载 600 时，一次识别要 35 秒，之前屏幕上什么都没有。
+- 测试：`testAFailingVisionIsRecoveredOrSaid`，`tests/test_screen_text_app.py::test_reads_on_when_macos_empties_the_caches`（真的抽走两次）。
+- Windows、Linux 出错时一直是如实说的。
+
 ## 1b. 截图翻译（⌥T）
 
 同样拖选 → 取字 → `polish.py translate`（`translate_system`：保留换行、列表、Tab、代码、路径、URL 和产品名）。

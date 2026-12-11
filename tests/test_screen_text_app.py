@@ -83,7 +83,7 @@ def test_screen_text_end_to_end():
                 png = FIX / f"{c['name']}.png"
                 app.mark()
                 app.post(f"screentext 100,100,400,200 {png}", "shell")
-                e = app.wait("screen_text", timeout=20)
+                e = app.wait("screen_text", timeout=90)
                 got, exp = e.get("text", ""), c["expected"]
                 err = distance(content(got), content(exp)) / max(1, len(content(exp)))
                 worst = max(worst, err)
@@ -109,6 +109,52 @@ def test_screen_text_end_to_end():
             assert "temporary" in t["text"].lower() or "repo" in t["text"].lower(), t["text"]
             print(f"translate {t['ms']} ms ({t.get('model')}): {t['text'][:120]!r}")
             assert read_pasteboard(PASTEBOARD) == t["text"]
+        finally:
+            app.stop()
+
+
+def test_reads_on_when_macos_empties_the_caches():
+    """Vision's compiled model is in the app's Caches folder, which macOS empties when the disk fills up: every ⌥C of the running app then
+    failed, and said "No text found" (2026-12-11). Emptied under it twice, the folders left as macOS leaves them: healed, then read apart."""
+    cache = Path.home() / "Library" / "Caches" / gui.BUNDLE_ID / "com.apple.e5rt.e5bundlecache"
+    case = CASES[0]
+    with tempfile.TemporaryDirectory() as t:
+        tmp = Path(t).resolve()
+        app_path = Path(os.environ["BLURT_GUI_APP"]) if os.environ.get("BLURT_GUI_APP") else gui.build_app(tmp)
+        app_path = gui.isolated_copy(app_path, tmp)
+        home, ws = gui.make_world(tmp)
+        app = gui.App(app_path, home, ws, "en", tmp / "app.log")
+        app.extra_env = {"BLURT_TEST_PASTEBOARD": PASTEBOARD}
+        app.start()
+        try:
+            for _ in range(20):
+                app.mark()
+                app.post("hello", "shell")
+                try:
+                    app.wait("test_command", timeout=0.5)
+                    break
+                except TimeoutError:
+                    pass
+
+            def read() -> dict:
+                app.mark()
+                app.post(f"screentext 100,100,400,200 {FIX / (case['name'] + '.png')}", "shell")
+                e = app.wait("screen_text", timeout=90)
+                print(e.get("recovered"), e.get("error"), e["ms"], "ms")
+                return e
+
+            assert read()["chars"] > 0
+            assert any(f.is_file() for f in cache.rglob("*")), "Vision keeps its model elsewhere now"
+            for how in ("healed", "apart"):
+                for f in cache.rglob("*"):
+                    if f.is_file():
+                        f.unlink()
+                e = read()
+                assert e.get("recovered") == how, e
+                assert distance(content(e["text"]), content(case["expected"])) / len(content(case["expected"])) <= 0.06, e["text"]
+                assert read_pasteboard(PASTEBOARD) == e["text"]
+                again = read()
+                assert "recovered" not in again and again["chars"] > 0, again       # and the next one is as always
         finally:
             app.stop()
 
