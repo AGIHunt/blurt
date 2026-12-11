@@ -10,7 +10,7 @@
 // from, how often dictation used it, what it was heard as (Edit Spelling and Remove in its ⋯); a word waiting for
 // review is chosen first, so the column opens on the one thing that needs the user.
 // The words are hints to the models, never replacements (BlurtCore/DictationVocabulary.swift).
-// Settings → Dictation shows a one-line summary with "Manage…", which opens this tab.
+// Dictation → Options shows a one-line summary with "Manage…", which opens this tab.
 import AppKit
 import SwiftUI
 import BlurtCore

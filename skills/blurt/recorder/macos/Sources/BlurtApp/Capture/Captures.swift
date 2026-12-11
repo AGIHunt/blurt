@@ -1029,7 +1029,7 @@ final class Snapper {
 
     /// A card dragged out and dropped in another app: it has done its job, so it leaves its thread — but it is "taken",
     /// not discarded: its files stay where they are (the app may read them late) and it is in the Cards page's
-    /// History (⌥H) as long as Settings → Cards → History says, where it can be copied, dragged out again or put back;
+    /// History (⌥H) as long as Cards → Options → History says, where it can be copied, dragged out again or put back;
     /// then housekeeping trashes it (expireTaken).
     /// `delivered`: the kind of app whose payload the drop got (nil: not sure); `noteFile`: the .md went with it;
     /// `landed` / `at`: the app it was dropped into and where (a screen point). A chat app (a browser, an Electron
@@ -1216,7 +1216,7 @@ final class Snapper {
         if s.needsWords { fetchWords(s) { _ in copy() } } else { copy() }
     }
 
-    /// How long History keeps a used card: Settings → Cards → History (record.cards.history_days: 7, 30, -1 = until
+    /// How long History keeps a used card: Cards → Options → History (record.cards.history_days: 7, 30, -1 = until
     /// deleted; BlurtCore TakenCaptures).
     static var historyDays: Int { TakenCaptures.days(record: recordConfig()) }
 

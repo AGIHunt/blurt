@@ -1,8 +1,10 @@
 // Dictation (听写): a page of the main window — the sidebar's Dictation place, ⌥⌘D, the menu-bar menu's "Dictation
-// History…", the command palette and Settings → Dictation all open it. The list column starts with its header
-// (DictationPageHeader): the page's name and count as the item places' ListHeading, then the views History | Words (DictationWords.swift: the custom words, managed here only) | Lab
+// History…", the command palette and Home's card all open it. The list column starts with its header
+// (DictationPageHeader): the page's name and count as the item places' ListHeading, then the views History | Words
+// (DictationWords.swift: the custom words, managed here only) | Options (Settings/DictationPane.swift, 2026-12-11) | Lab
 // (when on) as a neutral segmented control on the column's leading edge, and the view's own few commands on the right
-// (the Lab's; History's Send Feedback…, DictationFeedback.swift). History: every dictation, newest first, grouped by day (today's numbers on the Today heading,
+// (the Lab's; History's Send Feedback…, DictationFeedback.swift). History: a line with the count and
+// how long they are kept (DictationKeep.swift), then every dictation, newest first, grouped by day (today's numbers on the Today heading,
 // the usual wait after you stop on the first heading's right: DictationSpeed / DictationSpeedText) — what
 // stands in dictation's way (no speech model…) as one banner above it, with the view's one primary; the detail column
 // shows one dictation: where and when, the text (polished, original, or the changes polish made marked in one text),
@@ -111,8 +113,9 @@ struct DictationStats: Equatable {
 final class DictationHistoryModel: ObservableObject {
     /// What the detail shows of a dictation that polish changed.
     enum Mode: String, CaseIterable { case polished, raw, compare }
-    /// The page's tabs: the history, the custom words (DictationWords.swift), and the Dictation Lab (DictationLab.swift).
-    enum Tab: String { case history, words, lab }
+    /// The page's tabs: the history, the custom words (DictationWords.swift), the options (Settings/DictationPane.swift),
+    /// and the Dictation Lab (DictationLab.swift).
+    enum Tab: String { case history, words, options, lab }
 
     @Published var tab: Tab = .history
     /// History → Send Feedback… (DictationFeedback.swift)
@@ -427,7 +430,8 @@ final class DictationHistoryModel: ObservableObject {
         }
     }
 
-    func openSettings() { AppEnvironment.settings?.show(pane: "dictation") }
+    /// Off: its switch, with the other features'; else the page's options.
+    func openSettings() { AppEnvironment.settings?.show(pane: Dictation.enabled ? "dictation" : "general/\(SettingsCatalog.featureRow(.dictation))") }
     func turnOn() { Dictation.shared.openSetup(from: "page") }
     /// How long a deleted dictation's recording waits for Undo.
     static let audioUndoSeconds = 120.0
@@ -569,18 +573,19 @@ final class DictationPage {
         case .words:
             let n = words.mine.count + words.projects.count + words.builtIn.count
             return n > 0 ? TP("main.dictation.words_count", n) : ""
+        case .options: return ""
         case .lab: return TP("main.dictation.cases_count", lab.cases.count)
         }
     }
 
     /// A search that found nothing (or no dictation at all) leaves no dictation to show: the detail column folds away,
     /// so the empty state stands alone in the middle of the window instead of beside a blank pane; it comes back with
-    /// the first match.
+    /// the first match. The options have the whole width too.
     func syncDetailColumn() {
         let c = MainWindowController.shared
         guard c.split.splitViewItems.count > 2 else { return }
         let item = c.split.splitViewItems[2]
-        let fold = visible && model.tab == .history && model.filtered.isEmpty
+        let fold = visible && (model.tab == .options || model.tab == .history && model.filtered.isEmpty)
         guard item.isCollapsed != fold else { return }
         if fold {
             detailWidth = item.viewController.view.frame.width
@@ -595,7 +600,8 @@ final class DictationPage {
             }
         }
     }
-    private var detailWidth: CGFloat?
+    /// What the detail column had before it was folded here (the window saves this one, not the folded column's).
+    private(set) var detailWidth: CGFloat?
 
     /// The Lab tab (the Go menu's "Dictation Lab", the palette, the test hooks).
     func showLab() {
@@ -614,7 +620,7 @@ final class DictationPage {
         return h
     }
 
-    /// The Words tab (Settings → Dictation's "Manage…").
+    /// The Words tab (Options' "Manage…").
     func showWords() { model.tab = .words }
 
     func didShow() {
@@ -697,15 +703,19 @@ struct DictationPageHeader: View {
     static let total: CGFloat = ListHeading.titleRow + band
     /// the rows' leading edge (List .inset), so the segments, the headings and the text share one line
     static let inset: CGFloat = 16
+    /// the page's name, the history's count and the options' rows
+    static let titleInset: CGFloat = 18
 
     var tabs: [(value: DictationHistoryModel.Tab, title: String)] {
-        [(.history, T("dictation.lab.tab.history")), (.words, T("dictation.words.tab"))]
+        // (the Lab last: turning it on in the options never moves the tab under the pointer)
+        [(.history, T("feature.tab.history")), (.words, T("dictation.words.tab")), (.options, T("feature.tab.options"))]
             + (DictationLabModel.enabled ? [(.lab, T("dictation.lab.tab.lab"))] : [])
     }
 
     var body: some View {
         let title = T("dictation.history.sidebar")
-        let count = DictationPage.count(m: m, words: words, lab: lab)
+        // the history's count is on the line over the list, with how long they are kept (DictationHistoryLine)
+        let count = m.tab == .history ? "" : DictationPage.count(m: m, words: words, lab: lab)
         VStack(alignment: .leading, spacing: 0) {
             // ListHeading's line: the name 18 pt in, 6 pt down, the count on its baseline 8 pt after it
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -716,7 +726,7 @@ struct DictationPageHeader: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(.leading, 18).padding(.trailing, 14).padding(.top, 6)
+            .padding(.leading, DictationPageHeader.titleInset).padding(.trailing, 14).padding(.top, 6)
             .frame(height: ListHeading.titleRow, alignment: .topLeading)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel([title, count].filter { !$0.isEmpty }.joined(separator: ", "))
@@ -753,61 +763,64 @@ struct DictationPageHeader: View {
     }
 }
 
-/// The system's segmented control with a neutral selected segment (raised white in light mode, a lighter grey in dark),
-/// not the accent fill: a view switch is not a primary action, and the list's mint wash stays the one coloured
-/// selection on the page (system.md §1, §3.3). Text on it stays the label colour, never white on mint. Every segment
-/// is as wide as the widest, so the control is the same shape in both languages.
-struct NeutralSegments<V: Hashable>: NSViewRepresentable {
+/// A segmented control with a neutral selected segment: a quiet track, the selected segment raised in white (a lighter
+/// grey in dark), the same in a key window and behind another one. Drawn here: the system's fills the selected segment
+/// with the accent in a key window whatever bezel colour it is given (macOS 27), and a view switch is not a primary action
+/// (system.md §1, §3.3: the page's one coloured mark is the list's selection). Every segment is as wide as the widest, so
+/// the control is the same shape in both languages.
+struct NeutralSegments<V: Hashable>: View {
     let items: [(value: V, title: String)]
     @Binding var selection: V
     var small = false
     var label: String
     /// a segment that can't be picked now (the detail's views while a correction is being edited)
     var enabled = true
+    @State private var hovered: V?
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    final class Coordinator: NSObject {
-        var pick: ((Int) -> Void)?
-        @objc func changed(_ c: NSSegmentedControl) { pick?(c.selectedSegment) }
+    private var width: CGFloat {
+        let font = NSFont.systemFont(ofSize: small ? 11 : 13, weight: .medium)
+        let widest = items.map { ($0.title as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        // four of them (Dictation with the Lab on) still fit the list's narrowest column, with the command beside them
+        let tight = small || items.count > 3
+        return ceil(max(widest + (tight ? 18 : 24), tight ? 56 : 68))
     }
-    func makeCoordinator() -> Coordinator { Coordinator() }
 
-    static var selectedFill: NSColor {
-        NSColor(name: nil) { ap in
-            ap.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(white: 0.42, alpha: 1) : NSColor.white
+    var body: some View {
+        let h: CGFloat = small ? 20 : 26, r: CGFloat = small ? 5 : 7
+        HStack(spacing: 0) {
+            ForEach(items, id: \.value) { i in
+                let on = i.value == selection
+                Button { selection = i.value } label: {
+                    Text(i.title).font(.system(size: small ? 11 : 13, weight: on ? .medium : .regular)).lineLimit(1)
+                        .foregroundStyle(on || hovered == i.value ? .primary : .secondary)
+                        .frame(width: width, height: h)
+                        .background {
+                            if on {
+                                RoundedRectangle(cornerRadius: r - 2, style: .continuous)
+                                    .fill(scheme == .dark ? Color(white: 0.4) : Color.white)
+                                    .shadow(color: .black.opacity(scheme == .dark ? 0.3 : 0.16), radius: 1, y: 0.5)
+                                    .padding(2)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { inside in
+                    if inside { hovered = i.value } else if hovered == i.value { hovered = nil }
+                }
+                .accessibilityLabel(i.title)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
         }
-    }
-
-    func makeNSView(context: Context) -> NSSegmentedControl {
-        let c = NSSegmentedControl(labels: [], trackingMode: .selectOne, target: context.coordinator,
-                                   action: #selector(Coordinator.changed(_:)))
-        c.controlSize = small ? .small : .regular
-        c.font = .systemFont(ofSize: NSFont.systemFontSize(for: c.controlSize))
-        c.selectedSegmentBezelColor = Self.selectedFill
-        c.setContentHuggingPriority(.required, for: .horizontal)
-        c.setContentCompressionResistancePriority(.required, for: .horizontal)
-        return c
-    }
-
-    func updateNSView(_ c: NSSegmentedControl, context: Context) {
-        let items = self.items, sel = $selection
-        context.coordinator.pick = { i in if items.indices.contains(i) { sel.wrappedValue = items[i].value } }
-        let titles = items.map(\.title)
-        if c.segmentCount != titles.count || titles.indices.contains(where: { c.label(forSegment: $0) != titles[$0] }) {
-            c.segmentCount = titles.count
-            let font = c.font ?? .systemFont(ofSize: NSFont.systemFontSize)
-            let widest = titles.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-            let w = ceil(max(widest + (small ? 18 : 24), small ? 56 : 72))
-            for (i, t) in titles.enumerated() { c.setLabel(t, forSegment: i); c.setWidth(w, forSegment: i) }
-            c.invalidateIntrinsicContentSize()
-        }
-        c.selectedSegment = items.firstIndex { $0.value == selection } ?? -1
-        if c.isEnabled != enabled { c.isEnabled = enabled }
-        c.setAccessibilityLabel(label)
-    }
-
-    @available(macOS 13.0, *)
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
-        nsView.intrinsicContentSize
+        .background(RoundedRectangle(cornerRadius: r, style: .continuous).fill(Color.primary.opacity(scheme == .dark ? 0.1 : 0.07)))
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: selection)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.5)
+        .fixedSize()
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
     }
 }
 
@@ -819,9 +832,12 @@ struct DictationPageList: View {
     var body: some View {
         VStack(spacing: 0) {
             DictationPageHeader(m: m, lab: lab, words: words)
+                // the options are on one ground with their tabs, as on the other features' pages
+                .background(m.tab == .options ? SettingsMetrics.ground : .clear)
             switch m.tab {
             case .lab: LabListView(lab: lab)
             case .words: DictationWordsList(w: words)
+            case .options: DictationPane().environment(\.settingsLayout, .leading)
             case .history: DictationListView(m: m, search: search)
             }
         }
@@ -848,6 +864,7 @@ struct DictationPageDetail: View {
         switch m.tab {
         case .lab: LabDetailView(lab: lab)
         case .words: DictationWordsDetail(w: words)
+        case .options: Color.clear               // folded away
         case .history: DictationDetailView(m: m)
         }
     }
@@ -975,7 +992,10 @@ struct DictationListView: View {
             if !m.entries.isEmpty {
                 // the history's search, the column's width under the header band (the items' list has the same)
                 ListSearchField(field: search)
-                    .padding(.horizontal, ListHeading.searchInset).padding(.bottom, 8)
+                    .padding(.horizontal, ListHeading.searchInset).padding(.bottom, 4)
+            }
+            DictationHistoryLine(m: m)
+            if !m.entries.isEmpty {
                 DictationStatusBanner(m: m)      // the empty state says it itself
             }
             if let e = m.error {
@@ -2172,7 +2192,7 @@ struct DictationDetailView: View {
     }
 }
 
-/// "Style in this app", in the facts: the app's style for the dictations to come — the setting Settings → Dictation →
+/// "Style in this app", in the facts: the app's style for the dictations to come — the setting Dictation → Options →
 /// Style by app has, changed where the text shows it is wanted.
 private struct DictationAppStyleMenu: View {
     @ObservedObject var m: DictationHistoryModel
@@ -2258,8 +2278,8 @@ private struct CorrectAction: ViewModifier {
 
 // MARK: - the name the rest of the app calls
 
-/// Opens the main window on the Dictation page (it used to be a window of its own). Dictation.swift, Settings →
-/// Dictation, the menus and the test hooks call it.
+/// Opens the main window on the Dictation page's history (it used to be a window of its own). Dictation.swift, the menus
+/// and the test hooks call it.
 final class DictationHistoryWindow: NSObject {
     static let shared = DictationHistoryWindow()
 
@@ -2272,14 +2292,14 @@ final class DictationHistoryWindow: NSObject {
               "entries": page.model.entries.count, "page": true])
     }
 
-    /// The page on its Words tab (Settings → Dictation's "Manage…").
+    /// The page on its Words tab (Options' "Manage…").
     @MainActor
     func showWords() {
         show()
         page.showWords()
     }
 
-    /// tests: `dictation history tab history|words|lab`, then what the Words tab shows ("dictation_words")
+    /// tests: `dictation history tab history|words|options|lab`, then what the Words tab shows ("dictation_words")
     /// Tests: History → Send Feedback… (the sheet), as the header's button opens it.
     @MainActor func testFeedback() {
         show()
@@ -2294,7 +2314,7 @@ final class DictationHistoryWindow: NSObject {
         page.words.report()
     }
 
-    /// A dictation was added, or Settings cleared the history: the page follows when it is showing.
+    /// A dictation was added, or the history was cleared: the page follows when it is showing.
     func reloadIfOpen() {
         DispatchQueue.main.async {
             MainActor.assumeIsolated {

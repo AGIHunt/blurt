@@ -1,22 +1,30 @@
-// Every setting the Settings window shows, as data: its panes (in the sidebar's groups), each pane's sections, and one
-// entry per row — its id, its title and one-line description (string keys), a longer explanation where there is one,
-// and search keywords (settings.kw.<id>, both languages). The panes render their rows from these entries
-// (BlurtApp Settings/SettingsKit.swift: SettingRow("general.login") takes its title and description from here), and
-// the window's search runs over the same entries, so the index can't drift from what is on screen;
-// SettingsCatalogTests checks every key exists in both languages and that each id is rendered exactly once.
+// Every setting, as data: the pages they are on, each page's sections, and one entry per row — its id, its title and
+// one-line description (string keys), a longer explanation where there is one, and search keywords (settings.kw.<id>,
+// both languages). The pages render their rows from these entries (BlurtApp Settings/SettingsKit.swift:
+// SettingRow("general.login") takes its title and description from here), and the settings search runs over the same
+// entries, so the index can't drift from what is on screen; SettingsCatalogTests checks every key exists in both
+// languages and that each id is rendered exactly once.
 //
-// Ids are "<pane>.<name>". A `.section` entry is a whole section (a list like the projects or the models) that search
-// can land on; `generated` rows come out of a ForEach over an enum (the shortcuts, the dictation app categories, the
-// speech purposes, General's capability switches); `fold` names the row whose disclosure hides the entry until a
-// search jumps there, or whose menu holds it (SettingMenuToggle / SettingMenuPicker: a search lands on that row).
-// Capabilities (Capabilities.swift, v1.0.23): the panes are arranged by them, and one that is turned off takes its
-// pane, its rows elsewhere (its shortcuts) and its search results with it — `paneShown`, `rowShown`, `results(_:off:)`
-// — while its switch in General ("general.feature.<id>") stays, and is where a link to anything of it lands (`landing`).
+// Where a setting is (2026-12-11, docs/design/capabilities.md §5): Settings is a page of the main window and keeps what
+// is global — General (with the five switches), Models & API, Shortcuts, Recording & Projects, Agents, Privacy,
+// Storage. A feature's options are on the feature's own page, in its Options tab: Dictation, Cards, Text & Translation,
+// Remote Control. Each SECTION says which of these it is on (`SettingsSection.place`: a page and one of its tabs) and an
+// entry is where its section is: the one table the pages, the search, the navigation's counts and every link go by
+// (`destination`). A page's id ("dictation", "recording") is what links use: blurt://settings/<page>[/<row>].
+//
+// Ids are "<name>.<name>"; the first part is the page the row was made for, which is not always where it is now (the
+// projects.* rows are on "recording"). A `.section` entry is a whole section (a list like the projects or the models)
+// that search can land on; `generated` rows come out of a ForEach over an enum (the shortcuts, the dictation app
+// categories, the speech purposes, General's capability switches); `fold` names the row whose disclosure hides the entry
+// until a search jumps there, or whose menu holds it (SettingMenuToggle / SettingMenuPicker: a search lands on that row).
+// Capabilities (Capabilities.swift, v1.0.23): one that is turned off takes its page, its rows elsewhere (its shortcuts)
+// and its search results with it — `paneShown`, `rowShown`, `results(_:off:)` — while its switch in General
+// ("general.feature.<id>") stays, and is where a link to anything of it lands (`landing`).
 // Search: every word of the query has to appear in the entry's title, description, keywords or section — in the UI
 // language or in the other one — scored title first. Plain substring matching, no language rules. The results come in
-// groups, one per pane, best group first (ties: the sidebar's order), each by section, best first: what the results
-// page shows and what the sidebar counts. A query that names a pane ("short", "快捷") — or, when no row matches by its
-// own words, one that matches a pane's keywords ("hotkey") — finds the pane as a whole: its group leads, the pane itself
+// groups, one per place, best group first (ties: the pages' order), each by section, best first: what the results page
+// shows and what the navigation counts. A query that names a page ("short", "快捷") — or, when no row matches by its
+// own words, one that matches a page's keywords ("hotkey") — finds the page as a whole: its group leads, the page itself
 // is its first hit and its rows follow in the page's order. Actions (Restore defaults) are only found by their own words.
 import Foundation
 
@@ -26,9 +34,22 @@ public struct SettingsText: Hashable {
     public init(_ key: String, _ table: String) { self.key = key; self.table = table }
 }
 
+/// Where a section is drawn: a page, and one of its tabs. A page of Settings has only its `options`; a feature's page has
+/// its own content (`main`: Dictation's History, Remote Control's devices) and its Options tab.
+public struct SettingsPlace: Hashable {
+    public enum Tab: String { case main, options }
+    public let pane: String
+    public let tab: Tab
+    public init(_ pane: String, _ tab: Tab = .options) { self.pane = pane; self.tab = tab }
+    /// "dictation", "dictation#main"
+    public var key: String { tab == .options ? pane : "\(pane)#\(tab.rawValue)" }
+}
+
 public struct SettingsEntry: Hashable {
     public enum Kind: Hashable { case row, section }
     public let id: String
+    /// Its section's (`SettingsSection.place`).
+    public let place: SettingsPlace
     public let kind: Kind
     /// The section it is in (a section entry: itself); nil = an untitled group.
     public let section: String?
@@ -39,14 +60,16 @@ public struct SettingsEntry: Hashable {
     /// The row whose disclosure folds this one away, or whose menu holds it.
     public let fold: String?
     public let generated: Bool
-    public var pane: String { String(id.prefix { $0 != "." }) }
+    public var pane: String { place.pane }
     public var keywords: SettingsText { SettingsText("settings.kw.\(id)", "Settings") }
 }
 
 public struct SettingsSection: Hashable {
     public let id: String
     public let title: SettingsText
-    public var pane: String { String(id.prefix { $0 != "." }) }
+    /// The page and the tab it is drawn on.
+    public let place: SettingsPlace
+    public var pane: String { place.pane }
 }
 
 public struct SettingsPaneInfo: Hashable {
@@ -54,7 +77,9 @@ public struct SettingsPaneInfo: Hashable {
     public let title: SettingsText
     /// SF Symbol name
     public let symbol: String
-    public let group: String
+    /// The Options tab of this feature's page (Dictation, Cards, Text & Translation, Remote Control); nil: a page of
+    /// Settings, in its navigation column.
+    public let feature: Capability?
     public var keywords: SettingsText { SettingsText("settings.kw.pane.\(id)", "Settings") }
 }
 
@@ -63,9 +88,10 @@ public struct SettingsHit: Hashable {
     public let score: Int
 }
 
-/// One pane's share of the results.
+/// One place's share of the results.
 public struct SettingsResultGroup: Hashable {
-    public let pane: String
+    public let place: SettingsPlace
+    public var pane: String { place.pane }
     /// The query names the pane (or matches only its keywords): the pane itself is the group's first hit, and `hits`
     /// are all its settings, in the page's order.
     public let paneHit: Bool
@@ -74,41 +100,38 @@ public struct SettingsResultGroup: Hashable {
     public let score: Int
 }
 
+/// Where a link to a setting lands: the page, its tab, and the row or section to bring into view.
+public struct SettingsDestination: Hashable {
+    public let place: SettingsPlace
+    public let row: String?
+    public init(_ place: SettingsPlace, row: String? = nil) { self.place = place; self.row = row }
+}
+
 public enum SettingsCatalog {
     // MARK: panes
 
-    /// The sidebar's groups, in order: (id, title). v1.0.23: by capability (Capabilities.swift) — Features: one pane per
-    /// thing Blurt does, named and drawn as in the main window's sidebar, each there only while its capability is on
-    /// (`paneShown`) · App: what every feature shares (General with the five switches, Models, Shortcuts, Agents) ·
-    /// This Mac: Privacy, Storage. Before, Preferences / Work / This Mac, with the recording, voice-note and card
-    /// settings in General.
-    public static let groups: [(id: String, title: SettingsText)] = [
-        ("features", SettingsText("settings.group.features", "Settings")),
-        ("app", SettingsText("settings.group.app", "Settings")),
-        ("mac", SettingsText("settings.group.mac", "Settings")),
+    /// The features' pages first, in the capabilities' order, then Settings' own in its navigation's order. (2026-12-11:
+    /// the recordings and the projects their items are filed in are one page, the last of a feature left in Settings:
+    /// Recording & Items has no page of its own, only the items' places.)
+    public static let panes: [SettingsPaneInfo] = [
+        // a feature's page is named as the capability is everywhere (feature.<id>, Home.strings)
+        pane("dictation", "feature.dictation", "Home", "character.cursor.ibeam", .dictation),
+        pane("cards", "feature.cards", "Home", "rectangle.stack", .cards),
+        pane("screentext", "feature.screen_text", "Home", "text.viewfinder", .screenText),
+        pane("remote", "feature.phone", "Home", "laptopcomputer.and.iphone", .phone),
+        pane("general", "settings.kit.general", "Settings", "gearshape"),
+        // glyphs with an empty inside and few details at 13 pt (dogfood 2026-11-21: cpu, keyboard and internaldrive
+        // read as fine grilles beside the outlines): a model is a cube, a shortcut ⌘, storage a drive
+        pane("speech", "settings.kit.speech", "Settings", "cube"),
+        pane("shortcuts", "settings.kit.shortcuts", "Settings", "command"),
+        pane("recording", "settings.kit.recording", "Settings", "record.circle"),
+        pane("agents", "settings.kit.agents", "Settings", "terminal"),       // what agents run in, not a "send" paper plane
+        pane("privacy", "settings.kit.privacy", "Settings", "hand.raised"),
+        pane("storage", "settings.kit.storage", "Settings", "externaldrive"),
     ]
 
-    public static let panes: [SettingsPaneInfo] = [
-        // a capability's pane is named as the capability is everywhere (feature.<id>, Home.strings)
-        pane("dictation", "feature.dictation", "Home", "character.cursor.ibeam", "features"),
-        // snaps, voice notes and what a dragged card carries (v1.0.23: before, two boxes in General)
-        pane("cards", "feature.cards", "Home", "rectangle.stack", "features"),
-        // ⌥C and ⌥T (2026-10-30: its own page; before, a box in General)
-        pane("screentext", "feature.screen_text", "Home", "text.viewfinder", "features"),
-        // a recording and what becomes of it (v1.0.23: before, a box in General); its projects follow
-        pane("recording", "feature.recording", "Home", "record.circle", "features"),
-        pane("projects", "main.sidebar.projects", "Main", "folder", "features"),
-        // phones, and the computers this Mac drives or that drive it (docs/design/remote-desktop-viewer.md)
-        pane("remote", "feature.phone", "Home", "laptopcomputer.and.iphone", "features"),
-        pane("general", "settings.kit.general", "Settings", "gearshape", "app"),
-        // sidebar glyphs with an empty inside and few details at 13 pt (dogfood 2026-11-21: cpu, keyboard and
-        // internaldrive read as fine grilles beside the outlines): a model is a cube, a shortcut ⌘, storage a drive
-        pane("speech", "settings.kit.speech", "Settings", "cube", "app"),
-        pane("shortcuts", "settings.kit.shortcuts", "Settings", "command", "app"),
-        pane("agents", "settings.kit.agents", "Settings", "paperplane", "app"),   // 交给 Agent's glyph: the wand is dictation polish
-        pane("privacy", "settings.kit.privacy", "Settings", "hand.raised", "mac"),
-        pane("storage", "settings.kit.storage", "Settings", "externaldrive", "mac"),
-    ]
+    /// Settings' own pages: its navigation column, in order.
+    public static var settingsPanes: [SettingsPaneInfo] { panes.filter { $0.feature == nil } }
 
     /// The searches the no-match page offers (in the UI language): each finds rows in every language
     /// (SettingsCatalogTests), so a miss always has somewhere to go.
@@ -117,29 +140,25 @@ public enum SettingsCatalog {
 
     public static func pane(_ id: String) -> SettingsPaneInfo? { panes.first { $0.id == id } }
 
-    /// The capability a pane is the settings of (Capabilities.swift); nil: the app's own panes, always there.
+    /// The capability a page is the settings of (Capabilities.swift); nil: the app's own pages, always there.
     public static func capability(ofPane id: String) -> Capability? {
-        switch id {
-        case "dictation": return .dictation
-        case "cards": return .cards
-        case "screentext": return .screenText
-        case "recording", "projects": return .recording
-        case "remote": return .phone
-        default: return nil
-        }
+        id == "recording" ? .recording : pane(id)?.feature
     }
 
-    /// A capability's own pane (Recording & Items', not the Projects that go with it): its glyph is the capability's.
+    /// A capability's own page: its glyph is the capability's.
     public static func pane(of c: Capability) -> SettingsPaneInfo? { panes.first { capability(ofPane: $0.id) == c } }
 
-    /// A capability that is off has no pane: not in the sidebar, not in search, and a link to it lands on General
+    /// A capability that is off has no page: not in the sidebar, not in search, and a link to it lands on General
     /// (where the five switches are).
     public static func paneShown(_ id: String, off: Set<Capability> = Capability.off) -> Bool {
         capability(ofPane: id).map { !off.contains($0) } ?? true
     }
 
-    /// The capability a row belongs to when that isn't its pane's: a shortcut's owner (the Shortcuts pane lists every
-    /// capability's keys), the dictation key shown there, and Projects' "new snaps and voice notes go to" (Cards').
+    /// Where a row or a section is drawn; nil: no such id.
+    public static func place(of id: String) -> SettingsPlace? { entry(id)?.place ?? section(id)?.place }
+
+    /// The capability a row belongs to when that isn't its pane's: a shortcut's owner (the Shortcuts page lists every
+    /// capability's keys), the dictation key shown there, and "new snaps and voice notes go to" among the projects (Cards').
     public static func capability(ofRow id: String) -> Capability? {
         if id == "shortcuts.dictation_key" { return .dictation }
         if id.hasPrefix("shortcuts."), let a = HotkeyCenter.Action(rawValue: String(id.dropFirst("shortcuts.".count))) {
@@ -152,7 +171,7 @@ public enum SettingsCatalog {
     /// Whether a row (or a section) is drawn and found: its pane is there, and so is the capability it belongs to. The
     /// words under the notch while you speak are dictation's and the voice note's alike: gone only with both.
     public static func rowShown(_ id: String, off: Set<Capability> = Capability.off) -> Bool {
-        guard paneShown(String(id.prefix { $0 != "." }), off: off) else { return false }
+        guard paneShown(place(of: id)?.pane ?? String(id.prefix { $0 != "." }), off: off) else { return false }
         if id == "general.live_text" { return !(off.contains(.dictation) && off.contains(.cards)) }
         return capability(ofRow: id).map { !off.contains($0) } ?? true
     }
@@ -173,9 +192,10 @@ public enum SettingsCatalog {
         return link
     }
 
-    /// Panes that are gone, and where their links (blurt://settings/<pane>[/<row>], a remembered last pane) land now.
-    /// Export went in v0.9: the user's agent sends items with its own tools, so Agents says how to ask it.
-    public static let moved: [String: String] = ["export": "agents/agents.ask"]
+    /// Pages that are gone, and where their links (blurt://settings/<page>, a remembered last page) land now. Export went
+    /// in v0.9: the user's agent sends items with its own tools, so Agents says how to ask it. Projects joined the
+    /// recordings (2026-12-11).
+    public static let moved: [String: String] = ["export": "agents/agents.ask", "projects": "recording/projects.list"]
 
     /// Rows that moved to another place (v0.9: the projects got their own pane, the Dictation Lab went to Dictation's
     /// Advanced, the four drag switches became one choice, About became General's closing line): old row → new row.
@@ -199,17 +219,35 @@ public enum SettingsCatalog {
         // 2026-10-30: Copy Text from Screen got its own page
         "general.screen_text_refine": "screentext.refine", "general.screen_text_translate": "screentext.translate",
         "general.screen_text": "screentext.copy",
+        // 2026-12-11: a feature's switch is only among the five in General
+        "dictation.enable": "general.feature.dictation",
     ]
 
-    /// "export" or "export/target" → "agents/agents.ask"; "general/general.capture_into" (or "general/capture_into") →
-    /// "projects/projects.capture_into"; anything else as it is.
+    /// "export" or "export/target" → "agents/agents.ask"; "general/general.capture_into" (or "general/capture_into", or
+    /// "projects/capture_into") → "recording/projects.capture_into"; anything else as it is.
     public static func redirect(_ link: String) -> String {
         let pane = String(link.prefix { $0 != "/" })
-        if let to = moved[pane] { return to }
-        guard link.count > pane.count + 1 else { return link }
-        let row = String(link.dropFirst(pane.count + 1))
-        guard let to = movedRows[row.contains(".") ? row : "\(pane).\(row)"] else { return link }
-        return "\(to.prefix { $0 != "." })/\(to)"
+        guard link.count > pane.count + 1 else { return moved[pane] ?? link }
+        let asked = String(link.dropFirst(pane.count + 1))
+        let row = asked.contains(".") ? asked : "\(pane).\(asked)"
+        let to = movedRows[row] ?? row
+        guard let now = place(of: to)?.pane else { return moved[pane] ?? link }
+        return to == row && now == pane ? link : "\(now)/\(to)"
+    }
+
+    /// Where a link lands with these capabilities off: "cards", "cards/snap_sound", "general/general.snap_sound" (a row
+    /// that moved), "projects" (a page that is gone), "cards" with Cards off (its switch). A name that is no page (a
+    /// stale link): General, never an unrelated page. nil: no link ("" or nil), the caller's last page.
+    public static func destination(_ link: String?, off: Set<Capability> = Capability.off) -> SettingsDestination? {
+        guard let link, !link.isEmpty else { return nil }
+        let at = landing(redirect(link), off: off)
+        let id = String(at.prefix { $0 != "/" })
+        guard pane(id) != nil else { return SettingsDestination(SettingsPlace("general")) }
+        let asked = String(at.dropFirst(id.count + 1))
+        guard !asked.isEmpty else { return SettingsDestination(SettingsPlace(id)) }
+        let row = asked.contains(".") ? asked : "\(id).\(asked)"
+        // (a row the page has that isn't a setting of its own, "speech/speech.download", is the page's: it is asked for too)
+        return SettingsDestination(place(of: row) ?? SettingsPlace(id), row: row)
     }
 
     // MARK: sections
@@ -225,15 +263,16 @@ public enum SettingsCatalog {
         sec("cards.voice", "settings.general.section.voice"),
         sec("cards.drag", "settings.cards.section.drag"),
 
-        // Recording & Items: the recording itself, then what becomes of it
+        // Recording & Projects: the recording itself, what becomes of it, then the projects the items are filed in
         sec("recording.capture", "settings.general.recording"),
         sec("recording.items", "settings.recording.section.items"),
-
-        sec("projects.list", "main.sidebar.projects", "Main"),
-        sec("projects.capture", "settings.projects.capture_heading"),
+        sec("projects.list", "main.sidebar.projects", "Main", on: SettingsPlace("recording")),
+        sec("projects.capture", "settings.projects.capture_heading", on: SettingsPlace("recording")),
 
         // Dictation: how dictating works (untitled: named like the page), then what comes out — the style, the words,
-        // the history, the models. Permissions are a notice at the top only while one is missing.
+        // the audio kept, the models. Permissions are a notice at the top only while one is missing. How long the
+        // history is kept is said over the history itself (2026-12-11: none of seven simulated users found it here).
+        sec("dictation.history", "dictation.lab.tab.history", "Dictation", on: SettingsPlace("dictation", .main)),
         sec("dictation.main", "dictation.settings.section", "Dictation"),
         sec("dictation.text", "dictation.text.section", "Dictation"),
         sec("dictation.apps", "dictation.style.apps.section", "Dictation"),
@@ -250,8 +289,9 @@ public enum SettingsCatalog {
         sec("screentext.history_section", "settings.screen_text.section.history"),
 
         // 远程控制 / Remote Control: On this Mac (what this Mac does for its devices) and Other networks (how one on another
-        // network gets here). The devices themselves are on the main window's page of the same name
-        // (docs/design/remote-desktop-viewer.md §One page for the devices); the pane's first row leads there.
+        // network gets here). The devices themselves are the page's own tab (docs/design/remote-desktop-viewer.md §One page for
+        // the devices).
+        sec("remote.devices", "settings.remote.devices.title", on: SettingsPlace("remote", .main)),
         sec("remote.options", "settings.remote.section.options"),
         sec("remote.relay", "settings.remote.section.relay"),
 
@@ -285,7 +325,8 @@ public enum SettingsCatalog {
         sec("storage.files", "settings.storage.app_data"),
     ]
 
-    public static func section(_ id: String) -> SettingsSection? { sections.first { $0.id == id } }
+    public static func section(_ id: String) -> SettingsSection? { sectionByID[id] }
+    private static let sectionByID: [String: SettingsSection] = Dictionary(sections.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
 
     // MARK: entries
 
@@ -346,7 +387,6 @@ public enum SettingsCatalog {
             whole("projects.list", detail: S("settings.general.projects.hint")),
 
             // Dictation
-            row("dictation.enable", "dictation.main", D("dictation.settings.enable"), detail: D("dictation.settings.enable.detail")),
             // the key's menu: keeping Fn from macOS (Fn only)
             row("dictation.key", "dictation.main", D("dictation.settings.key")),
             row("dictation.fn_capture", "dictation.main", D("dictation.fn.capture"), detail: D("dictation.fn.capture.detail"), fold: "dictation.key"),
@@ -384,10 +424,10 @@ public enum SettingsCatalog {
             row("dictation.context", "dictation.text", D("dictation.vocab.context"), detail: D("dictation.vocab.context.detail"),
                 fold: "dictation.word_list"),
             row("dictation.learn", "dictation.text", D("dictation.vocab.learn"), detail: D("dictation.vocab.learn.detail"), fold: "dictation.word_list"),
-            // the history's menu: how long it is kept, clearing it; keeping the audio is a row of its own (what is kept
-            // is said where it is seen)
-            row("dictation.history_saved", "dictation.data", D("dictation.history.saved"), detail: D("dictation.history.saved.detail")),
-            row("dictation.history_keep", "dictation.data", D("dictation.history.keep")),
+            // the line over the history: how long it is kept and, last in the same menu, clearing it; keeping the audio
+            // is a row of the options
+            row("dictation.history_keep", "dictation.history", D("dictation.history.keep")),
+            row("dictation.history_saved", "dictation.history", D("dictation.history.clear.confirm"), fold: "dictation.history_keep"),
             row("dictation.keep_audio", "dictation.data", D("dictation.history.keep_audio"), detail: D("dictation.history.keep_audio.detail")),
             // chosen and listed in Settings → Speech
             row("dictation.models", "dictation.data", D("dictation.models.section"), detail: D("dictation.models.detail")),
@@ -401,8 +441,8 @@ public enum SettingsCatalog {
             row("screentext.history", "screentext.history_section", "settings.screen_text.history",
                 detail: S("settings.screen_text.history.detail")),
 
-            // 远程控制: the devices' row first (its title and line are live on the page), then the two sections
-            row("remote.devices", nil, "settings.remote.devices.title", detail: S("settings.remote.devices.detail")),
+            // 远程控制: the devices (the page's own tab), then the options' two sections
+            whole("remote.devices", detail: S("settings.remote.devices.detail")),
             row("remote.stay_awake", "remote.options", "settings.remote.stay_awake", detail: S("settings.remote.stay_awake.desktop"),
                 more: S("settings.remote.stay_awake.desktop.more")),
             row("remote.say_asleep", "remote.options", "settings.remote.say_asleep", detail: S("settings.remote.say_asleep.detail")),
@@ -528,7 +568,7 @@ public enum SettingsCatalog {
         results(query, off: off).flatMap(\.hits)
     }
 
-    /// The results by pane, best group first; ties keep the sidebar's order. A query that is a pane's name or its start
+    /// The results by place, best group first; ties keep the pages' order. A query that is a pane's name or its start
     /// ("快捷", "short") finds that pane as a whole; one that only matches a pane's keywords ("hotkey") does so when
     /// nothing matches the rows themselves — "voice" finds the voice settings, not the whole of Dictation.
     /// `off`: the capabilities turned off — their panes and rows are not found (`rowShown`); their switches in General are.
@@ -570,19 +610,29 @@ public enum SettingsCatalog {
         }
         var groups: [SettingsResultGroup] = []
         let lead = 100_000
+        let tabs: [SettingsPlace.Tab] = [.options, .main]
         for p in panes where whole.contains(p.id) {
             let found = Set(own.map(\.entry.id))
             let rows = entries.filter { $0.pane == p.id && (!actions.contains($0.id) || found.contains($0.id)) }
                 .map { SettingsHit(entry: $0, score: lead) }
-            groups.append(SettingsResultGroup(pane: p.id, paneHit: true, hits: bySection(rows), score: lead))
+            // the options as a whole, then what the page itself holds (how long Dictation's history is kept)
+            for tab in tabs {
+                let there = rows.filter { $0.entry.place.tab == tab }
+                if !there.isEmpty {
+                    groups.append(SettingsResultGroup(place: SettingsPlace(p.id, tab), paneHit: tab == .options, hits: bySection(there), score: lead))
+                }
+            }
         }
         for p in panes where !whole.contains(p.id) {
-            let rows = own.filter { $0.entry.pane == p.id }
-            guard let best = rows.first?.score else { continue }
-            groups.append(SettingsResultGroup(pane: p.id, paneHit: false, hits: bySection(rows), score: best))
+            for tab in tabs {
+                let rows = own.filter { $0.entry.place == SettingsPlace(p.id, tab) }
+                guard let best = rows.first?.score else { continue }
+                groups.append(SettingsResultGroup(place: SettingsPlace(p.id, tab), paneHit: false, hits: bySection(rows), score: best))
+            }
         }
         let order = Dictionary(uniqueKeysWithValues: panes.enumerated().map { ($1.id, $0) })
-        return groups.sorted { $0.score != $1.score ? $0.score > $1.score : order[$0.pane, default: 0] < order[$1.pane, default: 0] }
+        func rank(_ g: SettingsResultGroup) -> Int { order[g.pane, default: 0] * 2 + (g.place.tab == .options ? 0 : 1) }
+        return groups.sorted { $0.score != $1.score ? $0.score > $1.score : rank($0) < rank($1) }
     }
 
     /// Hits (best first) by section: the sections in the order of their best hit, a section's own entry leading it,
@@ -729,12 +779,14 @@ public enum SettingsCatalog {
 
     // MARK: building
 
-    private static func pane(_ id: String, _ key: String, _ table: String, _ symbol: String, _ group: String) -> SettingsPaneInfo {
-        SettingsPaneInfo(id: id, title: SettingsText(key, table), symbol: symbol, group: group)
+    private static func pane(_ id: String, _ key: String, _ table: String, _ symbol: String, _ feature: Capability? = nil) -> SettingsPaneInfo {
+        SettingsPaneInfo(id: id, title: SettingsText(key, table), symbol: symbol, feature: feature)
     }
-    private static func sec(_ id: String, _ key: String, _ table: String = "Settings") -> SettingsSection {
-        SettingsSection(id: id, title: SettingsText(key, table))
+    /// `on`: the page and tab it is drawn on; without it the page its id names (a feature's: the Options tab).
+    private static func sec(_ id: String, _ key: String, _ table: String = "Settings", on place: SettingsPlace? = nil) -> SettingsSection {
+        SettingsSection(id: id, title: SettingsText(key, table), place: place ?? named(id))
     }
+    private static func named(_ id: String) -> SettingsPlace { SettingsPlace(String(id.prefix { $0 != "." })) }
     private static func S(_ k: String) -> SettingsText { SettingsText(k, "Settings") }
     private static func D(_ k: String) -> SettingsText { SettingsText(k, "Dictation") }
     private static func P(_ k: String) -> SettingsText { SettingsText(k, "Speech") }
@@ -745,12 +797,12 @@ public enum SettingsCatalog {
     }
     private static func row(_ id: String, _ section: String?, _ title: SettingsText, detail: SettingsText? = nil, more: SettingsText? = nil,
                             fold: String? = nil, generated: Bool = false) -> SettingsEntry {
-        SettingsEntry(id: id, kind: .row, section: section, title: title, detail: detail, more: more, fold: fold, generated: generated)
+        SettingsEntry(id: id, place: section.flatMap(Self.section)?.place ?? named(id), kind: .row, section: section, title: title, detail: detail, more: more, fold: fold, generated: generated)
     }
     /// A whole section as one entry: its title is the section's.
     private static func whole(_ id: String, detail: SettingsText? = nil) -> SettingsEntry {
-        let s = sections.first { $0.id == id }
-        return SettingsEntry(id: id, kind: .section, section: id, title: s?.title ?? SettingsText(id, "Settings"), detail: detail,
+        let s = Self.section(id)
+        return SettingsEntry(id: id, place: s?.place ?? named(id), kind: .section, section: id, title: s?.title ?? SettingsText(id, "Settings"), detail: detail,
                              more: nil, fold: nil, generated: false)
     }
 }

@@ -1,4 +1,4 @@
-// Settings → Text & Translation (取字与翻译; 2026-10-30: its own page, beside Dictation; before, a box in General).
+// Text & Translation → Options (取字与翻译, MainWindow/FeaturePage.swift; 2026-12-11, before that a pane of Settings).
 //   Copy (⌥C)       Extra accuracy: a switch (record.screen_text.refine, ScreenTextRefine); the line under it says which
 //                   model reads ("Uses qwen3.6-flash · cloud") with Change… — the Copy Text from Screen row of
 //                   Settings → Models picks it — or what is missing (this Mac's model to download).
@@ -7,9 +7,9 @@
 //                   own language usually goes the other way from dictation's ⌘ (writing your own words in another
 //                   language), so the two don't share a target. Under Auto, a line says where other languages go.
 //   History         "Keep history for": a popup in sight (record.screen_text.history_days: 7, 30, forever, not kept),
-//                   as Settings → Cards → History — it was in the menu of Open History…, where no one found it. A
+//                   as Cards → Options → History — it was in the menu of Open History…, where no one found it. A
 //                   choice that would delete entries asks first ("Delete 12 entries?", founder 2026-11-21). Then the
-//                   saved text and translations: Open History… (the page that lists them, 2026-11-16), Clear History… in its ⋯.
+//                   saved text and translations: Clear History… (they are listed in the page's other tab).
 // docs/design/screen-text.md §1f.
 import AppKit
 import SwiftUI
@@ -177,8 +177,8 @@ struct ScreenTextPane: View {
         }
     }
 
-    /// "Keep history for" in sight, as Settings → Cards → History (it hid in Open History…'s menu); under it what is
-    /// kept, with the page that lists it and Clear History….
+    /// "Keep history for" in sight, as Cards → Options → History (it hid in Open History…'s menu); under it what is
+    /// kept, with Clear History….
     @ViewBuilder var historyRow: some View {
         let d = m.historyDays
         let detail = d == 0 ? T("settings.screen_text.history.summary.off")
@@ -191,14 +191,10 @@ struct ScreenTextPane: View {
                         selection: Binding(get: { m.historyDays }, set: { m.pickHistoryDays($0) }), dividers: [3])
         }
         SettingRow("screentext.history") {
-            // Clear History… in the row's ⋯ (a destructive action is never a button at rest, §3.4)
-            HStack(spacing: 6) {
-                Button(T("settings.screen_text.history.open")) { MainWindowController.shared.go(.screenText) }
-                    .buttonStyle(SettingsOutlinedButtonStyle()).fixedSize()
-                RowMenu(label: T("settings.screen_text.history.clear"), visible: m.historyCount > 0) {
-                    Button(T("settings.screen_text.history.clear"), role: .destructive) { m.askClear() }
-                }
-            }
+            // (it asks first: ScreenTextModel.askClear)
+            Button(T("settings.screen_text.history.clear")) { m.askClear() }
+                .buttonStyle(SettingsOutlinedButtonStyle()).fixedSize()
+                .disabled(m.historyCount == 0)
         }
     }
 }

@@ -314,7 +314,7 @@ enum LayoutCheck {
 
     /// A label, title, help or identifier, asked by selector and read as text: SwiftUI answers some of them with an
     /// NSAttributedString, which the typed accessors (`String?`) take unchecked — the first use of it then threw
-    /// (-[NSConcreteAttributedString _fastCStringContents:], Settings → Dictation and → Text & Translation).
+    /// (-[NSConcreteAttributedString _fastCStringContents:], Dictation → Options and → Text & Translation).
     static func axText(_ o: AnyObject, _ selector: String) -> String {
         let sel = NSSelectorFromString(selector)
         guard let n = o as? NSObject, n.responds(to: sel) else { return "" }

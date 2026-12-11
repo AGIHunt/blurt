@@ -45,7 +45,7 @@
 
 `text-cursor`（纯 I 形光标）没动：Mac 的引导页用它画「听写」的图块（GlyphTile.brand(.textCursor)），Windows 欢迎页照旧。
 
-## 设置侧栏（SettingsCatalog.panes，Agent 由 SettingsWindow 改成 terminal）
+## 设置侧栏（SettingsCatalog.panes）
 
 | 面板 | Mac | Windows 之前 | 现在 |
 |------|-----|-------------|------|

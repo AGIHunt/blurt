@@ -2,9 +2,10 @@
 // (BlurtCore ScreenTextHistory), as the Dictation page keeps what was dictated. Before, the capability had no place in
 // the window: what it gave was on the clipboard and then gone.
 //
-//   the head     the page's name; a row with the search (over the text and, for a translation, its original) and, at
+//   the tabs     History, and Options (FeaturePage.swift; Settings/ScreenTextPane.swift)
+//   the head     a row with the search (over the text and, for a translation, its original) and, at
 //                its right end, Copy Text ⌥C and Translate ⌥T as the Cards page has Voice Note ⌥V and Snap ⌥A; under
-//                it how long the history keeps things (Settings… changes it). All on the title's edge, as on Cards.
+//                it how long the history keeps things (Change… goes to the option). All on the title's edge, as on Cards.
 //   the list     newest first under their days: the read or translate glyph, "Translate Text from Screen · Safari",
 //                the text in up to three lines, a translation's original under it in one quiet line, the time — under
 //                the pointer Copy instead
@@ -256,7 +257,7 @@ struct ScreenTextPageView: View {
     @ObservedObject var m: ScreenTextPageModel
 
     var body: some View {
-        FullPageFrame(title: T("feature.screen_text")) {
+        FeaturePage(pane: .screenText, tab: .screenText) {
             VStack(alignment: .leading, spacing: 0) {
                 head
                 if m.entries.isEmpty {
@@ -284,7 +285,7 @@ struct ScreenTextPageView: View {
     }
 
     /// The Cards page's row: the search, and at its right end the two keys as buttons; then how long things are kept,
-    /// with Settings….
+    /// with Change….
     private var head: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {

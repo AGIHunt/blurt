@@ -403,7 +403,7 @@
 "capture.text.read_failed" = "无法识别文字，请再试一次";
 "capture.text.failed" = "无法读取屏幕";
 "capture.action.translate" = "截图翻译";
-"capture.action.translate.detail" = "框选文字并翻译。目标语言在“设置 > 取字与翻译”中选择。";
+"capture.action.translate.detail" = "框选文字并翻译。目标语言在“取字与翻译 > 选项”中选择。";
 "capture.menu.translate" = "截图翻译";
 "capture.text.typed" = "已粘贴";
 "capture.text.translating" = "正在翻译…";

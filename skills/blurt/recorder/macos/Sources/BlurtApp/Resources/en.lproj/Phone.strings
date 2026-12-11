@@ -1,7 +1,5 @@
 /* The Remote Control page (MainWindow/PhonePage.swift, PhonePageViews.swift). */
 
-"phone.settings" = "Settings…";
-"phone.settings.tip" = "Remote Control settings";
 /* a phone that gave no name */
 "phone.unnamed" = "Phone";
 
@@ -90,7 +88,6 @@
 "phone.tips.away.ok" = "On other networks, it connects through your own relay.";
 
 /* Settings → Remote Control (Settings/RemotePane.swift): its lead, the way to this page */
-"phone.pane.show" = "Show Devices";
 
 /* Computers this Mac drives (Viewer/, docs/design/remote-desktop-viewer.md). Agreed terms: docs/design/copy.md */
 "viewer.menu" = "Computers…";
@@ -123,7 +120,7 @@
 "viewer.add.check.title" = "Check the Digits on %@";
 "viewer.add.waiting" = "Waiting for %@";
 "viewer.add.failed.title" = "Couldn’t Add %@";
-"viewer.no_direct.help" = "%1$@ can’t be reached directly from this network. On %1$@, open Blurt Settings → Remote Control and set a relay address. On the same network, no relay is needed.";
+"viewer.no_direct.help" = "%1$@ can’t be reached directly from this network. In Blurt on %1$@, open Remote Control and set a relay address. On the same network, no relay is needed.";
 "viewer.add.check" = "If %@ shows these digits, click Pair.";
 "viewer.add.pair" = "Pair";
 "viewer.add.allow" = "Click Allow on %@.";
@@ -163,7 +160,7 @@
 "viewer.ended" = "%@ ended the connection.";
 "viewer.reconnect" = "Reconnect";
 "viewer.take_over" = "Take Over";
-"viewer.screen_off" = "To see the screen, open Blurt Settings → Remote Control on %@ and allow it.";
+"viewer.screen_off" = "To see the screen, open Blurt on %@ and allow it in Remote Control > Options.";
 "viewer.screen_permission" = "%@ needs Screen Recording permission.";
 "viewer.screen_failed" = "Can’t show %@’s screen. The pointer and keys still work.";
 /* Blurt's public relay has no picture free (docs/design/remote-go-between.md §The public relay) */

@@ -353,7 +353,11 @@ final class CommandPalette: NSObject, NSTableViewDataSource, NSTableViewDelegate
         }
         if AppEnvironment.settings != nil {
             for p in SettingsCatalog.panes where SettingsCatalog.paneShown(p.id) {
-                out.append(e(T("main.palette.settings_pane", Loc.string(p.title.key, table: p.title.table)), p.symbol) { AppEnvironment.settings?.show(pane: p.id) })
+                // "Settings · Shortcuts", and a feature's as it is on its page: "Dictation · Options"
+                let name = Loc.string(p.title.key, table: p.title.table)
+                out.append(e(p.feature == nil ? T("main.palette.settings_pane", name) : T("main.palette.feature_options", name), p.symbol) {
+                    AppEnvironment.settings?.show(pane: p.id)
+                })
             }
         }
         // what's running (organising): its progress

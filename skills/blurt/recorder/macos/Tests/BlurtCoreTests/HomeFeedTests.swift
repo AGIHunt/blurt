@@ -82,76 +82,75 @@ final class HomeFeedTests: XCTestCase {
 
     // MARK: the keyboard's walk
 
-    private let walk = HomeFeed.Walk(on: [.dictation, .cards, .phone], waiting: ["cards"],
+    private let walk = HomeFeed.Walk(cards: [.dictation, .cards, .recording, .phone], columns: 4, fixes: [.cards, .screenText], links: ["manage"],
                                      entries: ["dictation:a", "card:b"], closing: ["all.dictation"])
 
-    func testArrowsGoLineByLineAndAnOffRowIsItsSwitch() {
-        XCTAssertEqual(walk.lines, [.row(.dictation), .row(.cards), .toggle(.screenText), .toggle(.recording), .row(.phone),
-                                    .link("cards"), .entry("dictation:a"), .entry("card:b"), .link("all.dictation")])
-        XCTAssertEqual(walk.vertical(from: nil, down: true), .row(.dictation))
+    func testDownGoesFromACardToItsFixThenLineByLine() {
+        XCTAssertEqual(walk.fixes, [.cards])                    // a feature that is off has no card, so no fix
+        XCTAssertEqual(walk.vertical(from: nil, down: true), .card(.dictation))
         XCTAssertEqual(walk.vertical(from: nil, down: false), .link("all.dictation"))
-        XCTAssertEqual(walk.vertical(from: .row(.cards), down: true), .toggle(.screenText))
-        XCTAssertEqual(walk.vertical(from: .row(.phone), down: true), .link("cards"))
-        XCTAssertEqual(walk.vertical(from: .entry("dictation:a"), down: false), .link("cards"))
+        XCTAssertEqual(walk.vertical(from: .card(.dictation), down: true), .link("manage"))
+        XCTAssertEqual(walk.vertical(from: .card(.cards), down: true), .fix(.cards))
+        XCTAssertEqual(walk.vertical(from: .fix(.cards), down: true), .link("manage"))
+        XCTAssertEqual(walk.vertical(from: .fix(.cards), down: false), .card(.cards))
+        XCTAssertEqual(walk.vertical(from: .link("manage"), down: true), .entry("dictation:a"))
+        XCTAssertEqual(walk.vertical(from: .link("manage"), down: false), .card(.dictation))
+        XCTAssertEqual(walk.vertical(from: .entry("card:b"), down: true), .link("all.dictation"))
         // the ends hold: no wrapping
-        XCTAssertEqual(walk.vertical(from: .row(.dictation), down: false), .row(.dictation))
+        XCTAssertEqual(walk.vertical(from: .card(.phone), down: false), .card(.phone))
         XCTAssertEqual(walk.vertical(from: .link("all.dictation"), down: true), .link("all.dictation"))
     }
 
-    func testOnASwitchTheArrowsStayInTheSwitchesColumn() {
-        XCTAssertEqual(walk.vertical(from: .toggle(.dictation), down: true), .toggle(.cards))
-        XCTAssertEqual(walk.vertical(from: .toggle(.recording), down: false), .toggle(.screenText))
-        XCTAssertEqual(walk.vertical(from: .toggle(.dictation), down: false), .toggle(.dictation))
-        XCTAssertEqual(walk.vertical(from: .toggle(.phone), down: true), .link("cards"))
-        XCTAssertEqual(walk.horizontal(from: .row(.cards), right: true), .toggle(.cards))
-        XCTAssertEqual(walk.horizontal(from: .toggle(.cards), right: false), .row(.cards))
-        XCTAssertEqual(walk.horizontal(from: .toggle(.recording), right: false), .toggle(.recording))   // off: no row to go to
+    func testAcrossTheCards() {
+        XCTAssertEqual(walk.horizontal(from: .card(.dictation), right: true), .card(.cards))
+        XCTAssertEqual(walk.horizontal(from: .fix(.cards), right: true), .card(.recording))
+        XCTAssertEqual(walk.horizontal(from: .card(.phone), right: true), .card(.phone))
+        XCTAssertEqual(walk.horizontal(from: .card(.dictation), right: false), .card(.dictation))
         XCTAssertEqual(walk.horizontal(from: .entry("card:b"), right: true), .entry("card:b"))
     }
 
-    func testTabVisitsRowsSwitchesLinksAndTheTimelineAsOneStop() {
-        XCTAssertEqual(walk.tabs(current: nil), [.row(.dictation), .toggle(.dictation), .row(.cards), .toggle(.cards), .toggle(.screenText),
-                                                 .toggle(.recording), .row(.phone), .toggle(.phone), .link("cards"),
+    /// Five cards in a narrow window: three and two.
+    func testCardsInTwoRows() {
+        let w = HomeFeed.Walk(cards: Capability.allCases, columns: 3, entries: ["card:b"])
+        XCTAssertEqual(w.vertical(from: .card(.dictation), down: true), .card(.recording))
+        XCTAssertEqual(w.vertical(from: .card(.screenText), down: true), .card(.phone))         // the last of a shorter row
+        XCTAssertEqual(w.vertical(from: .card(.phone), down: true), .entry("card:b"))
+        XCTAssertEqual(w.vertical(from: .card(.phone), down: false), .card(.cards))
+        XCTAssertEqual(w.vertical(from: .entry("card:b"), down: false), .card(.recording))
+    }
+
+    func testHowManyCardsInARow() {
+        func n(_ cards: Int, _ width: Double) -> Int { HomeFeed.columns(cards: cards, width: width, least: 140, gap: 10) }
+        XCTAssertEqual(n(5, 760), 5)
+        XCTAssertEqual(n(5, 640), 3)
+        XCTAssertEqual(n(4, 640), 4)
+        XCTAssertEqual(n(4, 560), 2)
+        XCTAssertEqual(n(1, 760), 4)            // one card isn't as wide as the page
+        XCTAssertEqual(n(3, 460), 3)
+        XCTAssertEqual(n(5, 100), 1)
+    }
+
+    func testTabVisitsCardsFixesLinksAndTheTimelineAsOneStop() {
+        XCTAssertEqual(walk.tabs(current: nil), [.card(.dictation), .card(.cards), .fix(.cards), .card(.recording), .card(.phone), .link("manage"),
                                                  .entry("dictation:a"), .link("all.dictation")])
-        XCTAssertEqual(walk.tab(from: nil, forward: true), .row(.dictation))
-        XCTAssertEqual(walk.tab(from: .toggle(.phone), forward: true), .link("cards"))
-        XCTAssertEqual(walk.tab(from: .link("cards"), forward: true), .entry("dictation:a"))
+        XCTAssertEqual(walk.tab(from: nil, forward: true), .card(.dictation))
+        XCTAssertEqual(walk.tab(from: .link("manage"), forward: true), .entry("dictation:a"))
         // from a row inside the timeline Tab leaves the timeline
         XCTAssertEqual(walk.tab(from: .entry("card:b"), forward: true), .link("all.dictation"))
-        XCTAssertEqual(walk.tab(from: .entry("card:b"), forward: false), .link("cards"))
-        XCTAssertEqual(walk.tab(from: .link("all.dictation"), forward: true), .row(.dictation))
-        XCTAssertEqual(walk.tab(from: .row(.dictation), forward: false), .link("all.dictation"))
-    }
-
-    func testARowsFixSitsBetweenTheRowAndItsSwitch() {
-        let w = HomeFeed.Walk(on: [.dictation, .cards], fixes: [.dictation, .recording], entries: ["dictation:a"])
-        XCTAssertEqual(w.fixes, [.dictation])                    // an off row shows no fix
-        XCTAssertEqual(Array(w.tabs(current: nil).prefix(4)), [.row(.dictation), .fix(.dictation), .toggle(.dictation), .row(.cards)])
-        XCTAssertEqual(w.horizontal(from: .row(.dictation), right: true), .fix(.dictation))
-        XCTAssertEqual(w.horizontal(from: .fix(.dictation), right: true), .toggle(.dictation))
-        XCTAssertEqual(w.horizontal(from: .toggle(.dictation), right: false), .fix(.dictation))
-        XCTAssertEqual(w.horizontal(from: .toggle(.cards), right: false), .row(.cards))
-        XCTAssertEqual(w.vertical(from: .fix(.dictation), down: true), .row(.cards))     // a fix is on its row's line
-        XCTAssertEqual(w.keep(.fix(.dictation)), .fix(.dictation))
-        XCTAssertEqual(HomeFeed.Walk(on: [.dictation]).keep(.fix(.dictation)), .row(.dictation))      // fixed
-        XCTAssertEqual(HomeFeed.Walk(on: []).keep(.fix(.dictation)), .toggle(.dictation))             // turned off
-    }
-
-    func testAFreshInstallWalksOnlyTheBox() {
-        let w = HomeFeed.Walk(on: Capability.allCases)
-        XCTAssertEqual(w.lines.count, 5)
-        XCTAssertEqual(w.vertical(from: .row(.phone), down: true), .row(.phone))
-        XCTAssertEqual(w.vertical(from: .toggle(.phone), down: true), .toggle(.phone))
-        XCTAssertEqual(w.tab(from: .toggle(.phone), forward: true), .row(.dictation))
+        XCTAssertEqual(walk.tab(from: .entry("card:b"), forward: false), .link("manage"))
+        XCTAssertEqual(walk.tab(from: .link("all.dictation"), forward: true), .card(.dictation))
+        XCTAssertEqual(walk.tab(from: .card(.dictation), forward: false), .link("all.dictation"))
     }
 
     func testTheKeyboardStaysPutWhenThePageChangesUnderIt() {
-        XCTAssertEqual(walk.keep(.row(.cards)), .row(.cards))
-        XCTAssertEqual(walk.keep(.row(.recording)), .toggle(.recording))        // turned off under the keyboard
+        XCTAssertEqual(walk.keep(.card(.cards)), .card(.cards))
+        XCTAssertEqual(walk.keep(.card(.screenText)), .card(.dictation))        // turned off under the keyboard
+        XCTAssertEqual(HomeFeed.Walk(cards: [.cards]).keep(.fix(.cards)), .card(.cards))        // fixed
         XCTAssertEqual(walk.keep(.entry("item:gone")), .entry("dictation:a"))
-        XCTAssertEqual(walk.keep(.link("inbox")), nil)
+        XCTAssertNil(walk.keep(.link("inbox")))
         XCTAssertNil(walk.keep(nil))
-        XCTAssertNil(HomeFeed.Walk(on: []).keep(.entry("x")))
+        XCTAssertNil(HomeFeed.Walk(cards: []).keep(.entry("x")))
+        XCTAssertNil(HomeFeed.Walk(cards: []).keep(.card(.cards)))
     }
 
     func testScreenTextRowsJoinTheTimelineInTheCapabilitiesOrder() {

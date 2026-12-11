@@ -144,7 +144,7 @@
 "onboarding.background_download.why_later" = "When it’s done, recognition is more accurate and uses your word list.";
 "onboarding.models.failed_toast" = "Model download interrupted";
 "onboarding.models.failed_open" = "Try Again…";
-"onboarding.models.later" = "You can change this later in Settings > Models.";
+"onboarding.models.later" = "You can change this later in Settings > Models & API.";
 "onboarding.uv.needed" = "Needed to run speech models.";
 "onboarding.uv.failed" = "Couldn’t install the speech tools. Check your connection and try again.";
 "onboarding.try" = "Try it";
@@ -211,13 +211,13 @@
    tooltip), and search keywords per row (settings.kw.<id>) and per pane (settings.kw.pane.<pane>): comma-separated
    words people may type for it, matched in either language (SettingsCatalog). */
 "settings.window.title" = "Settings";
-"settings.group.features" = "Features";
-"settings.group.app" = "App";
-"settings.group.mac" = "This Mac";
+"settings.kit.recording" = "Recording & Projects";
+/* where a feature's setting is: "Dictation > Options" */
+"settings.place" = "%1$@ > %2$@";
 /* Settings by capability (v1.0.23): General's five switches, the Cards and the Recording & Items panes, the note on
    the recording-only keys in Shortcuts */
 "settings.general.features" = "Features";
-"settings.general.features.footer" = "Features that are off don’t use shortcuts or appear in menus, the main window or Settings.";
+"settings.general.features.footer" = "Features that are off don’t use shortcuts or appear in menus or the sidebar.";
 "settings.cards.section.snaps" = "Snaps";
 "settings.cards.section.drag" = "Dragging cards";
 "settings.cards.history" = "History";
@@ -232,9 +232,9 @@
 "settings.shortcuts.recording.footer" = "Active only while recording.";
 "settings.feature.off" = "Feature is off";
 "settings.kw.pane.cards" = "card, snap, screenshot, voice note, drag, notch";
-"settings.kw.pane.recording" = "record, screen recording, video, items, organize";
+"settings.kw.pane.recording" = "record, screen recording, video, items, organize, projects, folders, repos";
 "settings.kw.general.features" = "features, capabilities, switch, turn off, turn on, disable, enable, hide, simplify";
-"settings.kw.general.feature.dictation" = "turn this feature off, turn this feature on, disable this feature, enable this feature, hide this feature, switch";
+"settings.kw.general.feature.dictation" = "on, off, turn on dictation, turn off dictation, turn this feature off, turn this feature on, disable this feature, enable this feature, hide this feature, switch";
 "settings.kw.general.feature.cards" = "turn this feature off, turn this feature on, disable this feature, enable this feature, hide this feature, switch, snap, screenshot, voice note";
 "settings.kw.general.feature.screen_text" = "turn this feature off, turn this feature on, disable this feature, enable this feature, hide this feature, switch, OCR, copy text, translate";
 "settings.kw.general.feature.recording" = "turn this feature off, turn this feature on, disable this feature, enable this feature, hide this feature, switch, screen recording, items, projects";
@@ -245,6 +245,7 @@
 "settings.search.count.one" = "1 result for “%@”";
 "settings.search.count" = "%1$ld results for “%2$@”";
 "settings.search.open_pane" = "Open %@ settings";
+"settings.search.open_options" = "Open %@ options";
 "settings.search.more" = "Show %ld more";
 "settings.search.fewer" = "Show fewer";
 "settings.search.hint.choose" = "Choose";
@@ -307,7 +308,6 @@
 "settings.kw.general.version" = "about, update, check for updates, version number";
 "settings.kw.general.help" = "guide, manual, docs, documentation, help";
 "settings.kw.general.assistant" = "onboarding, setup, welcome, first run";
-"settings.kw.dictation.enable" = "on, off, turn on, dictation";
 "settings.kw.dictation.key" = "Fn, globe, option, right option, trigger key";
 "settings.kw.dictation.mode" = "tap, hold, push to talk, toggle";
 "settings.kw.dictation.double_tap" = "enter, return, send, double tap";
@@ -498,7 +498,6 @@
 "settings.projects.more" = "More";
 "settings.kw.projects.capture_into" = "project, folder, inbox, unassigned, where, destination, current project, snaps, voice notes";
 "settings.kw.projects.list" = "folder, repo, repository, add project, remove project, unassigned, key";
-"settings.kw.pane.projects" = "folders, repos, projects";
 "settings.kw.cards.card_drag" ="drag, paste, chat, WeChat, Slack, Feishu, picture and note, caption, strip, clipboard, copy";
 "settings.kw.cards.agent_drag" ="agent, drag, path, file path, picture path, note";
 "settings.kw.general.about" = "about, version, update, check for updates, guide, manual, help, setup assistant, onboarding";
@@ -681,7 +680,6 @@
 "settings.screen_text.history.keep" = "Keep history for";
 "settings.screen_text.history.forever" = "Forever";
 "settings.screen_text.history.summary.off" = "Not saved";
-"settings.screen_text.history.open" = "Open History…";
 "settings.screen_text.history.clear" = "Clear History…";
 "settings.screen_text.history.clear.title" = "Clear the history?";
 "settings.screen_text.history.clear.message" = "%ld entries will be deleted. This can’t be undone.";

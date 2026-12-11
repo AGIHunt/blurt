@@ -330,6 +330,7 @@
 "main.palette.placeholder" = "Type a command, a project or an item…";
 "main.palette.project" = "Project · %@";
 "main.palette.settings_pane" = "Settings · %@";
+"main.palette.feature_options" = "%@ · Options";
 
 "main.place.all" = "All Items";
 "main.place.inbox" = "Inbox";
@@ -374,6 +375,7 @@
 
 "main.sidebar.inbox.ax" = "Inbox: new items and items to verify";
 "main.sidebar.label" = "Sidebar";
+"main.sidebar.foot" = "Folders and Settings";
 "main.sidebar.missing" = "folder not found";
 "main.missing.title" = "This folder can’t be found";
 "main.missing.detail" = "The folder may have been moved or renamed. Its items are listed below.";
@@ -445,6 +447,8 @@
 "menu.select_all" = "Select All";
 
 "menu.settings" = "Settings…";
+"menu.back" = "Back";
+"menu.forward" = "Forward";
 
 "menu.shortcuts" = "Keyboard Shortcuts";
 
@@ -486,7 +490,7 @@
 "main.dictation.stat.saved.tip" = "Compared with typing it at about 40 English words or 50 Chinese characters a minute, minus the time you spent talking";
 "main.dictation.settings" = "Dictation Settings…";
 "main.dictation.off" = "Dictation is off";
-"main.dictation.off.detail" = "Turn it on in Settings, under Dictation.";
+"main.dictation.off.detail" = "Turn it on in Settings > General.";
 "main.dictation.ready" = "Dictation is on";
 "main.dictation.unknown_app" = "Unknown app";
 "main.dictation.mark.terms" = "Words used: %@";

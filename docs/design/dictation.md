@@ -44,7 +44,7 @@ Fn down ──▶ DictationTrigger ── arm ──▶ the mic opens now (MicEn
 | History file | `BlurtCore/DictationHistory.swift`, `scripts/dictation.py` (list / prune / turn into item) |
 | Polish model (Light) + the structuring pass (Structured) + guard + repair + eval | `scripts/polish.py` (`Engine.polish`, `Engine.structure`, `guard`, `repair`), `scripts/polish_models.json`, `tests/fixtures/polish_eval.jsonl` (Light references + `structured` expectations), `tests/fixtures/polish_overdelete.jsonl`, `tests/test_polish.py` |
 | Dictation Lab (record, stages, compare, mark up, cases, scripts, regression) | §Lab: `MainWindow/DictationLab.swift`, `DictationLabViews.swift`; pure: `BlurtCore/DictationLab.swift` (`DictationLabTests`); `scripts/dictation_lab.py`, `scripts/lab_packs/`, `tests/test_dictation_lab.py`, `tests/fixtures/lab_metrics.jsonl` |
-| UI | island ears (`Island/Ears.swift`), Settings → Dictation (`Settings/DictationPane.swift`: the essentials on one short page), dictation's models in Settings → Speech (`Settings/DictationModels.swift`), the main window's Dictation page (`MainWindow/DictationPage.swift`: a sidebar place; the menu-bar menu, `⌥⌘D` and the palette open it; tabs History / Words (`DictationWords.swift`) / Lab) |
+| UI | island ears (`Island/Ears.swift`), the Dictation page's Options tab (2026-12-11, before that Settings → Dictation; below, "Settings → Dictation" means it: `Settings/DictationPane.swift`: the essentials on one short page), dictation's models in Settings → Speech (`Settings/DictationModels.swift`), the main window's Dictation page (`MainWindow/DictationPage.swift`: a sidebar place; the menu-bar menu, `⌥⌘D` and the palette open it; tabs History / Words (`DictationWords.swift`) / Lab) |
 
 ## Trigger
 
@@ -1295,10 +1295,11 @@ BlurtCore's `DictationTakeFlow.swift`, `DictationTakeFlowTests`):
   *Clear History* is a plain button with its title in `err` — never the one that stands out. (Until 1.1.0 it was an
   NSAlert: macOS 26 draws its destructive button as a red-tinted capsule, the loudest thing on the sheet, at about
   2 : 1, and its default in the system accent, never the brand's.)
-- **How long it is kept** is a visible popup in Settings → Dictation (*Keep dictations for*: 7 / 30 / 90 / 365 days /
-  Don't keep), under *Clear History…* and *Open History…* — as Settings → Cards → History (until 1.1.0 it was in Open
-  History…'s menu, and people looking for it didn't find it). A shorter period, or Don't keep, that would delete saved
-  dictations asks first in the same sheet (`DictationSettings.chooseRetention`, `DictationHistory.wouldPrune`): *Delete
+- **How long it is kept** is on the line over the history (`MainWindow/DictationKeep.swift`, 2026-12-11): how many there are
+  on the left, *Keep for 30 days* on the right, a menu (7 / 30 / 90 / 365 days / Don't keep) whose last item is *Clear
+  History…*. Before, they were two rows of Settings → Dictation (until 1.1.0 in Open History…'s menu): none of seven
+  simulated users looking for it found it there (capabilities.md §5). *Keep the audio* stays with the options. A shorter period, or Don't keep, that would delete saved
+  dictations asks first in the same sheet (`DictationHistoryKeep.choose`, `DictationHistory.wouldPrune`): *Delete
   12 dictations?*, which go, *You can't undo this.*; Cancel keeps the period it was (it used to delete at once while
   Clear History asked).
 - **Every island line about dictation has its mark** (IslandContent's leading slot): ⚠ for a failure or something

@@ -1,10 +1,11 @@
 // BLURT_TEST_COMMANDS=1 only: scripted checks for WP6, over a distributed notification like the shell's channel —
 //   dev.blurt.recorder.wp6[.$BLURT_TEST_CHANNEL]  userInfo {"cmd": "…"}; every answer is one JSON line on stdout.
 //   settings PANE[/ROW] | settingsscroll top|bottom|N | onboarding [STEP] | appearance dark|light | windowid settings|onboarding
-//   settingskeylook on|off       Settings drawn as the key window though another app has the focus (screenshots)
+//   settingsat | settingstab main|options   where the window is (place, page, tab, the row flashing); a feature page's tab
+//   mainback | mainforward | mainsize W H | mainkey KEYCODE [cmd] [CHARS]   Back, Forward, the window's size, a key typed in it
 //   settingsgrid                 the showing pane's grid (SettingsGrid: boxes, text and heading edges, trailing edges,
 //                                in the page column's coordinates) → {"pane", "marks": [{"kind", "x", "y", "max_x", "label"}]}
-//   projectsselect N|none        Settings → Projects: select its Nth project (the row's tint and Show in Finder)
+//   projectsselect N|none        Settings → Recording & Projects: select its Nth project (the row's tint and Show in Finder)
 //   settingssearch TEXT          type TEXT into Settings' search field → {"hits": [id…]} (settingssearch alone clears it)
 //   settingskey down|up|return|esc   a key in that field: ↓ / ↑ walk the results, ↩ opens one, Esc clears
 //   route URL                    parse a blurt:// URL (no action)         url URL   handle it like macOS would
@@ -74,19 +75,50 @@ enum SelfTests {
         case "settingsscroll":          // settingsscroll top|bottom|POINTS: scroll the visible pane
             out(["scrolled": SettingsController.shared.scrollPane(arg.isEmpty ? "bottom" : arg)])
         case "settingsgrid":            // settingsgrid: the showing pane's grid, for the layout lint
-            let p = SettingsNavigator.shared.pane.rawValue
+            let p = SettingsController.shared.shownPane?.rawValue ?? ""
             out(["pane": p, "marks": SettingsGrid.report(p)])
-        case "settingskeylook":         // settingskeylook on|off: the window drawn as the key one (screenshots)
-            SettingsController.shared.testKeyLook(arg != "off")
-            out(["keylook": arg != "off"])
-        case "projectsselect":          // projectsselect N|none: Settings → Projects with its Nth row selected
+        case "settingsat":              // settingsat: where the window is — {"scope", "pane", "tab", "flash"} (the links' test)
+            let w = MainWindowController.shared
+            let p = SettingsPane.allCases.first { $0.scope == w.model.scope && $0.scope != .settings }
+            out(["scope": w.model.scope.key, "pane": p?.rawValue ?? SettingsNavigator.shared.pane.rawValue,
+                 "tab": p.map { w.tab(of: $0).rawValue } ?? "options", "flash": SettingsFlash.shared.row ?? NSNull(),
+                 "sidebar": w.sidebar.selectedScope?.key ?? NSNull(), "sidebar_shown": !w.split.splitViewItems[0].isCollapsed])
+        case "settingstab":             // settingstab main|options: the tab of the feature's page on show, as a click on it
+            let w = MainWindowController.shared
+            if let p = SettingsPane.allCases.first(where: { $0.scope == w.model.scope && $0.scope != .settings }) {
+                w.show(tab: SettingsPlace.Tab(rawValue: arg) ?? .options, of: p)
+            }
+            out(["tab": arg])
+        case "mainback": MainWindowController.shared.goBack(); out(["scope": MainWindowController.shared.model.scope.key])
+        case "mainforward": MainWindowController.shared.goForward(); out(["scope": MainWindowController.shared.model.scope.key])
+        case "mainsize":                // mainsize W H: the main window's size, its top-left corner kept (screenshots)
+            let a = arg.split(separator: " ").compactMap { Double($0) }
+            if a.count == 2, let w = MainWindowController.shared.window {
+                w.setFrame(NSRect(x: w.frame.minX, y: w.frame.maxY - a[1], width: a[0], height: a[1]), display: true)
+                out(["size": [Double(w.frame.width), Double(w.frame.height)]])
+            }
+        case "mainkey":                 // mainkey KEYCODE [cmd] [CHARS]: a key-down to the window, as typed (its first responder takes it)
+            let a = arg.split(separator: " ").map(String.init)
+            if let code = a.first.flatMap({ UInt16($0) }), let w = MainWindowController.shared.window {
+                let named: [UInt16: String] = [125: "\u{F701}", 126: "\u{F700}", 36: "\r", 53: "\u{1B}", 48: "\t"]
+                let chars = a.dropFirst().first { $0 != "cmd" } ?? named[code] ?? ""
+                if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: a.contains("cmd") ? .command : [],
+                                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil,
+                                            characters: chars, charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code) {
+                    if !(a.contains("cmd") && w.performKeyEquivalent(with: e)) { w.sendEvent(e) }
+                }
+                let first = w.firstResponder
+                out(["responder": first.map { String(describing: type(of: $0)) } ?? "", "scope": MainWindowController.shared.model.scope.key,
+                     "pane": SettingsNavigator.shared.pane.rawValue])
+            }
+        case "projectsselect":          // projectsselect N|none: Settings → Recording & Projects with its Nth row selected
             let m = ProjectsModel.shown
             m?.selected = Int(arg).flatMap { i in m.flatMap { i < $0.projects.count ? $0.projects[i].id : nil } }
             out(["selected": m?.selected ?? NSNull()])
         case "settingssearch":
             SettingsController.shared.show(pane: nil)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                SettingsController.shared.testSearch(arg)
+                SettingsController.shared.page.nav.setSearch(arg)
                 out(["query": SettingsNavigator.shared.query, "hits": SettingsNavigator.shared.hits.map(\.entry.id)])
             }
         case "settingskey":
@@ -94,8 +126,8 @@ enum SelfTests {
             switch arg {
             case "down": nav.moveSelection(1)
             case "up": nav.moveSelection(-1)
-            case "return": nav.openSelected()
-            default: SettingsController.shared.testSearch("")
+            case "return": _ = nav.openSelected()
+            default: SettingsController.shared.page.nav.setSearch("")
             }
             out(["selected": nav.selected, "pane": nav.pane.rawValue, "query": nav.query])
         case "onboarding":Onboarding.shared.show(step: Int(arg) ?? 0)
@@ -160,10 +192,10 @@ enum SelfTests {
             else { appDelegate?.toast(arg, icon: .check) }
         case "appearance": NSApp.appearance = NSAppearance(named: arg == "dark" ? .darkAqua : .aqua)
         case "windowid":
-            // sheet: the sheet showing over a window (Settings' Only my voice, …)
+            // sheet: the sheet showing over a window (Only my voice, …)
             let n: Int? = arg == "onboarding" ? Onboarding.shared.windowNumber
                         : arg == "sheet" ? NSApp.windows.first { $0.isSheet && $0.isVisible }?.windowNumber
-                        : SettingsController.shared.windowNumber
+                        : MainWindowController.shared.window?.windowNumber
             out(["window": n ?? -1])
         case "route": out(["route": URL(string: arg).map { "\(URLRouter.route($0))" } ?? "bad url"])
         case "url":                     // url URL: as if it came from outside (the shell's record / snap included)
@@ -198,7 +230,7 @@ enum SelfTests {
             out(["called": true, "error": err.map { $0 as String } ?? NSNull()])
             pb.releaseGlobally()
         case "shortcut":                // shortcut ACTION SPEC: click the field in Settings → Shortcuts, press SPEC there
-                                        // (dictation_key | dictation_cancel: Custom… in Settings → Dictation; SPEC esc: cancel)
+                                        // (dictation_key | dictation_cancel: Custom… in Dictation → Options; SPEC esc: cancel)
             let a = arg.split(separator: " ").map(String.init)
             guard a.count == 2, let slot = Hotkeys.Slot(id: a[0]),
                   let combo = a[1] == "esc" ? DictationCancelKey.esc.combo : KeyCombo.parse(a[1]) else { out(["error": "usage"]); return }
@@ -275,7 +307,7 @@ enum SelfTests {
                  "taken": m.takenCount, "others": m.others.map { Int($0) }, "location": m.otherLocation ?? NSNull()])
         case "shortcutswap":            // shortcutswap yes|no: answer the "already used" question; undo: ⌘Z's undo
             let m = HotkeySettings.shared
-            if arg == "undo" { NSApp.windows.first { $0 is SettingsWindow }?.undoManager?.undo() } else { m.testAnswerSwap(arg == "yes") }
+            if arg == "undo" { MainWindowController.shared.window?.undoManager?.undo() } else { m.testAnswerSwap(arg == "yes") }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                 out(["hotkeys": Dictionary(uniqueKeysWithValues: HotAction.allCases.map { ($0.rawValue, Hotkeys.shared.shortcut($0)?.spec ?? "off") }),
                      "states": Dictionary(uniqueKeysWithValues: HotAction.allCases.map { ($0.rawValue, "\(Hotkeys.shared.state($0))") }),
