@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -250,7 +251,10 @@ def screens(app: App) -> list[tuple[str, str, list[tuple[str, str]]]]:
 
 
 # SettingsKit's grid (SettingsMetrics): the box inset, the icon gutter (slot + gap) and the first thing's height
-GRID_INSET, GRID_ICON, GRID_FIRST, GRID_TOL = 12.0, 28.0, 26.0, 1.5
+GRID_INSET, GRID_ICON, GRID_TOL = 12.0, 28.0, 1.5
+# where a page's first thing starts: the app's own number (SettingsMetrics.firstTop)
+GRID_FIRST = float(re.search(r"static let firstTop: CGFloat = ([\d.]+)",
+                             (MACOS / "Sources/BlurtApp/Settings/SettingsKit.swift").read_text()).group(1))
 
 
 def grid_problems(app: "App", pane: str) -> list[dict]:
