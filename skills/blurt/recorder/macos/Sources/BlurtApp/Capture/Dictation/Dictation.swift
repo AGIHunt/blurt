@@ -154,6 +154,9 @@ final class Dictation {
     private var precaptured = false
     /// the mic is open for a press that hasn't started yet (its audio file must not be deleted under it)
     var precapturing: Bool { precaptured }
+    /// the Mac as the key went down, and when the last take stopped (readMachine)
+    private var machine: DictationMachine?
+    private var lastTakeAt: Date?
     /// when the key went down (the mic's start latency is measured from here)
     private var armedAt: CFTimeInterval = 0
     /// audio is arriving: the island says "listening" only from here
@@ -257,6 +260,8 @@ final class Dictation {
     /// how long a cold model (server start + load) may take: never counted against polish_timeout_ms
     /// Structured's one pass over the whole take (record.dictation.structure_timeout_ms; the generation alone)
     static var structureTimeout: Double { max(1, (settings["structure_timeout_ms"] as? Double ?? 10000) / 1000) }
+    /// the text is typed this long after the stop, with what is there by then (DictationHurry); 0: no such limit
+    static var typeBy: Double? { (settings["type_by_ms"] as? NSNumber).map { $0.doubleValue / 1000 } }
     static var loadBudget: Double { max(1, (settings["load_budget_ms"] as? Double ?? 12000) / 1000) }
     /// transcribe and polish while talking (DictationStream); off = everything after key-up, the old way
     static var streaming: Bool { settings["streaming"] as? Bool ?? true }
@@ -393,6 +398,8 @@ final class Dictation {
                 return emit(["event": "dictation_prewarm", "why": why, "skipped": "builtin", "model": m.selected])
             }
             VoiceInput.warmSpeechModel(dictation: true)
+            // both models stay from here on where there is room (_common.py room_idle): polish is up before the first take too
+            if gb >= 30, Dictation.polishOn { self.warmPolish() }
             emit(["event": "dictation_prewarm", "why": why, "model": m.selected])
         }
     }
@@ -520,7 +527,11 @@ final class Dictation {
     /// day, not only at launch.
     private func watchRetention() {
         let o = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,
-                                                                  queue: .main) { [weak self] _ in self?.pruneHistory("wake") }
+                                                                  queue: .main) { [weak self] _ in
+            self?.pruneHistory("wake")
+            // a night asleep: the models wake with the Mac, not with the first take
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { self?.prewarm("wake") }
+        }
         observers.append(o)
         let t = Timer(timeInterval: 3600, repeats: true) { [weak self] _ in
             guard let self = self, DictationCloud.dayString(Date()) != self.retentionDay else { return }
@@ -974,10 +985,20 @@ final class Dictation {
         // no speech model (or no speech tools to run one): nothing to listen for (the start says so) — and nothing
         // to warm, nothing downloaded
         guard !speechModelMissing, !speechToolsMissing else { return }
+        readMachine()
         warm()
         guard Dictation.precapture, !listening, voice == nil, canListen(toast: false) else { return }
         precaptured = true
         beginCapture()
+    }
+
+    /// The Mac as this take finds it, before the warm-up starts anything (DictationMachine: the history keeps it).
+    private func readMachine() {
+        var m = DictationMachine.now()
+        m.idle = lastTakeAt.map { Int(Date().timeIntervalSince($0)) }
+        m.asrWarm = WarmServer.running("asr-serve")
+        if Dictation.polishOn { m.polishWarm = WarmServer.running("polish-serve") }
+        machine = m
     }
 
     /// The speech model dictation would use isn't on this Mac (known only once `dictation-models` has answered).
@@ -1075,6 +1096,7 @@ final class Dictation {
     func toggle() {
         if listening { trigger.reset(active: false); stop() } else {
             armedAt = CACurrentMediaTime()
+            readMachine()
             warm(); trigger.reset(active: true); start()
         }
     }
@@ -1187,6 +1209,8 @@ final class Dictation {
         }
         opt.second = opt.polish && opt.cloud != nil && appleBeside
         opt.voiceGate = Dictation.onlyMyVoice
+        // (only my voice: macOS's recogniser can't leave the others out)
+        opt.standby = appleBeside && !AppleSpeech.cloudSelected && !opt.voiceGate
         if opt.polish, opt.cloud != nil, !AppleSpeech.forDictation, !appleBeside, AppleSpeech.available {
             AppleSpeech.prepare(via: "second")      // its language's files: the next take has the second transcript
         }
@@ -1627,6 +1651,9 @@ final class Dictation {
                                  style: styleDecision, explicit: explicitStyle, toggles: styleToggles,
                                  bundle: styleBundle, liveSession: liveSession, stream: s, structure: structure)
         take.levels = levels
+        take.machine = machine
+        machine = nil
+        lastTakeAt = Date()
         take.mic = micName
         take.switches = switches
         take.edit = editTake
@@ -1652,9 +1679,10 @@ final class Dictation {
     /// no longer asks that same server first (`--no-server`).
     /// `voiceprint`: false = the audio was judged already (a window of judged pieces: only my voice doesn't judge it
     /// again); nil = the setting decides.
+    /// `draft`: what this audio was already heard as (a window's pieces): the decode is faster, its words the same.
     static func transcribe(_ wav: URL, vocab: [[String: Any]], language: String, prior: String, budget: Double,
                            hint: String = "", app: String = "", before: String = "", audioSeconds: Double,
-                           voiceprint: Bool? = nil) -> [String: Any] {
+                           voiceprint: Bool? = nil, draft: String = "") -> [String: Any] {
         if AppleSpeech.forDictation { return AppleSpeech.transcribe(wav, language: language, vocab: vocab, purpose: "dictation") }
         var req: [String: Any] = ["cmd": "note", "wav": wav.path, "language": language, "purpose": "dictation", "vocab": vocab,
                                   "no_download": true]
@@ -1663,6 +1691,10 @@ final class Dictation {
         if !hint.isEmpty { req["hint"] = hint }
         if !app.isEmpty { req["app"] = app }
         if !before.isEmpty { req["before"] = before }
+        if !draft.isEmpty { req["draft"] = draft }
+        // tests: BLURT_TEST_ASR_DELAY=<s> makes every final recognition that slow
+        if ProcessInfo.processInfo.environment["BLURT_TEST_COMMANDS"] == "1",
+           let d = ProcessInfo.processInfo.environment["BLURT_TEST_ASR_DELAY"].flatMap(Double.init) { Thread.sleep(forTimeInterval: d) }
         let until = Date().addingTimeInterval(budget)
         while !WarmServer.running("asr-serve") && Date() < until && VoiceInput.serverStarting { usleep(50_000) }
         var restarted = false, replaced = false

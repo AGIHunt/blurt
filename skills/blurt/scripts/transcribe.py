@@ -105,10 +105,11 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
 import dictation_vocab  # noqa: E402
+import draft_decode  # noqa: E402
 from _common import uv_bin  # noqa: E402
 from _common import (BLURT_HOME, CPU_SERVE_IDLE, IS_MAC, IS_WIN, MODELS_DIR, SERVE_IDLE, die, ffmpeg_bin, fmt_ts, global_config,  # noqa: E402
                      landed_in, load_json, probe_duration, progress_line, save_config_if_readable, save_json,
-                     server_exit, serve_exit_reason, serve_said, use_system_certs, disk_full)
+                     server_exit, memory_level, room_idle, serve_exit_reason, serve_said, use_system_certs, disk_full)
 from _common import (begin_download, download_lock, download_path, end_download, fetch, folder_complete,  # noqa: E402
                      safetensors_complete, watch_parent, write_text_atomic)
 
@@ -1801,7 +1802,7 @@ class Qwen3Mlx(MlxBackend):
         self.context = args.prompt or ""
         self.base_context = self.context
         self.names: list[str] = []
-        self.prior = self.field = ""
+        self.prior = self.field = self.draft = ""
         # The language the user mixes English into (docs/design/dictation.md §Code-switching): Qwen3-ASR writes its
         # whole answer in the language of the tag it decodes first, so a Chinese sentence full of English names that
         # it tags English comes back translated (和 → "and", Musk 的 → "Musk's"). None = leave the tag to the model.
@@ -1825,6 +1826,11 @@ class Qwen3Mlx(MlxBackend):
         (截了 when the field said 我刚截了; blurt, Typeless spelled as the conversation spells them). Never in the
         language tag's prompt (that stays the text so far: tag_context)."""
         self.field = (text or "").strip()
+
+    def set_draft(self, text: str) -> None:
+        """What this audio was already heard as (a dictation window's pieces, §Drafted decoding): it only makes the
+        decode faster, the words stay the model's own."""
+        self.draft: str | draft_decode.Draft | None = (text or "").strip()
 
     def decode(self, x):
         prior = getattr(self, "prior", "")
@@ -1896,6 +1902,10 @@ class Qwen3Mlx(MlxBackend):
         head = tok.encode("language")
         tag_ids = {name: tok.encode(" " + name)[0] for name in (prefer, "English") if name}
         tag_ctx = (getattr(self, "tag_context", "") or "").strip()
+        # one draft for the whole request: the VAD's parts of a window go through it one after the other
+        if isinstance(getattr(self, "draft", ""), str):
+            self.draft = draft_decode.Draft(tok.encode(self.draft)) if getattr(self, "draft", "") else None
+        draft = self.draft
 
         def positions(a: int, b: int):
             p = mx.arange(a, b)[None, :]
@@ -1929,17 +1939,35 @@ class Qwen3Mlx(MlxBackend):
             logits = model.step_many(input_ids=mx.array([suffix]), position_ids=positions(pos, pos + len(suffix)), cache=cache)
             pos += len(suffix)
             token = int(mx.argmax(logits[0, -1]))
-            out = [token]
-            for _ in range(1, budget):
-                if token in eos or detect_repetition(out):
-                    break
-                self._check()
-                logits = model.step(input_ids=mx.array([[token]]), position_ids=positions(pos, pos + 1), cache=cache,
-                                    validate_input_ids=False)
-                pos += 1
-                token = int(mx.argmax(logits.reshape(-1)))
-                out.append(token)
-            out = [t for t in out if t not in eos]
+            if draft and hasattr(cache, "offset"):
+                # a window heard again: what its pieces said is the draft (draft_decode), the same greedy answer in
+                # fewer passes
+                def steps(tokens: list[int]) -> list[int]:
+                    at = cache.offset
+                    said = model.step_many(input_ids=mx.array([tokens]), position_ids=positions(at, at + len(tokens)),
+                                           cache=cache, validate_input_ids=False)
+                    return mx.argmax(said[0], axis=-1).tolist()
+
+                def drop(n: int) -> None:
+                    cache.offset -= n
+
+                def stop(so_far: list[int]) -> bool:
+                    self._check()
+                    return detect_repetition(so_far)
+                # (the answer so far + a draft that is dropped again stay inside the cache's room)
+                out, info["draft"] = draft_decode.decode(token, draft, steps, drop, eos, budget, stop)
+            else:
+                out = [token]
+                for _ in range(1, budget):
+                    if token in eos or detect_repetition(out):
+                        break
+                    self._check()
+                    logits = model.step(input_ids=mx.array([[token]]), position_ids=positions(pos, pos + 1), cache=cache,
+                                        validate_input_ids=False)
+                    pos += 1
+                    token = int(mx.argmax(logits.reshape(-1)))
+                    out.append(token)
+                out = [t for t in out if t not in eos]
             raw = tok.decode((head + suffix + out) if tag is None else out)
             if tag is None:
                 lang, text = parse_asr_output(raw)
@@ -2896,7 +2924,7 @@ def recommend(languages: list[str] | None = None, purpose: str = "batch", hw: di
     # Mac's own tier: a recording on battery doesn't trade the model dictation already holds for a smaller one.
     if hw_kind(hw) == "apple" and qwen_ok and hw["tier"] in ("pro", "standard"):
         plan = dictation_tier(hw["ram_gb"], (bench.get(QWEN_MLX_17) or {}).get("rtf"), slow_chip(hw.get("chip")),
-                              languages=langs)
+                              languages=langs, seen=seen_rtf(QWEN_MLX_17))
         if plan["recognizer"] == QWEN_MLX_17:
             order = [QWEN_MLX_17] + order
     pick = None
@@ -3755,6 +3783,9 @@ class Voiceprint:
         cls._target = None
         return cls.status()
 
+WAKE_AFTER = 120.0      # s unused before a key-down wakes the model (NoteEngine.wake)
+
+
 class NoteEngine:
     """The voice-note model, loaded once (in-process `note`, or kept warm by `serve`)."""
 
@@ -3785,9 +3816,20 @@ class NoteEngine:
             self.name, self.model_id, self.language = name, a.model_id, language or None
         return self
 
+    def wake(self) -> int | None:
+        """The key went down after a while: one short decode of near-silence now, so weights macOS compressed or
+        swapped out meanwhile come back while the user talks, not after they stop. → its ms, None when not needed."""
+        if not isinstance(self.backend, MlxBackend) or not hasattr(self.backend, "decode") or time.time() - self.last < WAKE_AFTER:
+            return None
+        t0 = time.perf_counter()
+        with contextlib.suppress(Exception):
+            self.backend.decode(np.random.default_rng(0).normal(0, 1e-4, SR // 2).astype(np.float32))
+        return int((time.perf_counter() - t0) * 1000)
+
     def note(self, wav: Path, language: str | None = None, model_id: str | None = None, vocab=None,
              purpose: str | None = None, prior: str | None = None, hint: str | None = None, stop=None,
-             app: str | None = None, before: str | None = None, voiceprint: bool | None = None) -> dict:
+             app: str | None = None, before: str | None = None, voiceprint: bool | None = None,
+             draft: str | None = None) -> dict:
         """vocab: None = no words; True = the file's; a list = these (strings or term dicts). The model is biased toward
         them where it can be (Whisper's prompt, Qwen3-ASR's context / hotwords); they are hints, so `text` (and
         `asr_text`, the same) is what the model wrote. A misheard name is polish's to fix: it gets the words and sees
@@ -3800,6 +3842,8 @@ class NoteEngine:
         before: the field's text before the cursor (the app sends it only with "Use the text around the cursor" on, never
         from a password field). Heard as context only by a model whose registry entry has field_context_chars (its
         last that many characters, ahead of the text so far); never logged or answered back.
+        draft: what this audio was already heard as (a window's pieces): the decode checks it instead of writing every
+        token (draft_decode) — faster, the same answer.
         stop: an interim request (the live words of dictation and of notes) — a callable that says another request is
         waiting; the decode then raises Interrupted. An interruptible backend looks at it between steps; a quick one
         (`quick_decode`: SenseVoice, one ~0.1 s pass) is asked once before and then decodes whole — a waiting final
@@ -3850,6 +3894,8 @@ class NoteEngine:
         if before and hasattr(self.backend, "set_field") and (n := field_context_chars(self.model_id)):
             field = prior_tail(before, n)
             self.backend.set_field(field)
+        if draft and hasattr(self.backend, "set_draft"):
+            self.backend.set_draft(draft)
         retried = False
         if stop is not None:
             self.backend.stop_check = stop
@@ -3881,9 +3927,13 @@ class NoteEngine:
                 self.backend.set_prior("")
             if field:
                 self.backend.set_field("")
+            if draft and hasattr(self.backend, "set_draft"):
+                self.backend.set_draft("")
         text, lang = note_text(results)
         out = {"ok": True, "text": text, "language": lang or language, "ms": int((time.perf_counter() - t0) * 1000),
                "model": self.model_id, "audio_seconds": round(len(x) / SR, 2), "load_ms": load_ms}
+        if SERVING and purpose == "dictation" and stop is None and not load_ms and not retried and not self.name in API_KEYS:
+            note_speed(self.model_id, len(x) / SR, (time.perf_counter() - t_load) * 1000)
         if speaker:
             out["speaker"] = speaker
         if retried:
@@ -4247,7 +4297,8 @@ def cmd_serve(a):
             now = time.time()
             if streams_open():
                 last = now          # a take is streaming: never idle
-            why = serve_exit_reason(eng.backend is not None, now - eng.last, now - last, uses, tier, idle,
+            keep = room_idle(idle, tier, a.parent, memory_level()) if now - eng.last > idle else idle
+            why = serve_exit_reason(eng.backend is not None, now - eng.last, now - last, uses, tier, keep,
                                     a.exit_after, a.parent)
             if why:
                 break
@@ -4291,7 +4342,7 @@ def cmd_serve(a):
                             resp = eng.note(Path(req["wav"]), req.get("language"), req.get("model_id"), req.get("vocab"),
                                             req.get("purpose"), req.get("prior"), req.get("hint"), stop=stop,
                                             app=req.get("app"), before=req.get("before"),
-                                            voiceprint=req.get("voiceprint"))
+                                            voiceprint=req.get("voiceprint"), draft=req.get("draft"))
                         if interim:
                             resp["interim"] = True
                     elif req.get("cmd") == "vp_gate":
@@ -4308,8 +4359,9 @@ def cmd_serve(a):
                         mid = req.get("model_id") or (dictation_models()["selected"] if req.get("purpose") == "dictation" else None)
                         with no_download(bool(req.get("no_download")) or req.get("purpose") == "dictation"):
                             eng.load(None, mid)
+                        woke = eng.wake()
                         eng.last = time.time()
-                        resp = {"ok": True, "model": eng.model_id}
+                        resp = {"ok": True, "model": eng.model_id, "woke_ms": woke}
                     elif req.get("cmd") == "exit":       # the app is quitting (or someone wants the memory back now)
                         resp = {"ok": True, "pid": os.getpid()}
                         why = "asked"
@@ -4436,8 +4488,15 @@ def fits_with_polish(m: dict, hw: dict, polish_mb: float) -> bool:
 # after key-up, 2.6 GB at peak: it fits 8 GB as the 0.6B does), else the 0.6B (small_recognizer). BlurtCore
 # DictationTier.recommended is the same rule for the app (Settings shows it); tests/fixtures/dictation_tier.jsonl checks
 # both.
+#
+# A chip by its memory bandwidth (2026-12-11): decoding waits on memory, and an M1 Pro (200 GB/s, 16 GB) took 2.5–9 s
+# after the stop for takes of a few seconds (promo/cases/voice-input-review-bilibili-1209: the rule had let the 1.7B
+# onto it). So not measured, the 1.7B goes to chips over 200 GB/s: every Max and Ultra, and a Pro from the M4 on. What
+# dictation itself measured on this Mac (SPEED_FILE) comes before both: SEEN_RTF_LIMIT is a 10 s piece in 1.2 s.
 TIER_RTF_LIMIT = 0.05
-SLOW_CHIPS = ("Apple M1", "Apple M2")
+SEEN_RTF_LIMIT = 0.12
+SPEED_FILE = BLURT_HOME / "asr-speed.json"
+SEEN_KEEP, SEEN_MIN = 30, 8
 TIER_POLISH = "gemma4-e2b"
 
 
@@ -4469,20 +4528,46 @@ def cpu_recognizer(hw: dict, langs: list[str] | None, fun_ok: bool | None = None
 
 
 def slow_chip(chip: str | None) -> bool:
-    """A base M1 / M2 (not Pro, Max or Ultra): the chips the 1.7B is too slow on when nothing was measured."""
-    return " ".join(str(chip or "").split()) in SLOW_CHIPS
+    """An Apple chip with 200 GB/s of memory bandwidth or less — every base chip, and the Pro up to the M3: the 1.7B is
+    too slow on it when nothing was measured."""
+    m = re.fullmatch(r"Apple M(\d+)(?: (Pro|Max|Ultra))?", " ".join(str(chip or "").split()))
+    return bool(m) and (m[2] is None or (m[2] == "Pro" and int(m[1]) <= 3))
+
+
+def note_speed(model_id: str, audio_s: float, ms: float) -> None:
+    """A dictation's recognition took `ms` for `audio_s` of speech: kept per model (the last SEEN_KEEP), for seen_rtf."""
+    if audio_s < 4 or ms <= 0:
+        return          # a short piece is mostly the fixed part of a request
+    with contextlib.suppress(OSError, ValueError, TypeError):
+        d = load_json(SPEED_FILE, {}) or {}
+        key = probe()["fingerprint"]
+        if d.get("hardware") != key:
+            d = {"hardware": key}
+        r = d.setdefault("models", {}).setdefault(model_id, [])
+        r.append(round(ms / 1000 / audio_s, 4))
+        del r[:-SEEN_KEEP]
+        save_json(SPEED_FILE, d)
+
+
+def seen_rtf(model_id: str) -> float | None:
+    """What dictation measured for this model on this Mac: the median of its last requests; None below SEEN_MIN."""
+    d = load_json(SPEED_FILE, None)
+    r = ((d.get("models") or {}).get(model_id) or []) if isinstance(d, dict) and d.get("hardware") == probe()["fingerprint"] else []
+    r = sorted(x for x in r if isinstance(x, (int, float)))
+    return r[len(r) // 2] if len(r) >= SEEN_MIN else None
 
 
 def dictation_tier(ram_gb: float, rtf: float | None = None, slow: bool = False, cloud_key: bool = False,
-                   languages: list[str] | None = None) -> dict:
+                   languages: list[str] | None = None, seen: float | None = None) -> dict:
     """What dictation runs on for a Mac with `ram_gb` of memory (Apple Silicon): the recogniser (its window and field
     context come with it from asr_models.json), the local polish model (None: off), and — with a cloud key —
     cloud polish with macOS's transcript as the second opinion (§6.3 A: the recogniser stays local). `rtf`: the 1.7B's
-    measured real-time factor here (None: not measured — then `slow`, a base M1 / M2, decides). `languages`: the
+    measured real-time factor here (None: not measured — then `slow`, the chip, decides); `seen`: what dictation's own
+    requests took (seen_rtf), before both. `languages`: the
     user's (user_languages): where the 1.7B doesn't go, Fun-ASR-Nano for Chinese / English / Japanese speakers, else
     the 0.6B (small_recognizer). Pure."""
     tier = "minimal" if ram_gb < 7.5 else "light" if ram_gb < 15 else "standard" if ram_gb < 30 else "pro"
-    fast = (rtf <= TIER_RTF_LIMIT) if rtf is not None else not slow
+    fast = seen <= SEEN_RTF_LIMIT if seen is not None else rtf <= TIER_RTF_LIMIT if rtf is not None else not slow
     big = tier in ("standard", "pro") and fast
     rec = QWEN_MLX_17 if big else small_recognizer(languages) if tier != "minimal" else None
     m = entry(rec) or {}
@@ -4490,7 +4575,8 @@ def dictation_tier(ram_gb: float, rtf: float | None = None, slow: bool = False, 
             "field_context": bool(m.get("field_context_chars")) if m else False,
             "local_polish": TIER_POLISH if tier in ("standard", "pro") else None,
             "cloud_polish": bool(cloud_key), "second_transcript": bool(cloud_key), "first": APPLE,
-            "why": "ram" if tier in ("minimal", "light") else "fast" if big else "rtf" if rtf is not None else "chip"}
+            "why": "ram" if tier in ("minimal", "light") else "fast" if big
+            else "rtf" if rtf is not None or seen is not None else "chip"}
 
 
 def dictation_models(hw: dict | None = None) -> dict:
@@ -4516,8 +4602,9 @@ def dictation_models(hw: dict | None = None) -> dict:
     note_rec = note_pick["id"] if note_pick["id"] != APPLE else recommend(purpose="note", hw=hw)["pick"]["model"]
     langs = user_languages()
     small = small_recognizer(langs)
+    seen = seen_rtf(QWEN_MLX_17)
     plan = dictation_tier(hw["ram_gb"], (_bench_results().get(QWEN_MLX_17) or {}).get("rtf"), slow_chip(hw.get("chip")),
-                          languages=langs)
+                          languages=langs, seen=seen)
     rec = next((mid for mid in ((plan["recognizer"], small, QWEN_MLX) if plan["recognizer"] else ())
                 if apple and fits(mid)), note_rec)
     if not apple:
@@ -4578,7 +4665,8 @@ def dictation_models(hw: dict | None = None) -> dict:
             "weak": not apple and rec == SV,
             # cloud recognition may be offered at all (privacy.local_asr off)
             "cloud_allowed": not local_only(),
-            "ready": not missing, "missing": missing, "vad": vad, "models": rows, "plan": plan}
+            "ready": not missing, "missing": missing, "vad": vad, "models": rows, "plan": plan,
+            "seen_rtf": seen}
 
 
 def cmd_dictation_models(_a):

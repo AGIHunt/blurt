@@ -72,6 +72,8 @@ final class DictationTake {
     var mic: String?
     /// what ⇧ / ⌘ switched while it listened: remembered for its app once the text is in (DictationRemembering)
     var switches: DictationSwitches?
+    /// the Mac as the key went down (the history's `machine`)
+    var machine: DictationMachine?
 
     init(id: String, front: NSRunningApplication?, frontKey: String, started: Date, duration: Double, wav: URL,
          context: DictationContext?, polishTried: Bool, keyUp: CFTimeInterval, style: DictationStyleRouter.Decision?,
@@ -130,7 +132,7 @@ extension Dictation {
         }
         updatePhase()
         take.stream.finish(keyUp: take.keyUp, structure: take.structure, onlyForLists: take.style?.style == .auto,
-                           translate: take.translate) { [weak self] r in
+                           translate: take.translate, hurry: hurry(for: take)) { [weak self] r in
             self?.landed(take, r)
         }
         // a take that is slow to come (a model loading, a server that stopped answering) says so after a few seconds,
@@ -143,6 +145,13 @@ extension Dictation {
             if take.stage == .polishing { take.slowSaid = true; self.showSlowPolish() }
             else { self.toast("dictation.toast.slow.asr", Dictation.cancelKey.label, key: Dictation.slowToastKey, seconds: 60) }
         }
+    }
+
+    /// When this take's text is typed with what is there (BlurtCore DictationHurry); nil: record.dictation.type_by_ms is 0.
+    private func hurry(for take: DictationTake) -> DictationHurry? {
+        if let t = Dictation.typeBy, t <= 0 { return nil }
+        return DictationHurry(limit: Dictation.typeBy, listAsked: take.style?.style == .structured,
+                              cloud: take.stream.opt.cloud != nil, seconds: take.duration)
     }
 
     /// How long after the stop a take still on its way says so (and how to cancel it).
@@ -603,6 +612,7 @@ extension Dictation {
                 entry.windows = r.windows.compactMap(DictationWindowRecord.init(json:))
             }
             if !r.voiceDropped.isEmpty { entry.voiceDropped = r.voiceDropped }
+            entry.machine = take.machine
             DictationHistory.shared.append(entry, always: labKeep)
             if !terms.isEmpty { DispatchQueue.global(qos: .utility).async { DictationVocabulary.shared.recordHits(terms) } }
             if result == .pasted, let f = field, let loc = at { DictationWatch.shared.start(field: f, inserted: text, location: loc) }
@@ -793,9 +803,13 @@ extension Dictation {
         // the recommended speech model isn't there: a weaker one ran (it may not know the user's words)
         // (not when the model that ran is the one the user chose)
         if let m = speechModels, m.weakerModelRan(r.asrModel), let used = r.asrModel, Dictation.onceADay("asr_fallback") {
-            emit(["event": "dictation_notice", "notice": "asr_fallback", "model": used])
-            return notice("dictation.toast.weaker_asr", button: "dictation.toast.no_model.action", action: { Dictation.getSpeechModel(from: "island") })
+            // the 1.7B where dictation measured it too slow: not weaker, slow (DictationTier.seenLimit)
+            let slow = used == DictationTier.large
+            emit(["event": "dictation_notice", "notice": "asr_fallback", "model": used, "slow": slow])
+            return notice(slow ? "dictation.toast.slow_asr" : "dictation.toast.weaker_asr", button: "dictation.toast.no_model.action", action: { Dictation.getSpeechModel(from: "island") })
         }
+        // once a day the list is read again: what dictation measured may have changed the model this Mac should run
+        if Dictation.onceADay("speed_check") { refreshSpeechModels() }
         let chat = category == DictationAppCategory.chat.rawValue
         guard let tip = DictationTip.next(chat: chat, sendOn: Dictation.doubleTapSend, sent: sent || take.sendAfterPaste, shown: tips),
               tip != .reformat || !hk(.reformat).isEmpty else {

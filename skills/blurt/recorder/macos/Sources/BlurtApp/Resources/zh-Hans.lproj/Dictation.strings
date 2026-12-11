@@ -567,6 +567,7 @@
 "dictation.toast.apple_language.change" = "更改…";
 "dictation.toast.polish_cloud_key" = "云端润色的 Key 无效，已输入未润色的文字";
 "dictation.toast.weaker_asr" = "未下载推荐的语音模型 · 名字可能不准确";
+"dictation.toast.slow_asr" = "本机识别较慢，可换用更快的语音模型";
 "dictation.tip.send" = "双击%@ 发送";
 "dictation.tip.list" = "说话时双击 ⇧，整理成列表";
 "dictation.tip.reformat" = "%@ 切换风格";
@@ -638,6 +639,8 @@
 "dictation.history.making_item.tip" = "正在根据这条听写生成标题和描述";
 "dictation.history.make_item.tip" = "将这条听写转为当前项目中的事项（⌘↩）";
 "dictation.history.reason.skipped" = "已按 Esc 跳过润色";
+"dictation.history.reason.asr_late" = "识别超时，已改用 macOS 识别";
+"dictation.history.reason.late" = "润色超时";
 "dictation.words.add.hint" = "按 Return 添加“%@”";
 "dictation.words.add.hint.many" = "按 Return 添加 %@";
 "dictation.words.accept" = "加入词库";

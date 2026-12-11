@@ -86,6 +86,8 @@ public struct DictationEntry: Identifiable, Hashable {
     /// only my voice (docs/design/voiceprint.md): the spans of the take another speaker said, left out of the text —
     /// in seconds of the kept audio, which is the take as recorded (nil: nothing left out, or the switch off)
     public var voiceDropped: [[Double]]?
+    /// the Mac as the take found it: memory, load, whether the models were up (nil: an older entry)
+    public var machine: DictationMachine?
 
     public init(id: String, time: Date, app: String?, bundle: String?, duration: Double, raw: String, polished: String?,
                 text: String, model: String?, fellBack: Bool, reason: String?, insert: String, audio: String? = nil,
@@ -130,6 +132,7 @@ public struct DictationEntry: Identifiable, Hashable {
         if let p = pieces, !p.isEmpty { o["pieces"] = p.map(\.json) }
         if let w = windows, !w.isEmpty { o["windows"] = w.map(\.json) }
         if let v = voiceDropped, !v.isEmpty { o["voice_dropped"] = v }
+        if let m = machine?.json, !m.isEmpty { o["machine"] = m }
         style?.write(into: &o)
         if let t = translate { o["translate"] = t.json }
         return o
@@ -166,6 +169,7 @@ public struct DictationEntry: Identifiable, Hashable {
         pieces = (o["pieces"] as? [[String: Any]])?.compactMap(DictationPieceRecord.init(json:))
         windows = (o["windows"] as? [[String: Any]])?.compactMap(DictationWindowRecord.init(json:))
         voiceDropped = o["voice_dropped"] as? [[Double]]
+        machine = DictationMachine(json: o["machine"] as? [String: Any])
         style = DictationStyleRecord(json: o)
         translate = (o["translate"] as? [String: Any]).flatMap(DictationTranslateRecord.init(json:))
     }

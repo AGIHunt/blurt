@@ -108,6 +108,10 @@ final class DictationStream {
         /// server as it recognises it, or by `vp_gate` when macOS's recogniser hears it — and what was dropped from a
         /// piece is silenced in everything else that hears that audio (its window, the second transcript)
         var voiceGate = false
+        /// when the text is typed whatever is still running (BlurtCore DictationHurry; nil: no limit but the steps' own),
+        /// and whether macOS's recogniser may step in for a speech model that is late
+        var hurry: DictationHurry?
+        var standby = false
         /// polish once over the whole take at key-up instead of window by window (cloud polish with the second
         /// transcript: `second`)
         var polishAtKeyUp: Bool { second }
@@ -158,6 +162,9 @@ final class DictationStream {
         var second: String?
         var secondAsked = false
         let secondDone = DispatchGroup()
+        /// its polish is through (`text` is final), and the unfinished clause it left for the next one — lock
+        var polished = false
+        var left = ""
         init(index: Int, start: Int, end: Int, hard: Bool, last: Bool = false) {
             self.index = index; self.start = start; self.end = end; self.hard = hard; self.last = last
         }
@@ -272,6 +279,12 @@ final class DictationStream {
     private var skipped = false, delivered = false
     /// the whole recording is being heard again (a piece failed: `whole`) — lock; the take's deadline counts it
     private var hearingWhole = false
+    /// the take as it stands once its words are through Light (structuring or translating still runs) — lock
+    private var soFar: Result?
+    /// when the last of the words came in — lock; macOS's recogniser on what the speech model is late with (main)
+    private var wordsAt: CFTimeInterval = 0
+    private var standbyAsked = false
+    private var standbyText: String?        // lock
     private var finished: ((Result) -> Void)?
     private var keyUp: CFTimeInterval = 0
     /// Auto's structuring pass (only a list changes what is typed): finish(onlyForLists:)
@@ -345,7 +358,7 @@ final class DictationStream {
         // only macOS's live text
         if opt.wholeAtKeyUp { return }
         asrQ.async {
-            guard !self.cancelled, let r = self.spokenResult() else { return }
+            guard !self.cancelled, let r = self.spokenResult("skipped") else { return }
             emit(["event": "dictation_polish_skipped", "id": self.id])
             self.deliver(r)
         }
@@ -371,25 +384,92 @@ final class DictationStream {
         DispatchQueue.main.async { d(r) }
     }
 
-    /// The transcripts joined as a refused polish types them (a comma where a boundary was heard); nil when a piece
-    /// failed to transcribe (the safety path then decides, as without Esc).
-    private func spokenResult() -> Result? {
-        let (ps, us, ws, gaps, pgaps) = lock.locked { (pieces, units, windows, unitGaps, pauses) }
+    /// What polish finished, then the rest of the transcripts joined as a refused polish types them (a comma where a
+    /// boundary was heard); nil when a piece failed to transcribe (the safety path then decides, as without Esc).
+    /// `late`: macOS's words for the units the speech model hasn't answered.
+    private func spokenResult(_ why: String, late: String? = nil) -> Result? {
+        let (ps, us, ws, gaps, pgaps, done, left) = lock.locked {
+            let us = units
+            let done = us.prefix { $0.polished }
+            return (pieces, us, windows, unitGaps, pauses, done.map(\.text), done.last?.left ?? "")
+        }
         guard !us.isEmpty, !us.contains(where: \.asrFailed) else { return nil }
-        let raw = DictationStitch.joinPieces(us.map(\.raw), pauses: gaps)
-        let heard = DictationStitch.joinPieces(us.map(\.asrText), pauses: gaps)
-        let text = DictationStitch.joinPiecesForFallback(us.map(\.raw), pauses: gaps)
+        // the units whose words are in, and macOS's text for the others
+        let inUnits = late == nil ? us : Array(us.prefix { u in lock.locked { u.asrDone } })
+        func joined(_ t: [String], _ g: [Double?], fallback: Bool = false) -> String {
+            let all = t + (late.map { [$0] } ?? [])
+            return fallback ? DictationStitch.joinPiecesForFallback(all, pauses: g) : DictationStitch.joinPieces(all, pauses: g)
+        }
+        let raw = joined(inUnits.map(\.raw), gaps)
+        let heard = joined(inUnits.map(\.asrText), gaps)
+        let rest = joined(inUnits.dropFirst(done.count).map(\.raw), Array(gaps.dropFirst(done.count)), fallback: true)
+        let text = DictationStitch.join(done + [left.isEmpty ? rest : DictationStitch.windowInput(carry: left, piece: rest)])
         var terms: [String] = []
         for p in us { for t in p.asr?["terms"] as? [String] ?? [] where !terms.contains(t) { terms.append(t) } }
         let first = us.first { $0.asr != nil }?.asr ?? [:]
-        var r = Result(raw: raw, asrText: heard, text: text.isEmpty ? raw : text, polished: nil, fellBack: true,
-                       reason: "skipped", model: nil, asrModel: first["model"] as? String, language: first["language"] as? String,
+        var r = Result(raw: raw, asrText: heard, text: text.isEmpty ? raw : text, polished: nil, fellBack: done.isEmpty,
+                       reason: why, model: nil, asrModel: first["model"] as? String ?? (late == nil ? nil : AppleSpeech.modelID),
+                       language: first["language"] as? String,
                        biased: first["biased"] as? Bool ?? false, terms: terms, contextUsed: false, repaired: [],
                        segments: ps.count, timing: timing(ps, windows: ws), pieces: ps.map { describe($0, pgaps) })
         r.timing["total_ms"] = Int((CACurrentMediaTime() - keyUp) * 1000)
+        if !done.isEmpty { r.fellBackParts = DictationParts(n: us.count - done.count, of: us.count) }
         r.tags = us.compactMap { $0.asr?["tag"] as? [String: Any] }
         r.windows = ws.map(describeWindow)
         return r
+    }
+
+    // MARK: not longer than this (BlurtCore DictationHurry)
+
+    /// Looked at ten times a second from the stop until the take is handed over (main thread).
+    private func watchHurry() {
+        guard let h = opt.hurry, !cancelled else { return }
+        let now = CACurrentMediaTime()
+        let (over, waiting, at, sb) = lock.locked {
+            (delivered || skipped, opt.wholeAtKeyUp ? cloudAnswer == nil : hearingWhole || units.contains { !$0.asrDone }, wordsAt, standbyText)
+        }
+        if over { return }
+        switch h.step(sinceStop: now - keyUp, wordsIn: waiting ? nil : max(0, now - max(at, keyUp)), canStandby: opt.standby,
+                      standbyAsked: standbyAsked, standbyIn: sb != nil) {
+        case .wait: break
+        case .startStandby: startStandby()
+        case .typeStandby:
+            guard let t = sb, let r = spokenResult("asr_late", late: t) else { break }
+            lock.locked { skipped = true }
+            emit(["event": "dictation_hurry", "id": id, "what": "asr", "after_ms": Int((now - keyUp) * 1000)])
+            return deliver(r)
+        case .type:
+            // the words through Light, with structuring still at it: Light's text; else what polish finished
+            let ready = lock.locked { () -> Result? in
+                var r = soFar
+                if r != nil { r?.structureReason = "late"; r?.timing["total_ms"] = Int((now - keyUp) * 1000) }
+                return r
+            }
+            guard let r = ready ?? (opt.wholeAtKeyUp ? nil : spokenResult("late")) else { break }
+            lock.locked { skipped = true }
+            emit(["event": "dictation_hurry", "id": id, "what": ready == nil ? "polish" : "structure",
+                  "after_ms": Int((now - keyUp) * 1000)])
+            return deliver(r)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.watchHurry() }
+    }
+
+    /// macOS's recogniser on the part of the take the speech model hasn't answered yet (main thread).
+    private func startStandby() {
+        standbyAsked = true
+        guard let from = lock.locked({ units.first { !$0.asrDone }?.start }), from < audio.count else { return }
+        let samples = Array(audio[from...])
+        let url = dir.appendingPathComponent("\(id)-standby.wav")
+        secondQ.async {
+            DictationStream.writeWav(samples, to: url)
+            let r = AppleSpeech.transcribe(url, language: self.opt.language, vocab: self.opt.vocab, purpose: "dictation_standby")
+            try? FileManager.default.removeItem(at: url)
+            let text = (r["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            emit(["event": "dictation_standby", "id": self.id, "from_s": Double(from) / NoteVoice.rate, "ok": !text.isEmpty,
+                  "ms": r["ms"] ?? NSNull()])
+            // (a window that came in meanwhile would be said twice: only while the same part is still missing)
+            self.lock.locked { if !text.isEmpty, self.units.first(where: { !$0.asrDone })?.start == from { self.standbyText = text } }
+        }
     }
 
     func cancel() {
@@ -442,8 +522,9 @@ final class DictationStream {
         let audioW = Array(audio[max(0, w.start)..<min(end, audio.count)])
         let samples = again ? audioW : []
         if opt.second, !opt.voiceGate { hearSecond(w, audioW) }
+        let tail = members.filter(\.covered).compactMap { interims[$0.index]?.text }.joined()
         // only my voice: the window's second transcript waits for its verdicts (rehear)
-        asrQ.async { self.rehear(w, members, samples, second: self.opt.second && self.opt.voiceGate ? audioW : nil) }
+        asrQ.async { self.rehear(w, members, samples, second: self.opt.second && self.opt.voiceGate ? audioW : nil, tail: tail) }
     }
 
     /// macOS's recogniser on a unit's audio, on its own queue (§Second transcript): its text is the unit's `second`.
@@ -538,6 +619,7 @@ final class DictationStream {
             p.raw = text
             p.asrText = heard
             p.asrDone = true
+            wordsAt = CACurrentMediaTime()
         }
         // the live text: this piece's transcript replaces its interim text (and interim requests may go again)
         DispatchQueue.main.async { self.finalLanded(p.index) }
@@ -549,7 +631,9 @@ final class DictationStream {
     /// A window heard again (speech queue, after its pieces): its audio in one request, with the windows' text so far
     /// as context — a piece's prior is the same, only shorter. Then polished as one unit.
     /// `second`: the window's audio for macOS's second transcript, asked once the verdicts are in (only my voice).
-    private func rehear(_ w: Piece, _ members: [Piece], _ samples: [Float], second: [Float]? = nil) {
+    /// `tail`: the last interim text of a member heard only here — with the pieces' transcripts, the draft the speech
+    /// model checks instead of writing every word again (transcribe.py draft_decode: faster, the same words).
+    private func rehear(_ w: Piece, _ members: [Piece], _ samples: [Float], second: [Float]? = nil, tail: String = "") {
         guard !cancelled else { return }
         let gaps = lock.locked { pauses }
         let mine = members.map { $0.index < gaps.count ? gaps[$0.index] : nil }
@@ -579,7 +663,7 @@ final class DictationStream {
         if samples.isEmpty || failed || allOther {
             if let s = second { hearSecond(w, masked(s, from: w.start)) }
             // nothing to hear again (one piece), or a piece the model failed on: assemble's safety path decides
-            lock.locked { w.raw = said; w.asrText = saidHeard; w.asr = members.first?.asr; w.asrDone = true }
+            lock.locked { w.raw = said; w.asrText = saidHeard; w.asr = members.first?.asr; w.asrDone = true; wordsAt = CACurrentMediaTime() }
             if failed { w.asrFailed = true; w.asrCode = members.first(where: \.asrFailed)?.asrCode }
             polishQ.async { self.polish(w) }
             return
@@ -593,7 +677,8 @@ final class DictationStream {
                                           hint: lock.locked { context }?.hint ?? "", app: lock.locked { context }?.app ?? "",
                                           before: lock.locked { context }?.asrBefore ?? "",
                                           audioSeconds: Double(samples.count) / NoteVoice.rate,
-                                          voiceprint: opt.voiceGate && judgedAll ? false : nil)
+                                          voiceprint: opt.voiceGate && judgedAll ? false : nil,
+                                          draft: DictationStitch.join([said, tail]))
         w.asrSpan = (t0, CACurrentMediaTime())
         if opt.voiceGate, !judgedAll, let sp = answer["speaker"] as? [String: Any] { judged(w, sp) }
         if let s = second { hearSecond(w, masked(s, from: w.start)) }
@@ -646,6 +731,8 @@ final class DictationStream {
                 }
             }
             w.asrDone = true
+            wordsAt = CACurrentMediaTime()
+            standbyText = nil       // macOS's words for this part are moot
         }
         emit(["event": "dictation_rehear", "id": id, "window": w.index, "pieces": members.count,
               "audio_s": (Double(samples.count) / NoteVoice.rate * 100).rounded() / 100,
@@ -750,6 +837,7 @@ final class DictationStream {
             p.polishedPart = sm.commit
             carry = s.carry; carryEnd = s.end; carryPolished = sm.carry
         }
+        lock.locked { p.left = carry; p.polished = true }
         emit(["event": "dictation_window", "id": id, "index": p.index, "light_in_structure": skipLight,
               "in_units": DictationStitch.units(input).count,
               "committed": DictationStitch.units(p.text).count, "carry": DictationStitch.units(carry).count,
@@ -853,8 +941,9 @@ final class DictationStream {
     /// The last piece, then everything joined; `structure` (Structured / Auto at key-up): the joined text then goes
     /// through the polish model's structuring pass once. `done` runs on the main queue.
     func finish(keyUp: CFTimeInterval, structure: Bool = false, onlyForLists: Bool = false, translate: TranslateJob? = nil,
-                _ done: @escaping (Result) -> Void) {
+                hurry: DictationHurry? = nil, _ done: @escaping (Result) -> Void) {
         self.keyUp = keyUp
+        opt.hurry = hurry
         self.onlyForLists = onlyForLists
         let oneCall = structure && !onlyForLists && opt.cloud != nil && opt.polish && !opt.polishAtKeyUp && !opt.wholeAtKeyUp
         lock.locked { lightInStructure = oneCall }
@@ -891,6 +980,8 @@ final class DictationStream {
             self.cancelled = true
             self.deliver(self.failure(.timedOut, segments: n))
         }
+        // a translation has no shorter form to type: it keeps its own limits
+        if translate == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.watchHurry() } }
         // both queues are serial: this runs after every piece's transcription, and what it queues after every polish
         // (strong captures: the controller has let go of the stream by now; the queues hold it until it is done)
         asrQ.async {
@@ -898,6 +989,7 @@ final class DictationStream {
             self.polishQ.async {
                 guard !self.cancelled, !self.lock.locked({ self.delivered }) else { return }
                 var r = self.opt.wholeAtKeyUp ? self.cloudWhole() : self.assemble()
+                if structure, !r.empty, r.asrError == nil { self.lock.locked { self.soFar = r } }
                 if structure, !r.empty, !self.lock.locked({ self.skipped }) { self.structure(&r) }
                 if let j = translate, !r.empty, !self.lock.locked({ self.skipped }) { self.translate(&r, j) }
                 self.deliver(r)
@@ -1181,6 +1273,15 @@ final class DictationStream {
         if opt.second, let sec = second, !sec.isEmpty { wctx = (wctx ?? [:]).merging(["second": sec]) { a, _ in a } }
         // Esc while it is still polishing (skipPolish, a cloud recogniser's take): what was heard, unpolished
         let skip = lock.locked { skipped }
+        if opt.polish, !raw.isEmpty, !skip, opt.hurry != nil {
+            // polish late (DictationHurry): what was heard
+            var h = Result(raw: raw, asrText: r["asr_text"] as? String ?? raw, text: raw, polished: nil, fellBack: true, reason: "late",
+                           model: nil, asrModel: r["model"] as? String, language: r["language"] as? String,
+                           biased: r["biased"] as? Bool ?? false, terms: r["terms"] as? [String] ?? [], contextUsed: false, repaired: [],
+                           segments: n, timing: ["asr_ms": Int((t1 - t0) * 1000), "load_ms": r["load_ms"] as? Int ?? 0, "segments": n])
+            if let t = r["tag"] as? [String: Any] { h.tags = [t] }
+            lock.locked { soFar = h; wordsAt = t1 }
+        }
         let pol = opt.polish && !raw.isEmpty && !skip ? Dictation.polish(raw, timeout: opt.polishTimeout, loadBudget: opt.loadBudget,
                                                                         vocab: opt.vocab, context: wctx, variant: opt.variant,
                                                                         cloud: opt.cloud) : nil

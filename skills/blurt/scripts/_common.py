@@ -502,6 +502,13 @@ EXIT_CAP = 4 * 3600      # a server with no model loaded waits at most this long
 # loading it again costs ~17 s (Fun-ASR-Nano int8, 16 vCPU; the Mac's MLX load is ~2 s), and the first take after a
 # coffee break waited that long. With memory to spare (pro / standard) it stays an hour.
 CPU_SERVE_IDLE = 3600
+# A Mac's server started by the app stays past those 10 minutes while the Mac has room: loading again was behind the
+# slowest dictations (2026-12-11: 2.6–6.8 s of the wait, after a break). From 32 GB it stays until memory runs short or
+# the app quits, on 16–24 GB at most half an hour. "Room" is macOS's own measure (kern.memorystatus_level, the share of
+# memory it can still hand out), asked while the server is idle; a memory-pressure event ends it at once (the app's
+# MemoryPressure.swift). Started by hand (no app to end it), it keeps the 10 minutes.
+ROOM_SERVE_IDLE = {"pro": float("inf"), "standard": 1800.0}
+ROOM_LEVEL = {"pro": 25, "standard": 40}
 
 
 def adaptive_idle(base: float, uses: list[float], tier: str, cap: float = IDLE_CAP, now: float | None = None) -> float:
@@ -514,6 +521,26 @@ def adaptive_idle(base: float, uses: list[float], tier: str, cap: float = IDLE_C
     recent = sum(1 for t in uses if now - t < 1800)
     factor = 5 if recent >= 8 else 2 if recent >= 3 else 1
     return max(base, min(cap, base * factor))
+
+
+def memory_level() -> int | None:
+    """macOS: the share of memory (0–100) it can still hand out; None elsewhere or when it can't be read."""
+    if sys.platform != "darwin":
+        return None
+    import ctypes
+    v, n = ctypes.c_int(0), ctypes.c_size_t(4)
+    try:
+        ok = ctypes.CDLL(None).sysctlbyname(b"kern.memorystatus_level", ctypes.byref(v), ctypes.byref(n), None, 0) == 0
+    except (OSError, AttributeError):
+        return None
+    return v.value if ok else None
+
+
+def room_idle(idle: float, tier: str, parent: int | None, level: int | None) -> float:
+    """The idle time of a warm server now: longer than the default while the Mac has room (ROOM_SERVE_IDLE)."""
+    if idle != SERVE_IDLE or not parent or level is None or level < ROOM_LEVEL.get(tier, 101):
+        return idle
+    return ROOM_SERVE_IDLE[tier]
 
 
 def parent_alive(pid: int | None) -> bool:

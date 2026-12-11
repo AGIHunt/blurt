@@ -56,7 +56,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 import dictation_vocab as vocab  # noqa: E402
 from _common import uv_bin  # noqa: E402
 from _common import (BLURT_HOME, MODELS_DIR, SERVE_IDLE, global_config, landed_in, load_json, progress_line,  # noqa: E402
-                     save_config_if_readable, save_json, server_exit, serve_exit_reason, serve_said, disk_full)
+                     memory_level, room_idle, save_config_if_readable, save_json, server_exit, serve_exit_reason,
+                     serve_said, disk_full)
 from _common import (begin_download, download_lock, download_path, end_download, fetch, folder_complete,  # noqa: E402
                      safetensors_complete, watch_parent)
 
@@ -1126,6 +1127,37 @@ def offload_per_layer_embeddings(model, path: Path) -> bool:
     return True
 
 
+def prompt_cache(model) -> tuple[list, bool]:
+    """A KV cache for the model, and whether it can give back the last tokens (a draft that didn't hold). mlx-lm's
+    sliding-window cache can't once it has wrapped (Gemma 4: 512 tokens, less than the prompt), so those layers keep
+    every token and show the model its window of them: the same attention, a few MB more while a request runs. A cache
+    of another kind stays as it is, and the model decodes token by token."""
+    from mlx_lm.models.base import create_causal_mask
+    from mlx_lm.models.cache import KVCache, RotatingKVCache, make_prompt_cache
+
+    class WindowCache(KVCache):
+        def __init__(self, size: int):
+            super().__init__()
+            self.window = size
+
+        def update_and_fetch(self, keys, values):
+            before = self.offset
+            k, v = super().update_and_fetch(keys, values)
+            start = max(0, before - (self.window - 1))
+            return (k[..., start:, :], v[..., start:, :]) if start else (k, v)
+
+        def make_mask(self, N, return_array=False, window_size=None):
+            return None if N == 1 else create_causal_mask(N, min(self.offset, self.window - 1), window_size=self.window)
+
+    cache = make_prompt_cache(model)
+    if not all(type(c) is KVCache or (type(c) is RotatingKVCache and not c.keep) for c in cache):
+        return cache, False
+    return [WindowCache(c.max_size) if isinstance(c, RotatingKVCache) else c for c in cache], True
+
+
+WAKE_AFTER = 120.0      # s unused before a key-down wakes the model (Engine.wake)
+
+
 class Engine:
     """One polish model, loaded once (in-process `run` / `eval`, or kept warm by `serve`). The fixed part of each
     prompt (rules + examples: Light's, Structured's) is prefilled once and reused, so a request only pays for its own
@@ -1136,6 +1168,8 @@ class Engine:
     def __init__(self):
         self.model = self.tok = self.model_id = None
         self.prefixes: dict[str, tuple[list[int], object]] = {}
+        self.drafts = False         # its cache gives tokens back: the text itself is the draft (draft_decode)
+        self.last_decode: dict = {}
         self.last = time.time()
         self.load_ms = 0
         # every MLX call on one thread of its own (MLX streams belong to the thread that made them): serve's preload
@@ -1201,6 +1235,22 @@ class Engine:
         self.last = time.time()
         return self
 
+    def wake(self) -> None:
+        """The key went down after a while: one step of the model on its thread (nobody waits for it), so weights macOS
+        compressed or swapped out meanwhile come back while the user talks (transcribe.py NoteEngine.wake)."""
+        prefix, cache = self.prefixes.get("light") or ([], None)
+        if cache is None or time.time() - self.last < WAKE_AFTER:
+            return
+
+        def job():
+            import copy
+            import mlx.core as mx
+            try:
+                mx.eval(self.model(mx.array(prefix[-8:])[None], cache=copy.deepcopy(cache)))
+            except Exception as e:  # noqa: BLE001 — a warm-up only
+                serve_said(f"polish: wake failed ({type(e).__name__}: {e})"[:300])
+        self._ex.submit(job)
+
     def unload(self):
         self.model = self.tok = None
         self.model_id = None
@@ -1235,11 +1285,11 @@ class Engine:
             if len(ptoks) < 8 or probe[:len(ptoks)] != ptoks:
                 return
             import mlx.core as mx
-            from mlx_lm.models.cache import make_prompt_cache
-            cache = make_prompt_cache(self.model)
+            cache, trims = prompt_cache(self.model)
             self.model(mx.array(ptoks)[None], cache=cache)
             mx.eval([c.state for c in cache])
             self.prefixes[mode] = (ptoks, cache)
+            self.drafts = trims
         except Exception as e:  # noqa: BLE001 — caching is an optimisation
             print(f"polish: no prompt cache for {mode} ({type(e).__name__}: {e})", file=sys.stderr, flush=True)
 
@@ -1251,17 +1301,21 @@ class Engine:
     def _generate_now(self, text: str, deadline: float, terms: list[dict] | None = None,
                       context: dict | str | None = None, mode: str = "light", variant: str | None = None) -> tuple[str, bool]:
         import copy
-        from mlx_lm import stream_generate
-        from mlx_lm.sample_utils import make_sampler
         toks = self.tok.encode(self.prompt(text, terms, context, mode, variant), add_special_tokens=False)
         cache = None
         prefix, pcache = self.prefixes.get(mode) or ([], None)
         if pcache is not None and toks[:len(prefix)] == prefix:
             cache = copy.deepcopy(pcache)
             toks = toks[len(prefix):]
-        n_in = len(self.tok.encode(text, add_special_tokens=False))
+        src = self.tok.encode(text, add_special_tokens=False)
+        n_in = len(src)
         # Structured adds line numbers and line breaks
         limit = int(n_in * 1.6) + 24 if mode == "light" else int(n_in * 1.8) + 48
+        self.last_decode = {}
+        if cache is not None and self.drafts and toks:
+            return self._drafted(toks, cache, src, limit, deadline)
+        from mlx_lm import stream_generate
+        from mlx_lm.sample_utils import make_sampler
         out, cut = [], False
         kw = {"prompt_cache": cache} if cache is not None else {}
         for r in stream_generate(self.model, self.tok, toks, max_tokens=limit, sampler=make_sampler(temp=0.0), **kw):
@@ -1270,6 +1324,29 @@ class Engine:
                 cut = True
                 break
         return "".join(out), cut
+
+    def _drafted(self, toks: list[int], cache, src: list[int], limit: int, deadline: float) -> tuple[str, bool]:
+        """The greedy reply with the dictation itself as the draft (draft_decode): most of it is copied, so one pass
+        yields 5–8 tokens instead of one."""
+        import draft_decode
+        import mlx.core as mx
+
+        def step(tokens: list[int]) -> list[int]:
+            return mx.argmax(self.model(mx.array(tokens)[None], cache=cache)[0], axis=-1).tolist()
+
+        def drop(n: int) -> None:
+            for c in cache:
+                c.trim(n)
+
+        cut = False
+
+        def late(_out: list[int]) -> bool:
+            nonlocal cut
+            cut = time.time() > deadline
+            return cut
+        first = mx.argmax(self.model(mx.array(toks)[None], cache=cache)[0, -1]).item()
+        out, self.last_decode = draft_decode.decode(first, src, step, drop, set(self.tok.eos_token_ids), limit, late)
+        return self.tok.decode(out), cut
 
     def translate(self, text: str, target: str = "auto", model_id: str | None = None, timeout: float | None = None,
                   cloud: dict | None = None, terms: list | None = None, spoken: bool = False, check: bool = False) -> dict:
@@ -1408,14 +1485,18 @@ class Engine:
         `local_fallback` False (Windows: there is no local polish model): the cloud's failure is the answer — its code
         is the reason and `cloud_error` (offline, timeout, auth …), not "model_missing" for a model that never exists."""
         if cloud:
-            res = cloud_polish(text, terms, context, variant, cloud, "light", timeout)
-            if not res.get("fell_back"):
-                return res
-            if not local_fallback:
-                return {**res, "cloud_error": res.get("cloud_error") or res.get("reason")}
-            local = self.polish(text, model_id, None, terms, context, variant)
-            return {**local, "cloud_error": res.get("reason"), "cloud_ms": res.get("ms", 0),
-                    "ms": local.get("ms", 0) + res.get("ms", 0)}
+            def ask():
+                return cloud_polish(text, terms, context, variant, cloud, "light", timeout)
+
+            def local():
+                return self.polish(text, model_id, None, terms, context, variant)
+            if not local_fallback or not (model_id or selected()):
+                res = ask()
+                if not res.get("fell_back"):
+                    return res
+                return {**res, "cloud_error": res.get("cloud_error") or res.get("reason")} if not local_fallback \
+                    else after_cloud(res, local())
+            return hedged(ask, local, *cloud_patience(text))
         res = self._light(text, model_id, timeout, terms, context, variant)
         if res.get("fell_back") and res.get("reason") in CONTEXT_FAULTS and context:
             # the model followed the context instead of the dictation: once more without it (only then: ~0.1–0.2 s)
@@ -1494,14 +1575,16 @@ class Engine:
         app skipped that call at key-up): the cloud does Light's job in the same call; the local fall-back runs Light
         first, as before."""
         if cloud:
-            res = cloud_polish(text, terms, context, variant, cloud, "structure_light" if light else "structure", timeout)
-            if not res.get("fell_back") or not local_fallback:
-                return res
-            if light:
-                text = self.polish(text, model_id, None, terms, context, variant).get("text") or text
-            local = self.structure(text, model_id, timeout, terms, context)
-            return {**local, "cloud_error": res.get("reason"), "cloud_ms": res.get("ms", 0),
-                    "ms": local.get("ms", 0) + res.get("ms", 0)}
+            def ask():
+                return cloud_polish(text, terms, context, variant, cloud, "structure_light" if light else "structure", timeout)
+
+            def local():
+                src = self.polish(text, model_id, None, terms, context, variant).get("text") or text if light else text
+                return self.structure(src, model_id, timeout, terms, context)
+            if not local_fallback or not (model_id or selected()):
+                res = ask()
+                return res if not res.get("fell_back") or not local_fallback else after_cloud(res, local())
+            return hedged(ask, local, *cloud_patience(text))
         res = self._structure(text, model_id, timeout, terms, context)
         return res if res.get("list") else self.cased(res, context, vocab.load() if terms is None else vocab.normalize(terms))
 
@@ -1681,6 +1764,51 @@ CLOUD_TIMEOUT = 4.0            # seconds for a Light window in the cloud (DeepSe
 CLOUD_PER_CHAR = 0.006         # … and this much more a character of input (an 800-character take: 3.5 s)
 
 
+def cloud_patience(text: str) -> tuple[float, float]:
+    """How long a cloud answer is waited for alone, and at most (s): both grow with the text, as the answer does."""
+    n = CLOUD_HEDGE_PER_CHAR * len(text or "")
+    return CLOUD_HEDGE + n, min(CLOUD_HEDGE_MAX, CLOUD_HEDGE * 2 + n)
+
+
+CLOUD_HEDGE = 1.4              # DeepSeek Flash's median is ~1 s: past this the local model starts too
+CLOUD_HEDGE_PER_CHAR = 0.003
+CLOUD_HEDGE_MAX = 5.0
+
+
+def after_cloud(cloud: dict, local: dict) -> dict:
+    return {**local, "cloud_error": cloud.get("reason"), "cloud_ms": cloud.get("ms", 0),
+            "ms": local.get("ms", 0) + cloud.get("ms", 0)}
+
+
+def hedged(ask, local, alone: float, most: float) -> dict:
+    """The cloud's answer, with the local model beside it once the cloud is slower than usual (`alone` s): the cloud's
+    if it comes by `most` s, else the local one at once. A slow service then costs a second, not its whole time limit
+    and the local model's time after it (docs/design/dictation.md §The slowest takes)."""
+    t0 = time.perf_counter()
+    box: list[dict] = []
+    done = threading.Event()
+
+    def job():
+        try:
+            box.append(ask())
+        except Exception as e:  # noqa: BLE001 — as a refused answer: the local model's is there
+            box.append({"fell_back": True, "reason": "cloud_error", "error": f"{type(e).__name__}: {e}"[:200]})
+        done.set()
+    threading.Thread(target=job, daemon=True, name="polish-cloud").start()
+
+    def ms() -> int:
+        return int((time.perf_counter() - t0) * 1000)
+    if done.wait(alone) and not box[0].get("fell_back"):
+        return box[0]
+    mine = local()
+    if not done.is_set():
+        done.wait(max(0.0, most - (time.perf_counter() - t0)))
+    if box and not box[0].get("fell_back"):
+        return {**box[0], "hedged": True, "ms": ms()}
+    failed = box[0] if box else {"reason": "cloud_late", "ms": ms()}
+    return {**after_cloud(failed, mine), "hedged": True, "ms": ms()}
+
+
 def cloud_polish(text: str, terms: list | None, context: dict | str | None, variant: str | None, cloud: dict,
                  mode: str = "light", timeout: float | None = None) -> dict:
     """The user's cloud model (polish_cloud), checked by the guard (cloud=True) → polish's usual answer; a failure is
@@ -1812,7 +1940,8 @@ def cmd_serve(a):
         tier = hardware()["tier"]
         while not why:
             now = time.time()
-            why = serve_exit_reason(eng.model is not None, now - eng.last, now - last, uses, tier, a.idle,
+            keep = room_idle(a.idle, tier, a.parent, memory_level()) if now - eng.last > a.idle else a.idle
+            why = serve_exit_reason(eng.model is not None, now - eng.last, now - last, uses, tier, keep,
                                     a.exit_after, a.parent)
             if why:
                 break
@@ -1842,6 +1971,7 @@ def cmd_serve(a):
                             resp = {"ok": True, "model": None, "loading": True}
                         else:
                             eng.load(req.get("model"))
+                            eng.wake()
                             eng.last = time.time()
                             resp = {"ok": True, "model": eng.model_id, "load_ms": eng.load_ms}
                     elif req.get("cmd") == "polish":

@@ -19,7 +19,7 @@ final class DictationTierTests: XCTestCase {
             let want = r["want"] as! [String: Any]
             let c = DictationTier.recommended(ramGB: (r["ram_gb"] as! NSNumber).doubleValue, rtf: (r["rtf"] as? NSNumber)?.doubleValue,
                                               hasCloudKey: r["cloud"] as? Bool ?? false, slowChip: r["slow"] as? Bool ?? false,
-                                              languages: r["languages"] as? [String] ?? [])
+                                              languages: r["languages"] as? [String] ?? [], seen: (r["seen"] as? NSNumber)?.doubleValue)
             XCTAssertEqual(c.tier.rawValue, want["tier"] as? String, name)
             XCTAssertEqual(c.recognizer, want["recognizer"] as? String, name)
             XCTAssertEqual(c.window, (want["window_s"] as? NSNumber)?.doubleValue, name)
@@ -32,12 +32,9 @@ final class DictationTierTests: XCTestCase {
         }
     }
 
-    func testSlowChipsAreTheBaseM1AndM2Only() {
-        XCTAssertTrue(DictationTier.slowChip("Apple M1"))
-        XCTAssertTrue(DictationTier.slowChip(" Apple  M2 "))
-        XCTAssertFalse(DictationTier.slowChip("Apple M1 Pro"))
-        XCTAssertFalse(DictationTier.slowChip("Apple M3"))
-        XCTAssertFalse(DictationTier.slowChip("Apple M5 Max"))
+    func testSlowChipsAreTheOnesWithSlowMemory() {
+        for c in ["Apple M1", " Apple  M2 ", "Apple M5", "Apple M1 Pro", "Apple M3 Pro"] { XCTAssertTrue(DictationTier.slowChip(c), c) }
+        for c in ["Apple M1 Max", "Apple M2 Ultra", "Apple M4 Pro", "Apple M5 Max", "Intel Core i7", ""] { XCTAssertFalse(DictationTier.slowChip(c), c) }
         XCTAssertFalse(DictationTier.slowChip(nil))
     }
 

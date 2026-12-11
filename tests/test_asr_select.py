@@ -997,14 +997,16 @@ class DictationTier(unittest.TestCase):
         rows = [json.loads(l) for l in (ROOT / "tests" / "fixtures" / "dictation_tier.jsonl").read_text().splitlines() if l.strip()]
         self.assertGreaterEqual(len(rows), 10)
         for r in rows:
-            got = T.dictation_tier(r["ram_gb"], r["rtf"], r["slow"], r["cloud"], r.get("languages"))
+            got = T.dictation_tier(r["ram_gb"], r["rtf"], r["slow"], r["cloud"], r.get("languages"), r.get("seen"))
             for k, v in r["want"].items():
                 self.assertEqual(got[k], v, f"{r['case']}: {k}")
             self.assertEqual(got["second_transcript"], got["cloud_polish"])
             self.assertEqual(got["first"], "apple-speech")
 
     def test_slow_chips(self):
-        self.assertTrue(T.slow_chip("Apple M2"))
+        for chip in ("Apple M1", "Apple M2", "Apple M5", "Apple M1 Pro", "Apple M3 Pro"):
+            self.assertTrue(T.slow_chip(chip), chip)
+        self.assertFalse(T.slow_chip("Apple M4 Pro"))
         self.assertFalse(T.slow_chip("Apple M2 Max"))
         self.assertFalse(T.slow_chip(None))
 

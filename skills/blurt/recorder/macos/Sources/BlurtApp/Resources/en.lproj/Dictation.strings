@@ -567,6 +567,7 @@
 "dictation.toast.apple_language.change" = "Change…";
 "dictation.toast.polish_cloud_key" = "The cloud polish key isn’t valid. The text was typed without polish.";
 "dictation.toast.weaker_asr" = "Recommended speech model not downloaded · names may be less accurate";
+"dictation.toast.slow_asr" = "Recognition is slow on this Mac. A faster speech model is available.";
 "dictation.tip.send" = "Double-tap %@ to send";
 "dictation.tip.list" = "Double-tap ⇧ while you talk for a list";
 "dictation.tip.reformat" = "%@ switches style";
@@ -638,6 +639,8 @@
 "dictation.history.making_item.tip" = "Generating a title and description from this dictation";
 "dictation.history.make_item.tip" = "Turn this dictation into an item in the current project (⌘↩)";
 "dictation.history.reason.skipped" = "polish was skipped with Esc";
+"dictation.history.reason.asr_late" = "recognition timed out, so macOS recognized it";
+"dictation.history.reason.late" = "polish timed out";
 "dictation.words.add.hint" = "Return adds “%@”";
 "dictation.words.add.hint.many" = "Return adds %@";
 "dictation.words.accept" = "Add to Words";

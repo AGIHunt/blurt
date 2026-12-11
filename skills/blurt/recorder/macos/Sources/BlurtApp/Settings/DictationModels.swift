@@ -60,10 +60,13 @@ struct DictationASRState: Decodable {
     var missing: [String]?
     /// the selected model is a cloud service (first-minute-speech.md §2.4)
     var selectedCloud: Bool?
+    /// the 1.7B's real-time factor in dictation's own requests on this Mac (nil: too few yet)
+    var seenRTF: Double?
     enum CodingKeys: String, CodingKey {
         case configured, recommended, selected, models, ready, missing
         case selectedInstalled = "selected_installed", configuredInstalled = "configured_installed"
         case selectedCloud = "selected_cloud"
+        case seenRTF = "seen_rtf"
     }
 
     /// The CLI's shape again, for Dictation (BlurtCore's DictationSpeechModels reads it).
@@ -227,7 +230,8 @@ final class DictationModels: ObservableObject {
         DictationTier.recommended(ramGB: (Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824 * 10).rounded() / 10,
                                   rtf: SpeechModel.shared.model(DictationTier.large)?.bench?.rtf,
                                   hasCloudKey: DictationCloud.ready, slowChip: DictationTier.slowChip(Self.chip),
-                                  languages: SpeechModel.shared.languages.isEmpty ? Locale.preferredLanguages : SpeechModel.shared.languages)
+                                  languages: SpeechModel.shared.languages.isEmpty ? Locale.preferredLanguages : SpeechModel.shared.languages,
+                                  seen: asr?.seenRTF)
     }
     /// "Apple M5 Max" (machdep.cpu.brand_string), as transcribe.py's probe reads it
     static let chip: String? = {
