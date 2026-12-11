@@ -87,6 +87,15 @@ final class Link: ObservableObject {
     @Published private(set) var live = ""
     @Published private(set) var liveFinal = ""
     @Published private(set) var level: Float = 0
+    /// voice edit: the one listening or being made here, and what came of the last (Model/EditTake.swift)
+    @Published private(set) var edit = EditTake()
+    private var saidEnds: DispatchWorkItem?
+    private var nearEnds: DispatchWorkItem?
+    /// the modifiers held there from here: the keys' own, and a hardware keyboard's
+    private var stickyHeld: RemoteModifiers = [], keysHeld: RemoteModifiers = []
+    /// the computer said what it can do, and voice edit isn't in it. Not known yet isn't that
+    @Published private(set) var lacksEdit = false
+    var canEdit: Bool { hostFeatures.contains(RemoteFeature.edit) }
     /// what the computer's layout prints on its keys; nil until it says, or from a host that can't
     @Published private(set) var legends: RemoteLegends?
     @Published private(set) var rtt: Double?
@@ -366,9 +375,23 @@ final class Link: ObservableObject {
         macs = all.filter { $0.host == h } + all.filter { $0.host != h }
         current = macs.first
         state = .connected
+        hostFeatures = [RemoteFeature.edit]
     }
 
     #if DEBUG
+    /// Layout work and tests: what a computer would say, through the same door
+    func pretend(_ m: ToPhone) { heard(m) }
+    func pretend(features: [String]?) {
+        hostFeatures = Set(features ?? [])
+        lacksEdit = features != nil && !canEdit
+        change { $0 = EditTake() }
+    }
+    func pretend(state s: State) { state = s }
+    /// what's said of an edit has been up long enough
+    func pretendOver() { change { $0.over() } }
+    /// tests: what this phone would send
+    var onSend: ((ToMac) -> Void)?
+
     /// Layout work and render tests: displays with no computer
     func pretend(displays d: [RemoteDisplay], shown: String?, pinned: String? = nil) {
         displays = d
@@ -538,6 +561,8 @@ final class Link: ObservableObject {
         // files queued for this computer don't go to the next one
         files.stop()
         hostFeatures = []
+        lacksEdit = false
+        change { $0 = EditTake() }
         refused = false
         firstAttempt = nil
         lastRelayTry = .distantPast
@@ -1156,10 +1181,11 @@ final class Link: ObservableObject {
         upWaits?.cancel()
         upWaits = nil
         // the talk key is still held: the microphone goes on and what it hears waits for the session (audio)
-        if !talkHeld || parked { MicStream.shared.stop() }
-        hold(talkHeld && !parked)
+        if heldKey == nil || parked { MicStream.shared.stop() }
+        hold(heldKey != nil && !parked)
         ScreenStream.shared.connectionLost()
         dictation = .idle
+        change { $0.lost() }
         sessionDue?.cancel()
         // out of sight: nothing is started from here, coming back does that
         if parked { return parkOver() }
@@ -1189,6 +1215,7 @@ final class Link: ObservableObject {
         if c?.isRelay == true { c?.close(code: RemoteRelay.phoneLeft) } else { c?.close() }
         MicStream.shared.stop()
         ScreenStream.shared.connectionLost()
+        change { $0.lost() }
     }
 
     private func heard(_ m: ToPhone) {
@@ -1210,6 +1237,7 @@ final class Link: ObservableObject {
             }
             displayAspect = CGFloat(i.displayAspect)
             hostFeatures = Set(i.features ?? [])
+            lacksEdit = !canEdit
             lastInfo = i
             // on the public relay: in, and how this phone's voice goes there
             if let c = channel, publicTry === c {
@@ -1246,12 +1274,15 @@ final class Link: ObservableObject {
             }
         case let .legends(l): legends = l
         case let .canControl(ok): canControl = ok
-        case let .front(f): front = f
+        case let .front(f):
+            front = f
+            change { $0.front(f.bundle) }
         case let .dictation(p):
             dictation = p
             if p == .listening { heardTake() }
             if p != .listening { level = 0 }
             if p == .idle { live = ""; liveFinal = "" }
+            change { $0.phase(p, at: Date()) }
             // a session just back says idle first: the talk key is still down, and its take is about to begin again
             if p == .listening || !isHolding { MicStream.shared.macPhase(p) }
         case let .live(c, p): liveFinal = c; live = p
@@ -1269,8 +1300,15 @@ final class Link: ObservableObject {
                 MicStream.shared.stop(for: .note)
             }
         case let .level(l): level = l
-        case .typed: break
-        case let .notice(t): notice = t
+        case let .typed(t): if canEdit { change { $0.typed(t, at: Date()) } }
+        case let .edited(o, n, t):
+            // it never came to listening: the microphone opened for it has nothing to hear
+            if edit.waiting, !isHolding { MicStream.shared.stop(for: .talk) }
+            change { $0.edited(o, changes: n, text: t, at: Date()) }
+        case let .notice(t):
+            var edits = false
+            change { edits = $0.notice(t, at: Date()) }
+            if !edits { notice = t }
         case let .pong(t):
             lastPong = Date()
             rtt = CACurrentMediaTime() - t
@@ -1428,11 +1466,12 @@ final class Link: ObservableObject {
         // a new session: the computer has forgotten the last one's held keys, and stopped its picture
         if parked { ScreenStream.shared.pause() } else { ScreenStream.shared.resume() }
         send(.mods(Sticky.shared.held))
-        if talkHeld {
+        if let k = heldKey, k == .talk || canEdit {
             // the microphone was let go of (or never had): it's opened again for the key still down
             if MicStream.shared.usable { MicStream.shared.start() }
             downAt = Date()
-            send(.dictationKey(down: true))
+            if k == .edit { change { $0.pressed(true, at: Date()) } }
+            send(k.message(down: true))
         }
     }
 
@@ -1654,6 +1693,14 @@ final class Link: ObservableObject {
     // MARK: sending
 
     func send(_ m: ToMac) {
+        #if DEBUG
+        onSend?(m)
+        #endif
+        switch m {
+        case let .mods(h): stickyHeld = h
+        case let .key(c, down?) where c.key.isEmpty: if down { keysHeld.formUnion(c.mods) } else { keysHeld.subtract(c.mods) }
+        default: if EditTake.sends(m, held: stickyHeld.union(keysHeld)) { change { $0.left() } }
+        }
         if meeting, Self.isInput(m) { return }
         channel?.send(m)
     }
@@ -1661,21 +1708,30 @@ final class Link: ObservableObject {
     /// What the user does there. On the go-between none of it goes before the direct path is open: the keys look away, and so they are.
     private static func isInput(_ m: ToMac) -> Bool {
         switch m {
-        case .key, .run, .text, .button, .dragBegin, .dictationKey, .blurt, .system, .activate, .pointerTo, .hud, .screen: true
+        case .key, .run, .text, .button, .dragBegin, .dictationKey, .editKey, .blurt, .system, .activate, .pointerTo, .hud, .screen: true
         default: false
         }
     }
 
     /// The talk key held while the session isn't up (this phone taking the computer back, or just coming back to the app): it
     /// starts dictation once the session opens, if it's still held. A press already let go of stays dropped, like any key.
-    private var talkHeld = false
-    func dictationKey(down: Bool) {
+    /// The Edit key goes the same way.
+    private var heldKey: VoiceKey?
+
+    /// One key listens at a time: the talk key has nothing to start while an edit listens, and Edit nothing while a dictation does.
+    func canPress(_ k: VoiceKey) -> Bool {
+        guard heldKey == nil || heldKey == k else { return false }
+        return k == .talk ? edit.step != .listening : !lacksEdit && edit.canPress(dictation)
+    }
+
+    func press(_ k: VoiceKey, down: Bool) {
         upWaits?.cancel()
         upWaits = nil
-        talkHeld = down
+        heldKey = down ? k : nil
+        if k == .edit { change { $0.pressed(down, at: Date()) } } else if down { change { $0.talkPressed() } }
         if down {
             hold(state != .connected)
-            if state == .connected { send(.dictationKey(down: true)) }
+            if state == .connected { send(k.message(down: true)) }
             return
         }
         // let go before the session was back: nothing of it goes, and the microphone with it
@@ -1687,17 +1743,65 @@ final class Link: ObservableObject {
         // be a tap, which starts a take with nobody holding it, and lose what was said
         if isHolding {
             MicStream.shared.stop(for: .talk)
-            return upSoon(2)
+            return upSoon(2, k)
         }
-        send(.dictationKey(down: false))
+        send(k.message(down: false))
+    }
+
+    /// The card's buttons, and Cancel over the words.
+    func answer(_ c: RemoteBlurtCommand) {
+        change { $0.sent(c) }
+        send(.blurt(c))
+    }
+
+    /// What was said of an edit goes by itself after its seconds: not unseen with the app away, nor under VoiceOver, which takes longer to reach it.
+    private func change(_ f: (inout EditTake) -> Void) {
+        var e = edit
+        f(&e)
+        guard e != edit else { return }
+        let news = e.said != edit.said, moved = e.near != edit.near
+        edit = e
+        if news { saidGoes() }
+        if moved { nearGoes() }
+    }
+
+    private func nearGoes() {
+        nearEnds?.cancel()
+        guard let n = edit.near else { return }
+        let w = DispatchWorkItem { [weak self] in self?.change { $0.goes(at: Date()) } }
+        nearEnds = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, n.timeIntervalSinceNow) + 0.05, execute: w)
+    }
+
+    /// a result's buttons are over the computer's picture, not beside it (PadViewController)
+    var pictureOn = false { didSet { if pictureOn != oldValue { saidGoes() } } }
+
+    /// A finger on the picture, with something said over it.
+    func glanced() {
+        guard edit.said != nil else { return }
+        if case .applied? = edit.said, !pictureOn { return }        // its buttons are in nobody's way
+        change { $0.glanced() }
+    }
+
+    private func saidGoes() {
+        saidEnds?.cancel()
+        guard let s = edit.said.flatMap({ EditTake.seconds($0, picture: pictureOn) }) else { return }
+        let w = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            guard UIApplication.shared.applicationState != .background, !UIAccessibility.isVoiceOverRunning, !self.edit.waiting else { return self.saidGoes() }
+            self.change { $0.over() }
+        }
+        saidEnds = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: w)
     }
 
     /// The microphone was taken mid-take: the take ends there with what was said, held or hands-free.
     func micTaken() {
-        if talkHeld { return dictationKey(down: false) }
+        if let k = heldKey { return press(k, down: false) }
         guard state == .connected, dictation == .listening else { return }
-        send(.dictationKey(down: true))
-        send(.dictationKey(down: false))
+        let k: VoiceKey = edit.step == .listening ? .edit : .talk
+        send(k.message(down: true))
+        send(k.message(down: false))
     }
 
     /// The computer listens: what the microphone heard while the session was away goes first, in order.
@@ -1709,19 +1813,21 @@ final class Link: ObservableObject {
         }
         audioLock.unlock()
         // let go meanwhile: up once the computer counts it as held, not a tap
-        if upWaits != nil { upSoon(max(0, 0.6 - Date().timeIntervalSince(downAt))) }
+        if upWaits != nil { upSoon(max(0, 0.6 - Date().timeIntervalSince(downAt)), upKey) }
     }
 
     /// when the key went down there again, and the key up that waits for what was kept
     private var downAt = Date.distantPast
     private var upWaits: DispatchWorkItem?
-    private func upSoon(_ s: Double) {
+    private var upKey = VoiceKey.talk
+    private func upSoon(_ s: Double, _ k: VoiceKey) {
         upWaits?.cancel()
+        upKey = k
         let w = DispatchWorkItem { [weak self] in
             guard let self else { return }
             self.upWaits = nil
             self.hold(false)        // it never listened: nothing to send
-            self.send(.dictationKey(down: false))
+            self.send(k.message(down: false))
         }
         upWaits = w
         DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: w)

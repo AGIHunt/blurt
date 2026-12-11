@@ -399,6 +399,8 @@
 "capture.action.text.detail" = "Copies text from any part of the screen.";
 "capture.text.copied" = "Copied";
 "capture.text.none" = "No text found in that area";
+"capture.text.reading" = "Reading text…";
+"capture.text.read_failed" = "Couldn’t read the text. Try again";
 "capture.text.failed" = "Couldn’t read the screen";
 "capture.action.translate" = "Translate text from screen";
 "capture.action.translate.detail" = "Translates text from any part of the screen. Choose the language in Settings > Text & Translation.";
@@ -429,3 +431,7 @@
 "capture.drawer.hang_one" = "%@ · add a note after";
 "capture.drawer.hang_many" = "%@ · one card each";
 "capture.drawer.drop_here_title" = "Drop here";
+
+/* voice edit */
+"capture.action.edit" = "Edit by voice";
+"capture.action.edit.detail" = "Say what to change in the selected text or the text before the cursor.";

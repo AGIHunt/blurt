@@ -136,10 +136,51 @@ What changed (never switched on by itself — the recording leaves the PC):
   (Model Studio; Volcengine where it is offered) and a line that the recording goes there; once connected, dictation
   uses that service's measured default. The download then stops being the step's main button, the step's subtitle says
   the recordings go to the chosen service, and "Use This PC" switches back.
-- **Settings → Models → Dictation (Windows, Linux):** every measured cloud recogniser whose service has no key is listed
+- **Settings → Models & API → Dictation (Windows, Linux):** every measured cloud recogniser whose service has no key is listed
   as "· Add Key", as the text jobs are; it is offered even with no local model (the pop-up was disabled then).
 - Not offered when Privacy keeps recognition on this computer (`cloud_allowed`).
 - Linux's Welcome has no dictation steps yet (linux-port.md §Not done), so there it is Settings only.
+
+## A connected service: Edit… (2026-12-10)
+
+A user who had added their API couldn't find where to change it, and two simulated Windows users got stuck on the service's
+row, whose only button was Remove. Every connected service's row now has Edit…, as on the Mac (`EditCloudSheet`,
+`cloud_edit`), also one whose key is missing.
+
+- **Same service, same jobs.** The edit is saved to the same id and place in `record.cloud.services`: Automatic takes the
+  first connected service, so removing and adding again could have moved a job to another model.
+- **The key is never shown back.** The page only knows `has_key`; the field says one is saved. Left empty, the saved key
+  stays. A typed key is tried first and replaces the saved one only when it works (the Mac saves it as typed). An address,
+  region or name alone is saved without a check, as on the Mac, but the address must be https (or this computer).
+- **Test** asks the model a job on the service has, else Blurt's measured one, and saves nothing. A service with neither (an
+  address of the user's own, on no job) has nothing to ask: Test is off and a typed key is saved as typed. Model Studio and
+  OpenAI get a second line for their speech recogniser.
+- **The other region** reaches speech recognition too: a Model Studio at its international address was used by the text
+  jobs only, and recordings went to the mainland one.
+- Remove, with its question, is in the sheet. A connected service has no Recommended badge: it read as "not added yet".
+
+- **Add asks for the region too.** Model Studio has two addresses and a key works only at its own. Both Add sheets (a cloud
+  model, cloud recognition) had no Region row and always tried the mainland one, so an international key was refused with
+  nothing to change. The row is the Mac's, starting at the system's region; the key is tried there and the service saved
+  with it (`cloud::added`), for the text jobs and the speech server alike.
+
+**A refused key** says to check the region only where the service has one to choose, else to paste it again. A good key on an
+account with nothing left (HTTP 402, DeepSeek) says so (code `balance`); it isn't saved either, as it wouldn't work.
+
+## Copy Text from Screen's second reading: a switch (2026-12-10)
+
+Settings → Text & Translation had only a model pop-up for More accurate recognition, but `screen_text/flow.rs` asks a model
+only when `record.screen_text.refine` is on, and nothing on Windows or Linux turned it on. Picking a model did nothing, and
+the Models page named a model that was never asked. Now it is the Mac's switch:
+
+- **Off by default,** and nobody's setting changed: turning it on sends pictures to a service, so only the user's own click
+  on the switch does it. Picking a model on the Models page never does. While it is off the job's model isn't even looked up
+  (`screen_text::second_reader`).
+- **Off,** the row says the text is read on this computer and what the first use downloads (120 MB on Windows, 150 MB on
+  Linux). The Mac's line says the system's recognition is used with nothing to download; that isn't true here, where
+  RapidOCR reads and Windows' own recognition only stands in while RapidOCR isn't ready.
+- **On,** it names the model that reads, with Change… to the Models page. With no service that reads pictures (DeepSeek
+  doesn't), it says what to add, with Add… to the services list; until then the first reading is what is copied.
 
 ## An NVIDIA GPU for dictation (not decided, not built)
 

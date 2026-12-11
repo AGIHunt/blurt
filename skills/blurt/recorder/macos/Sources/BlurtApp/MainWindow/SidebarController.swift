@@ -132,6 +132,14 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         open.toolTip = T("main.sidebar.open_folder.tip")
         open.setAccessibilityLabel(T("project.open_folder"))   // not the symbol's own name ("New Folder")
         openButton = open
+        // Settings at the foot's other end, as on Windows and Linux: with ⌘, and the menus the only ways in, people who had added
+        // an API key looked for its place in this window and found none (2026-12-10)
+        let gear = NSButton(image: Look.symbol("gearshape", "", size: 14, weight: .regular) ?? NSImage(), target: self, action: #selector(settingsTapped))
+        gear.bezelStyle = .recessed
+        gear.isBordered = false
+        gear.contentTintColor = .secondaryLabelColor
+        gear.toolTip = T("menu.settings") + " ⌘,"
+        gear.setAccessibilityLabel(T("menu.settings"))
         let root = NSView()
         // a hairline over the footer while rows go on under it: the last row cut by the list's edge read as drawn under
         // "+ Open Folder…" at the window's smallest height
@@ -139,7 +147,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
         rule.boxType = .separator
         rule.isHidden = true
         footerRule = rule
-        for v in [scroll, rule, open] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v) }
+        for v in [scroll, rule, open, gear] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v) }
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: root.topAnchor), scroll.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: root.trailingAnchor), scroll.bottomAnchor.constraint(equalTo: open.topAnchor, constant: -8),
@@ -148,6 +156,11 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
             rule.bottomAnchor.constraint(equalTo: scroll.bottomAnchor),
             open.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 16),
             open.bottomAnchor.constraint(equalTo: root.bottomAnchor, constant: -10),
+            gear.centerYAnchor.constraint(equalTo: open.centerYAnchor),
+            gear.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -10),
+            gear.widthAnchor.constraint(equalToConstant: 28),
+            gear.heightAnchor.constraint(equalToConstant: 28),
+            gear.leadingAnchor.constraint(greaterThanOrEqualTo: open.trailingAnchor, constant: 6),
         ])
         scroll.contentView.postsBoundsChangedNotifications = true
         NotificationCenter.default.addObserver(self, selector: #selector(updateFooterRule), name: NSView.boundsDidChangeNotification,
@@ -160,6 +173,7 @@ final class SidebarController: NSViewController, NSOutlineViewDataSource, NSOutl
     }
 
     @objc func openTapped() { actions?.openFolder() }
+    @objc func settingsTapped() { AppEnvironment.settings?.show(pane: nil) }
 
     private var footerRule: NSBox?
     private weak var listScroll: NSScrollView?

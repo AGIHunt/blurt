@@ -114,7 +114,7 @@ extension Dictation {
 
     /// ⇧ double-tapped / a click on the island while listening: Structured for this take, or back.
     func toggleStyle(via: DictationStyleSource) {
-        guard phase == .listening, let d = styleDecision else { return }
+        guard phase == .listening, !editTake, let d = styleDecision else { return }
         if stylesNeedModel { return sayStylesNeedModel(via: via.rawValue) }
         let to = DictationStyleRouter.toggled(d.style, base: d.base)
         explicitStyle = (to, via)

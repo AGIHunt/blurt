@@ -96,6 +96,12 @@ final class HotkeysTests: XCTestCase {
         XCTAssertNil(HotkeyCenter.owner(of: v, in: map, except: .snap, disabled: [.voice]))
     }
 
+    /// ⌥E types é on a US keyboard: only who won't miss it gets it by default
+    func testWhoTypesAccents() {
+        for l in [["zh-Hans-CN"], ["en-US", "zh-Hans"], ["ja", "en"]] { XCTAssertFalse(HotkeyCenter.Action.typesAccents(l), "\(l)") }
+        for l in [["en-IE"], ["fr-FR"], ["zh-Hans", "fr"], []] { XCTAssertTrue(HotkeyCenter.Action.typesAccents(l), "\(l)") }
+    }
+
     func testSwapExchangesTheKeys() {
         // snap had ⌃⌥A and takes voice's ⌥⇧V: voice gets ⌃⌥A
         let v = combo("opt+shift+V"), mine = combo("ctrl+opt+A")

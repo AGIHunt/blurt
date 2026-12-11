@@ -221,10 +221,7 @@ fn copy(app: &AppHandle, draft: &str, grab: &Grab) {
     }
     let entry = remember(app, Entry { outcome: Some(o.as_str().into()), ..Entry::new(false, draft) });
     // the second reading: over the draft on the clipboard, never over something the user copied since
-    let refine_on = crate::settings::read_config()
-        .pointer("/record/screen_text/refine")
-        .is_some_and(|v| v == &json!("on") || v == &json!(true));
-    let Some(c) = refine_on.then(|| cloud::payload("vision")).flatten() else { return };
+    let Some(c) = super::second_reader(&crate::settings::read_config(), || cloud::payload("vision")) else { return };
     let seq = ins::sequence();
     let png = std::env::temp_dir().join(format!("blurt-screen-{}-{}.png", std::process::id(), seq));
     if write_png(&png, grab).is_err() {

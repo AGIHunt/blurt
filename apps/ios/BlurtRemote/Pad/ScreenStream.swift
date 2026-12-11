@@ -152,6 +152,12 @@ final class ScreenStream {
         place()
     }
 
+    /// where the picture ends on the stage: what's said under it keeps to the room there, if there is some
+    var pictureFoot: CGFloat {
+        guard port.rect.height > 0 else { return 0 }
+        return min(bounds.height, (1 - port.rect.minY) / port.rect.height * bounds.height)
+    }
+
     /// The stage in pixels, as much as a zoomed picture can fill (PadLayout.outputPixels): the output follows the stage, so an iPad window
     /// or the Duo opening asks for what it now shows. nil: the screen's own size.
     var stagePixels: CGSize? {

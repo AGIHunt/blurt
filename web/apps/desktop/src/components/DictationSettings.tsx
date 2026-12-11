@@ -7,7 +7,7 @@
 //                   languages go) and the model that translates; how long the history keeps what was read, Open
 //                   History… (the Text & Translation page) and Clear History…
 //   Models          the recommended download while it is missing · the cloud models you connected (the key in
-//                   Windows Credential Manager, never in a file; Add Cloud Model… is a sheet with Test) · the model
+//                   Windows Credential Manager, never in a file; Add… and each one's Edit… are sheets) · the model
 //                   each job uses · every speech model on this PC
 // What the Mac has here that Windows doesn't (yet): docs/design/windows-parity/settings.md.
 import { useEffect, useRef, useState } from 'react';
@@ -22,8 +22,8 @@ import { goSettingsPane } from './SettingsView';
 import { openWordsTab } from './DictationView';
 import { Menu, type MenuAt, type MenuEntry } from './Menu';
 import { KeyCaps } from './SettingsView';
-import { addSheetServices, CURATED, detectKey, dictatesOn, endpointOf, hostOf, isCustom, isRegional, listIn, offersDictation, RECOGNISER, sheetJobs, SPEECH_PRESETS, systemRegion,
-  TEXT_PRESETS, textPreset, usesOf, type Endpoint, type Region, type TextJob, type TextPreset } from '../settings/cloudPresets';
+import { addSheetServices, CURATED, detectKey, dictatesOn, editStart, endpointOf, hostOf, isCustom, isRegional, listIn, offersDictation, readsInCloud, RECOGNISER, regionAddress, sheetJobs, SPEECH_PRESETS, systemRegion,
+  TEXT_PRESETS, textPreset, usesOf, withReading, type Endpoint, type Region, type TextJob, type TextPreset } from '../settings/cloudPresets';
 
 type Save = (patch: Record<string, unknown>) => Promise<void>;
 
@@ -486,7 +486,7 @@ function VoiceprintSheet({ ready, onClose, onLearned }: { ready: boolean; onClos
 
 // ------------------------------------------------------------------ Text & Translation
 
-export function ScreenTextPane({ cfg, save, goTranslate, openHistory, linux = false }: { cfg: Record<string, any>; save: Save; goTranslate: () => void; openHistory?: () => void; linux?: boolean }) {
+export function ScreenTextPane({ cfg, save, goModels, openHistory, linux = false }: { cfg: Record<string, any>; save: Save; goModels: (row: string) => void; openHistory?: () => void; linux?: boolean }) {
   const st = cfg.record?.screen_text ?? {};
   const pair = useAutoPair(cfg.lang);
   // the history (screen_text/history.rs): how long (record.screen_text.history_days: 7, 30 — the default, no key —,
@@ -532,26 +532,12 @@ export function ScreenTextPane({ cfg, save, goTranslate, openHistory, linux = fa
     if (!r.ok) setAllowMsg(S(r.code === 'denied' ? 'screentext.allow.denied' : 'screentext.allow.failed'));
   };
   const tr = st.translate ?? {};
-  const [sum, setSum] = useCloud();
+  const [sum] = useCloud();
   const curated = useCurated();
-  // Copy (Alt+Shift+C): the second, cloud pass that reads the screenshot (the Mac's 精确识别) — the same setting as
-  // Models → Copy Text from Screen (record.cloud.jobs.vision), so the two never disagree
-  const [jobs, setJobs] = useState<Record<string, unknown>>({});
-  useEffect(() => {
-    api.settings().then((x) => setJobs(x.config?.record?.cloud?.jobs ?? {}), () => {});
-  }, []);
-  const conn = new Map((sum?.services ?? []).map((x) => [x.preset, x.id]));
-  const route = sum?.routes?.vision;
-  const opts = (curated.vision ?? []).filter((o) => conn.has(o.service)).map((o) => [`${conn.get(o.service)}:${o.model}`, o.name] as [string, string]);
-  const named = route ? modelName(sum, curated, 'vision', route) : null;
-  const value = jobs.vision && route ? `${route.service}:${route.model}` : 'auto';
-  // a model picked elsewhere that the measured list doesn't have (an agent's setup): still the pop-up's value, by name
-  if (value !== 'auto' && !opts.some(([v]) => v === value)) opts.push([value, named ?? value]);
-  const setVision = async (v: string) => {
-    const [service, model] = v === 'auto' ? [null, null] : splitPick(v);
-    setSum(await api.cloudJobSet('vision', service, model));
-    api.settings().then((x) => setJobs(x.config?.record?.cloud?.jobs ?? {}), () => {});
-  };
+  // Copy (Alt+Shift+C)'s second reading by a cloud model (the Mac's refineRow): off unless the user turns it on here;
+  // the model is Models → Copy Text from Screen's, and picking one there turns nothing on
+  const reading = readsInCloud(cfg);
+  const reader = sum?.routes?.vision;
   return (
     <Page id="screentext">
       <Group id="screentext.copy">
@@ -562,8 +548,10 @@ export function ScreenTextPane({ cfg, save, goTranslate, openHistory, linux = fa
               : <button className={allowed === false ? 'primary' : ''} disabled={asking || allowed === null} onClick={allow}>{S(asking ? 'screentext.allow.asking' : 'screentext.allow.button')}</button>}
           </Row>
         )}
-        <Row id="screentext.precise" detail={named ? S('speech.auto.using', S('screentext.precise.detail'), named) : undefined}>
-          <Popup label={S('screentext.precise')} value={value} dividers={opts.length ? [1] : []} choices={[['auto', S('win.models.auto')], ...opts]} onChange={setVision} />
+        <Row id="screentext.refine" warn={reading && !!sum && !reader}
+          detail={!reading ? S('settings.general.screen_text.detail.off') : reader ? S('models.uses.cloud', modelName(sum, curated, 'vision', reader)) : sum ? S('models.job.vision.none') : undefined}>
+          {reading && sum && <button onClick={() => goModels(reader ? 'speech.vision' : 'speech.services')}>{S(reader ? 'models.uses.change' : 'models.services.add')}</button>}
+          <Switch on={reading} label={S('settings.general.screen_text')} set={(on) => void save({ record: { screen_text: withReading(st, on) } })} />
         </Row>
       </Group>
       <Group id="screentext.translation">
@@ -573,7 +561,7 @@ export function ScreenTextPane({ cfg, save, goTranslate, openHistory, linux = fa
             onChange={(v) => save({ record: { screen_text: { ...st, translate: { cloud: tr.cloud ?? true, ...(v === 'auto' ? {} : { target: v }) } } } })} />
         </Row>
         <Row id="screentext.translate_model" detail={uses(sum, 'translate', curated)}>
-          <button onClick={goTranslate}>{S('models.uses.change')}</button>
+          <button onClick={() => goModels('speech.translate')}>{S('models.uses.change')}</button>
         </Row>
       </Group>
       <Group id="screentext.history_section">
@@ -653,15 +641,22 @@ const presetKey = (p: string) => p.replace(/-/g, '_');
 export const presetName = (p: string) => S(`models.preset.${presetKey(p)}`);
 /** a job by its row's title (听写, 听写润色, 翻译, 截图取字) */
 const jobTitle = (j: string) => S(j === 'polish' ? 'speech.purpose.polish' : j === 'translate' ? 'models.job.translate' : j === 'vision' ? 'models.job.vision' : 'speech.purpose.dictation');
-/** a Custom Model check's failure in a line (cloud_custom_connect's codes) */
-const customFailure = (code?: string) => S(({
+/** a Custom Model check's failure in a line (cloud_custom_connect's codes). `regional`: the service has a region to
+ *  choose, so a refused key may be one for the other region */
+const customFailure = (code?: string, regional = false) => S(({
   address: 'models.check.address', model_id: 'models.check.model_id', no_key: 'models.check.no_key', key_spaces: 'models.key.spaces',
-  key_characters: 'models.key.characters', auth: 'models.check.auth', network: 'models.check.network', timeout: 'models.check.network',
+  key_characters: 'models.key.characters', auth: regional ? 'models.check.auth_region' : 'models.check.auth', balance: 'models.check.balance', network: 'models.check.network', timeout: 'models.check.network',
   rate_limited: 'models.check.rate', model: 'models.check.model', vision: 'models.check.vision', empty: 'models.check.empty',
 } as Record<string, string>)[code ?? ''] ?? 'models.check.other');
+/** Volcengine Speech's: no address to check there (the Mac's CloudText.speechFailure) */
+const pairFailure = (code?: string) => S(({
+  app_id: 'models.check.app_id', no_token: 'models.check.no_token', token: 'models.token.invalid', auth: 'models.check.pair_auth',
+  network: 'models.check.offline', timeout: 'models.check.offline', quota: 'models.check.rate', privacy: 'speech.cloud.check.privacy',
+} as Record<string, string>)[code ?? ''] ?? 'models.check.error');
+/** two sentences in a row: a space between them, none after a Chinese one */
+const sentences = (a: string, b: string) => [a, b].join(/[。！？]$/.test(a) ? '' : ' ');
 /** Custom Model's lead, then where a new key is kept */
-const customLead = (newKey: boolean) =>
-  newKey ? [S('models.custom.lead'), S('models.sheet.note')].join(/[。！？]$/.test(S('models.custom.lead')) ? '' : ' ') : S('models.custom.lead');
+const customLead = (newKey: boolean) => (newKey ? sentences(S('models.custom.lead'), S('models.sheet.note')) : S('models.custom.lead'));
 /** the model ids to suggest for a service: Blurt's measured ones for these jobs there, then the ones its docs name */
 const knownModels = (curated: Record<string, CuratedOption[]>, jobs: TextJob[], preset: string, ep?: Endpoint) =>
   [...new Set([...jobs.flatMap((j) => (curated[j] ?? []).filter((o) => o.service === preset).map((o) => o.model)), ...(ep?.known ?? [])])];
@@ -738,8 +733,8 @@ export function ModelsPane({ status, onToast }: { status: AppStatus; onToast: (m
   const { curated: addCurated, others: addOthers } = addSheetServices(sum?.services.map((s) => s.preset) ?? [], volcOffered());
   const jobsHere = sheetJobs({ dictation: dict, screenText });
   const canAdd = addCurated.length > 0 || jobsHere.length > 0 || !sum?.services.length;
-  // Remove…'s confirm; Use for Dictation's question (`later`: asked by itself right after the service was added)
-  const [removing, setRemoving] = useState<Service | null>(null);
+  // Edit…'s sheet; Use for Dictation's question (`later`: asked by itself right after the service was added)
+  const [editing, setEditing] = useState<Service | null>(null);
   const [askSpeech, setAskSpeech] = useState<{ preset: string; name: string; later: boolean } | null>(null);
   const installed = models?.models.filter((m) => m.installed) ?? [];
   // the speech jobs (transcribe.py: asr.models per purpose, asr.auto) and the text jobs (record.cloud.jobs)
@@ -748,7 +743,8 @@ export function ModelsPane({ status, onToast }: { status: AppStatus; onToast: (m
   const [curated, setCurated] = useState<Record<string, CuratedOption[]>>({});
   // which text jobs were picked by hand (record.cloud.jobs); the summary's routes say what runs
   const [jobsCfg, setJobsCfg] = useState<Record<string, unknown>>({});
-  const loadJobs = () => api.settings().then((x) => setJobsCfg(x.config?.record?.cloud?.jobs ?? {}), () => {});
+  const [seesInCloud, setSeesInCloud] = useState(false);
+  const loadJobs = () => api.settings().then((x) => (setJobsCfg(x.config?.record?.cloud?.jobs ?? {}), setSeesInCloud(readsInCloud(x.config))), () => {});
   useEffect(() => {
     loadAsr();
     loadJobs();
@@ -781,12 +777,12 @@ export function ModelsPane({ status, onToast }: { status: AppStatus; onToast: (m
    *  recognises speech (unless its Use for Dictation is beside it or dictation is on it already), Not tested. */
   const serviceLine = (s: Service): string => {
     if (!s.has_key) return S('models.service.no_key');
-    const used = usesOf(s, sum?.routes ?? {}, jobsHere.map((j) => j.job), models);
+    const used = usesOf(s, sum?.routes ?? {}, jobsHere.map((j) => j.job).filter((j) => j !== 'vision' || seesInCloud), models);
     const p = textPreset(s.preset);
     const parts = [used.length ? S('models.service.uses', listIn(used.map(jobTitle), lang())) : S('models.service.unused')];
     if (p && isCustom(p)) parts.push(hostOf(s.base_url ?? ''));
     else if (p && isRegional(p)) {
-      const r = s.region ?? endpointOf(p, null)?.region;
+      const r = editStart(s).region;
       if (r) parts.push(S(`models.region.${r}`));
     }
     if (p && !isCustom(p) && s.base_url) parts.push(hostOf(s.base_url));
@@ -860,12 +856,11 @@ export function ModelsPane({ status, onToast }: { status: AppStatus; onToast: (m
   };
   const textJob = (job: TextJob, icon: 'wand' | 'character-bubble' | 'text-viewfinder') => {
     const r = routeOf(sum, job);
-    // Copy Text from Screen reads the picture here (Windows OCR) when no model is set; a model makes it better
-    const none = job === 'vision' ? S('models.job.vision.detail') : S('models.job.none');
+    const none = S(job === 'vision' ? 'models.job.vision.none' : 'models.job.none');
     // every row reads the same: what the feature does, then what it uses now (the Mac's "Models in use")
     const does = S(job === 'polish' ? 'models.job.polish.does' : job === 'translate' ? 'models.job.translate.detail' : 'models.job.vision.detail');
     return (
-      <Row key={job} id={`speech.${job}`} icon={icon} detail={r ? S('speech.auto.using', does, modelName(sum, curated, job, r)) : none}>
+      <Row key={job} id={`speech.${job}`} icon={icon} detail={job === 'vision' && !seesInCloud ? S('models.job.vision.off') : !r ? none : S('speech.auto.using', does, modelName(sum, curated, job, r))}>
         <Popup label={jobTitle(job)} value={jobValue(job)} {...jobMenu(job)} onChange={(v) => setJob(job, v)} />
       </Row>
     );
@@ -889,17 +884,16 @@ export function ModelsPane({ status, onToast }: { status: AppStatus; onToast: (m
 
       <Group id="speech.services" footer={S('models.sheet.note')}>
         {sum?.services.map((s) => (
-          <Line key={s.id} icon="cloud" title={serviceName(s)} badge={PRESETS.find((p) => p.id === s.preset)?.recommended ? S('models.recommended') : undefined}
-            detail={serviceLine(s)} warn={!s.has_key} flash={`speech_service_${s.id}`}>
+          <Line key={s.id} icon="cloud" title={serviceName(s)} detail={serviceLine(s)} warn={!s.has_key} flash={`speech_service_${s.id}`}>
             {/* recognition goes to the cloud only by this click (and its question) */}
             {offersDictation(s.preset, s.has_key, dict, models) && (
               <button onClick={() => setAskSpeech({ preset: s.preset, name: serviceName(s), later: false })}>{S('models.service.use_dictation')}</button>
             )}
-            <button onClick={() => setRemoving(s)}>{S('win.cloud.remove')}</button>
+            <button onClick={() => setEditing(s)}>{S('models.service.edit')}</button>
           </Line>
         ))}
         {canAdd ? (
-          <Line icon="plus" title={S('models.services.add.title')} detail={!sum?.services.length ? S('models.services.empty') : undefined}>
+          <Line icon="plus" title={S('models.services.add.title')} detail={S('models.services.more.detail')}>
             {win && hasAgent && <button onClick={() => setAgentSheet(true)}>{S('models.agent.button')}</button>}
             <button className={sum?.services.length ? '' : 'primary'} onClick={() => setAdding(true)}>{S('models.services.add')}</button>
           </Line>
@@ -961,17 +955,13 @@ export function ModelsPane({ status, onToast }: { status: AppStatus; onToast: (m
           // a service that recognises speech: asked once, never switched without the click
           if (offersDictation(p, true, dict, models)) setAskSpeech({ preset: p, name: presetName(p), later: true });
         }} />}
-      {removing && (
-        <Confirm title={S('models.remove.title', serviceName(removing))} detail={S('models.remove.message')} cancel={S('models.cancel')} ok={S('models.remove.confirm')}
-          onClose={() => setRemoving(null)}
-          onOk={async () => {
-            const id = removing.id;
-            setRemoving(null);
-            setSum(await api.cloudDisconnect(id));
-            loadJobs();
-            load();
-          }} />
-      )}
+      {editing && <EditCloudSheet service={editing} onClose={() => setEditing(null)}
+        onDone={(s) => {
+          setSum(s);
+          setEditing(null);
+          loadJobs();
+          load();
+        }} />}
       {askSpeech && (
         <Confirm danger={false} title={S('models.speech.ask.title', askSpeech.name)} detail={S('models.speech.ask.message', askSpeech.name)}
           cancel={S(askSpeech.later ? 'models.speech.ask.later' : 'models.cancel')} ok={S('models.speech.ask.use')}
@@ -1068,7 +1058,10 @@ function AddCloudSheet({ curated, others = [], jobs = [], models = {}, onClose, 
   const info = PRESETS.find((p) => p.id === preset);
   // a service Blurt never measured: Custom Model's way, for the jobs checked
   const tp = info ? undefined : textPreset(preset);
-  const ep = tp ? endpointOf(tp, isRegional(tp) ? region : null) : undefined;
+  // the service's addresses: Model Studio has two, so it asks for its region in either sheet (the Mac's does too)
+  const addr = textPreset(preset);
+  const reg = addr && isRegional(addr) ? region : null;
+  const ep = addr ? endpointOf(addr, reg) : undefined;
   const pair = !!info?.pair;
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose();
@@ -1095,9 +1088,6 @@ function AddCloudSheet({ curated, others = [], jobs = [], models = {}, onClose, 
     if (offered.includes(d)) pick(d);
     else if (!speech) setMsg({ ok: false, text: S('models.key.custom', presetName(d)) });
   };
-  const failure = (code?: string) =>
-    S(code === 'auth' ? 'models.check.auth' : code === 'network' ? 'models.check.network' : code === 'quota' ? 'models.check.rate'
-      : code === 'app_id' ? 'models.check.app_id' : code === 'no_token' ? 'models.check.no_token' : code === 'token' ? 'models.token.invalid' : 'models.check.other');
   const picked = jobs.filter((j) => checked.has(j.job)).map((j) => j.job);
   const connect = async () => {
     const k = key.trim();
@@ -1108,14 +1098,14 @@ function AddCloudSheet({ curated, others = [], jobs = [], models = {}, onClose, 
       if (tp) {
         // the address, the model id, the key first; then each checked job in turn; nothing saved unless all pass
         const own = isCustom(tp);
-        const r = await api.cloudCustomConnect({ jobs: picked, preset: tp.id, region: isRegional(tp) ? region : null,
+        const r = await api.cloudCustomConnect({ jobs: picked, preset: tp.id, region: reg,
           baseUrl: own ? baseUrl.trim() : null, name: own ? name.trim() : null, key: k, model: model.trim() });
         if (r.ok) return onDone(r.summary ?? (await api.cloudSummary()), preset);
-        setMsg({ ok: false, text: r.job ? S('models.check.job_failed', jobTitle(r.job), customFailure(r.code)) : customFailure(r.code) });
+        setMsg({ ok: false, text: r.job ? S('models.check.job_failed', jobTitle(r.job), customFailure(r.code, !!reg)) : customFailure(r.code, !!reg) });
       } else {
-        const r = pair ? await api.cloudConnectSpeech(appId.trim(), k) : await api.cloudConnect(preset, k);
+        const r = pair ? await api.cloudConnectSpeech(appId.trim(), k) : await api.cloudConnect(preset, k, reg);
         if (r.ok) return onDone(r.summary ?? (await api.cloudSummary()), preset);
-        setMsg({ ok: false, text: failure(r.code) });
+        setMsg({ ok: false, text: pair ? pairFailure(r.code) : customFailure(r.code, !!reg) });
       }
     } catch (e) {
       setMsg({ ok: false, text: String(e) });
@@ -1125,8 +1115,8 @@ function AddCloudSheet({ curated, others = [], jobs = [], models = {}, onClose, 
   const ready = tp
     ? !!key.trim() && !!model.trim() && picked.length > 0 && (!isCustom(tp) || !!baseUrl.trim())
     : pair ? !!appId.trim() && !!key.trim() : !!key.trim();
-  const page = info?.page ?? ep?.page;
-  const getKey = page && <TextLink ink onClick={() => api.openUrl(page)}>{S('models.sheet.key.get', presetName(preset))}</TextLink>;
+  const page = ep?.page ?? info?.page;
+  const getKey = page && <TextLink ink onClick={() => api.openUrl(page)}>{S('models.sheet.key.get')}</TextLink>;
   const label = (id: string) => (PRESETS.find((p) => p.id === id)?.recommended ? S('models.preset.recommended', presetName(id)) : presetName(id));
   if (!offered.length) return null;
   return (
@@ -1136,8 +1126,8 @@ function AddCloudSheet({ curated, others = [], jobs = [], models = {}, onClose, 
           <h1 className="st-title">{S(speech ? 'models.sheet.speech_title' : 'models.sheet.add_title')}</h1>
           {/* what it is for, what goes there and where the key stays — before the key is asked for */}
           <p className="st-foot cs-lead">{speech
-            ? `${S('models.sheet.lead.speech')} ${S(pair ? 'models.sheet.note.pair' : 'models.sheet.note')}`
-            : tp ? [S('models.sheet.lead.other'), S('models.sheet.note')].join(/[。！？]$/.test(S('models.sheet.lead.other')) ? '' : ' ') : pair ? S('models.sheet.note.pair') : S('models.sheet.lead')}</p>
+            ? sentences(S('models.sheet.lead.speech'), S(pair ? 'models.sheet.note.pair' : 'models.sheet.note'))
+            : tp ? sentences(S('models.sheet.lead.other'), S('models.sheet.note')) : pair ? S('models.sheet.note.pair') : S('models.sheet.lead')}</p>
           {/* one form grid: the labels right-aligned in one column, every control the same width beside them, the
               link to get a key under the field it fills (the Mac's sheet) */}
           <div className="cs-form">
@@ -1145,7 +1135,7 @@ function AddCloudSheet({ curated, others = [], jobs = [], models = {}, onClose, 
             <Popup label={S('models.sheet.service')} value={preset} choices={offered.map((id) => [id, label(id)] as [string, string])}
               dividers={[...(curated.length && others.length ? [curated.length] : []),
                 ...(offered.findIndex((id) => id.startsWith('custom-')) > 0 ? [offered.findIndex((id) => id.startsWith('custom-'))] : [])]} onChange={pick} />
-            {tp && <NewServiceRows preset={tp} region={region} setRegion={(r) => (setRegion(r), setMsg(null))} name={name} setName={setName}
+            {addr && <NewServiceRows preset={addr} region={region} setRegion={(r) => (setRegion(r), setMsg(null))} name={name} setName={setName}
               baseUrl={baseUrl} setBaseUrl={(b) => (setBaseUrl(b), setMsg(null))} />}
             {pair && (
               <>
@@ -1191,6 +1181,135 @@ function AddCloudSheet({ curated, others = [], jobs = [], models = {}, onClose, 
         </div>
       </div>
     </div>
+  );
+}
+
+/** A connected service's sheet, Edit… (the Mac's CloudServiceSheet(editing:)): Region where its preset has two addresses,
+ *  Name for the user's own, the address, and the key — never shown back, its field says whether one is saved; Volcengine
+ *  Speech has its App ID and Access Token. Done saves to the same service (cloud_edit), so the jobs on it stay; a new key
+ *  is tried first. Test tries what the sheet says and saves nothing. */
+function EditCloudSheet({ service, onClose, onDone }: { service: Service; onClose: () => void; onDone: (s: CloudSummary) => void }) {
+  const start = editStart(service);
+  const [region, setRegion] = useState(start.region);
+  const [baseUrl, setBaseUrl] = useState(start.baseUrl);
+  const [name, setName] = useState(service.name ?? '');
+  const [appId, setAppId] = useState('');
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState<'test' | 'save' | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // Model Studio and OpenAI: what their speech recogniser said to the same Test
+  const [speech, setSpeech] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const tp = textPreset(service.preset);
+  const pair = PRESETS.some((p) => p.id === service.preset && p.pair);
+  const title = serviceName(service);
+  // an answer that comes after something was changed, or after the sheet closed, is about neither
+  const asked = useRef(0);
+  useEffect(() => () => void asked.current++, []);
+  useEffect(() => {
+    // Remove's question takes its own Esc (it prevents the default): the sheet stays
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && busy !== 'save' && !removing && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose, busy, removing]);
+  useEffect(() => {
+    // the App ID is no secret: shown again, so a new token can go with it
+    if (pair) api.cloudSpeechAppId().then((a) => a && setAppId((x) => x || a), () => {});
+  }, [pair]);
+  const changed = () => {
+    asked.current++;
+    setBusy(null);
+    setMsg(null);
+    setSpeech(null);
+  };
+  const ready = (service.has_key || !!key.trim()) && (pair ? !!appId.trim() : !!baseUrl.trim());
+  const run = async (test: boolean) => {
+    const n = ++asked.current;
+    const a = { id: service.id, region, baseUrl: pair ? null : baseUrl.trim(), key: key.trim() };
+    setBusy(test ? 'test' : 'save');
+    setMsg(null);
+    setSpeech(null);
+    if (test && (service.preset === 'dashscope' || service.preset === 'openai')) {
+      api.cloudEditSpeech(a).then((r) => {
+        if (n !== asked.current) return;
+        const why = r.code === 'timeout' ? 'network' : ['auth', 'quota', 'network', 'privacy', 'no_key', 'model'].includes(r.code ?? '') ? r.code : 'other';
+        setSpeech(r.ok ? S('models.check.speech_ok', r.ms ?? 0) : S('models.check.speech_failed', S(`speech.cloud.check.${why}`)));
+      }, () => {});
+    }
+    try {
+      const r = await api.cloudEdit({ ...a, name: tp && isCustom(tp) ? name.trim() : null, appId: pair ? appId.trim() : null, test });
+      if (n !== asked.current) return;
+      if (r.ok && !test) return onDone(r.summary ?? (await api.cloudSummary()));
+      setMsg(r.ok ? { ok: true, text: S('models.check.ok', r.ms ?? 0) } : { ok: false, text: pair ? pairFailure(r.code) : customFailure(r.code, !!region) });
+    } catch (e) {
+      if (n !== asked.current) return;
+      setMsg({ ok: false, text: String(e) });
+    }
+    setBusy(null);
+  };
+  const onEnter = (e: React.KeyboardEvent) => e.key === 'Enter' && ready && !busy && run(false);
+  const page = tp ? endpointOf(tp, region)?.page : PRESETS.find((p) => p.id === service.preset)?.page;
+  return (
+    <>
+      <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && busy !== 'save' && onClose()}>
+        <div className="sheet st-sheet cloud-sheet" role="dialog" aria-label={title} data-testid="cloud-edit-sheet">
+          <div className="st-col" style={{ padding: '20px 24px' }}>
+            <h1 className="st-title">{title}</h1>
+            <p className="st-foot cs-lead">{S(pair ? 'models.sheet.note.pair' : 'models.sheet.note')}</p>
+            <div className="cs-form">
+              {tp && isRegional(tp) && region && (
+                <>
+                  <label className="cs-l">{S('models.sheet.region')}</label>
+                  <Popup label={S('models.sheet.region')} value={region} disabled={busy === 'save'} choices={[['china', S('models.region.china')], ['global', S('models.region.global')]]}
+                    onChange={(r) => (setRegion(r as Region), setBaseUrl(regionAddress(tp, baseUrl, r as Region)), changed())} />
+                </>
+              )}
+              {tp && isCustom(tp) && (
+                <>
+                  <label className="cs-l" htmlFor="ce-name">{S('models.sheet.name')}</label>
+                  <input id="ce-name" className="st-field" autoComplete="off" spellCheck={false} placeholder={S('models.sheet.name.placeholder')} value={name}
+                    disabled={busy === 'save'} onChange={(e) => setName(e.target.value)} onKeyDown={onEnter} />
+                </>
+              )}
+              {pair ? (
+                <>
+                  <label className="cs-l" htmlFor="ce-app">{S('models.sheet.app_id')}</label>
+                  <input id="ce-app" className="st-field" autoComplete="off" spellCheck={false} placeholder={S('models.sheet.app_id.placeholder')} value={appId}
+                    disabled={busy === 'save'} onChange={(e) => (setAppId(e.target.value), changed())} onKeyDown={onEnter} />
+                </>
+              ) : (
+                <>
+                  <label className="cs-l" htmlFor="ce-base">{S('models.sheet.base_url')}</label>
+                  <input id="ce-base" className="st-field" autoComplete="off" spellCheck={false} placeholder="https://example.com/v1" value={baseUrl}
+                    disabled={busy === 'save'} onChange={(e) => (setBaseUrl(e.target.value), changed())} onKeyDown={onEnter} />
+                </>
+              )}
+              <label className="cs-l" htmlFor="ce-key">{S(pair ? 'models.sheet.token' : 'models.sheet.key')}</label>
+              <div className="cs-f">
+                <input id="ce-key" className="st-field" type="password" autoComplete="off" spellCheck={false} autoFocus disabled={busy === 'save'}
+                  placeholder={S(`models.sheet.${pair ? 'token' : 'key'}.${service.has_key ? 'stored' : 'placeholder'}`)} value={key}
+                  onChange={(e) => (setKey(e.target.value), changed())} onKeyDown={onEnter} />
+                {page && <span className="cs-get"><TextLink ink onClick={() => api.openUrl(page)}>{S('models.sheet.key.get')}</TextLink></span>}
+              </div>
+            </div>
+            <div className="cs-said" role="status">
+              {msg && <p className={`st-foot ${msg.ok ? 'cs-ok' : 'st-warn'}`}>{msg.text}</p>}
+              {speech && <p className="st-foot">{speech}</p>}
+            </div>
+            <div className="st-ctl cs-edit-foot">
+              <button className="cs-test" disabled={!ready || !!busy || service.can_test === false} onClick={() => run(true)}>{S(busy === 'test' ? 'win.cloud.testing' : 'models.sheet.test')}</button>
+              <button disabled={busy === 'save'} onClick={() => setRemoving(true)}>{S('models.remove.button')}</button>
+              <button disabled={busy === 'save'} onClick={onClose}>{S('models.cancel')}</button>
+              <button className="primary" disabled={!ready || !!busy} onClick={() => run(false)}>{S(busy === 'save' ? 'win.cloud.testing' : 'models.sheet.done')}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      {removing && (
+        <Confirm title={S('models.remove.title', title)} detail={S('models.remove.message')} cancel={S('models.cancel')} ok={S('models.remove.confirm')}
+          onClose={() => setRemoving(false)} onOk={async () => onDone(await api.cloudDisconnect(service.id))} />
+      )}
+    </>
   );
 }
 
@@ -1254,7 +1373,7 @@ function CustomModelSheet({ job, sum, curated, onClose, onDone }: {
       const r = await api.cloudCustomConnect({ job, service: existing?.id ?? null, preset: existing ? null : preset.id, region: existing ? null : reg,
         baseUrl: own ? baseUrl.trim() : null, name: own ? name.trim() : null, key: key.trim(), model: model.trim() });
       if (r.ok) return onDone(r.summary ?? (await api.cloudSummary()));
-      setMsg(customFailure(r.code));
+      setMsg(customFailure(r.code, isRegional(preset)));
     } catch (e) {
       setMsg(String(e));
     }
@@ -1264,7 +1383,6 @@ function CustomModelSheet({ job, sum, curated, onClose, onDone }: {
     ...services.map((x) => [`svc:${x.id}`, serviceName(x)] as [string, string]),
     ...fresh.map((p) => [`new:${p.id}`, presetName(p.id)] as [string, string]),
   ];
-  const svcName = existing ? serviceName(existing) : presetName(preset.id);
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className="sheet st-sheet cloud-sheet" role="dialog" aria-label={S('models.custom.title')} data-testid="custom-model-sheet">
@@ -1282,7 +1400,7 @@ function CustomModelSheet({ job, sum, curated, onClose, onDone }: {
                 <div className="cs-f">
                   <input id="cm-key" className="st-field" type="password" autoComplete="off" spellCheck={false} autoFocus
                     placeholder={S('models.sheet.key.placeholder')} value={key} onChange={(e) => keyChanged(e.target.value)} />
-                  {ep?.page && <span className="cs-get"><TextLink ink onClick={() => api.openUrl(ep.page)}>{S('models.sheet.key.get', svcName)}</TextLink></span>}
+                  {ep?.page && <span className="cs-get"><TextLink ink onClick={() => api.openUrl(ep.page)}>{S('models.sheet.key.get')}</TextLink></span>}
                 </div>
               </>
             )}

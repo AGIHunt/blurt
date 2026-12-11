@@ -30,6 +30,8 @@
 //!    over a listening take).
 //!  • history: `$BLURT_HOME/dictation/history.jsonl` (the Mac's DictationEntry keys) and the take's wav in `audio/`.
 
+mod edit;
+
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -59,6 +61,8 @@ use super::server;
 use super::stitch;
 use super::trigger::{vk, DictationTrigger, Event, Key, Miss, Output};
 use crate::{island, paths, settings, AppState};
+
+pub use edit::{edit_key, phone_escape, preview_key};
 
 const SR: usize = mic::SR as usize;
 /// the take's audio kept from before the start was decided (the key-down's own pre-roll)
@@ -98,6 +102,12 @@ enum Msg {
     Reformat,
     /// Blurt on the phone (remote.rs): its talk key and its dictation commands
     Remote(Remote),
+    /// the voice edit key (hotkeys.rs), down or up
+    EditKey(bool),
+    /// Enter (true) or Esc over a rewrite that is shown
+    PreviewKey(bool),
+    /// where a voice edit has got to (engine/edit.rs)
+    Edit(edit::EditMsg),
 }
 
 // ---- Blurt on the phone (remote.rs; the Mac's Dictation.remoteKey / remoteToggleStyle / remoteSend) ----
@@ -115,6 +125,13 @@ pub enum Remote {
     Send,
     /// the phone left: a take listening through it stops (what was said is typed)
     Gone,
+    /// the phone's voice edit key, as `Key`
+    Edit { down: bool, phone_mic: bool },
+    /// the phone went away with that key held
+    EditGone,
+    EditApply,
+    EditDiscard,
+    EditUndo,
 }
 
 pub fn remote_key(down: bool, phone_mic: bool) {
@@ -291,6 +308,8 @@ struct Take {
     duration: f64,
     /// takes the start's peep back out of what the mic records (cue_eraser.rs): armed when `sound("start")` played
     cue: Option<CueEraser>,
+    /// its words say what to change (engine/edit.rs): never typed, never in the history. Whether the phone asked
+    edit: Option<bool>,
 }
 
 impl Take {
@@ -403,6 +422,8 @@ struct Delivered {
     /// what the take asked for actually happened: translated, made into a list (only that is remembered for the app)
     translated: bool,
     list: bool,
+    /// what went in, for a voice edit (None: nothing did)
+    typed: Option<super::edit::Typed>,
 }
 
 struct Engine {
@@ -459,6 +480,7 @@ struct Engine {
     remote_press: bool,
     remote_mic: bool,
     mic_is_phone: bool,
+    edits: edit::Edits,
 }
 
 fn cfg() -> Value {
@@ -700,6 +722,11 @@ fn say_sent(app: &AppHandle) {
     island::send(app, json!({"op": "toast", "kind": "dictation", "msg": "dictation.toast.sent", "key": keys::TAKE, "moment": "keyboard"}));
 }
 
+/// "Show text as you speak" (record.live_text, on).
+fn live_words() -> bool {
+    settings::read_config().pointer("/record/live_text").and_then(Value::as_bool).unwrap_or(true)
+}
+
 /// The island drops what it says under these keys (a new take, the end of listening, a take that landed).
 fn drop_toasts(app: &AppHandle, ks: &[&str]) {
     island::send(app, json!({"op": "toast_drop", "keys": ks}));
@@ -820,7 +847,9 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
         remote_press: false,
         remote_mic: false,
         mic_is_phone: false,
+        edits: edit::Edits::default(),
     };
+    e.edits.reload();
     {
         let runner = app.state::<AppState>().runner();
         std::thread::spawn(move || {
@@ -901,6 +930,9 @@ impl Engine {
                         eprintln!("dictation: key {:#x} {} (enabled {})", k.code, if k.down { "down" } else { "up" }, enabled());
                     }
                     let time = k.tick_ms as f64 / 1000.0;
+                    if self.edits.key(&k) {
+                        self.undone_by_app();
+                    }
                     // a voice note listening: its Esc, and its Shift for Structured
                     if super::voice::key(k.code, k.down, time) {
                         continue;
@@ -974,6 +1006,9 @@ impl Engine {
                     Some(("dictation.download".to_string(), "dictation.toast.retry")), false),
                 Ok(Msg::Reformat) => self.reformat_last(),
                 Ok(Msg::Remote(r)) => self.remote(r),
+                Ok(Msg::EditKey(down)) => self.edit_key(down, None),
+                Ok(Msg::PreviewKey(apply)) => self.preview_answered(apply),
+                Ok(Msg::Edit(m)) => self.edit_msg(m),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
             }
@@ -1000,6 +1035,7 @@ impl Engine {
             return;
         }
         self.prefs_stamp = stamp;
+        self.edits.reload();
         let new = Prefs::from_json(&cfg());
         if new == self.prefs {
             return;
@@ -1023,6 +1059,8 @@ impl Engine {
 
     fn tick(&mut self) {
         self.reload();
+        self.watch_clicks();
+        self.edit_tick();
         if self.rebuild && self.take.is_none() && !self.trigger.armed_down() {
             self.rebuild = false;
             let pending = self.trigger.pending;
@@ -1133,14 +1171,17 @@ impl Engine {
     }
 
     fn apply(&mut self, out: Vec<Output>) {
+        // a voice edit listens: what it says is neither sent nor given a style
+        let editing = self.take.as_ref().is_some_and(|t| t.edit.is_some());
         // a double tap's own cancel (it sends right after): quiet
-        let sends = out.contains(&Output::Send);
+        let sends = out.contains(&Output::Send) && !editing;
         for o in out {
             match o {
                 Output::Arm => self.arm(),
                 Output::Start => self.begin(),
                 Output::Stop => self.stop(),
                 Output::Cancel => self.cancel(sends),
+                Output::Send | Output::Style | Output::Translate if editing => {}
                 Output::Send => self.send(),
                 Output::Style => {
                     if self.take.is_some() && super::cloud::payload("polish").is_none() {
@@ -1230,7 +1271,7 @@ impl Engine {
 
     /// The trigger knows takes are on their way (a tap past the double-tap window starts the next one; Esc cancels).
     fn sync_pending(&mut self) {
-        self.trigger.pending = !self.flight.is_empty() || line().lock().unwrap().busy();
+        self.trigger.pending = !self.flight.is_empty() || line().lock().unwrap().busy() || self.edits.waits();
     }
 
     fn open_mic(&mut self) -> bool {
@@ -1291,7 +1332,7 @@ impl Engine {
                 }
             }
             Remote::Cancel => {
-                if self.take.is_some() || !self.flight.is_empty() || line().lock().unwrap().busy() {
+                if self.take.is_some() || !self.flight.is_empty() || line().lock().unwrap().busy() || self.edits.waits() {
                     self.trigger.reset(false, false);
                     self.cancel(false);
                 }
@@ -1299,6 +1340,7 @@ impl Engine {
             Remote::Structured if self.take.is_some() => self.apply(vec![Output::Style]),
             Remote::Translate if self.take.is_some() => self.apply(vec![Output::Translate]),
             Remote::Structured | Remote::Translate => {}
+            Remote::Send if self.take.as_ref().is_some_and(|t| t.edit.is_some()) => {}
             Remote::Send => {
                 if self.take.is_some() {
                     self.trigger.reset(false, false);
@@ -1306,11 +1348,21 @@ impl Engine {
                 }
                 self.send();
             }
+            Remote::Edit { down, phone_mic } => self.edit_key(down, Some(phone_mic)),
+            Remote::EditGone => self.phone_edit_gone(),
+            Remote::EditApply => self.apply_edit(),
+            Remote::EditDiscard => {
+                self.discard_edit(None);
+            }
+            Remote::EditUndo => self.undo_edit(),
             Remote::Gone => {
                 self.remote_press = false;
-                if self.mic_is_phone && self.take.is_some() {
-                    self.trigger.reset(false, false);
-                    self.stop();
+                if self.mic_is_phone {
+                    self.phone_edit_gone(); // also one started with a tap: its microphone went
+                    if self.take.is_some() {
+                        self.trigger.reset(false, false);
+                        self.stop();
+                    }
                 }
             }
         }
@@ -1326,6 +1378,11 @@ impl Engine {
     }
 
     fn begin(&mut self) {
+        self.begin_as(None);
+    }
+
+    /// `edit`: the take's words will say what to change (engine/edit.rs); whether the phone asked.
+    fn begin_as(&mut self, edit: Option<bool>) {
         if *super::commands::READY.lock().unwrap() == Some(false) {
             say_no_model(&self.app, "dictation.toast.no_model", 6000);
             self.trigger.reset(false, true);
@@ -1363,7 +1420,7 @@ impl Engine {
         // can still make it Structured. Translate starts on in an app it was left on in.
         let base = self.prefs.styles.base(exe.as_deref());
         let translate_cfg = cfg().get("translate").cloned();
-        let translate = !stem.is_empty() && super::prefs::remember::translates(translate_cfg.as_ref(), &stem);
+        let translate = edit.is_none() && !stem.is_empty() && super::prefs::remember::translates(translate_cfg.as_ref(), &stem);
         let (cloud, streams, model) = super::commands::MODELS.lock().unwrap().as_ref().map_or((false, false, None), |v| {
             (super::flow::speech_models::selected_cloud(v), super::flow::speech_models::streams(v), v["selected"].as_str().map(String::from))
         });
@@ -1376,7 +1433,9 @@ impl Engine {
             tx
         });
         let name = front.as_ref().map(display_name).unwrap_or_default();
-        self.remind_remembered(&stem, &name, base, translate);
+        if edit.is_none() {
+            self.remind_remembered(&stem, &name, base, translate);
+        }
         self.take = Some(Take {
             n,
             id: format!(
@@ -1416,9 +1475,12 @@ impl Engine {
             context: None,
             duration: 0.0,
             cue: start_clip(&self.app).map(|c| CueEraser::new(c.to_vec(), SR as f64)),
+            edit,
         });
         // Esc is Blurt's while the take listens
         keys_win::ESC_DICTATION.store(true, SeqCst);
+        // a rewrite waiting for its answer goes with the line it is on
+        self.discard_edit(None);
         // what the island said about the last take (nothing heard, copied, its tip, "still listening", "still
         // recognizing") is over — not a failed take's Retry or "Cancelled · Undo"
         drop_toasts(&self.app, &keys::DROPPED_AT_START);
@@ -1440,6 +1502,8 @@ impl Engine {
         }
         // the start's peep comes with the first audio (the mic really listens: "talk now", not "key seen")
         self.show();
+        self.watch_clicks();
+        self.edit_listens(edit.is_some());
     }
 
     fn frame(&mut self, f: Vec<f32>) {
@@ -1593,6 +1657,9 @@ impl Engine {
             return;
         };
         keys_win::ESC_DICTATION.store(false, SeqCst);
+        if t.edit.is_some() {
+            self.edit_foot(false);
+        }
         t.stopped_at = Some(Instant::now());
         t.duration = t.audio.len() as f64 / SR as f64;
         let (start, end) = (t.next_start, t.audio.len());
@@ -1667,9 +1734,9 @@ impl Engine {
         if let Some(mut t) = self.take.take() {
             let esc = self.last_key == vk::ESCAPE;
             let quiet = quiet
-                || DictationTrigger::joined_early(esc, true, t.started.elapsed().as_secs_f64(), t.pieces.len());
+                || t.edit.is_none() && DictationTrigger::joined_early(esc, true, t.started.elapsed().as_secs_f64(), t.pieces.len());
             // keep_audio is already off under "Don't keep" (retention 0: prefs.rs)
-            if !quiet && t.spoke && self.prefs.keep_audio {
+            if !quiet && t.spoke && self.prefs.keep_audio && t.edit.is_none() {
                 t.duration = t.audio.len() as f64 / SR as f64;
                 let _ = std::fs::create_dir_all(audio_dir());
                 if mic::write_wav(&t.wav(), &t.audio).is_ok() {
@@ -1683,11 +1750,22 @@ impl Engine {
             if !quiet {
                 sound(&self.app, "cancel", self.prefs.stop_sound);
                 say(&self.app, "dictation.toast.cancelled", json!({}), keys::CANCEL, 1200, None, false);
+                if let Some(phone) = t.edit {
+                    self.edit_unheard(&t, phone, true);
+                }
             }
             self.show();
             return;
         }
+        // an edit at work goes before the takes said after it
+        if self.cancel_edit() {
+            return;
+        }
+        let edits = self.flight.iter().any(|t| t.edit.is_some());
         let stopped = self.cancel_pending();
+        if stopped.is_empty() && edits && !quiet {
+            say(&self.app, "dictation.toast.cancelled", json!({}), keys::CANCEL, 1200, None, false);
+        }
         if !stopped.is_empty() && !quiet {
             say(
                 &self.app,
@@ -1731,6 +1809,11 @@ impl Engine {
         }
         for t in std::mem::take(&mut self.flight) {
             drop_take(t.n);
+            // an instruction isn't kept for an Undo: said again in less time
+            if let Some(phone) = t.edit {
+                self.edit_unheard(&t, phone, true);
+                continue;
+            }
             stopped.push(t.id.clone());
             self.cancelled.push((Instant::now(), t.meta()));
         }
@@ -1743,7 +1826,10 @@ impl Engine {
     /// been pasted; otherwise now — only right after a take typed into the app still in front.
     fn send(&mut self) {
         if let Some(t) = self.flight.back_mut() {
-            t.send = true; // Return goes in once its text is in
+            t.send = t.edit.is_none(); // Return goes in once its text is in
+            return;
+        }
+        if self.edits.job.is_some() {
             return;
         }
         {
@@ -1779,6 +1865,7 @@ impl Engine {
         match send_policy::decide(now.is_some(), ours, password, !blocked) {
             send_policy::Decision::Press => {
                 ins::press_return();
+                super::edit::touch(); // sent: what was dictated isn't at the cursor any more
                 self.last_send_at = Some(Instant::now());
                 note_used(Tip::Send);
                 say_sent(&self.app);
@@ -1853,7 +1940,11 @@ impl Engine {
         if listening {
             let live = t.live();
             crate::remote::live(&live); // Blurt on the phone: the words so far
-            island::send(&self.app, json!({"op": "live", "text": live}));
+            // an edit's show also with the live words off: without them nothing would say what listens, or how it ends
+            let shown = if t.edit.is_some() { !live.trim().is_empty() } else { live_words() };
+            if shown {
+                island::send(&self.app, json!({"op": "live", "text": live}));
+            }
         }
         self.finish_ready();
     }
@@ -1861,7 +1952,8 @@ impl Engine {
     /// Hand the oldest stopped takes whose words are all in to the paste worker, in order — or say what went wrong.
     fn finish_ready(&mut self) {
         while let Some(t) = self.flight.front_mut() {
-            if t.waiting() {
+            // a voice edit and the takes around it are about the same text: one after the other
+            if t.waiting() || self.edits.job.is_some() || edit::at_work() || (t.edit.is_some() && line().lock().unwrap().busy()) {
                 break;
             }
             // a piece failed: the whole recording once more (not for an answer a second run would only repeat)
@@ -1912,7 +2004,11 @@ impl Engine {
                         Some(("dictation.mic".to_string(), "dictation.toast.nothing.change")),
                         false,
                     );
+                    if let Some(phone) = t.edit {
+                        self.edit_unheard(&t, phone, true);
+                    }
                 }
+                Ok(raw) if t.edit.is_some() => self.run_edit(&t, raw),
                 Ok(raw) => {
                     self.handed.push_back(t.meta());
                     while self.handed.len() > 8 {
@@ -1958,6 +2054,9 @@ impl Engine {
             self.reformat_after = None;
         }
         let f = AsrFailure::from_code(Some(code));
+        if let Some(phone) = t.edit {
+            return self.edit_unheard(t, phone, false);
+        }
         island::send(&self.app, json!({"op": "live", "text": ""}));
         failed_history(t, &f.code());
         super::history::changed(&self.app);
@@ -2028,6 +2127,7 @@ impl Engine {
             context: None,
             duration: m.duration,
             cue: None,
+            edit: None,
         };
         let _ = self.asr.send(Job { n, slot: Slot::Whole, wav, prior: String::new(), before: AsrCtx::default(), temp: false });
         self.flight.push_back(t);
@@ -2169,6 +2269,26 @@ impl Engine {
                 }
                 say_learned(&self.app, &terms);
             }
+            // a voice edit's buttons; and its rewrite, closed or replaced without an answer
+            "dictation.edit_apply" | "dictation.edit_discard" | "dictation.edit_undo" | "dictation.edit_offer" | "dictation.edit_done"
+            | "dictation.edit_cancel" => {
+                #[cfg(target_os = "linux")]
+                super::edit::forgive_click();
+                match verb {
+                    "dictation.edit_offer" => self.offer_taken(),
+                    "dictation.edit_done" => self.finish_edit(),
+                    "dictation.edit_cancel" => self.cancel_button(),
+                    "dictation.edit_apply" => self.apply_edit(),
+                    "dictation.edit_undo" => self.undo_edit(),
+                    _ => {
+                        self.discard_edit(None);
+                    }
+                }
+            }
+            "dictation.edit_gone" => {
+                self.discard_edit(Some(arg));
+            }
+            "dictation.edit_offer_gone" => self.edits.offered = None,
             "dictation.mic" => self.open_settings("dictation/mic"),
             "dictation.cloud" => self.open_settings("speech/speech.services"),
             "dictation.settings" => self.open_settings("speech/speech.services"),
@@ -2220,6 +2340,10 @@ impl Engine {
             }
         }
         if d.result != "cancelled" {
+            self.edits.dictated(d.typed.clone());
+            if typed && !d.sent {
+                self.offer_edit();
+            }
             if typed {
                 self.last_paste = Some((Instant::now(), d.exe.clone()));
             }
@@ -2262,6 +2386,10 @@ impl Engine {
                 }
             }
         }
+        // a voice edit said after this take waited for it
+        if self.flight.front().is_some_and(|t| t.edit.is_some()) {
+            self.finish_ready();
+        }
         if self.flight.is_empty() && !line().lock().unwrap().busy() {
             drop_toasts(&self.app, &[keys::SLOW]);
         }
@@ -2272,7 +2400,7 @@ impl Engine {
     /// Alt+Shift+L: not while a take listens (Shift is the style key then); while one is on its way it means that
     /// take, once it is in (the Mac's DictationReformatAfterPaste).
     fn reformat_last(&mut self) {
-        if self.take.is_some() {
+        if self.take.is_some() || self.edits.job.is_some() {
             return;
         }
         note_used(Tip::Reformat);
@@ -2378,7 +2506,9 @@ impl Engine {
         if weaker && !said_today("asr_fallback") {
             mark_said("asr_fallback");
             // the button says what it brings and what it costs ("Download (950 MB)"), as the no-model line's does
-            let size = super::commands::MODELS.lock().unwrap().as_ref().and_then(super::flow::speech_models::to_get).and_then(|(id, _)| model_size(&id));
+            // two statements: `model_size` takes the same lock, and in one the first is still held (no dictation ever again, 2026-12-11)
+            let get = super::commands::MODELS.lock().unwrap().as_ref().and_then(super::flow::speech_models::to_get);
+            let size = get.and_then(|(id, _)| model_size(&id));
             let mut op = json!({"op": "toast", "kind": "dictation", "msg": "dictation.toast.weaker_asr", "vars": {}, "key": keys::NOTICE, "ms": 6000,
                                 "passive": true, "action": {"a": "dictation.download", "label": "dictation.toast.no_model.action"}});
             if let Some(m) = keys::mark("dictation.toast.weaker_asr") {
@@ -2412,9 +2542,11 @@ impl Engine {
 
     fn show(&self) {
         let st = if let Some(t) = &self.take {
-            json!({"phase": "listening", "elapsed": t.started.elapsed().as_secs_f64(), "at": 0,
+            json!({"phase": "listening", "elapsed": t.started.elapsed().as_secs_f64(), "at": 0, "edit": t.edit.is_some(),
                    "style": if t.style == Style::Structured { "structured" } else { "light" }, "translate": t.translate,
                    "target": t.translate.then(|| flow::ear_target(cfg().get("translate_target").and_then(Value::as_str).unwrap_or("auto")))})
+        } else if self.edits.job.is_some() {
+            json!({"phase": "polishing", "elapsed": 0, "at": 0})
         } else if !self.flight.is_empty() {
             json!({"phase": "transcribing", "elapsed": 0, "at": 0})
         } else {
@@ -2852,12 +2984,14 @@ fn deliver(app: &AppHandle, d: Done) -> Delivered {
     let mut copy_reason: Option<&'static str> = None;
     // the island shows what is typed for a moment — what a double tap would now send (not with its ✓ where no field
     // takes it: the line that keeps the text says so instead)
-    if !no_field {
+    if !no_field && live_words() {
         island::send(app, json!({"op": "live", "text": text, "typed": true}));
-        crate::remote::typed(&text); // Blurt on the phone: what the take typed
     }
     // a computer's window of ours in front, connected: typed on that computer instead
     let remote = ours && crate::viewer::type_on_remote(&text);
+    // for a voice edit: where this goes, and what was typed or clicked until now
+    let (key, touches) = (ins::front_key(), super::edit::touches());
+    let mut seen = None;
     let result: &str = if remote { "pasted" } else { match decision {
         Decision::Paste { confirmed: c } => {
             let mut on_return = || {
@@ -2873,6 +3007,7 @@ fn deliver(app: &AppHandle, d: Done) -> Delivered {
                     send_policy::Decision::Press => match send_policy::decide(true, false, password, !blocked) {
                         send_policy::Decision::Press => {
                             ins::press_return();
+                            super::edit::touch(); // sent: it isn't at the cursor any more
                             sent.set(true);
                         }
                         send_policy::Decision::Skip { reason } => skip_why.set(Some(reason)),
@@ -2880,7 +3015,7 @@ fn deliver(app: &AppHandle, d: Done) -> Delivered {
                     send_policy::Decision::Skip { reason } => skip_why.set(Some(reason)),
                 }
             };
-            let seen = paste_and_land(&text, focus.as_ref().and_then(|f| f.field.as_ref()), &mut on_return);
+            seen = paste_and_land(&text, focus.as_ref().and_then(|f| f.field.as_ref()), &mut on_return);
             // the field showing the text confirms it, whatever its role
             confirmed = c || seen.is_some();
             "pasted"
@@ -2907,10 +3042,15 @@ fn deliver(app: &AppHandle, d: Done) -> Delivered {
             "copied"
         }
     } };
+    // Blurt on the phone: what the take typed, with 修改 beside it. Sent already: nothing is left there to change
+    if !no_field && !sent.get() {
+        crate::remote::typed(&text);
+    }
     let a2 = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(1500));
-        island::send(&a2, json!({"op": "live", "text": ""}));
+        // only these words: a take may have begun since
+        island::send(&a2, json!({"op": "live", "text": "", "typed": true}));
     });
 
     // one line about how it went (never two that replace each other in one frame)
@@ -2992,6 +3132,13 @@ fn deliver(app: &AppHandle, d: Done) -> Delivered {
             }
         }
     }
+    let typed = now.as_ref().filter(|_| result == "pasted" && !no_field && !remote).map(|f| super::edit::Typed {
+        text: text.clone(),
+        earlier: String::new(),
+        front: key,
+        touches,
+        landed: !ours && !sent.get() && edit::landed(f, seen.is_some(), &text),
+    });
     let into = now.as_ref().or(d.front.as_ref());
     let total_ms = d.stopped_at.elapsed().as_millis() as u64;
     history(&d, &p, &text, into, result, total_ms, polish_ms, &fitted);
@@ -3023,6 +3170,7 @@ fn deliver(app: &AppHandle, d: Done) -> Delivered {
         no_field: line_ == DeliveredLine::NoField,
         translated: p.translated,
         list: p.list,
+        typed,
     }
 }
 
@@ -3430,8 +3578,7 @@ fn start_watch(app: &AppHandle, pid: u32, typed: &str, location: usize) {
         // every time an edit names a word Words doesn't have yet: Add to Words (the Mac's toastSuggested; user report
         // 2026-11-26: the first fix said nothing). Left alone it stays a suggestion; the same fix again adds it.
         if !suggested.is_empty() {
-            say(&app, "dictation.toast.suggested", json!({"term": suggested.join(words_sep())}),
-                "dictation.learned", 8000, Some((format!("dictation.accept:{}", suggested.join("\n")), "dictation.toast.add_word")), false);
+            say_suggested(&app, &suggested, false);
         }
     });
 }
@@ -3445,6 +3592,12 @@ fn words_sep() -> &'static str {
 fn say_learned(app: &AppHandle, terms: &[String]) {
     say(app, "dictation.toast.learned", json!({"term": terms.join(words_sep())}), "dictation.learned", 4000,
         Some((format!("dictation.forget:{}", terms.join("\n")), "dictation.toast.undo")), true);
+}
+
+/// "New word from your edit: X · Add to Words".
+fn say_suggested(app: &AppHandle, terms: &[String], passive: bool) {
+    say(app, "dictation.toast.suggested", json!({"term": terms.join(words_sep())}), "dictation.learned", 8000,
+        Some((format!("dictation.accept:{}", terms.join("\n")), "dictation.toast.add_word")), passive);
 }
 
 /// What polish made of a take.

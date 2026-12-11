@@ -96,7 +96,7 @@ Speech,Models,Main,Common}.strings`，放在 `web/apps/desktop/src/locales/setti
 
 | # | Mac | Windows 之前 | 处理 | 结果 |
 |---|-----|-------------|------|------|
-| 3.22 | 复制（⌥C）：精确识别开关（第二遍模型读） | 无 | 对齐（视觉门 r1）：「模型 → 截图取字」已经能设云端视觉模型，所以截图取字面板补回「取字（Alt+Shift+C）→ 精确识别」一行，和模型页那行是同一个设置（`record.cloud.jobs.vision`）；翻译模型显示名字（DeepSeek V4.1 Flash），不显示 API id | 已做 |
+| 3.22 | 复制（⌥C）：精确识别开关（第二遍模型读） | 无 | 对齐（视觉门 r1）：「模型 → 截图取字」已经能设云端视觉模型，所以截图取字面板补回「取字（Alt+Shift+C）→ 精确识别」一行，和模型页那行是同一个设置（`record.cloud.jobs.vision`）。12-10：改成 Mac 的开关 + 更改…（`record.screen_text.refine`，默认关；选模型不会打开它，windows-models.md）；翻译模型显示名字（DeepSeek V4.1 Flash），不显示 API id | 已做 |
 | 3.23 | 翻译（⌥T）：「⌥T 翻译成」——自己的目标，不跟听写共用；翻译模型 + 更改… | 截图翻译用听写的目标 | 对齐：`record.screen_text.translate.target`（和 Mac 同一个键），标题里的键是用户真实的键（「Alt+Shift+T 翻译成」）；`screen_text/flow.rs` 改读这个键，固定语言发 `X|keep`（Mac 同） | 已做 |
 
 ### 模型
@@ -104,7 +104,7 @@ Speech,Models,Main,Common}.strings`，放在 `web/apps/desktop/src/locales/setti
 | # | Mac | Windows 之前 | 处理 | 结果 |
 |---|-----|-------------|------|------|
 | 3.24 | 本机：推荐的下载（只在缺时出现），一个主按钮下载，下载中变进度条 | 听写页的提示框 | 对齐 | 已做 |
-| 3.25 | 云端模型：每个已连接的服务一行（DeepSeek 标推荐，已连接 / 未设置 Key）+ 编辑…；还有能加的服务时「添加云端模型…」（空时说明 + 主按钮）；表单是一张 sheet：服务、Key（存钥匙串）、测试后才保存 | 「云端」标签页里的表单 | 对齐：同样的行、同样的 sheet，Key 存 Windows 凭据管理器。第三轮：sheet 里加「豆包语音（火山引擎）」（Mac 的 VolcengineSpeech：只在系统语言是中文或地区是中国时出现；App ID + Access Token 两栏，测试 = `transcribe.py check-cloud --model-id volcengine-seedasr`，两项走 stdin，通过后存成一项）。存法和 Mac 一致：preset / id `volcengine-speech`，凭据管理器目标 `Blurt Cloud Polish/volcengine-speech`，值 `<App ID>:<Access Token>`；`cloud.rs speech_env` 认 `volcengine-speech`（也认听写那位用过的 `volcengine`），给语音服务 `VOLC_APP_ID` / `VOLC_ACCESS_TOKEN`，连上后让常驻语音服务重启。保留不同：「编辑…」换成「移除」。11-12：各项任务菜单里加了「高级 → 自定义模型…」（Mac 的 CustomModelSheet：服务 / 地区 / 名称 + 接口地址（只有「其他」）/ Key / 模型 ID；`cloud_custom_connect` 先跑 `polish_cloud.py check` 带这项任务，过了才存服务、设 jobs[job]；`cloud.rs PRESETS` 与 Mac 同表，按服务的 region / base_url 和协议发；粘贴 `sk-cp-` 等开头可认出服务的 Key 会切到那个服务）。11-11：模型 → 听写可选百炼的实测语音模型（Qwen3-ASR Flash、Qwen Audio 3.1 ASR，`asr.cloud["qwen3-asr-flash"].model`，和 Mac 同一个设置）；没 Key 的云端识别写「· 需添加 Key」，选了打开只含语音服务的 sheet（windows-models.md §Cloud recognition on a weak PC） | 已做 |
+| 3.25 | 云端模型：每个已连接的服务一行（用于什么 / 未设置 Key；已连接的不标推荐）+ 编辑…；还有能加的服务时「添加云端模型…」（空时说明 + 主按钮）；表单是一张 sheet：服务、Key（存钥匙串）、测试后才保存 | 「云端」标签页里的表单 | 对齐：同样的行、同样的 sheet，Key 存 Windows 凭据管理器。第三轮：sheet 里加「豆包语音（火山引擎）」（Mac 的 VolcengineSpeech：只在系统语言是中文或地区是中国时出现；App ID + Access Token 两栏，测试 = `transcribe.py check-cloud --model-id volcengine-seedasr`，两项走 stdin，通过后存成一项）。存法和 Mac 一致：preset / id `volcengine-speech`，凭据管理器目标 `Blurt Cloud Polish/volcengine-speech`，值 `<App ID>:<Access Token>`；`cloud.rs speech_env` 认 `volcengine-speech`（也认听写那位用过的 `volcengine`），给语音服务 `VOLC_APP_ID` / `VOLC_ACCESS_TOKEN`，连上后让常驻语音服务重启。12-10：每行是「编辑…」，打开和 Mac 一样的 sheet（`EditCloudSheet`、`cloud_edit`），「移除」在 sheet 里（windows-models.md §A connected service: Edit…）。11-12：各项任务菜单里加了「高级 → 自定义模型…」（Mac 的 CustomModelSheet：服务 / 地区 / 名称 + 接口地址（只有「其他」）/ Key / 模型 ID；`cloud_custom_connect` 先跑 `polish_cloud.py check` 带这项任务，过了才存服务、设 jobs[job]；`cloud.rs PRESETS` 与 Mac 同表，按服务的 region / base_url 和协议发；粘贴 `sk-cp-` 等开头可认出服务的 Key 会切到那个服务）。11-11：模型 → 听写可选百炼的实测语音模型（Qwen3-ASR Flash、Qwen Audio 3.1 ASR，`asr.cloud["qwen3-asr-flash"].model`，和 Mac 同一个设置）；没 Key 的云端识别写「· 需添加 Key」，选了打开只含语音服务的 sheet（windows-models.md §Cloud recognition on a weak PC） | 已做 |
 | 3.26 | 各功能使用的模型：录屏 / 实时字幕 / 语音备注 / 听写 / 听写润色 / 翻译 / 截图取字，各一行带图标，右边是模型（自动或手选） | 只有听写模型单选 | 对齐：录屏、语音备注（自动 = `transcribe.py auto --apply`；手选写 `asr.models.<purpose>` 并关 `asr.auto`，自动时说明「现在：X」）、听写、听写润色、翻译、截图取字（第三轮：云端视觉模型，`record.cloud.jobs.vision`，没设时说「让截图取字（Alt+C）更准」）——自动，或已连接服务的实测模型；没 Key 的服务写「· 需添加 Key」，选了打开添加 sheet。下载中的模型旁有「停止」（`model_download_cancel`：结束下载进程树，清掉 `$BLURT_HOME/models` 下的 .part / .incomplete / 临时压缩包，发 `stopped` 不算失败）。做不到：实时字幕（归录屏那位） | 已做 |
 | 3.27 | 语言、高级（线程、并发、内存、电池、镜像、云端语音 Key） | 无 | 做不到：Windows 后端没有这些设置（镜像由安装器按地区定，见 windows-models.md） | 不变 |
 | 3.28 | 全部模型：「管理模型…」打开模型库 sheet（准确率、速度、内存、大小，下载 / 实测 / 删除） | 「语音」标签页的只读表 | 保留不同：Windows 只有两个听写模型，直接列在「全部模型」里（大小、推荐、已在本机 / 下载）；做不到：实测、删除（没有后端） | 部分 |
@@ -230,7 +230,7 @@ speech,cloud-sheet,shortcuts,shortcuts-swap,shortcuts-bottom,projects,agents,pri
   标题用句首大写（Models by feature、This PC）。
 - **添加云端模型**：先一句说用途和 Key 存哪；表单是一列右对齐的标签 + 等宽控件；「获取 DeepSeek 的 API Key」放在 Key 框下面。
 - 所有面板 `.st-page` 预留滚动条位置，切换面板时内容列不再左右跳。
-- 仍不同：云端服务一行仍是「移除」（Mac 是「编辑…」，没有编辑 sheet）；「用 Agent 设置…」位置不变。
+- 云端服务一行当时仍是「移除」；12-10 起和 Mac 一样是「编辑…」。仍不同：「用 Agent 设置…」位置不变。
 
 ## 视觉门 r2（11-03，听写 / 截图取字 / 模型三页逐行对 Mac）
 
@@ -248,7 +248,8 @@ speech,cloud-sheet,shortcuts,shortcuts-swap,shortcuts-bottom,projects,agents,pri
 - **对齐 Mac 的 ⓘ**：「开始和结束」说取消键和语音备注的键（`dictation.mode.help`），「按两下发送」说先停再发（`double_tap.help`）。
 - **听写页「模型」一行**：风格不是「原话」时，名字后面加上润色模型（「SenseVoice Small · DeepSeek V4.1 Flash（云端）」，Mac 的 modelNames）。
 - 浏览器 mock：`?models=0`（本机没有语音模型）、`?cloud=1`（已连 DeepSeek，润色走 `deepseek-flash`），curated 加了 vision。
-- 仍不同（不变）：精确识别是下拉框（Mac 是开关 + 更改…：Windows 没有本机视觉模型，选云端模型就是打开它）；按 App 翻译的列表、
+- 精确识别当时是下拉框，写着选云端模型就是打开它；其实 `flow.rs` 只看 `record.screen_text.refine`，选了没有作用。12-10 起和 Mac 一样是开关 + 更改…，默认关。
+- 仍不同（不变）：按 App 翻译的列表、
   听写测试台、Mac 的麦克风「自动（避开蓝牙）」。
 
 ## 视觉门 r1（11-03，shell 区：托盘、欢迎、设置骨架、快捷键、搜索、Agent、项目、隐私、存储）

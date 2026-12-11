@@ -93,6 +93,7 @@ class App:
         self.pid: int | None = None
         self.pos = 0
         self.extra_env: dict = {}       # more of the app's environment (test_screen_text_app: its private pasteboard)
+        self.child = False              # started by the test itself: it may then read other apps where the terminal may (test_web_field_select)
 
     def start(self) -> None:
         self.log.write_text("")
@@ -115,7 +116,12 @@ class App:
             cmd += ["--env", f"{k}={v}"]
         cmd += ["--stdout", str(self.log), "--stderr", str(self.log), str(self.app), "--args", "--background",
                 "--lang", self.lang, "-AppleLanguages", f"({self.lang})"]
-        subprocess.run(cmd, check=True)
+        if self.child:
+            out = self.log.open("ab")
+            subprocess.Popen([str(self.app / "Contents" / "MacOS" / "blurt-recorder"), *cmd[cmd.index("--args") + 1:]], stdout=out, stderr=out,
+                             env={k: str(v) for k, v in envs.items()})
+        else:
+            subprocess.run(cmd, check=True)
         for _ in range(60):
             pids = self.pids()
             if pids:

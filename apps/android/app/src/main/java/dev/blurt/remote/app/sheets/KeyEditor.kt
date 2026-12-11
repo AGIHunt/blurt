@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import dev.blurt.remote.app.Haptics
 import dev.blurt.remote.app.R
 import dev.blurt.remote.app.Remote
+import dev.blurt.remote.app.isTablet
 import dev.blurt.remote.app.keys.DeckText
 import dev.blurt.remote.app.pad.PadScreen
 import dev.blurt.remote.core.Deck
@@ -136,6 +138,7 @@ private fun Keys(deck: Deck, host: RemoteHost, update: (Deck) -> Unit, onClose: 
     var name by remember { mutableStateOf("") }
     var current by remember { mutableStateOf(deck) }
     current = deck
+    val tablet = isTablet(LocalContext.current)
     if (back) BackHandler { onClose() }
 
     fun over(p: Offset) {
@@ -165,7 +168,7 @@ private fun Keys(deck: Deck, host: RemoteHost, update: (Deck) -> Unit, onClose: 
                     Box {
                         IconButton({ menu = true }) { Sym("more_vert") }
                         DropdownMenu(menu, { menu = false }) {
-                            DropdownMenuItem({ Text(stringResource(R.string.restore_keys)) }, { menu = false; update(Deck.standard(host)) })
+                            DropdownMenuItem({ Text(stringResource(R.string.restore_keys)) }, { menu = false; update(Deck.standard(host, tablet)) })
                         }
                     }
                     if (!back) TextButton(onClose) { Text(stringResource(R.string.done)) }
@@ -334,7 +337,8 @@ private fun FaceEditor(deck: Deck, id: String, host: RemoteHost, update: (Deck) 
 private fun Picker(host: RemoteHost, onBack: () -> Unit, onPick: (KeySlot) -> Unit, onChord: () -> Unit, onText: () -> Unit) {
     var query by remember { mutableStateOf("") }
     BackHandler { onBack() }
-    val all = remember(host) { Deck.catalogue(host) }
+    val edit by Remote.link.canEdit.collectAsState()
+    val all = remember(host, edit) { Deck.catalogue(host, edit) }
     val groups = if (query.isBlank()) all else all.mapNotNull { g ->
         val hits = g.slots.filter { s -> listOf(DeckText.tr(s.title(host)), s.title(host), s.detail(host) ?: "").any { it.contains(query, ignoreCase = true) } }
         if (hits.isEmpty()) null else g.copy(slots = hits)
@@ -352,7 +356,7 @@ private fun Picker(host: RemoteHost, onBack: () -> Unit, onPick: (KeySlot) -> Un
                 }
             }
             items(groups, key = { it.group }) { g ->
-                Section(DeckText.tr(g.group)) {
+                Section(DeckText.group(g.group)) {
                     for (s in g.slots) Row(Modifier.fillMaxWidth().clickable { onPick(s) }.heightIn(min = 48.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(DeckText.tr(s.title(host)), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                         s.detail(host)?.let { Text(it, Modifier.padding(end = 10.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }

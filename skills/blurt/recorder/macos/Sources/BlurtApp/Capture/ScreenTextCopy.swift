@@ -114,17 +114,35 @@ final class ScreenTextCopy {
             guard let img = img else { return snapper.snapFailed(use: translate ? .translate : .text) }
             let words = Array(DictationVocabulary.shared.active().prefix(100).map(\.term))
             let shot = CACurrentMediaTime()
+            // a busy Mac can take half a minute (measured 35 s at a load of 600): said once it's longer than a moment
+            var done = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                guard !done else { return }
+                var t = Island.Toast(text: Loc.t("capture.text.reading", table: "Capture"), actionTitle: nil, action: nil)
+                t.key = Self.toastKey
+                t.working = true
+                t.seconds = Self.translateBudget
+                island.toast(t)
+            }
             DispatchQueue.global(qos: .userInitiated).async {
-                let r = try? ScreenText.text(in: img, words: words)
+                let got = Result { try ScreenText.reading(of: img, words: words, apart: ScreenTextApart.read) }
                 DispatchQueue.main.async {
+                    done = true
+                    let r = try? got.get()
                     let text = r?.text ?? ""
                     var ev: [String: Any] = ["event": "screen_text", "via": via, "chars": text.count, "lines": text.split(separator: "\n").count,
                                              "capture_ms": Int((shot - t0) * 1000), "vision_ms": r?.ms ?? 0,
-                                             "second_read": r?.second.ran ?? false, "second_kept": r?.second.kept ?? false,
+                                             "second_read": r?.secondRan ?? false, "second_kept": r?.secondKept ?? false,
                                              "ms": Int((CACurrentMediaTime() - t0) * 1000), "translate": translate,
                                              "target": target != nil]
                     if ProcessInfo.processInfo.environment["BLURT_TEST_COMMANDS"] == "1" { ev["text"] = text }   // never in a real run's log
+                    if let how = r?.recovered { ev["recovered"] = how }
+                    if case .failure(let e) = got { ev["error"] = "\((e as NSError).domain) \((e as NSError).code)" }
                     emit(ev)
+                    guard r != nil else {
+                        island.toast(Loc.t("capture.text.read_failed", table: "Capture"), key: Self.toastKey, icon: .warning)
+                        return
+                    }
                     guard !text.isEmpty else {
                         island.toast(Loc.t("capture.text.none", table: "Capture"), key: Self.toastKey, seconds: 3)
                         return

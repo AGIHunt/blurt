@@ -399,6 +399,8 @@
 "capture.action.text.detail" = "拷贝屏幕上框选的文字。";
 "capture.text.copied" = "已拷贝";
 "capture.text.none" = "该区域未识别到文字";
+"capture.text.reading" = "正在识别文字…";
+"capture.text.read_failed" = "无法识别文字，请再试一次";
 "capture.text.failed" = "无法读取屏幕";
 "capture.action.translate" = "截图翻译";
 "capture.action.translate.detail" = "框选文字并翻译。目标语言在“设置 > 取字与翻译”中选择。";
@@ -429,3 +431,7 @@
 "capture.drawer.hang_one" = "%@ · 之后可以加备注";
 "capture.drawer.hang_many" = "%@ · 各存为一张卡片";
 "capture.drawer.drop_here_title" = "放到这里";
+
+/* voice edit */
+"capture.action.edit" = "语音修改";
+"capture.action.edit.detail" = "说出要改的地方，即可修改选中的文字或光标前的文字。";

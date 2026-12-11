@@ -284,6 +284,8 @@ final class Island: NSObject, IslandHosting {
         var third: (() -> Void)?
         /// A question's quoted text, under it in the quiet colour (the dictated text the island keeps)
         var quote: String?
+        /// how many lines of it show
+        var quoteLines = 3
         /// Called each time it goes up on the island (a line explained "the first couple of times" counts a showing,
         /// not a post that waited and went stale unseen).
         var onShown: (() -> Void)?
@@ -987,7 +989,7 @@ final class Island: NSObject, IslandHosting {
                 // the translate glyph after it while the take is translated (docs/design/dictation-translate.md)
                 // from 4:30 the time left before the 5-minute limit, in attention amber (not only a minus sign)
                 let clock = Dictation.shared.earClock, ending = Dictation.shared.earCountdown
-                let mark: BlurtIcon? = Dictation.shared.listeningStyle == .structured ? .list
+                let mark: BlurtIcon? = Dictation.shared.editListening ? .pencil : Dictation.shared.listeningStyle == .structured ? .list
                     : Dictation.shared.listeningStyle == .verbatim ? .quote : nil
                 switch (mark, Dictation.shared.listeningTranslate) {
                 case let (m?, true): right.set(.iconsText(m, .languages, clock, attn: ending))

@@ -398,7 +398,7 @@ qwen3.6-flash（看图的模型；百炼上的 DeepSeek 看图太慢），语音
 | Anthropic | `api.anthropic.com` | anthropic | `/v1/models`，`created_at`、`display_name`、`capabilities.image_input` | 不发 thinking；4.7 以后的模型 temperature < 1 会 400 → 不发 | 都能看图 |
 | Google Gemini | `generativelanguage.googleapis.com/v1beta/openai` | openai | `/models`（id 带 `models/` 前缀，去掉；`created` 未确认） | 3.x 关不掉 | 都能看图 |
 | OpenRouter | `openrouter.ai/api/v1` | openai | `/models`，`created`、`architecture.input_modalities` | `reasoning: {enabled: false}`（必须思考的模型会拒绝 → 重发） | |
-| 其他（兼容 OpenAI / Anthropic） | 用户填 | 对应协议 | 先试 `/models` | — | 名称可填，默认显示主机名 |
+| 自定义接口（兼容 OpenAI / Anthropic） | 用户填 | 对应协议 | 先试 `/models` | — | 名称可填，默认显示主机名 |
 
 `polish_cloud.request`：按主机加关思考的字段、去掉不接受 temperature 的服务的 temperature；任何一个 400 都去掉这些可选字段
 再发一次，并记住这家服务 + 模型（同一进程内不再重试）。测试时允许空回答（只思考没写字的模型也算连上了）。
@@ -420,7 +420,7 @@ qwen3.6-flash（看图的模型；百炼上的 DeepSeek 看图太慢），语音
 第一次读 `record.cloud` 时一次性做（`CloudMigration`，单元测试覆盖）：
 - 钥匙串「Blurt Cloud Polish」里有 Key 的老服务（deepseek / dashscope / openai / anthropic）都变成已连接的服务，
   账号名不变，Key 原地不动；只在「Blurt Cloud Speech」里有百炼识别 Key 的也连上百炼（读 Key 时回落到那一条）。
-- 老的 openai / anthropic 填了别的地址 → 「其他（兼容…）」服务，地址照旧；百炼填了国际地址 → 国际地区。
+- 老的 openai / anthropic 填了别的地址 → “自定义接口（兼容…）”服务，地址照旧；百炼填了国际地址 → 国际地区。
 - 任务照原来的走向：云端润色开着 → 润色 = 那家服务 + 原模型（空 = 默认）；关着 → 本机。翻译：原来有 Key 且任一「用云端
   翻译」开着 → 那家服务 + 翻译模型（没有就用润色模型）；否则本机。截图取字：原来选云端 → 那家服务 + 看图模型；选本机 → 本机。
   一个 Key 都没有的用户全部「自动」。旧的 `record.dictation.cloud_polish` 原样留着（回退旧版本时还能用）。

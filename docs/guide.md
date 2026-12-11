@@ -420,9 +420,9 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   228 MB); and a box to try it in — once a dictation lands, it asks you to try sending with a double tap — with *Open
   Blurt at login* (on, so the key always works). Screen Recording isn't
   asked there: the first snap or recording asks for it. Connecting an agent is in Settings → Agents.
-- **Model downloads.** Every model download — the assistant's, *Settings → Models*'s, the dictation key's — goes
+- **Model downloads.** Every model download — the assistant's, *Settings → Models & API*'s, the dictation key's — goes
   through one queue: one model at a time, never the same one twice. While it runs, the menu-bar menu's first row
-  shows it ("Downloading speech models · 2.1 of 6.1 GB", with *Show* and *Stop*) and Settings → Models shows the bar
+  shows it ("Downloading speech models · 2.1 of 6.1 GB", with *Show* and *Stop*) and Settings → Models & API shows the bar
   on the model's row ("Queued" for the next ones, "Unpacking…" after an archive came down). Quitting or restarting
   Blurt doesn't lose it: the next launch carries on where it stopped. A model that fails to download stops only what
   it was asked for with (its row says so, with *Try Again*); models you asked for elsewhere carry on. Dictation works as soon as its own model is in, even while polish is still
@@ -491,9 +491,9 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   Japanese as its next language): what you say in your language goes into the other one, anything else into yours —
   or English, 简体中文, 繁體中文, 日本語, 한국어, Français, Deutsch, Español, Português, Italiano, Русский; what you
   said in that language already goes in as you said it. ⌥T (translate from screen) has its own setting, since reading
-  usually goes the other way. Which model translates is the *Translate* row of *Settings → Models*: DeepSeek V4.1
+  usually goes the other way. Which model translates is the *Translate* row of *Settings → Models & API*: DeepSeek V4.1
   Flash once you add a DeepSeek or Model Studio key (better, about 1 s), else the local polish model.
-- **Cloud services.** *Settings → Models → Cloud services*: add an API key for DeepSeek (recommended; about ¥0.001 a
+- **Cloud services.** *Settings → Models & API → Cloud model APIs*: add an API key for DeepSeek (recommended; about ¥0.001 a
   dictation) or Alibaba Cloud Model Studio — no model to pick. The key stays in your Keychain; *Test* says
   "OK · 320 ms" or why not. Under *Which model does each job*, Polish, Translate and Screen Text each offer
   this Mac and the cloud models Blurt measured for that job (DeepSeek V4.1 Flash; Qwen3.6 Flash for screenshots), and
@@ -504,11 +504,11 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   blurt.work for an updated list once a day. A Model Studio key also recognizes speech.
   A coding-plan subscription works here too. A MiniMax Token Plan key (it starts `sk-cp-`) goes in the MiniMax
   service as it is. Any other service that gives you an OpenAI- or Anthropic-compatible address and a key goes in
-  *Other (OpenAI-compatible)* or *Other (Anthropic-compatible)* — for OpenCode Go, the base URL
+  *Custom API (OpenAI-compatible)* or *Custom API (Anthropic-compatible)* — for OpenCode Go, the base URL
   `https://opencode.ai/zen/go/v1` (OpenAI-compatible) and the key from opencode.ai/console. These plans are sold for
   coding agents (OpenCode Go's terms say "designed for OpenCode and other coding agents"), so check that yours allows
   other apps. The same plan can also do Blurt's organising: set it up in OpenCode or Claude Code, then pick that agent
-  in *Settings → Agents*. On Windows and Linux, *Advanced → Custom Model…* is in the same menus of *Settings → Models*;
+  in *Settings → Agents*. On Windows and Linux, *Advanced → Custom Model…* is in the same menus of *Settings → Models & API*;
   the key is kept in Windows Credential Manager or the system keyring.
 - **Set up with your agent.** If you use a coding agent (Claude Code, Codex, Gemini CLI, Kimi…), *Set Up with
   Agent…* next to *Add Service…* (and on the setup assistant's cloud row) gives you an instruction to paste into it
@@ -538,7 +538,7 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   **Use Right Option**, which switches Blurt's key at once.
 - **Style** (*Settings → Dictation*) is one choice: **Verbatim** (exactly what the speech model heard, no polish),
   **Light** (the default), **Structured** or **Auto**. The polish model they use, and the speech model, are chosen in
-  *Settings → Models → Dictation*: the recommended pair with its total size and one **Download**; Settings →
+  *Settings → Models & API → Dictation*: the recommended pair with its total size and one **Download**; Settings →
   Dictation shows which ones are in use, with *Change…*.
 - **Polish** (Light) runs a small model on your Mac. It removes fillers (嗯, 那个, um, uh) and stutters,
   and adds punctuation and paragraphs. Everything else you said stays — when you correct yourself ("周三，不对，周四",
@@ -547,7 +547,7 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   middle of a sentence doesn't end it: the full stop comes where the sentence does. It doesn't rewrite, summarize,
   translate or answer. When its output looks like any of that, or it takes longer than the time limit (3 s), you
   get the words exactly as spoken. The model comes with *Download Recommended Models* in the setup assistant (or
-  download it in Settings → Models); the recommended one depends on your Mac's memory. *Verbatim* types the raw
+  download it in Settings → Models & API); the recommended one depends on your Mac's memory. *Verbatim* types the raw
   transcript.
 - **Styles.** By default every app gets *Light*: the tidy-up above, and nothing more. It never turns what you say into
   a list, never drops a correction you made, and never changes your tone. A little of it depends on the app: in chat
@@ -981,7 +981,7 @@ Gemini CLI 或 Grok。装了口喷鸡 skill 的 Agent 也能在对话里整理�
 听写把你说的话打进**当前有焦点的 App**：聊天框、邮件、编辑器、终端都行。它和语音备注是两回事：`⌥V` 把说的话存进口喷鸡，听写把它打在你正在输入的地方。
 
 - **设置。** 设置助手（第一次打开时出现，也可以从“设置 → 通用”再打开）用四小步把听写准备好：口喷鸡能做什么、各自的按键；听写需要的权限（麦克风和辅助功能，用下面的权限向导）；“下载推荐模型”——按本机选好的语音识别、润色和语音备注模型，一个进度条，可以在后台继续下载（下载失败时可以“只下载小模型”，即 228 MB 的 SenseVoice Small）；最后一个输入框让你试一下（听写成功后，会再请你试一次用按两下发送），还有“登录时打开口喷鸡”（默认打开，这样听写键随时都能用）。屏幕录制权限不在这里问，第一次截图或录屏时再问。接入 Agent 在“设置 → Agent”里。
-- **模型下载。** 所有模型下载——设置助手的、“设置 → 模型”的、听写键提示里的——都排在同一个队列里：一次下一个，同一个模型不会下两遍。下载时菜单栏菜单第一行显示进度（“正在下载语音模型 · 2.1 / 6.1 GB”，可以“查看”或“停止”），“设置 → 模型”里那个模型的行上有进度条（后面的显示“排队中”，压缩包下完后显示“正在解压…”）。退出或重启口喷鸡不会丢：下次打开接着下。某个模型下载失败，只停掉和它一起要下的那几个（它们的行上会写明，可以“重试”），别处要下的模型照常继续。听写自己的模型一到就能用（润色还在下也不影响），而且马上加载，第一下 Fn 不用等。还没有语音模型时，按 Fn 不会开始听写：刘海上会说明，并给“下载”（或者显示下载到哪了）——按键本身从不悄悄开始下载。
+- **模型下载。** 所有模型下载——设置助手的、“设置 → 模型与 API”的、听写键提示里的——都排在同一个队列里：一次下一个，同一个模型不会下两遍。下载时菜单栏菜单第一行显示进度（“正在下载语音模型 · 2.1 / 6.1 GB”，可以“查看”或“停止”），“设置 → 模型与 API”里那个模型的行上有进度条（后面的显示“排队中”，压缩包下完后显示“正在解压…”）。退出或重启口喷鸡不会丢：下次打开接着下。某个模型下载失败，只停掉和它一起要下的那几个（它们的行上会写明，可以“重试”），别处要下的模型照常继续。听写自己的模型一到就能用（润色还在下也不影响），而且马上加载，第一下 Fn 不用等。还没有语音模型时，按 Fn 不会开始听写：刘海上会说明，并给“下载”（或者显示下载到哪了）——按键本身从不悄悄开始下载。
 - **按一下 Fn**（🌐 键，单独按），说话，**再按一下**结束。也可以**按住 Fn** 说话，松开就结束：按住超过约 0.5 秒就是按住说话。听的时候刘海的两侧显示键盘和薄荷色的音量条，转写和润色时变成几个跳动的点。`Esc` 取消：说话时可以，文字还在处理时也可以（那段话就不会输入；几秒内可以点刘海上的“撤销”找回来，免得按给别的 App 的 `Esc` 把它丢掉）。Fn 和别的键一起用（Fn 加方向键、Fn 加功能键等）时不会开始听写。说话时，已经识别出的文字显示在刘海下方，大约比你慢一秒：还在说的部分是浅灰色（之后可能还会变，说完前不会先加句号），这一段说完就变成白色。按下结束后，这里会从头显示真正输入的文字（润色过的，或者排好的清单；最多八行，清单的标题和第一条都在）约一秒半，文字长一点就多停一会儿，后面带一个小对勾，也就是按两下会发送出去的内容。它不会让粘贴变慢。（内存小于 16 GB 的 Mac 上不显示灰色的部分，文字在每次停顿后出现；`record.dictation.live_partial` 设为 true / false 可以改变这个默认。）
 - **慢的时候。** 按下结束 3 秒后文字还没好（模型还在加载），刘海上会提示“还在识别… Esc 取消”（或“还在润色…”）。语音模型停止回应时——哪怕是之前的口喷鸡留下的——下次按键会发现并换一个新的，不会让你一直等。
 - **马上说下一段。** 刚结束就再按一下 Fn（隔半秒以上，免得算成按两下），下一段马上开始听，上一段还在输入也不影响；几段按你说的先后顺序输入。
@@ -996,15 +996,15 @@ Gemini CLI 或 Grok。装了口喷鸡 skill 的 Agent 也能在对话里整理�
   按两下只用来发送刚听写的内容：一分钟内没往这个 App 里听写过、也没有还在处理的，就什么都不按。
   按两下稍微慢一点（第二下在 0.8 秒内，还没说话）也算发送。文字还在处理时按键，不会丢掉这段话：这时按两下，会等文字填进去再发送——输入框里出现文字就马上回车，之后才还原你的剪贴板。刘海右侧会显示一个对勾和“已发送”；没能按回车时（没有辅助功能权限、在密码框里、文字只是拷贝了），刘海上会说明原因。在聊天 App 里的前几次听写后，会有一行小字提醒“按两下 Fn 发送”。换成其他按键也一样；不会往口喷鸡自己或密码框里按回车；不需要的话在“设置 → 听写”里关掉“按两下 Fn 发送（回车）”。
 - **提示音。** 麦克风真正开始收音时小鸡叫一声（可以说了），结束时啄两下；按 Esc 取消是轻轻啄一下。按了没声音，就是没开始。语音备注也一样；录屏时不出声。“设置 → 听写”里开始和结束各有一个开关。
-- **边说边翻译。** 听写时按一下 ⌘（左右都行），或点刘海里的小鸡，这段话就翻译后再输入。“设置 → 听写 → 按 ⌘ 翻译成”：“自动”（默认）是你的语言 ↔ 另一种，列表里会写出这一对（比如“自动：简体中文 ↔ English”；系统是英文、第二语言是日语时是“自动：English ↔ 日本語”）：说你自己的语言就译成另一种，说别的语言就译成你的语言；也可以选 English、简体中文、繁體中文、日本語、한국어、Français、Deutsch、Español、Português、Italiano、Русский，说的已经是这种语言时按原话输入。⌥T 截图翻译有它自己的设置（读和写的方向通常相反）。用哪个模型翻译看“设置 → 模型”的“翻译”一行：加了 DeepSeek 或阿里云百炼的 Key 就用 DeepSeek V4.1 Flash（更好，约 1 秒），没有就用本机润色模型。
-- **云服务。** “设置 → 模型 → 云服务”：添加 DeepSeek（推荐，一条听写约 ¥0.001）或阿里云百炼的 API Key，不用选模型。Key 存在钥匙串里；“测试”会显示“正常 · 320 毫秒”或原因。在“各项任务用哪个模型”里，润色、翻译、截图取字各自列出本机和口喷鸡为这件事实测过的云端模型（DeepSeek V4.1 Flash；截图取字用 Qwen3.6 Flash），下面写明文字发给谁。其他模型（Kimi、GLM、Gemini、Claude、OpenRouter、自己的服务）在这件事菜单里的“高级 → 自定义模型…”：服务、Key 和模型 ID，标着“未经测试”；“保存”前先拿这件事试一次（一句话，截图取字是一张带字的小图），没通过就什么都不存。以前设好的模型照旧能用，那一行会推荐实测过的模型，点“切换”就换。口喷鸡每天到 blurt.work 查一次有没有更新的列表。百炼的 Key 也能做语音识别。编程套餐的订阅也能用在这里：MiniMax Token Plan 的 Key（以 `sk-cp-` 开头）直接填在 MiniMax 服务里；其他给出兼容 OpenAI 或兼容 Anthropic 的接口地址和 Key 的服务，选“其他（兼容 OpenAI）”或“其他（兼容 Anthropic）”——比如 OpenCode Go：接口地址 `https://opencode.ai/zen/go/v1`（兼容 OpenAI），Key 在 opencode.ai/console 获取。这类套餐是卖给编程 Agent 用的（OpenCode Go 的条款写的是 "designed for OpenCode and other coding agents"），用之前先确认你的套餐允许别的 App 调用。同一个套餐也可以用来让口喷鸡整理：在 OpenCode 或 Claude Code 里用上这个套餐，再在“设置 → Agent”里选它。Windows 和 Linux 上，“设置 → 模型”各项任务的菜单里同样有“高级 → 自定义模型…”，Key 存在 Windows 凭据管理器或系统钥匙圈里。
+- **边说边翻译。** 听写时按一下 ⌘（左右都行），或点刘海里的小鸡，这段话就翻译后再输入。“设置 → 听写 → 按 ⌘ 翻译成”：“自动”（默认）是你的语言 ↔ 另一种，列表里会写出这一对（比如“自动：简体中文 ↔ English”；系统是英文、第二语言是日语时是“自动：English ↔ 日本語”）：说你自己的语言就译成另一种，说别的语言就译成你的语言；也可以选 English、简体中文、繁體中文、日本語、한국어、Français、Deutsch、Español、Português、Italiano、Русский，说的已经是这种语言时按原话输入。⌥T 截图翻译有它自己的设置（读和写的方向通常相反）。用哪个模型翻译看“设置 → 模型与 API”的“翻译”一行：加了 DeepSeek 或阿里云百炼的 Key 就用 DeepSeek V4.1 Flash（更好，约 1 秒），没有就用本机润色模型。
+- **云服务。** “设置 → 模型与 API → 云端模型 API”：添加 DeepSeek（推荐，一条听写约 ¥0.001）或阿里云百炼的 API Key，不用选模型。Key 存在钥匙串里；“测试”会显示“正常 · 320 毫秒”或原因。在“各项任务用哪个模型”里，润色、翻译、截图取字各自列出本机和口喷鸡为这件事实测过的云端模型（DeepSeek V4.1 Flash；截图取字用 Qwen3.6 Flash），下面写明文字发给谁。其他模型（Kimi、GLM、Gemini、Claude、OpenRouter、自己的服务）在这件事菜单里的“高级 → 自定义模型…”：服务、Key 和模型 ID，标着“未经测试”；“保存”前先拿这件事试一次（一句话，截图取字是一张带字的小图），没通过就什么都不存。以前设好的模型照旧能用，那一行会推荐实测过的模型，点“切换”就换。口喷鸡每天到 blurt.work 查一次有没有更新的列表。百炼的 Key 也能做语音识别。编程套餐的订阅也能用在这里：MiniMax Token Plan 的 Key（以 `sk-cp-` 开头）直接填在 MiniMax 服务里；其他给出兼容 OpenAI 或兼容 Anthropic 的接口地址和 Key 的服务，选“自定义接口（兼容 OpenAI）”或“自定义接口（兼容 Anthropic）”——比如 OpenCode Go：接口地址 `https://opencode.ai/zen/go/v1`（兼容 OpenAI），Key 在 opencode.ai/console 获取。这类套餐是卖给编程 Agent 用的（OpenCode Go 的条款写的是 "designed for OpenCode and other coding agents"），用之前先确认你的套餐允许别的 App 调用。同一个套餐也可以用来让口喷鸡整理：在 OpenCode 或 Claude Code 里用上这个套餐，再在“设置 → Agent”里选它。Windows 和 Linux 上，“设置 → 模型与 API”各项任务的菜单里同样有“高级 → 自定义模型…”，Key 存在 Windows 凭据管理器或系统钥匙圈里。
 - **通过 Agent 设置。** 如果你在用编程 Agent（Claude Code、Codex、Gemini CLI、Kimi 等），“添加云服务…”旁边的“通过 Agent 设置…”（设置助手的云服务一行也有）会给你一句指令，粘贴给它就行（或者直接让它“设置口喷鸡的模型”）。它会读取本机信息，问你语音和文字能否上传、主要说哪些语言，给出方案，打开各服务获取 API Key 的页面；你登录并创建 Key 后，它把 Key 交给口喷鸡、为每项任务选好模型，并试一次听写。登录、实名认证和付款由你完成；Key 会经过 Agent，保存在钥匙串中。它第一次改设置前，口喷鸡会先问你“允许”或“不允许”。页面上会逐项列出进度，可随时“停止”。
 - **每个 App 记住你的选择。** 在某个 App 里打开结构化（⇧）或翻译（⌘）后，在这个 App 里一直保持，直到你再切回；隔一小时再用，开始时刘海会提示一句。在“设置 → 听写 → 在每个 App 里记住结构化和翻译”里可以关掉，用过的 App 也列在那里，可以重置。自动翻译的 App 列在“这些 App 里听写自动翻译”下面：在某个 App 里按 ⌘ 开启翻译，以后在那里一直翻译；再按 ⌘ 关掉，就从列表里移除；也可以在那里移除。关掉“记住”时，刘海可能会建议在你常翻译的 App 里一直翻译，接受后会说一句并带“撤销”。
 - **没听到？** 刘海上会写出这次用的是哪个麦克风——“没听到内容（AirPods）”，或者这个麦克风全程没有声音时（静音了、选错了输入、耳机还在连接）写“AirPods 没有声音”——点“换麦克风…”打开“设置 → 听写”的麦克风。
 - 在“设置 → 听写”（或设置助手）里可以把按键换成**右 Option** 或**任一 Option 键**（左右都行，同样只认单独按一下），方式换成只用“按一下开始，再按一下结束”或只用“按住说话”。以前没改过按键的，现在默认是 Fn；自己选过的按键保持不变。
 - **Fn 和 macOS。** macOS 自己也会用 Fn（“系统设置 → 键盘 → 按下 🌐 键时”：表情、切换输入法或系统听写）。开启“辅助功能”后，口喷鸡会把 Fn 留给自己，macOS 的这个功能就不会同时触发（“Fn 只用来听写”，默认开启）。这项系统设置也会响应 Fn 时，“设置 → 听写”会提示，点**去设置…**会打开键盘设置，并告诉你改哪一项。口喷鸡不会替你改它。如果 Typeless 或 Wispr Flow 正在运行，设置页会提示：两边都会响应 Fn，退出其中一个，或者给其中一个换个键。用 Fn 听写完一段、或者它们刚打开时，刘海上也会提示一次（每天一次），点**改用右 Option** 就马上换键。
-- **风格**（“设置 → 听写”）只有一个选项：**原话**（语音模型听到的原样，不润色）、**轻度润色**（默认）、**结构化**或**自动**。它们用的润色模型和识别模型都在“设置 → 模型 → 听写”里选：推荐组合会写明一共多大，一个**下载**按钮就好；“设置 → 听写”显示正在用哪个，可以点“更换…”。
-- **润色**（轻度润色）在本机跑一个小模型：去掉语气词（嗯、那个、um、uh）和口吃，加标点、分段。其余你说的话都保留——中途改口（“周三，不对，周四”“at two, I mean three”）时，前后两种说法都照你说的打出来；只想要改口后那一版，用下面的“结构化”。说到一半停下来换口气不算一句话结束：句号只加在句子真正说完的地方。它不改写、不总结、不翻译、不回答问题。一旦输出像在做这些，或者超过时限（3 秒），这次就不润色，直接输入识别原文。模型在设置助手的“下载推荐模型”里一起装好（也可以在“设置 → 模型”里下载），推荐哪个取决于本机的内存。选“原话”就直接输入识别原文。
+- **风格**（“设置 → 听写”）只有一个选项：**原话**（语音模型听到的原样，不润色）、**轻度润色**（默认）、**结构化**或**自动**。它们用的润色模型和识别模型都在“设置 → 模型与 API → 听写”里选：推荐组合会写明一共多大，一个**下载**按钮就好；“设置 → 听写”显示正在用哪个，可以点“更换…”。
+- **润色**（轻度润色）在本机跑一个小模型：去掉语气词（嗯、那个、um、uh）和口吃，加标点、分段。其余你说的话都保留——中途改口（“周三，不对，周四”“at two, I mean three”）时，前后两种说法都照你说的打出来；只想要改口后那一版，用下面的“结构化”。说到一半停下来换口气不算一句话结束：句号只加在句子真正说完的地方。它不改写、不总结、不翻译、不回答问题。一旦输出像在做这些，或者超过时限（3 秒），这次就不润色，直接输入识别原文。模型在设置助手的“下载推荐模型”里一起装好（也可以在“设置 → 模型与 API”里下载），推荐哪个取决于本机的内存。选“原话”就直接输入识别原文。
 - **风格。** 默认所有 App 都是“轻度润色”：只做上面这些整理，不多做。它不会把你的话整理成列表，不会删掉你的改口，也不改语气。按 App 稍有不同：在聊天 App（微信、Slack、飞书、Telegram 等）里会让模型保留“吧、呢、啊”这类语气词，只有一句话时不加句号；在终端和代码编辑器里不换行，打成一行。想要更整齐（整理成列表，或者只留改口后的说法）时：
   - **说话时双击 ⇧**（随时都行，说到一半也行，按住 Fn 说话时也行）：这一条就是“结构化”，刘海右侧会出现清单标记（头两次还会有一句短话说明它做什么）。松开按键后，同一个本地模型会把整段话再过一遍：你收回或重说的部分（不管你怎么说的）会去掉，你一条条数出来或列出来的要点会排成编号清单，前面那句话留作标题——只有真的在列举时才排，否则还是一段话。它不改写、不总结：结果一旦丢了内容，就打轻度润色的版本。这会多花一点时间（M 系列 Mac 上大约多 0.1–0.3 秒）。再双击 ⇧ 切回。单按一下 ⇧ 不触发（除非把“设置 → 听写 → 结构化 / 翻译快捷键”改成“单击”）。听写时点一下刘海也一样。紧跟在清单后面说的内容，会另起一段。
   - **说话时双击 ⌘**（或点刘海里的小鸡）**翻译**：说的话翻译成上面“按 ⌘ 翻译成”里选的语言再输入。打开时刘海上有一个小的语言标签（EN、中，“自动”是 ⇄……），字幕显示的是你说的原话，停下后输入译文。加了 AI 服务 Key 就用它，否则用本机的润色模型；翻译不成时输入原文，刘海上会说明。再双击 ⌘ 关掉。⇧⌘ 同时按不算，单按一下 ⇧ 或 ⌘ 也不触发（除非把触发方式改成“单击”）。

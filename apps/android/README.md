@@ -52,6 +52,7 @@ No camera, or the code won't read: copy the pairing link shown under the code on
 - **Keys:** four pages (常用 Main, 字母 Letters, 符号 Symbols, 更多 More) and a dock that's always there. ⌘ ⇧ ⌥ ⌃ (Ctrl, Alt, Win on a PC) stay
   held for the next key; tap twice to lock. Hold ⌘Tab (Alt+Tab) and slide to step through apps. Edit Keys is at the end of the list.
 - **Talk:** the mic key is your computer's dictation key: tap to start and stop, hold to talk, double tap to send.
+- **Edit:** what you dictated shows over the keys with an Edit button. Tap it, say what to change, and tap Done. The key picker has Edit as a key too.
 - **Screen:** the display button shows the computer's screen on the pad; pinch to zoom in, as on a photo.
 - **Tablet:** a keyboard or mouse connected to the tablet works the computer too. Click on the pad once to hand the mouse over; touch the
   screen to take it back.
@@ -61,7 +62,8 @@ No camera, or the code won't read: copy the pairing link shown under the code on
 
 - `core/` is the protocol and the phone's logic in plain Kotlin, tested on its own: `cd core && gradle test`.
 - `fakehost/` is a fake computer: `./gradlew :fakehost:run --args="--platform windows --picture some.png"`. It prints a pairing link
-  (also in `build/fakehost-pairing.txt`) and everything the phone sends; `--german` makes it send a German keyboard's legends. An emulator reaches it at 10.0.2.2:
+  (also in `build/fakehost-pairing.txt`) and everything the phone sends; `--german` makes it send a German keyboard's legends, `--edit
+  applied:3,preview` says how voice edits end (`--no-edit`: a computer that can't). An emulator reaches it at 10.0.2.2:
   `adb shell am start -a android.intent.action.VIEW -d "$(cat build/fakehost-pairing.txt)"`.
   With `--files <dir>` it takes files from the phone (`--take <KB/s>` to watch them go, `--drop-at <percent>` to see one resume) and answers
   Get Copied Items (`--clipboard text:… | image:<png> | files:<paths> | none:<why>`); `send <path>` on its stdin sends files to the phone.

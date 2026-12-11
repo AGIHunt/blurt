@@ -10,7 +10,7 @@ use blurt_remote::host::{Backend, Button, CursorShape, Input, ScrollPhase, Syste
 use blurt_remote::packets::{PointerPacket, ScrollPhase as WirePhase};
 use blurt_remote::phone::{pair, Phone};
 use blurt_remote::store::FileKeyStore;
-use blurt_remote::wire::{BlurtCommand, Chord, ToMac, ToPhone};
+use blurt_remote::wire::{BlurtCommand, Chord, EditOutcome, ToMac, ToPhone};
 use blurt_remote::{App, Host, HostConfig};
 
 #[derive(Clone, Default)]
@@ -107,6 +107,22 @@ impl App for TestApp {
     fn dictation_key(&self, down: bool, phone_mic: bool) {
         self.0.push(format!("dictation {down} {phone_mic}"));
     }
+    fn voice_edit(&self) -> bool {
+        true
+    }
+    fn edit_key(&self, down: bool, phone_mic: bool) {
+        self.0.push(format!("edit {down} {phone_mic}"));
+    }
+    fn edit_gone(&self) {
+        self.0.push("edit gone".into());
+    }
+    fn touched(&self) {
+        self.0.push("touched".into());
+    }
+    fn escape(&self, mods: u8) -> bool {
+        self.0.push(format!("escape {mods}"));
+        mods == 0
+    }
     fn blurt(&self, c: BlurtCommand, _: bool) {
         self.0.push(format!("blurt {}", c.name()));
     }
@@ -182,6 +198,46 @@ async fn pairing_a_session_keys_and_the_pointer() {
     phone.send(&ToMac::Blurt(BlurtCommand::Snap)).await;
     app.wait("blurt snap").await;
 
+    // voice edit (docs/design/voice-edit.md): offered, its key as the talk key, the island's answers, how it ended
+    assert!(info.features.as_ref().is_some_and(|f| f.iter().any(|x| x == blurt_remote::wire::EDIT)), "{:?}", info.features);
+    app.take();
+    phone.send(&ToMac::EditKey { down: true }).await;
+    let before = app.wait("edit true true").await;
+    assert!(!before.iter().any(|l| l == "touched"), "its own key isn't typing: {before:?}");
+    phone.send(&ToMac::Blurt(BlurtCommand::EditApply)).await;
+    app.wait("blurt editApply").await;
+    h.edited(EditOutcome::Applied, 3, None);
+    let n = phone.wait(Duration::from_secs(3), |m| if let ToPhone::Edited { outcome: EditOutcome::Applied, changes, .. } = m { Some(*changes) } else { None });
+    assert_eq!(n.await, Some(3));
+    // a key, text or a click from the phone: what a field that can't be read holds is no longer known. A modifier or a key let go isn't
+    app.take();
+    phone.send(&ToMac::Button { button: blurt_remote::wire::MouseButton::Left, down: true }).await;
+    app.wait("touched").await;
+    phone.send(&ToMac::Button { button: blurt_remote::wire::MouseButton::Left, down: false }).await;
+    phone.send(&ToMac::Key { chord: Chord::new(8, ""), down: None }).await;
+    phone.send(&ToMac::Blurt(BlurtCommand::Cards)).await;
+    let l = app.wait("blurt cards").await;
+    assert!(!l.iter().any(|x| x == "touched"), "{l:?}");
+    phone.send(&ToMac::Text("hi".into())).await;
+    app.wait("touched").await;
+
+    // Esc the app takes never gets to the one in front, pressed, held or leading a sequence; one it leaves does
+    input.take();
+    app.take();
+    let esc = |mods| Chord::new(mods, "Escape");
+    for down in [None, Some(true), Some(true), Some(false)] {
+        phone.send(&ToMac::Key { chord: esc(0), down }).await;
+    }
+    phone.send(&ToMac::Run(vec![blurt_remote::wire::Step::Key(esc(0)), blurt_remote::wire::Step::Key(Chord::new(0, "Z"))])).await;
+    let l = input.wait("key Z 0").await;
+    assert!(!l.iter().any(|x| x.contains("Escape")), "{l:?}");
+    assert_eq!(app.take().iter().filter(|x| *x == "escape 0").count(), 3, "a held key repeats, and is asked about once");
+    for down in [Some(true), Some(false)] {
+        phone.send(&ToMac::Key { chord: esc(8), down }).await;
+    }
+    let l = input.wait("key Escape 0 Some(false)").await;
+    assert!(l.contains(&"key Escape 0 Some(true)".to_string()), "{l:?}");
+
     // a sequence over the cap is dropped whole; one within it runs
     let long: Vec<_> = (0..33).map(|_| blurt_remote::wire::Step::Key(Chord::new(0, "A"))).collect();
     phone.send(&ToMac::Run(long)).await;
@@ -210,7 +266,8 @@ async fn pairing_a_session_keys_and_the_pointer() {
     input.take();
     tokio::time::sleep(Duration::from_millis(2600)).await;
     assert!(input.take().contains(&"release".to_string()));
-    app.wait("dictation false").await;
+    let l = app.wait("edit gone").await;
+    assert!(l.iter().any(|x| x.starts_with("dictation false")), "{l:?}");
 
     // renamed here (remote-1.1.md §6): the list, the bar and the mic's name say it at once; the id stays
     app.take();

@@ -73,6 +73,7 @@ small always-on-top window.
 The pipe's DACL lets in only SYSTEM, the console user and LocalService; the agent also checks the caller's process (its image is
 Blurt's or the service's). Frames cross the pipe encoded (H.264 / HEVC), so it carries kilobytes, not raw pixels. Turned on in
 Settings → Remote Control (one UAC prompt: `blurt-remote-service.exe install`), off the same way; the uninstaller removes it.
+An update of Blurt leaves it as it is; when its part has changed, Blurt asks (remote-windows.md, `REVISION`).
 
 Built and tried on Windows Server 2022 (GCP `blurt-win3`, 2026-11-20): `crates/blurt-remote/src/agent.rs` (the protocol, tested on
 every OS), `platform/windows/{service,desktop}.rs`, `src/bin/blurt-remote-service.rs`, `examples/agent_probe.rs`.

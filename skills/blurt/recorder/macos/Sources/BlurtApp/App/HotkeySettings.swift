@@ -735,6 +735,7 @@ struct ShortcutsPane: View {
             if AppEnvironment.settings != nil, SettingsCatalog.rowShown("shortcuts.dictation_key", off: features.off) {
                 SettingsGroup("shortcuts.dictation") {
                     dictationRow
+                    row(.edit)
                     row(.reformat)          // ⌥L: the last dictation in another style
                 }
             }

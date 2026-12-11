@@ -152,6 +152,11 @@ pub fn custom_problem(base_url: &str, model: &str, typed_key: &str, key_saved: b
     if !valid_model_id(model.trim()) {
         return Some("model_id");
     }
+    key_problem(typed_key, key_saved)
+}
+
+/// A key that can't be one, or none at all (the Mac's CloudKeyCheck.problem), as the failure's code.
+pub fn key_problem(typed_key: &str, key_saved: bool) -> Option<&'static str> {
     let k = typed_key.trim();
     if k.is_empty() {
         return (!key_saved).then_some("no_key");
@@ -207,6 +212,80 @@ pub fn measured_default(preset: &str, job: &str) -> Option<&'static str> {
     }
 }
 
+/// The model a service's Test asks (the Mac's CloudServiceSheetModel.testModel): Blurt's measured one there, polish's
+/// first, else one a job uses on it. None: nothing to ask.
+pub fn check_model(setup: &Value, svc: &Value) -> Option<String> {
+    let p = svc["preset"].as_str().unwrap_or("");
+    JOBS.iter().find_map(|j| measured_default(p, j)).map(String::from).or_else(|| {
+        JOBS.iter().find_map(|j| {
+            let c = &setup["jobs"][*j];
+            let m = c["model"].as_str().map(str::trim).filter(|m| !m.is_empty())?;
+            (c["service"] == svc["id"]).then(|| m.to_string())
+        })
+    })
+}
+
+/// A connected service as its sheet would save it (the Mac's CloudServiceSheetModel.service): the same id, so the jobs
+/// on it stay; the preset's own address is kept as none, it follows the region; only the user's own has a name.
+pub fn edited(svc: &Value, region: Option<&str>, base_url: Option<&str>, name: Option<&str>) -> Value {
+    let mut s = svc.clone();
+    let Some(o) = s.as_object_mut() else { return s };
+    let p = preset(svc["preset"].as_str().unwrap_or(""));
+    if let Some(r) = region.filter(|r| p.is_some_and(Preset::regional) && ["china", "global"].contains(r)) {
+        o.insert("region".into(), json!(r));
+    }
+    if let Some(b) = base_url.map(str::trim) {
+        let own = p.and_then(|p| p.base(o.get("region").and_then(Value::as_str)));
+        if b.is_empty() || Some(b) == own {
+            o.remove("base_url");
+        } else {
+            o.insert("base_url".into(), json!(b));
+        }
+    }
+    if let Some(n) = name.map(str::trim).filter(|_| p.is_some_and(Preset::custom)) {
+        if n.is_empty() {
+            o.remove("name");
+        } else {
+            o.insert("name".into(), json!(n));
+        }
+    }
+    s
+}
+
+/// A check's answer for the page: how long it took, or why it failed. Nothing else of it: a service's own words could
+/// repeat the key.
+pub fn answer(v: &Value) -> Value {
+    if v["ok"] == json!(true) {
+        return json!({"ok": true, "ms": v["ms"]});
+    }
+    json!({"ok": false, "code": v["code"].as_str().filter(|c| !c.is_empty()).unwrap_or("error")})
+}
+
+/// Save a service's sheet. A new key (`secret`) is tried first and stored only when it works; without one the saved key
+/// stays and nothing is asked. `check` says None when the service has no model to ask: the key is then saved as typed,
+/// as on the Mac. Nothing changed: nothing is written.
+pub fn save_edit(
+    old: &Value,
+    new: Value,
+    secret: Option<&str>,
+    check: impl FnOnce() -> Result<Option<Value>, String>,
+    store: impl FnOnce(Value, Option<&str>) -> Result<(), String>,
+) -> Result<Value, String> {
+    let mut out = json!({"ok": true});
+    if secret.is_some() {
+        if let Some(v) = check()? {
+            out = answer(&v);
+            if out["ok"] != json!(true) {
+                return Ok(out);
+            }
+        }
+    }
+    if secret.is_some() || new != *old {
+        store(new, secret)?;
+    }
+    Ok(out)
+}
+
 /// Model Studio's speech model for its recogniser (`asr.cloud["qwen3-asr-flash"].model`, the Mac's CloudSpeech
 /// storage; None = Qwen3-ASR Flash, the default): one of the measured speech models (curated.json `speech`).
 pub fn dashscope_speech_model() -> Option<String> {
@@ -238,13 +317,15 @@ fn save(cloud: Value) -> Result<(), String> {
 
 /// The service and model a job runs on, or None (local / nothing connected).
 pub fn route(job: &str) -> Option<(Value, String)> {
-    let s = setup();
-    let services: Vec<Value> = s["services"].as_array().cloned().unwrap_or_default();
-    let find = |id: &str| services.iter().find(|x| x["id"] == json!(id)).cloned();
+    route_in(&setup(), job, &|id| key(id).is_some())
+}
+
+fn route_in(s: &Value, job: &str, has_key: &dyn Fn(&str) -> bool) -> Option<(Value, String)> {
     match s.pointer(&format!("/jobs/{job}")) {
         Some(Value::String(x)) if x == "local" => None,
         Some(Value::Object(o)) => {
-            let svc = find(o.get("service")?.as_str()?)?;
+            let id = o.get("service")?.as_str()?;
+            let svc = s["services"].as_array()?.iter().find(|x| x["id"] == json!(id))?.clone();
             let model = o
                 .get("model")
                 .and_then(Value::as_str)
@@ -253,18 +334,38 @@ pub fn route(job: &str) -> Option<(Value, String)> {
                 .or_else(|| {
                     measured_default(svc["preset"].as_str().unwrap_or(""), job).map(String::from)
                 })?;
-            key(svc["id"].as_str()?).map(|_| (svc, model))
+            has_key(id).then_some((svc, model))
         }
-        _ => services.into_iter().find_map(|svc| {
-            let m = measured_default(svc["preset"].as_str().unwrap_or(""), job)?;
-            key(svc["id"].as_str()?).map(|_| (svc.clone(), m.to_string()))
-        }),
+        _ => auto_in(s, job, has_key),
     }
+}
+
+/// What Auto picks: the first connected service with a key and a measured default for the job.
+fn auto_in(s: &Value, job: &str, has_key: &dyn Fn(&str) -> bool) -> Option<(Value, String)> {
+    s["services"].as_array()?.iter().find_map(|svc| {
+        let m = measured_default(svc["preset"].as_str().unwrap_or(""), job)?;
+        has_key(svc["id"].as_str()?).then(|| (svc.clone(), m.to_string()))
+    })
+}
+
+/// A voice edit's service: polish's, else translate's, else the one Auto would pick for polish. No model on this computer
+/// was measured for it, so "polish on this computer" doesn't mean "no edits": the edit key is its own ask
+/// (docs/design/voice-edit.md; the Mac's DictationCloud.editPayload).
+fn edit_route_in(s: &Value, has_key: &dyn Fn(&str) -> bool) -> Option<(Value, String)> {
+    route_in(s, "polish", has_key).or_else(|| route_in(s, "translate", has_key)).or_else(|| auto_in(s, "polish", has_key))
 }
 
 /// The request's `cloud` object for polish.py (polish_cloud.settings), with the key; None: the job stays local.
 pub fn payload(job: &str) -> Option<Value> {
-    let (svc, model) = route(job)?;
+    with_key(route(job)?)
+}
+
+/// The `cloud` object of polish.py's `edit`; None: no service connected that can do it.
+pub fn edit_payload() -> Option<Value> {
+    with_key(edit_route_in(&setup(), &|id| key(id).is_some())?)
+}
+
+fn with_key((svc, model): (Value, String)) -> Option<Value> {
     let k = key(svc["id"].as_str()?)?;
     Some(request(&svc, &model, &k))
 }
@@ -278,7 +379,7 @@ pub fn speech_env() -> Vec<(&'static str, String)> {
     for svc in setup()["services"].as_array().cloned().unwrap_or_default() {
         let (Some(id), Some(p)) = (svc["id"].as_str(), svc["preset"].as_str()) else { continue };
         let Some(k) = key(id) else { continue };
-        let base = svc["base_url"].as_str().filter(|b| !b.trim().is_empty()).map(|b| b.trim().to_string());
+        let base = other_address(&svc);
         match p {
             "dashscope" if !out.iter().any(|(n, _)| *n == "DASHSCOPE_API_KEY") => {
                 out.push(("DASHSCOPE_API_KEY", k));
@@ -309,6 +410,14 @@ pub fn speech_env() -> Vec<(&'static str, String)> {
     out
 }
 
+/// A service's address when it isn't the one the speech server uses by itself (its preset's first): its own, or its
+/// other region's.
+pub fn other_address(svc: &Value) -> Option<String> {
+    let (a, _) = address(svc);
+    let first = preset(svc["preset"].as_str().unwrap_or("")).and_then(|p| p.base(None));
+    (!a.is_empty() && Some(a.as_str()) != first).then_some(a)
+}
+
 /// The Volcengine pair from its stored item: "<App ID>:<Access Token>" — an App ID never has a ":", a token may, so it
 /// goes last (the Mac's VolcengineSpeech.split). None: not a pair.
 pub fn volc_split(credential: &str) -> Option<(String, String)> {
@@ -317,21 +426,9 @@ pub fn volc_split(credential: &str) -> Option<(String, String)> {
     (!a.is_empty() && !t.is_empty()).then(|| (a.to_string(), t.to_string()))
 }
 
-/// Connect a service (or replace its key): the service goes into record.cloud, the key into the system store.
-pub fn connect(
-    preset_id: &str,
-    key_value: &str,
-    base_url: Option<&str>,
-    name: Option<&str>,
-) -> Result<String, String> {
-    let mut svc = json!({"id": preset_id, "preset": preset_id});
-    if let Some(b) = base_url.filter(|b| !b.trim().is_empty()) {
-        svc["base_url"] = json!(b.trim());
-    }
-    if let Some(n) = name.filter(|n| !n.trim().is_empty()) {
-        svc["name"] = json!(n.trim());
-    }
-    connect_service(svc, Some(key_value))
+/// One of the curated services as the Add sheet saves it, its region with it.
+pub fn added(preset_id: &str, region: Option<&str>, base_url: Option<&str>) -> Value {
+    edited(&json!({"id": preset_id, "preset": preset_id}), region, base_url, None)
 }
 
 /// Save a service as given ({"id", "preset", "region"?, "base_url"?, "name"?}, replacing one with its id) and, when a
@@ -342,20 +439,28 @@ pub fn connect_service(svc: Value, key_value: Option<&str>) -> Result<String, St
     if k == Some("") {
         return Err("empty key".into());
     }
-    let mut s = setup();
-    let mut services: Vec<Value> = s["services"].as_array().cloned().unwrap_or_default();
-    services.retain(|x| x["id"] != json!(id));
-    services.push(svc);
-    s["services"] = json!(services);
-    s["v"] = json!(2);
-    if s.get("jobs").is_none() {
-        s["jobs"] = json!({});
-    }
+    let s = with_service(setup(), svc);
     if let Some(k) = k {
         store_key(&id, k)?;
     }
     save(s)?;
     Ok(id)
+}
+
+/// The services with this one in: in the place of the one with its id (Automatic takes the first connected service, so
+/// an edit must not move it), else last. The jobs stay.
+fn with_service(mut s: Value, svc: Value) -> Value {
+    let mut services: Vec<Value> = s["services"].as_array().cloned().unwrap_or_default();
+    match services.iter().position(|x| x["id"] == svc["id"]) {
+        Some(i) => services[i] = svc,
+        None => services.push(svc),
+    }
+    s["services"] = json!(services);
+    s["v"] = json!(2);
+    if s.get("jobs").is_none() {
+        s["jobs"] = json!({});
+    }
+    s
 }
 
 /// Put a job on a service's model (record.cloud.jobs[job] = {"service", "model"}).
@@ -381,7 +486,8 @@ pub fn disconnect(id: &str) -> Result<(), String> {
     save(s)
 }
 
-/// What Settings shows: the services (with whether a key is stored, never the key) and each job's route.
+/// What Settings shows: the services (with whether a key is stored, never the key, and whether Test has something to
+/// ask) and each job's route.
 pub fn summary() -> Value {
     let s = setup();
     let services: Vec<Value> = s["services"]
@@ -392,6 +498,7 @@ pub fn summary() -> Value {
         .map(|mut x| {
             let has = x["id"].as_str().and_then(key).is_some();
             x["has_key"] = json!(has);
+            x["can_test"] = json!(x["preset"] == json!(crate::housekeeping::VOLC_SPEECH) || check_model(&s, &x).is_some());
             x
         })
         .collect();
@@ -587,6 +694,143 @@ mod tests {
         assert_eq!(p("https://x.example/v1", "m", "  ", false), Some("no_key"));
         assert_eq!(p("https://x.example/v1", "m", "sk-a b", false), Some("key_spaces"));
         assert_eq!(p("https://x.example/v1", "m", "sk-\u{e7}", false), Some("key_characters"));
+    }
+
+    #[test]
+    fn a_voice_edits_service() {
+        let s = |jobs: serde_json::Value| {
+            json!({"v": 2, "jobs": jobs, "services": [
+                {"id": "custom-1", "preset": "custom-openai", "base_url": "https://x.example/v1"},
+                {"id": "dashscope", "preset": "dashscope"}, {"id": "deepseek", "preset": "deepseek"}]})
+        };
+        let pick = |jobs, keys: &'static [&str]| {
+            super::edit_route_in(&s(jobs), &|id| keys.contains(&id)).map(|(svc, m)| format!("{}:{m}", svc["id"].as_str().unwrap()))
+        };
+        let all: &[&str] = &["custom-1", "dashscope", "deepseek"];
+        // polish's, wherever the user put it
+        assert_eq!(pick(json!({"polish": {"service": "custom-1", "model": "m"}}), all).as_deref(), Some("custom-1:m"));
+        // polish on this computer: translate's, then the one Auto would take
+        assert_eq!(pick(json!({"polish": "local", "translate": {"service": "deepseek"}}), all).as_deref(), Some("deepseek:deepseek-flash"));
+        assert_eq!(pick(json!({"polish": "local", "translate": "local"}), all).as_deref(), Some("dashscope:deepseek-v4.1-flash"));
+        assert_eq!(pick(json!({}), &["deepseek"]).as_deref(), Some("deepseek:deepseek-flash"));
+        // polish's service lost its key
+        assert_eq!(pick(json!({"polish": {"service": "custom-1", "model": "m"}}), &["deepseek"]).as_deref(), Some("deepseek:deepseek-flash"));
+        assert_eq!(pick(json!({}), &[]), None);
+        assert!(super::edit_route_in(&json!({"v": 2}), &|_| true).is_none());
+        // Auto itself is what it was
+        assert_eq!(super::route_in(&s(json!({})), "polish", &|_| true).unwrap().0["id"], "dashscope");
+        assert!(super::route_in(&s(json!({"polish": "local"})), "polish", &|_| true).is_none());
+    }
+
+    /// the file's services and jobs, as a user of three services has them
+    fn three() -> serde_json::Value {
+        json!({"v": 2, "services": [
+            {"id": "custom-1", "preset": "custom-openai", "base_url": "https://x.example/v1", "name": "Mine"},
+            {"id": "dashscope", "preset": "dashscope"}, {"id": "deepseek", "preset": "deepseek"}],
+            "jobs": {"polish": {"service": "dashscope", "model": "deepseek-v4.1-flash"}, "vision": {"service": "custom-1", "model": "see-1"}}})
+    }
+
+    /// save_edit on that file: (the answer, the file after, the keys stored)
+    fn edit(i: usize, new: serde_json::Value, secret: Option<&str>, works: Option<serde_json::Value>) -> (serde_json::Value, serde_json::Value, Vec<String>) {
+        let mut file = three();
+        let mut keys = vec![];
+        let old = file["services"][i].clone();
+        let out = super::save_edit(&old, new, secret, || Ok(works.clone()), |svc, k| {
+            file = super::with_service(file.clone(), svc);
+            keys.extend(k.map(String::from));
+            Ok(())
+        })
+        .unwrap();
+        (out, file, keys)
+    }
+
+    #[test]
+    fn an_edit_keeps_the_services_id_place_and_jobs() {
+        let f = three();
+        let new = super::edited(&f["services"][1], Some("global"), Some("https://dashscope-intl.aliyuncs.com/compatible-mode/v1"), Some("no name here"));
+        assert_eq!(new, json!({"id": "dashscope", "preset": "dashscope", "region": "global"}));
+        // a region alone: saved, nothing asked, no key written
+        let (out, after, keys) = edit(1, new.clone(), None, Some(json!({"ok": false, "code": "auth"})));
+        assert_eq!(out, json!({"ok": true}));
+        assert_eq!(after["services"][1], new);
+        assert_eq!((&after["services"][0], &after["services"][2]), (&f["services"][0], &f["services"][2]));
+        assert_eq!(after["jobs"], f["jobs"]);
+        assert!(keys.is_empty());
+        // Automatic still takes the first of them
+        assert_eq!(super::auto_in(&after, "translate", &|_| true).unwrap().0["id"], "dashscope");
+        // the user's own: its address and name; an emptied name is none
+        let own = super::edited(&f["services"][0], None, Some(" https://y.example/v1 "), Some(" "));
+        assert_eq!(own, json!({"id": "custom-1", "preset": "custom-openai", "base_url": "https://y.example/v1"}));
+        // what else the file holds for it stays
+        assert_eq!(super::edited(&json!({"id": "x", "preset": "deepseek", "later": 1}), None, Some("https://api.deepseek.com"), None)["later"], 1);
+    }
+
+    #[test]
+    fn a_new_key_replaces_the_old_one_only_when_it_works() {
+        let same = three()["services"][1].clone();
+        let (out, after, keys) = edit(1, same.clone(), Some("sk-bad"), Some(json!({"ok": false, "code": "auth", "error": "Incorrect API key provided: sk-bad"})));
+        assert_eq!(out, json!({"ok": false, "code": "auth"}), "the service's own words stay here: they can repeat the key");
+        assert_eq!(after, three());
+        assert!(keys.is_empty());
+        // a good key on an account with nothing left (HTTP 402): said as that, and not saved either
+        let (out, after, keys) = edit(1, same.clone(), Some("sk-empty"), Some(json!({"ok": false, "code": "balance", "error": "HTTP 402"})));
+        assert_eq!((out, after, keys), (json!({"ok": false, "code": "balance"}), three(), vec![]));
+        // also with a new address: neither is saved
+        let moved = super::edited(&same, None, Some("https://proxy.example/v1"), None);
+        assert_eq!(edit(1, moved, Some("sk-bad"), Some(json!({"ok": false, "code": "network"}))).1, three());
+        let (out, after, keys) = edit(1, same.clone(), Some("sk-good"), Some(json!({"ok": true, "ms": 320, "model": "m"})));
+        assert_eq!(out, json!({"ok": true, "ms": 320}));
+        assert_eq!((after, keys), (three(), vec!["sk-good".to_string()]));
+        // no model to ask: kept as typed
+        assert_eq!(edit(1, same, Some("sk-new"), None).2, ["sk-new"]);
+    }
+
+    #[test]
+    fn nothing_typed_and_nothing_changed_writes_nothing() {
+        let mut asked = 0;
+        let s = three()["services"][2].clone();
+        let out = super::save_edit(&s, super::edited(&s, None, Some("https://api.deepseek.com"), None), None, || {
+            asked += 1;
+            Ok(None)
+        }, |_, _| panic!("written")).unwrap();
+        assert_eq!((out, asked), (json!({"ok": true}), 0));
+        assert_eq!(super::key_problem("", true), None);
+        assert_eq!(super::key_problem(" ", false), Some("no_key"));
+        assert_eq!(super::key_problem("sk a", true), Some("key_spaces"));
+    }
+
+    #[test]
+    fn what_a_services_test_asks() {
+        let f = three();
+        let m = |i: usize| super::check_model(&f, &f["services"][i]);
+        assert_eq!(m(1).as_deref(), Some("deepseek-v4.1-flash"));
+        assert_eq!(m(0).as_deref(), Some("see-1"), "the model a job uses there");
+        assert_eq!(super::check_model(&f, &json!({"id": "openai", "preset": "openai"})), None);
+    }
+
+    #[test]
+    fn the_speech_server_gets_the_other_regions_address() {
+        assert_eq!(super::other_address(&json!({"preset": "dashscope"})), None);
+        assert_eq!(super::other_address(&json!({"preset": "dashscope", "region": "china"})), None);
+        assert_eq!(super::other_address(&json!({"preset": "dashscope", "region": "global"})).as_deref(), Some("https://dashscope-intl.aliyuncs.com/compatible-mode/v1"));
+        assert_eq!(super::other_address(&json!({"preset": "openai", "base_url": "https://p.example/v1"})).as_deref(), Some("https://p.example/v1"));
+    }
+
+    /// Both Add sheets (a cloud model, cloud recognition) connect with `added`: the key is tried, and then used by the
+    /// text jobs and the speech server, at the region picked.
+    #[test]
+    fn an_international_key_goes_to_the_international_address() {
+        let intl = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1";
+        let svc = super::added("dashscope", Some("global"), None);
+        assert_eq!(svc, json!({"id": "dashscope", "preset": "dashscope", "region": "global"}));
+        let tried = super::request(&svc, &super::check_model(&json!({}), &svc).unwrap(), "sk-x");
+        assert_eq!((&tried["base_url"], &tried["key"]), (&json!(intl), &json!("sk-x")));
+        assert_eq!(super::other_address(&svc).as_deref(), Some(intl));
+        let here = super::added("dashscope", Some("china"), None);
+        assert_eq!(super::request(&here, "m", "k")["base_url"], json!("https://dashscope.aliyuncs.com/compatible-mode/v1"));
+        assert_eq!(super::other_address(&here), None);
+        // a service with one address has no region to keep
+        assert_eq!(super::added("deepseek", Some("global"), None), json!({"id": "deepseek", "preset": "deepseek"}));
     }
 
     #[test]

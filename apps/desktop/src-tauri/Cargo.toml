@@ -49,6 +49,8 @@ qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 # Alt+Shift+T's direction (screen_text/direction.rs): the text's language identified first (a statistical model over
 # trigrams and scripts, not word lists), so the model is asked for one language
 whatlang = "0.18"
+# where a character as a person sees it ends (dictation/edit_target.rs): a voice edit never cuts one. Already in the tree
+unicode-segmentation = "1"
 
 [target.'cfg(windows)'.dependencies]
 # Dictation (src/dictation): the low-level keyboard hook, SendInput, the clipboard, PlaySound; the mic through WASAPI

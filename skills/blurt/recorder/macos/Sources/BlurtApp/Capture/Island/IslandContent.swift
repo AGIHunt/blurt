@@ -1494,10 +1494,13 @@ final class IslandContent: NSView {
         var y = top + 12 + h + 10
         if let quote = t.quote {
             let q = NSTextField(wrappingLabelWithString: quote)
-            q.font = .systemFont(ofSize: 13)
-            q.textColor = ink2
-            q.maximumNumberOfLines = 3
-            q.cell?.truncatesLastVisibleLine = true      // wraps, and the third line ends with "…" (DictationKeptText)
+            q.font = .systemFont(ofSize: t.quoteLines > 3 ? 14 : 13)
+            // more than a reminder of the text (a rewrite to judge): the text is what is read, the line above it only its name
+            let body = t.quoteLines > 3
+            q.textColor = body ? ink : ink2
+            if body { l.textColor = ink2 }
+            q.maximumNumberOfLines = t.quoteLines
+            q.cell?.truncatesLastVisibleLine = true      // wraps, and the last line ends with "…" (DictationKeptText)
             q.preferredMaxLayoutWidth = textW
             let qh = ceil(q.sizeThatFits(NSSize(width: textW, height: 200)).height)
             place(q, x: textX - 2, y: y - 6, w: textW + 4, h: qh)

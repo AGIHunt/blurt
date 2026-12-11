@@ -1153,6 +1153,23 @@ mod tests {
         );
     }
 
+    /// The voice edit key (Alt+Shift+E) starts a take the trigger didn't ask for, with right Alt still down: letting go of it isn't
+    /// the dictation key's tap, and a tap afterwards finishes the take.
+    #[test]
+    fn a_take_started_by_the_edit_key_ends_with_a_tap() {
+        let mut t = DictationTrigger::new(Key::RightAlt, Mode::Tap);
+        assert_eq!(t.run("ralt-down@0 shift-down@40 key:69@90"), [Arm]);
+        t.reset(true, false);
+        assert_eq!(t.run("shift-up@180 ralt-up@200"), []);
+        assert_eq!(t.run("ralt-down@3000 ralt-up@3100"), [Stop]);
+        // finished with the edit key itself: the next tap starts a dictation
+        t.reset(true, false);
+        assert_eq!(t.run("ralt-down@9000 shift-down@9040 key:69@9090"), []);
+        t.reset(false, false);
+        assert_eq!(t.run("shift-up@9180 ralt-up@9200"), []);
+        assert_eq!(t.run("ralt-down@12000 ralt-up@12100"), [Arm, Start]);
+    }
+
     #[test]
     fn slow_press_is_not_a_tap() {
         assert_eq!(run("ralt-down@0 ralt-up@450"), [Arm]);

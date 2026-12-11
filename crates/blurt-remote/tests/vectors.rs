@@ -35,7 +35,7 @@ fn version() {
 fn every_message_to_the_host() {
     let v = vectors();
     let list = v["toMac"].as_array().unwrap();
-    assert_eq!(list.len(), 60);
+    assert_eq!(list.len(), 63);
     for e in list {
         let name = e["name"].as_str().unwrap();
         let m = ToMac::from_json(&e["json"]).unwrap_or_else(|| panic!("{name} doesn't decode"));
@@ -49,7 +49,7 @@ fn every_message_to_the_host() {
 fn every_message_to_the_phone() {
     let v = vectors();
     let list = v["toPhone"].as_array().unwrap();
-    assert_eq!(list.len(), 44);
+    assert_eq!(list.len(), 46);
     for e in list {
         let name = e["name"].as_str().unwrap();
         let m = ToPhone::from_json(&e["json"]).unwrap_or_else(|| panic!("{name} doesn't decode"));
@@ -629,4 +629,24 @@ fn public_relay() {
             Some(LeaseAnswer::Refused("expired".into())),
         ]
     );
+}
+
+/// Voice edit (docs/design/voice-edit.md): its key, the island's answers and how it ended, by their names on the wire.
+#[test]
+fn voice_edit() {
+    use blurt_remote::wire::{BlurtCommand, EditOutcome};
+    let v = vectors();
+    let find = |list: &str, name: &str| v[list].as_array().unwrap().iter().find(|e| e["name"] == name).unwrap_or_else(|| panic!("{name}"))["json"].clone();
+    assert_eq!(ToMac::from_json(&find("toMac", "edit_key")), Some(ToMac::EditKey { down: true }));
+    assert_eq!(ToMac::from_json(&find("toMac", "edit_apply")), Some(ToMac::Blurt(BlurtCommand::EditApply)));
+    let applied = ToPhone::from_json(&find("toPhone", "edited_applied"));
+    assert_eq!(applied, Some(ToPhone::Edited { outcome: EditOutcome::Applied, changes: 3, text: None }));
+    let Some(ToPhone::Edited { outcome: EditOutcome::Preview, changes: 1, text: Some(t) }) = ToPhone::from_json(&find("toPhone", "edited_preview")) else {
+        panic!("edited_preview")
+    };
+    assert!(t.contains('\n'));
+    for o in ["applied", "preview", "copied", "undone", "nothing", "failed"] {
+        assert_eq!(EditOutcome::from_name(o).map(EditOutcome::name), Some(o));
+    }
+    assert_eq!(ToPhone::from_json(&serde_json::json!({"edited": {"outcome": "guessed", "changes": 1}})), None);
 }

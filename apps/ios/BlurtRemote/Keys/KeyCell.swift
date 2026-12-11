@@ -13,6 +13,9 @@
 //   any keyboard; held a moment and lifted with nothing else, it's pressed on its own, the way a lone ⇧ switches a Chinese or Japanese
 //   input method between its own letters and English.
 //
+//   Edit listens, as the talk key does: down and up both count (the computer tells a tap from a hold), mint while it listens, and a thumb that
+//   drifts off it while held is still talking.
+//
 //   In the list a thumb may land on any of these meaning to scroll. So there, the keys that act at once wait to be sure: a moment held,
 //   or a slide sideways, or a lift. Until then a scroll may take the touch and nothing has happened. In the dock they act at once.
 import BlurtRemoteKit
@@ -35,6 +38,15 @@ final class KeyCell: UIView {
     private let arrowMarks = ["chevron.up", "chevron.down", "chevron.left", "chevron.right"].map { n in
         UIImageView(image: UIImage(systemName: n, withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)))
     }
+    /// Edit: the voice's level, and work under way
+    private lazy var levelLayer = LevelLayer()
+    private lazy var spinner: UIActivityIndicatorView = {
+        let s = UIActivityIndicatorView(style: .medium)
+        s.color = Theme.mark
+        addSubview(s)
+        return s
+    }()
+    private var voiceDown = false
     private var cycle: Cycle?
     private var start = CGPoint.zero
     private var moved = false
@@ -110,6 +122,7 @@ final class KeyCell: UIView {
         let top = hasCaption ? (h - 36) / 2 : (h - 22) / 2
         glyph.frame = CGRect(x: 1, y: top, width: w - 2, height: 22)
         icon.frame = glyph.frame
+        if isEdit { spinner.center = icon.center }
         caption.frame = CGRect(x: 1, y: top + 23, width: w - 2, height: 13)
         // a key with room both ways (a big screen's) has its marks further in, where each edge's zone is
         let roomy = w >= 80 && h >= 80
@@ -146,6 +159,7 @@ final class KeyCell: UIView {
         var isArrows = false
         if case .arrows = s.action { isArrows = true }
         arrowMarks.forEach { $0.isHidden = !isArrows }
+        icon.isHidden = false
         accessibilityLabel = s.title
         let f = s.face
         if isArrows {
@@ -167,8 +181,35 @@ final class KeyCell: UIView {
             glyph.font = .systemFont(ofSize: Self.faceSize(f, on: .shown), weight: .regular)
         }
         caption.text = s.detail
+        if isEdit { refreshEdit() }
         captionFits()
         setNeedsLayout()
+    }
+
+    var isEdit: Bool { slot?.action == .edit }
+
+    /// Where a voice edit is: mint while it listens, as the talk key; faint while there's nothing to start (a dictation listens).
+    private func refreshEdit() {
+        let l = Link.shared, on = l.edit.step == .listening, working = l.edit.step == .working, off = !on && !working && !l.canPress(.edit)
+        if on { backgroundColor = Theme.mint } else { levelLayer.show(0, in: bounds) }
+        if on, levelLayer.superlayer == nil {
+            layer.insertSublayer(levelLayer, at: 0)
+            layer.masksToBounds = true
+        }
+        icon.isHidden = working
+        if working { spinner.startAnimating() } else { spinner.stopAnimating() }
+        icon.tintColor = on ? Theme.onMint : off ? Theme.faint : Theme.mark
+        caption.textColor = on ? Theme.onMint : off ? Theme.faint : Theme.caption
+        if on { caption.text = String(localized: "Listening") }
+        if working { caption.text = EditCard.working }
+        accessibilityValue = on || working ? caption.text : nil
+        accessibilityHint = EditCard.hint
+        accessibilityTraits = off || working ? [.button, .notEnabled] : .button
+    }
+
+    func level(_ l: Float) {
+        guard isEdit, Link.shared.edit.step == .listening else { return }
+        levelLayer.show(l, in: bounds)
     }
 
     /// Ctrl+Shift+Tab is three words where a Mac has three glyphs: a long small line goes narrower before it goes smaller.
@@ -212,7 +253,7 @@ final class KeyCell: UIView {
 
     private func press(_ on: Bool) {
         guard slot != nil else { return }
-        if on { backgroundColor = Theme.slabPressed } else { refresh() }
+        if on { if !isEdit || Link.shared.edit.step != .listening { backgroundColor = Theme.slabPressed } } else { refresh() }
     }
 
     private var isModifier: Bool { if case .sticky? = slot?.action { true } else { false } }
@@ -224,6 +265,7 @@ final class KeyCell: UIView {
         cancelled = false
         armed = true
         guard let s = slot else { return }
+        if isEdit, !Link.shared.canPress(.edit) { armed = false; return }
         press(true)
         committed = true
         wentAlone = false
@@ -250,7 +292,7 @@ final class KeyCell: UIView {
 
     private func actsAtOnce(_ s: KeySlot) -> Bool {
         switch resolved(s.action) {
-        case .chord(_, cycle: true), .nextTerminalTab, .arrows: true
+        case .chord(_, cycle: true), .nextTerminalTab, .arrows, .other(.edit): true
         case let .chord(c, cycle: false): Self.repeats(c)
         default: false
         }
@@ -267,6 +309,7 @@ final class KeyCell: UIView {
         commitTimer = nil
         guard !committed, let s = slot else { return }
         committed = true
+        if isEdit, cancelled { return }     // slid off before it counted
         act(s, at: start)
     }
 
@@ -291,6 +334,9 @@ final class KeyCell: UIView {
             guard let key = ArrowStroke.tapKey(p, in: bounds.size) else { return }
             Haptics.step()
             startRepeat(RemoteChord([], key), after: 0.35, every: 0.08)
+        case .other(.edit):
+            voiceDown = VoicePress.down(.edit)
+            if !voiceDown { refresh() }
         default: break
         }
     }
@@ -346,7 +392,8 @@ final class KeyCell: UIView {
         guard let p = t.first?.location(in: self) else { return }
         let dx = p.x - start.x, dy = p.y - start.y
         if hypot(dx, dy) > 8 { moved = true }
-        if !committed, abs(dx) > 8, abs(dx) > abs(dy) { commit() }
+        if voiceDown { return }
+        if !committed, !isEdit, abs(dx) > 8, abs(dx) > abs(dy) { commit() }
         if cycle != nil {
             cycleTo(Int((dx / Self.cycleStep).rounded(.towardZero)))
             let x = t.first?.location(in: nil).x ?? 0, w = window?.bounds.width ?? bounds.width
@@ -367,6 +414,10 @@ final class KeyCell: UIView {
         commit()
         stopRepeat()
         stopLone()
+        if isEdit {
+            voiceUp()
+            return press(false)
+        }
         press(false)
         guard let s = slot else { return }
         if case let .sticky(m) = s.action, Sticky.shared.lift(m) { wentAlone = false; return }    // held with another key: that was it
@@ -407,8 +458,15 @@ final class KeyCell: UIView {
         if window == nil { letGo() }
     }
 
+    private func voiceUp() {
+        guard voiceDown else { return }
+        voiceDown = false
+        VoicePress.up(.edit)
+    }
+
     private func letGo() {
         Sticky.shared.done(self)
+        voiceUp()
         stopLone()
         wentAlone = false
         if case let .sticky(m)? = slot?.action { Sticky.shared.lift(m) }
@@ -478,7 +536,7 @@ final class KeyCell: UIView {
         case let .system(m):
             Haptics.tick()
             l.send(.system(m))
-        case .arrows, .nextTab: break
+        case .arrows, .nextTab, .edit: break
         }
     }
 

@@ -131,7 +131,7 @@ final class ArrowKeyTests: XCTestCase {
         let l = PadLayout(size: CGSize(width: 402, height: 874), safe: UIEdgeInsets(top: 62, left: 0, bottom: 34, right: 0), lefty: false)
         XCTAssertEqual(l.arrowKey.size, CGSize(width: 82, height: 50))
         let w = PadLayout(size: CGSize(width: 874, height: 402), safe: UIEdgeInsets(top: 0, left: 62, bottom: 21, right: 62), lefty: false)
-        XCTAssertEqual(w.arrowKey.size, CGSize(width: 56, height: 74))
+        XCTAssertEqual(w.arrowKey.size, CGSize(width: 61, height: 74), "as wide as the talk key's column")
     }
 }
 

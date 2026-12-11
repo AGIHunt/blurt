@@ -83,6 +83,10 @@ final class PadViewController: UIViewController {
     private let liveText = UILabel()
     /// over the picture, the words need something behind them
     private let liveBack = UIView()
+    /// voice edit's words, in the live words' place (Talk/EditCard.swift)
+    private let editCard = EditCard()
+    /// … and its buttons off the picture, on the phone's side
+    private let editRail = EditRail()
     /// what the pad says when the connection isn't simply there (StatusCard.swift)
     private let card = StatusCard()
     private var follower = StatusFollower()
@@ -302,7 +306,7 @@ final class PadViewController: UIViewController {
         chips.spacing = 6
         chips.isHidden = true
         view.addSubview(chips)
-        chip(String(localized: "Cancel")) { Link.shared.send(.blurt(.dictationCancel)) }
+        chip(String(localized: "Cancel")) { Link.shared.answer(.dictationCancel) }
         chip(String(localized: "Structured")) { Link.shared.send(.blurt(.dictationStructured)) }
         chip(String(localized: "Translate")) { Link.shared.send(.blurt(.dictationTranslate)) }
 
@@ -318,6 +322,10 @@ final class PadViewController: UIViewController {
         findButton.accessibilityLabel = String(localized: "Find Pointer")
         transferButton.accessibilityLabel = String(localized: "Transfer")
         transferButton.addAction(UIAction { [weak self] _ in Haptics.tick(); self?.showTransfer() }, for: .touchUpInside)
+        view.addSubview(editCard)
+        editCard.onAnswer = { Link.shared.answer($0) }
+        for b in [editRail.edit, editRail.other] as [UIView] { view.addSubview(b) }
+        editRail.onAnswer = { Link.shared.answer($0) }
         view.addSubview(toast)
         toast.onPhotos = { [weak self] in self?.saveCopiedImage() }
         findButton.addAction(UIAction { _ in Haptics.tick(); Link.shared.send(.system(.findCursor)) }, for: .touchUpInside)
@@ -363,7 +371,7 @@ final class PadViewController: UIViewController {
             UIView.animate(withDuration: 0.3) { self.emptyHint.alpha = 0 } completion: { _ in self.status() }
         }
         Surroundings.watchHinge(view) { [weak self] in self?.view.setNeedsLayout() }
-        talk.onMicDenied = { [weak self] in self?.micDenied() }
+        VoicePress.onMicDenied = { [weak self] in self?.micDenied() }
         Sticky.shared.onChange = { [weak self] in
             self?.allCells.forEach { $0.refresh() }
             self?.modRow.refresh()
@@ -512,11 +520,12 @@ final class PadViewController: UIViewController {
         l.$offered.receive(on: RunLoop.main).sink { [weak self] p in
             if let p { self?.confirmPairing(p) }
         }.store(in: &bag)
-        l.$dictation.receive(on: RunLoop.main).sink { [weak self] p in
-            self?.talk.show(p)
-            self?.chips.isHidden = p != .listening
-            self?.view.setNeedsLayout()
-            self?.status()
+        Publishers.CombineLatest(l.$dictation, l.$edit).receive(on: RunLoop.main).sink { [weak self] _, _ in
+            DispatchQueue.main.async { self?.voiceChanged() }
+        }.store(in: &bag)
+        // a computer that can't: a deck's Edit key looks it
+        l.$lacksEdit.removeDuplicates().dropFirst().receive(on: RunLoop.main).sink { [weak self] _ in
+            DispatchQueue.main.async { self?.voiceChanged() }
         }.store(in: &bag)
         Publishers.CombineLatest(l.$liveFinal, l.$live).receive(on: RunLoop.main).sink { [weak self] f, p in
             guard let self else { return }
@@ -531,7 +540,12 @@ final class PadViewController: UIViewController {
             self.touched()
         }.store(in: &bag)
         l.$legends.receive(on: RunLoop.main).sink { [weak self] _ in DispatchQueue.main.async { self?.board.refresh() } }.store(in: &bag)
-        l.$level.receive(on: RunLoop.main).sink { [weak self] v in self?.talk.level(v) }.store(in: &bag)
+        l.$level.receive(on: RunLoop.main).sink { [weak self] v in
+            self?.talk.level(v)
+            self?.editCells.forEach { $0.level(v) }
+            self?.editCard.edit.level(v)
+            self?.editRail.edit.level(v)
+        }.store(in: &bag)
         Publishers.CombineLatest3(l.$displays, l.$shownDisplay, l.$pinnedDisplay).receive(on: RunLoop.main).sink { [weak self] d, s, p in
             self?.screenButton.update(displays: d, shown: s, pinned: p)
         }.store(in: &bag)
@@ -560,6 +574,40 @@ final class PadViewController: UIViewController {
                 self?.turned()
             }
         }.store(in: &bag)
+    }
+
+    private var editCells: [KeyCell] { allCells.filter(\.isEdit) }
+
+    /// A take started or ended, or an edit has something to say: the two keys that listen, the chips over the words, the card in their place.
+    private func voiceChanged() {
+        let l = Link.shared
+        talk.show(l.dictation, edit: l.edit.step)
+        // what's said to an edit is an instruction: there's nothing to structure or translate, and its Cancel is in the card
+        chips.isHidden = l.dictation != .listening || l.edit.step == .listening
+        editCells.forEach { $0.refresh() }
+        view.setNeedsLayout()
+        status()
+    }
+
+    /// What of a voice edit is on the stage, in the words' place.
+    private func editShows() -> EditCard.Shows {
+        let l = Link.shared
+        if l.edit.step == .listening { return .listening(final: l.liveFinal, pending: l.live) }
+        // another take's words have the place
+        if l.dictation == .listening { return .none }
+        if l.edit.step == .working { return .working(l.liveFinal + l.live) }
+        return switch l.edit.said {
+        case nil: l.edit.alone ? .alone : .none
+        // the picture shows the words themselves, and that they're back: the card said them again, over it (founder, 2026-12-11)
+        case .typed? where showing, .undone? where showing: .alone
+        case let .typed(t)?: .typed(t)
+        case let .applied(n, change)?: .applied(n, change: change)
+        case let .preview(t)?: .preview(t)
+        case .copied?: .line(String(localized: "Can’t edit here. The edited text was copied on your computer."))
+        case .undone?: .line(String(localized: "Undone"))
+        case .nothing?: .line(String(localized: "Nothing changed"))
+        case let .failed(why)?: .line(why ?? String(localized: "Couldn’t edit the text. Try again."))
+        }
     }
 
     /// What the pad says, in the few states where it should say anything: which words for which state is LinkStatus.swift's, the same
@@ -632,7 +680,7 @@ final class PadViewController: UIViewController {
     /// computers that wouldn't show their screen when it came on by itself, this run
     private var noScreenThere: Set<String> = []
     private var canTalk = false
-    private var talkAlpha: CGFloat { !canTalk ? 0.35 : showing && Prefs.shared.fullScreen ? 0.8 : 1 }
+    private var talkAlpha: CGFloat { !canTalk || Link.shared.edit.step == .listening ? 0.35 : showing && Prefs.shared.fullScreen ? 0.8 : 1 }
 
     /// What was typed with no session is asked about once there is one: it isn't lost, and doesn't land by itself wherever the caret is now.
     private func askUnsent() {
@@ -1017,7 +1065,35 @@ final class PadViewController: UIViewController {
         let hasWords = !(liveText.text ?? "").isEmpty
         liveText.frame = CGRect(x: hint.midX - wordsW / 2, y: chipsTop - 6 - fit, width: wordsW, height: fit)
         liveBack.frame = liveText.frame.insetBy(dx: -10, dy: -6)
-        liveBack.isHidden = !hasWords
+        // a voice edit has the card instead (EditCard), by the thumb
+        let rail = l.landscape && showing && !typing && !full && !l.findButton.isEmpty
+        Link.shared.pictureOn = showing && !rail
+        editCard.show(editShows(), picture: showing, rail: rail)
+        let taken = editRail.show(editCard.shows, rail: rail, find: findButton, settings: settingsButton)
+        if taken.find { findButton.isHidden = true }
+        if taken.settings { settingsButton.isHidden = true }
+        liveText.isHidden = ![.none, .alone].contains(editCard.shows)
+        liveBack.isHidden = !hasWords || liveText.isHidden
+        if editCard.shows != .none {
+            // the thumb is where the talk key is: on its side that's the end away from the island, whichever hand
+            var left = typing ? Prefs.shared.lefty : talk.frame.midX < padFrame.minX + hint.midX
+            // the phone on its side with the picture on: at the right, whichever way round, where a thumb is too. What's being written starts at the
+            // left, and the card was over the start of it (founder, 2026-12-11). Its buttons are in the rail (EditRail)
+            if l.landscape, showing, !typing, !full { left = false }
+            editCard.lefty = left
+            editCard.edit.talk = talk.frame.isEmpty ? EditButton.most : talk.frame.size
+            let top = padFrame.minY + hint.minY + 8, w = min(hint.width - 16, EditCard.maxWidth)
+            var corner = CGPoint(x: padFrame.minX + (left ? hint.minX + 8 : hint.maxX - 8), y: padFrame.minY + hint.maxY - 8)
+            // full screen, the talk key is over the picture's corner
+            let across = left ? corner.x...(corner.x + w) : (corner.x - w)...corner.x
+            if full, talk.frame.minX < across.upperBound + 8, talk.frame.maxX > across.lowerBound - 8 { corner.y = min(corner.y, talk.frame.minY - 8) }
+            let foot = showing ? padFrame.minY + ScreenStream.shared.pictureFoot : 0
+            editCard.place(editCard.size(width: w, most: corner.y - top, gap: corner.y - foot), corner: corner)
+            // by itself over the picture it lets it through, as the talk key does in full screen
+            let over = editCard.shows == .alone && showing && editCard.frame.minY < foot
+            editCard.alpha = over ? 0.8 : 1
+            editCard.edit.over = over
+        }
         // in the middle of what's clear, a little above it as the eye expects; a pad too short for it keeps its top
         let cardW = min(inset.width, StatusCard.maxWidth)
         let cardH = min(card.height(width: cardW), inset.height)
@@ -1028,6 +1104,7 @@ final class PadViewController: UIViewController {
         // the toast at the top of what's clear on the stage, over the picture or the keyboard's room alike
         let toastW = min(hint.width - 24, 380)
         toast.frame = CGRect(x: padFrame.minX + hint.midX - toastW / 2, y: padFrame.minY + hint.minY + 12, width: toastW, height: toast.height(width: toastW))
+        view.bringSubviewToFront(editCard)
         view.bringSubviewToFront(toast)
         view.bringSubviewToFront(dim)
     }
@@ -1090,6 +1167,7 @@ final class PadViewController: UIViewController {
         for (i, c) in dockCells.enumerated() { c.slot = deck.dock[i] }
         // esc, ⌫ and ↩ go by the thumb in landscape wherever this dock has them
         PadLayout.thumbSlots = Deck.thumbSlots(deck.dock)
+        PadLayout.dockKeys = Deck.dockKeys(deck.dock)
         view.setNeedsLayout()
         status()
     }
@@ -1299,6 +1377,7 @@ final class PadViewController: UIViewController {
         if Pretend.transfers == "sheet", presentedViewController == nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.showTransfer() }
         }
+        if Pretend.edit != nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { Pretend.fillEdit() } }
         if Pretend.transfers == "toast" {
             let u = Link.documents.appendingPathComponent("作业 3.jpg")
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { Transfers.shared.say(Transfers.Said(kind: .image(u), title: String(localized: "Image Copied"))) }

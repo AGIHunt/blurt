@@ -71,6 +71,7 @@ enum CloudText {
 
     /// The row's line: where the job's content goes — or, on a model Blurt didn't measure, the one it recommends.
     @MainActor static func line(_ job: CloudJob) -> String {
+        if job == .vision && !ScreenTextRefine.on { return M("models.job.vision.off") }
         if let r = CloudStore.recommendation(job) { return M("models.job.recommend", r.option.name) }
         if let c = CloudStore.cloudModel(job) {
             return ChoiceText.tight(job == .vision ? M("models.job.goes.images", c.service) : M("models.job.goes.text", c.service), c.service)
@@ -86,9 +87,11 @@ enum CloudText {
 
     static func sentences(_ parts: [String]) -> String { parts.joined(separator: Loc.isChinese ? "" : " ") }
 
-    static func checkFailure(_ code: String) -> String {
+    /// `regional`: the service has a region to choose, so a refused key may be one for the other region.
+    static func checkFailure(_ code: String, regional: Bool = false) -> String {
         switch code {
-        case "auth": return M("models.check.auth")
+        case "auth": return M(regional ? "models.check.auth_region" : "models.check.auth")
+        case "balance": return M("models.check.balance")
         case "network", "timeout": return M("models.check.network")
         case "rate_limited": return M("models.check.rate")
         case "no_key": return M("models.check.no_key")
@@ -196,7 +199,9 @@ struct CloudServicesSection: View {
     func detail(_ s: CloudService) -> (String, Bool) {
         guard CloudStore.hasKey(s) else { return (M("models.service.no_key"), true) }
         let uses = CloudServiceUse.uses(serviceID: s.id, preset: s.preset,
-                                        routes: Dictionary(uniqueKeysWithValues: CloudJob.allCases.map { ($0, CloudStore.route($0)) }),
+                                        // ⌥C asks a model only with its second reading on: off, no picture goes anywhere
+                                        routes: Dictionary(uniqueKeysWithValues: CloudJob.allCases.filter { $0 != .vision || ScreenTextRefine.on }
+                                            .map { ($0, CloudStore.route($0)) }),
                                         recognizer: d.asr?.selected)
         var parts = [uses.isEmpty ? M("models.service.unused")
                      : M("models.service.uses", CloudServiceUse.list(uses.map(Self.name), chinese: Loc.isChinese))]
@@ -251,7 +256,6 @@ struct CloudServicesSection: View {
                     HStack(spacing: 6) {
                         Text(CloudStore.name(s)).font(.system(size: SettingsMetrics.titleSize))
                             .gridProbe(.text, CloudStore.name(s))
-                        if s.info.recommended { Badge(M("models.recommended")) }
                     }
                     Text(text).font(.system(size: SettingsMetrics.detailSize))
                         .foregroundStyle(warn ? AnyShapeStyle(Color.brandAttnInk) : AnyShapeStyle(.secondary))
@@ -484,14 +488,14 @@ final class CloudServiceSheetModel: ObservableObject {
         if info.speechOnly { return await testSpeechOnly(key) }
         if isOther { return await testJobs(key) }
         guard let model = testModel else { check = .failed(CloudText.checkFailure("no_model")); return false }
-        let svc = service
+        let svc = service, regional = info.regional
         emit(["event": "cloud_service", "action": "test", "preset": svc.preset])
         let body = try? JSONSerialization.data(withJSONObject: ["cloud": CloudStore.payload(svc, model: model, key: key)])
         let result: Check = await withCheckedContinuation { c in
             Scripts.call("polish_cloud.py", ["check"], stdin: body, timeout: 30) { r in
                 switch r {
                 case .success(let o): c.resume(returning: .ok(o["ms"] as? Int ?? 0))
-                case .failure(let f): c.resume(returning: .failed(CloudText.checkFailure(f.code)))
+                case .failure(let f): c.resume(returning: .failed(CloudText.checkFailure(f.code, regional: regional)))
                 }
             }
         }
@@ -528,7 +532,7 @@ final class CloudServiceSheetModel: ObservableObject {
                 }
             }
             if case .refuse(let code) = CloudCustom.outcome(answer) {
-                check = .failed(M("models.check.job_failed", Self.jobTitle(job), CloudText.checkFailure(code)))
+                check = .failed(M("models.check.job_failed", Self.jobTitle(job), CloudText.checkFailure(code, regional: info.regional)))
                 return false
             }
             slowest = max(slowest, answer["ms"] as? Int ?? 0)
@@ -1111,7 +1115,7 @@ final class CustomModelModel: ObservableObject {
             let outcome = CloudCustom.outcome(answer)
             emit(["event": "cloud_custom", "action": "tested", "job": job.rawValue, "preset": svc.preset, "ok": outcome == .save])
             guard outcome == .save else {
-                if case .refuse(let code) = outcome { check = .failed(CloudText.checkFailure(code)) }
+                if case .refuse(let code) = outcome { check = .failed(CloudText.checkFailure(code, regional: preset.regional)) }
                 return
             }
             let speechBefore = CloudSpeech.environment()

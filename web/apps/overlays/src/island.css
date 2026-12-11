@@ -1008,6 +1008,27 @@ button.row:hover::before,
   color: #fff;
   font-weight: 600;
 }
+/* the text a question is about (a rewrite to judge): it is what is read, the line above it only its name */
+.ttext .quote {
+  display: -webkit-box;
+  -webkit-line-clamp: 8;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  margin-top: 6px;
+  padding-right: 10px;
+  color: var(--fg);
+  font: 400 14px/20px var(--font);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  line-break: strict;
+}
+.toastrow.quoting .lead-t {
+  color: var(--fg2);
+}
+.toastrow.quoting .ttext {
+  box-sizing: border-box;
+  flex-basis: calc(100% - 42px); /* its own width would put it on a line under the mark */
+}
 /* a question (two answers): the text on its own line, the answers under it, right-aligned */
 .toastrow.question {
   flex-wrap: wrap;
@@ -1344,6 +1365,88 @@ button.row:hover::before,
 .live-in.more {
   -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 22px), transparent);
   mask-image: linear-gradient(180deg, #000 calc(100% - 22px), transparent);
+}
+.live.buttons {
+  z-index: 2; /* over the cards' layer, which spans the screen: the buttons take the pointer */
+}
+/* a row of buttons under the words (a voice edit), or one beside those that went in: the words alone are clipped and fade */
+.live-in.footed {
+  max-height: none;
+}
+.live-words {
+  max-height: calc(var(--lines) * 21px);
+  overflow: hidden;
+}
+.live-words.above {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 14px);
+  mask-image: linear-gradient(180deg, transparent 0, #000 14px);
+}
+.live-words.more {
+  -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(180deg, #000 calc(100% - 22px), transparent);
+}
+.live-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px -4px 0 0;
+}
+.live-foot .what {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: auto;
+  color: var(--brand-ink);
+  font: 500 12px/24px var(--font);
+}
+.lbtn {
+  flex: none;
+  height: 24px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--fg);
+  font: 500 12px/24px var(--font);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+.lbtn:hover {
+  background: rgba(255, 255, 255, 0.24);
+}
+.lbtn.main {
+  background: color-mix(in srgb, var(--brand) 90%, transparent);
+  color: var(--on-brand);
+}
+.lbtn.main:hover {
+  background: var(--brand);
+}
+/* a button's key, quieter than its name */
+.lbtn .k,
+.toastrow .quiet .k {
+  margin-left: 6px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.75);
+}
+.toastrow .quiet.fill .k {
+  color: rgba(255, 255, 255, 0.85);
+}
+.lbtn.main .k {
+  color: color-mix(in srgb, var(--on-brand) 85%, transparent);
+}
+/* beside the last line where there is room, else on a row of its own */
+.live-in.offer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 14px;
+}
+.live-in.offer .live-words {
+  margin-right: auto;
+}
+.live-in.offer .lbtn {
+  margin: -2px -4px -2px 0;
 }
 .live .partial {
   color: var(--fg2);

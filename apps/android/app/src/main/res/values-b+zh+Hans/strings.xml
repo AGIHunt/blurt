@@ -26,6 +26,19 @@
     <string name="talk_off">未开启</string>
     <string name="mic_unavailable">手机麦克风不可用</string>
     <string name="mic_taken">已停止收音：麦克风被其他 App 占用。</string>
+    <string name="edit_say">说出要改的地方</string>
+    <string name="edit_working">正在修改</string>
+    <string name="edit_preview">改写 · 未应用</string>
+    <string name="edit_apply">应用</string>
+    <string name="edit_discard">放弃</string>
+    <string name="edit_undo">撤销</string>
+    <string name="edit_undone">已撤销</string>
+    <string name="edit_copied">无法在此处修改。修改后的文字已拷贝到电脑。</string>
+    <string name="edit_no_change">未作改动</string>
+    <string name="edit_failed">无法修改，请重试。</string>
+    <plurals name="edit_changes">
+        <item quantity="other">%1$d 处改动</item>
+    </plurals>
     <string name="paste_from_phone">粘贴本机剪贴板</string>
     <string name="unsent_q">要发送未连接时输入的文字吗？</string>
     <string name="send">发送</string>

@@ -481,6 +481,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tempfile",
  "tokio",
+ "unicode-segmentation",
  "wayland-client",
  "webview2-com",
  "whatlang",

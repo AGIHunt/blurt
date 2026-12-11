@@ -765,8 +765,7 @@ final class NotePanel: NSPanel {
     /// ⌘-digits are the bubble's (the type) before the main menu's ⌘1–⌘4 (Go to Inbox…, the main window's).
     /// ⌘Z is the bubble's before the Edit menu's Undo (NoteKeys.takesCommandZBeforeTheMenu). Key equivalents
     /// are routed before sendEvent, so a ⌘Z left to the menu undoes typing in the field editor and never reaches
-    /// the stroke undo below. That typing undo runs on this thread; layout during it used to record more undo,
-    /// so it never returned — and the frozen picture, which takes every click, stayed up.
+    /// the stroke undo below. (Why a typing undo once never returned: controlTextDidChange.)
     override func performKeyEquivalent(with e: NSEvent) -> Bool {
         if e.type == .keyDown, NoteBubble.claimsBeforeTheMenu(e), onKey?(e) == true { return true }
         return super.performKeyEquivalent(with: e)
@@ -1466,7 +1465,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         // the panel is reused for every note, and its undo stack is the field editor's. A ⌘Z the bubble
         // doesn't take (text, not a stroke) is the Edit menu's Undo of whatever is still on that stack.
         // Drop the previous note's typing: one leftover undo, replayed under the frozen picture, never returned.
-        p.undoManager?.removeAllActions()
+        (field.currentEditor() as? NSTextView)?.undoManager?.removeAllActions()     // (not the window's: another one)
         ticker?.invalidate()
         ticker = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in self?.tick() }
         fadePenHint(for: shot, after: NoteBubble.penHintSeconds)
@@ -1739,12 +1738,18 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     }
 
     private func plainPlaceholder(_ s: String) {
+        // only a change is set: setting one in an empty field starts its editing again, and ⇧⌘Z has nothing to bring back
+        guard plainShown != s else { return }
+        plainShown = s
         field.placeholderAttributedString = nil
         field.placeholderString = s
     }
+    /// the plain prompt the field has (nil: the live words, or none yet)
+    private var plainShown: String?
 
     /// The live words in the field's place (secondary, the part still being said quieter), or the prompt.
     private func livePlaceholder(_ prompt: String) {
+        plainShown = nil
         let f = field.font ?? .systemFont(ofSize: 14)
         guard !(heard.committed + heard.pending).isEmpty else {
             field.placeholderAttributedString = NSAttributedString(string: prompt, attributes: [.font: f, .foregroundColor: NSColor.placeholderTextColor])
@@ -1981,17 +1986,28 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         return true
     }
 
-    /// layout() sets the field's frame from inside the field editor's own text-change. Doing that while an
-    /// undo is open records another undo into the group being undone, so one ⌘Z never returns.
-    private var applyingTextChange = false
+    /// the bubble follows an undone change once the undo is over (one turn of the run loop)
+    private var afterUndo = false
 
+    /// Nothing is set on the field while its own ⌘Z / ⇧⌘Z runs: a placeholder set in a field the undo just emptied starts its
+    /// editing again, which drops the undo steps and forgets that one is running. AppKit then puts each step's opposite back on
+    /// the pile it is taking from, and that ⌘Z never ends (2026-11-15, 2026-12-10: docs/design/snap-and-live.md).
     func controlTextDidChange(_ n: Notification) {
-        if applyingTextChange { return }
-        applyingTextChange = true
-        defer { applyingTextChange = false }
-        let undo = field.window?.undoManager
-        undo?.disableUndoRegistration()
-        defer { undo?.enableUndoRegistration() }
+        if let um = (field.currentEditor() as? NSTextView)?.undoManager, um.isUndoing || um.isRedoing {
+            guard !afterUndo else { return }
+            afterUndo = true
+            let g = generation
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self else { return }
+                self.afterUndo = false
+                if self.isOpen, self.generation == g { self.textChanged() }
+            }
+            return
+        }
+        textChanged()
+    }
+
+    private func textChanged() {
         let marked = (field.currentEditor() as? NSTextView).flatMap { $0.hasMarkedText() ? $0.markedRange() : nil }
         let committed = NoteTyping.committed(field.stringValue, marked: marked)
         var now = NoteTyping.typed(field.stringValue, marked: marked)
@@ -2292,7 +2308,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     /// Typing into the field, as the field editor would.
     func testType(_ text: String) {
         guard isOpen else { return }
-        if let ed = field.currentEditor() { ed.insertText(text) } else { field.stringValue += text }
+        if let ed = field.currentEditor() as? NSTextView { ed.insertText(text, replacementRange: ed.selectedRange()) } else { field.stringValue += text }
         controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
     }
 
@@ -2427,15 +2443,23 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         emit(["event": "note_undo_button", "shown": true, "strokes": ink.strokes.count])
     }
 
-    /// ⌘Z through the panel, as the key press arrives.
-    func testUndo() {
+    /// ⌘Z as the key press arrives; `redo`: ⇧⌘Z of the typing.
+    func testUndo(redo: Bool = false) {
         guard let p = panel, isOpen,
               let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: ProcessInfo.processInfo.systemUptime,
                                        windowNumber: p.windowNumber, context: nil, characters: "z", charactersIgnoringModifiers: "z",
                                        isARepeat: false, keyCode: UInt16(kVK_ANSI_Z)) else { return }
-        // a real ⌘Z is a key equivalent first — the Edit menu's Undo — before sendEvent
-        if p.performKeyEquivalent(with: e) { return }
-        p.sendEvent(e)
+        // a real ⌘Z is a key equivalent first: the bubble's (a stroke), else the Edit menu's Undo, which goes to the key
+        // window's text — here to the field's editor directly, as a test may keep the keyboard from the bubble
+        if !redo, NoteBubble.claimsBeforeTheMenu(e), key(e) { return }
+        let um = (field.currentEditor() as? NSTextView)?.undoManager
+        let could = (redo ? um?.canRedo : um?.canUndo) ?? false
+        let t0 = CACurrentMediaTime()
+        // AppKit tells the field about an undone change through the key window's text, or the text's layout manager: a test's
+        // bubble isn't key, so the layout manager it is (without it the undo would go by unheard, unlike a person's)
+        _ = (field.currentEditor() as? NSTextView)?.layoutManager
+        if could { redo ? um?.redo() : um?.undo() }
+        emit(["event": redo ? "note_redone" : "note_undone", "could": could, "text": field.stringValue, "ms": Int((CACurrentMediaTime() - t0) * 1000)])
     }
 
     /// The chip: `open` | `close` | `type TEXT` (into its filter) | `down` | `up` | `return` | `pick ID|inbox`.

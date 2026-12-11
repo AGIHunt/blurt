@@ -207,6 +207,7 @@ final class TrackpadView: UIView, UIPointerInteractionDelegate {
         guard !t.isEmpty else { return }
         Sticky.shared.engage()      // a modifier under another finger is held for this: ⌘-click, ⌥-drag
         onTouch?()
+        if isStage, showing { Link.shared.glanced() }
         light(t.first, on: true)
         // zoomed in, with the glass as the screen, the picture is a photo under one finger; a touch anywhere stops it coasting
         engine.panView = isStage && showing && engine.touchMode && !ScreenStream.shared.port.isWhole

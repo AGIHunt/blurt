@@ -52,6 +52,9 @@ final class DictationTake {
     let structure: Bool
     /// translated at the end (DictationTranslating.swift); nil: typed as said
     var translate: DictationStream.TranslateJob?
+    /// its words say what to change (DictationEdit.swift): never typed, never in the history
+    var edit = false
+    var editFromPhone = false
     var stage: Dictation.Phase = .transcribing
     /// a double tap came for it: Return once it is pasted (the island's ears say "sending" meanwhile: Dictation.sendQueued)
     var sendAfterPaste = false { didSet { if sendAfterPaste != oldValue { island.dictationChanged() } } }
@@ -204,6 +207,7 @@ extension Dictation {
             }
             LiveTranscript.shared.end(session: take.liveSession)
             leave(take)
+            if take.edit { editEnded(.nothing, phone: take.editFromPhone) }
             toastNothing(levels: take.levels, mic: .some(take.mic))       // the mic it listened with, and Change Mic…
             emit(["event": "dictation_text", "id": take.id, "ok": false, "asr_ms": r.timing["asr_ms"] ?? 0])
             return
@@ -261,6 +265,7 @@ extension Dictation {
             }
             t.cancelled = true
             t.sendAfterPaste = false
+            if t.edit { editEnded(.nothing, phone: t.editFromPhone) }
             t.stream.cancel()
             LiveTranscript.shared.end(session: t.liveSession)
             takes[id] = nil
@@ -321,6 +326,13 @@ extension Dictation {
             emit(["event": "dictation_send", "result": "skipped", "why": "asr_failed", "after": "paste"])
         }
         LiveTranscript.shared.end(session: take.liveSession)
+        if take.edit {          // an instruction isn't kept: said again in less time than a Retry is found
+            try? FileManager.default.removeItem(at: take.wav)
+            leave(take)
+            island.toast(Loc.t("dictation.edit.failed", table: "Dictation"), key: Dictation.toastKey, icon: .warning)
+            emit(["event": "dictation_edit_failed", "id": take.id, "why": "asr_\(f.code)"])
+            return editEnded(.failed, phone: take.editFromPhone, notice: "failed")
+        }
         appendAwaitingRetry(id: take.id, started: take.started, front: take.front, bundle: take.bundle, duration: take.duration,
                             reason: "asr_failed:\(f.code)", wav: take.wav)
         take.failure = f.code
@@ -489,6 +501,7 @@ extension Dictation {
 
     private func deliver(_ take: DictationTake, _ r: DictationStream.Result) {
         let id = take.id
+        if take.edit { return runEdit(take, instruction: r.text) }
         // the words this dictation wrote: by polish, or (when the speech model was told the words) by the model itself
         var terms = r.terms
         if r.biased { for t in DictationVocabulary.shared.active().map(\.term) where r.text.contains(t) && !terms.contains(t) { terms.append(t) } }
@@ -600,6 +613,15 @@ extension Dictation {
             DictationHistoryWindow.shared.reloadIfOpen()
             // one line about how it went (DictationDeliveredLine: never two that replace each other in one frame)
             // a double tap soon after a take that was only copied holds its Return (DictationCopiedGuard)
+            // what a voice edit takes "the sentence I just said" to be
+            let before = self.lastTyped.flatMap { !$0.touched && $0.frontKey == self.currentFrontKey ? $0.earlier + $0.text : nil } ?? ""
+            self.lastTyped = result == .pasted ? DictationTyped(text: text, bundle: bundle, frontKey: self.currentFrontKey, touched: sent,
+                                                                earlier: before) : nil
+            self.lastEdit = nil
+            if result == .pasted, !sent {             // sent already: nothing is left there to change
+                RemoteServer.shared.typed(text)       // the phone shows it, with 修改 beside it
+                if !fromHistory { self.offerEdit(session: take.liveSession) }
+            }
             self.copiedAt = result == .copied ? CACurrentMediaTime() : nil
             self.keyAfterCopy = false
             let line = DictationDeliveredLine.line(result: result.rawValue, sendAsked: sendAsked && !sent,

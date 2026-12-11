@@ -18,6 +18,9 @@ public enum RemoteMouseButton: Int, Codable, Sendable { case left = 0, right = 1
 public enum RemoteBlurtCommand: String, Codable, CaseIterable, Sendable {
     case snap, record, voiceNote, copyText, translate, cards
     case dictationCancel, dictationStructured, dictationTranslate, dictationSend
+    /// the answer to `ToPhone.edited` (docs/design/voice-edit.md): write the rewrite it showed, drop it, or put the old text back. Only to a
+    /// host whose session lists `edit`
+    case editApply, editDiscard, editUndo
 }
 
 public enum ToMac: Codable, Sendable {
@@ -31,6 +34,9 @@ public enum ToMac: Codable, Sendable {
     /// the left button down for a drag: a click count of its own, so it isn't taken for a double click that selects words
     case dragBegin
     case dictationKey(down: Bool)
+    /// the phone's 修改 key: what is said next changes the text in the field (docs/design/voice-edit.md). A tap starts and a tap ends it, or it
+    /// is held, as the computer's own edit key. Only to a host whose session lists `edit`
+    case editKey(down: Bool)
     case blurt(RemoteBlurtCommand)
     /// a three- or four-finger swipe and the like, as named system moves
     case system(RemoteSystemMove)
@@ -120,6 +126,8 @@ public enum RemoteFeature {
     public static let publicRelay = "publicRelay"
     /// in `hello.features`: this phone or viewer can send its voice as Opus (frame kind 9). In `session.features`: this host can hear it
     public static let opus = "opus"
+    /// in `session.features`: the host can change text by voice (`editKey`, `edited`): docs/design/voice-edit.md
+    public static let edit = "edit"
 }
 
 /// Text on the clipboard between a viewer and its host: plain text only, at most 64 KiB of UTF-8, both ways.
@@ -160,6 +168,9 @@ public struct RemoteLegends: Codable, Hashable, Sendable {
     public static let names: [String] = "`1234567890-=QWERTYUIOP[]\\ASDFGHJKL;'ZXCVBNM,./".map { String($0) }
 }
 
+/// How a voice edit ended (docs/design/voice-edit.md). `nothing`: no change came of it; `failed`: a `notice` says why.
+public enum RemoteEditOutcome: String, Codable, CaseIterable, Sendable { case applied, preview, copied, undone, nothing, failed }
+
 public enum RemoteDictationPhase: String, Codable, Sendable { case idle, listening, transcribing, polishing, unavailable }
 
 public struct RemoteSessionInfo: Codable, Hashable, Sendable {
@@ -198,6 +209,9 @@ public enum ToPhone: Codable, Sendable {
     case level(Float)
     /// what a take typed, once it landed
     case typed(String)
+    /// what a voice edit came to: `changes` places written (`applied`), or the whole new text waiting for editApply / editDiscard (`preview`,
+    /// `text`). Only answers `editKey` and the edit commands
+    case edited(outcome: RemoteEditOutcome, changes: Int, text: String? = nil)
     /// short message for the user, already localised on the Mac (a toast the island shows too)
     case notice(String)
     case pong(Double)

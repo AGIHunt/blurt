@@ -45,7 +45,7 @@ curl -fsSL https://blurt.work/install.sh | sh
 ```
 
 On macOS 26 dictation works right away with the Mac's own speech recognition. For better accuracy and offline use, download a speech model
-(2.5 GB) in Settings → Models. On macOS 13–15, download a model or add a cloud model key first. Local models
+(2.5 GB) in Settings → Models & API. On macOS 13–15, download a model or add a cloud model key first. Local models
 need Apple silicon; Macs with 8 GB use a smaller speech model and don't polish locally.
 
 ## What it does

@@ -1,7 +1,7 @@
 /* 设置 → 模型：用户用自己的 API Key 连接的云服务，以及文字类任务各用哪个模型（CloudServicesPane.swift、
    App/CloudStore.swift）。每行最多一句；只写 DeepSeek 的价格。 */
 
-"models.section.services" = "云端服务";
+"models.section.services" = "云端模型 API";
 "models.services.detail" = "使用你的 API Key 连接云端模型。";
 "models.services.add.title" = "添加云端模型";
 "models.services.add" = "添加云端模型…";
@@ -28,8 +28,8 @@
 "models.preset.anthropic" = "Anthropic";
 "models.preset.gemini" = "Google Gemini";
 "models.preset.openrouter" = "OpenRouter";
-"models.preset.custom_openai" = "其他（兼容 OpenAI）";
-"models.preset.custom_anthropic" = "其他（兼容 Anthropic）";
+"models.preset.custom_openai" = "自定义接口（兼容 OpenAI）";
+"models.preset.custom_anthropic" = "自定义接口（兼容 Anthropic）";
 "models.preset.recommended" = "%@（推荐）";
 
 "models.sheet.add_title" = "添加云端模型";
@@ -60,7 +60,9 @@
 "models.remove.confirm" = "移除";
 
 "models.check.ok" = "连接成功 · %@ 毫秒";
-"models.check.auth" = "Key 无效，请检查 Key 和地区。";
+"models.check.auth" = "Key 无效，请重新粘贴。";
+"models.check.balance" = "账户余额不足。";
+"models.check.auth_region" = "Key 无效，请检查 Key 和地区。";
 "models.check.network" = "无法连接服务，请检查网络和接口地址。";
 "models.check.rate" = "请求过多，请稍后再试。";
 "models.check.no_key" = "请输入 API Key。";
@@ -86,6 +88,7 @@
 "models.job.translate" = "翻译";
 "models.job.translate.detail" = "听写翻译（⌘）和截图翻译（⌥T）。";
 "models.job.vision" = "截图取字";
+"models.job.vision.off" = "未开启“精确识别”，只在本机处理。";
 "models.job.vision.detail" = "提高截图取字（⌥C）的准确度。";
 "models.job.goes.text" = "文字会发送到 %@。";
 "models.job.goes.images" = "截图发往 %@。";
@@ -143,7 +146,7 @@
 "models.service.unused" = "未使用";
 "models.service.use_dictation" = "用于听写";
 "models.speech.ask.title" = "将 %@ 用于听写？";
-"models.speech.ask.message" = "录音会发送给%@。之后可在“模型”中更改。";
+"models.speech.ask.message" = "录音会发送给%@。之后可在“模型与 API”中更改。";
 "models.speech.ask.use" = "改用";
 "models.speech.ask.later" = "暂不";
 "models.sheet.use_for" = "用于";
@@ -152,7 +155,7 @@
 "models.services.none.title" = "还没有云端服务";
 "models.services.none.detail" = "用你自己的 API Key 润色和翻译。";
 "models.services.more.title" = "其他服务";
-"models.services.more.detail" = "其他服务商，或任何兼容的 API。";
+"models.services.more.detail" = "可选择服务商，或填写自己的接口地址、Key 和模型 ID。";
 "models.services.menu" = "更多添加方式";
 "models.job.unset" = "未设置";
 "models.job.download" = "下载 %@";

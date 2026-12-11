@@ -135,12 +135,12 @@ export const SECTIONS: Record<string, Key> = {
 export const SHORTCUT_SECTIONS: { section: string; actions: string[] }[] = [
   { section: 'shortcuts.capture', actions: ['record', 'snap', 'text', 'translate', 'voice'] },
   { section: 'shortcuts.recording', actions: ['pause', 'pen', 'stop'] },
-  { section: 'shortcuts.dictation', actions: ['reformat'] },
+  { section: 'shortcuts.dictation', actions: ['edit', 'reformat'] },
   { section: 'shortcuts.open', actions: ['project', 'cards', 'menu'] },
 ];
 /** The action's name on the page (the Mac's capture.action.<name>): Windows' "menu" is the Mac's "main". */
 export const shortcutTitle = (a: string): Key => `capture.action.${a === 'menu' ? 'main' : a}`;
-export const DESCRIBED_SHORTCUTS = new Set(['cards', 'reformat', 'text', 'translate']);
+export const DESCRIBED_SHORTCUTS = new Set(['cards', 'edit', 'reformat', 'text', 'translate']);
 
 const row = (id: string, section: string | null, title: Key, o: { detail?: Key; more?: Key } = {}): Entry => ({ id, kind: 'row', section, title, ...o });
 const whole = (id: string, detail?: Key): Entry => ({ id, kind: 'section', section: id, title: SECTIONS[id] ?? id, detail });
@@ -202,7 +202,7 @@ export const ENTRIES: Entry[] = (() => {
     row('dictation.models', 'dictation.data', 'dictation.models.section', { detail: 'dictation.models.detail' }),
     // Text & Translation
     row('screentext.allow', 'screentext.copy', 'screentext.allow', { detail: 'screentext.allow.detail' }),
-    row('screentext.precise', 'screentext.copy', 'screentext.precise', { detail: 'screentext.precise.detail' }),
+    row('screentext.refine', 'screentext.copy', 'settings.general.screen_text', { detail: 'settings.general.screen_text.detail.off', more: 'settings.general.screen_text.hint' }),
     row('screentext.translate', 'screentext.translation', 'settings.screen_text.translate'),
     row('screentext.translate_model', 'screentext.translation', 'models.uses.translate'),
     // how long the history keeps what was read (record.screen_text.history_days) in a popup in sight; then what is

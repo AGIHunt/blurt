@@ -53,7 +53,7 @@ extension Dictation {
 
     /// ⌘ alone / the island's left half while listening: this take translated, or not.
     func toggleTranslate(via: String) {
-        guard phase == .listening else { return }
+        guard phase == .listening, !editTake else { return }
         let engine = translateEngine
         if !translating.on, engine == .none {
             // nothing on this Mac can translate: say what it takes, with the way there — and stay as said

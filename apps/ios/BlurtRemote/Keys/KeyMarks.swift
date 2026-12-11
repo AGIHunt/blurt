@@ -13,6 +13,7 @@ enum KeyMarks {
         case "tabClose": tabClose
         case "selectAll": selectAll
         case "win": win
+        case "edit": edit
         default: nil
         }
     }
@@ -85,6 +86,27 @@ enum KeyMarks {
         c.addPath(UIBezierPath(roundedRect: CGRect(x: 1.75, y: 1.75, width: 14.5, height: 14.5), cornerRadius: 3).cgPath)
         c.move(to: CGPoint(x: 9, y: 2)); c.addLine(to: CGPoint(x: 9, y: 16))
         c.move(to: CGPoint(x: 2, y: 9)); c.addLine(to: CGPoint(x: 16, y: 9))
+        c.strokePath()
+    }
+
+    /// Voice edit: lines of text and a pencil at them. A pencil alone is drawing, or renaming. Material's `edit_note` is the same picture.
+    private static let edit = draw(25, 20) { c in
+        c.setStrokeColor(UIColor.black.cgColor)
+        c.setLineCap(.round)
+        c.setLineJoin(.round)
+        c.setLineWidth(1.6)
+        for (y, x1) in [(3.5, 18.0), (8.5, 13.5), (13.5, 8.5)] as [(CGFloat, CGFloat)] {
+            c.move(to: CGPoint(x: 2, y: y)); c.addLine(to: CGPoint(x: x1, y: y))
+        }
+        c.strokePath()
+        // the pencil, lying along x from its point, then turned up to the right
+        c.setLineWidth(1.4)
+        c.translateBy(x: 11.4, y: 18.4)
+        c.rotate(by: -.pi / 4)
+        c.move(to: .zero)
+        for p in [(3.4, -2.1), (14, -2.1), (14, 2.1), (3.4, 2.1)] as [(CGFloat, CGFloat)] { c.addLine(to: CGPoint(x: p.0, y: p.1)) }
+        c.closePath()
+        c.move(to: CGPoint(x: 11, y: -2.1)); c.addLine(to: CGPoint(x: 11, y: 2.1))
         c.strokePath()
     }
 

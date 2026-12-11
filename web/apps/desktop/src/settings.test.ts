@@ -54,6 +54,11 @@ describe('settings search', () => {
     expect(panes('翻译', 'zh-Hans')).toEqual(expect.arrayContaining(['dictation', 'screentext']));
     expect(results('voice', 'en').flatMap((g) => g.hits.map((h) => h.entry.id))).toContain('cards.voice_end_on_pause');
   });
+  // a user with a key to change types one of these (the Mac's testTheServicesListLeadsForAKey)
+  it('the services list leads for a key', () => {
+    const words = { 'zh-Hans': ['API', 'API Key', '密钥', 'DeepSeek', 'key', '大模型 API', '网址'], en: ['API', 'api key', 'DeepSeek', 'base url'] } as const;
+    for (const l of ['zh-Hans', 'en'] as const) for (const w of words[l]) expect(results(w, l)[0]?.hits[0]?.entry.id, `${l}: ${w}`).toBe('speech.services');
+  });
   it('Restore Defaults only by its own words', () => {
     expect(results('restore', 'en').flatMap((g) => g.hits.map((h) => h.entry.id))).toContain('shortcuts.restore');
     expect(results('snap', 'en').flatMap((g) => g.hits.map((h) => h.entry.id))).not.toContain('shortcuts.restore');

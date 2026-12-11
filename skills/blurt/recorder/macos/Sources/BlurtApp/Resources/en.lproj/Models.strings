@@ -1,7 +1,7 @@
 /* Settings → Models: the cloud services the user connects with their own API key, and the text jobs' rows
    (CloudServicesPane.swift, App/CloudStore.swift). One short line per row; DeepSeek's is the only price shown. */
 
-"models.section.services" = "Cloud services";
+"models.section.services" = "Cloud model APIs";
 "models.services.detail" = "Connect cloud models with your API key.";
 "models.services.add.title" = "Add a cloud model";
 "models.services.add" = "Add Cloud Model…";
@@ -28,8 +28,8 @@
 "models.preset.anthropic" = "Anthropic";
 "models.preset.gemini" = "Google Gemini";
 "models.preset.openrouter" = "OpenRouter";
-"models.preset.custom_openai" = "Other (OpenAI-compatible)";
-"models.preset.custom_anthropic" = "Other (Anthropic-compatible)";
+"models.preset.custom_openai" = "Custom API (OpenAI-compatible)";
+"models.preset.custom_anthropic" = "Custom API (Anthropic-compatible)";
 "models.preset.recommended" = "%@ (Recommended)";
 
 "models.sheet.add_title" = "Add a Cloud Model";
@@ -60,7 +60,9 @@
 "models.remove.confirm" = "Remove";
 
 "models.check.ok" = "Connected · %@ ms";
-"models.check.auth" = "Invalid key. Check the key and region.";
+"models.check.auth" = "Invalid key. Paste it again.";
+"models.check.balance" = "The account has no balance left.";
+"models.check.auth_region" = "Invalid key. Check the key and region.";
 "models.check.network" = "Can’t connect. Check your network and the base URL.";
 "models.check.rate" = "Too many requests. Try again later.";
 "models.check.no_key" = "Enter an API key.";
@@ -86,6 +88,7 @@
 "models.job.translate" = "Translate";
 "models.job.translate.detail" = "Dictation translation (⌘) and screen translation (⌥T).";
 "models.job.vision" = "Copy Text from Screen";
+"models.job.vision.off" = "Read on this Mac. “More accurate recognition” is off.";
 "models.job.vision.detail" = "Makes Copy Text from Screen (⌥C) more accurate.";
 "models.job.goes.text" = "Text is sent to %@.";
 "models.job.goes.images" = "Screenshots go to %@.";
@@ -143,7 +146,7 @@
 "models.service.unused" = "Not in use";
 "models.service.use_dictation" = "Use for Dictation";
 "models.speech.ask.title" = "Use %@ for dictation?";
-"models.speech.ask.message" = "Recordings are sent to %@. You can change this in Models.";
+"models.speech.ask.message" = "Recordings are sent to %@. You can change this in Models & API.";
 "models.speech.ask.use" = "Use It";
 "models.speech.ask.later" = "Not Now";
 "models.sheet.use_for" = "Use for";
@@ -152,7 +155,7 @@
 "models.services.none.title" = "No cloud services yet";
 "models.services.none.detail" = "Polish and translate with your own API key.";
 "models.services.more.title" = "Another service";
-"models.services.more.detail" = "Another provider, or any compatible API.";
+"models.services.more.detail" = "Choose a provider, or enter your own base URL, key and model ID.";
 "models.services.menu" = "More Ways to Add";
 "models.job.unset" = "Not Set";
 "models.job.download" = "Download %@";

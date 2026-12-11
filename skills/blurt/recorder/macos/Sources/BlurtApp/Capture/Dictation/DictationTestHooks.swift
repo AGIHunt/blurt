@@ -137,6 +137,19 @@ extension App {
                   "last_other_app": d.lastKeyFromOtherApp.map { $0.timeIntervalSince1970 } ?? NSNull(),
                   "history": DictationHistory.shared.load().count, "last": d.lastResult ?? NSNull()])
         case "testpad": DictationTestPad.command(rest)
+        case "select-in":           // select-in PID LABEL N WORD: the Nth WORD of another app's text box selected, as a voice edit does (a test's own browser)
+            let a = rest.split(separator: " ", maxSplits: 3).map(String.init)
+            guard a.count == 4, let pid = pid_t(a[0]), let n = Int(a[2]), let f = DictationField.labelled(a[1], pid: pid), let now = f.read() else {
+                return emit(["event": "dictation_test_select", "result": "no_field"])
+            }
+            let ns = now.text as NSString
+            var at = NSRange(location: 0, length: 0), from = 0
+            for _ in 0..<n { at = ns.range(of: a[3], options: .literal, range: NSRange(location: from, length: ns.length - from)); from = NSMaxRange(at) }
+            let t0 = CACurrentMediaTime()
+            f.select(at) { r in
+                emit(["event": "dictation_test_select", "result": "\(r)", "location": at.location, "cursor": now.selection.location, "chars": ns.length,
+                      "ms": Int((CACurrentMediaTime() - t0) * 1000)])
+            }
         case "translate":           // translate toggle [island] | target auto|en|zh | cloud on|off | app BUNDLE | learned BUNDLE | auto | reset | status
             let a = rest.split(separator: " ").map(String.init)
             switch a.first ?? "" {
@@ -155,6 +168,18 @@ extension App {
             }
             emit(["event": "dictation_translate_status", "on": d.translating.on, "source": d.translating.source,
                   "toggles": d.translating.toggles, "engine": d.translateEngine.rawValue, "config": Dictation.translateConfig.json ?? [:]])
+        case "edit":                // edit down|up|phone-down|phone-up|apply|discard|undo|touch: ⌥E and the island's buttons
+            switch rest {
+            case "down", "up": d.editKey(down: rest == "down", phone: false)
+            case "phone-down", "phone-up": d.editKey(down: rest == "phone-down", phone: true)
+            case "apply": d.applyEdit(via: "test")
+            case "discard": d.discardEdit(via: "test")
+            case "undo": d.undoEdit(via: "test")
+            case "touch": d.touched()
+            case let t where t.hasPrefix("press "): emit(["event": "live_press", "ok": LiveTranscript.shared.press(String(t.dropFirst(6)))])
+            case "click": if let t = island.currentToast { island.dismissToast(); t.action?() }     // the line's button, as a click does it
+            default: break
+            }
         case "style":
             // style status | toggle [island] | reformat | chip | undo | set CATEGORY|BUNDLE STYLE|- | suggest BUNDLE |
             // answer yes|no (the island's open question) | reset — dictation styles (DictationStyles.swift)
@@ -309,6 +334,12 @@ enum DictationTestPad {
                 tv.didChangeText()
             }
             return emit(["event": "dictation_testpad", "replaced": r.location != NSNotFound, "text": tv.string])
+        }
+        // select TEXT: the last TEXT in the pad is selected
+        if arg.hasPrefix("select "), let tv = textView {
+            let r = (tv.string as NSString).range(of: String(arg.dropFirst(7)), options: .backwards)
+            if r.location != NSNotFound { tv.setSelectedRange(r) }
+            return emit(["event": "dictation_testpad", "selected": r.location != NSNotFound])
         }
         // at X,Y: the pad's top-left corner there (global top-left points) — e.g. under the island, where the live
         // transcript has to make way for its caret

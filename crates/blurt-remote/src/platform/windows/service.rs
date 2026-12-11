@@ -3,6 +3,7 @@
 //!   install / uninstall   (elevated, from Blurt's Settings) copy this binary to %ProgramFiles%\Blurt Remote, register it as the
 //!                         LocalSystem service "BlurtRemote" (automatic start, restarted when it fails), allow software Ctrl+Alt+Del
 //!                         for services, start it; or stop it, remove it and the copy.
+//!   revision              which one this is, as its exit code (`outdated`).
 //!   run                   the service (session 0, no network): keeps the agent running in the console session, and again after
 //!                         each logon, logoff and user switch.
 //!   agent                 LocalSystem in the console session, no network: the Windows backend on whichever desktop has the input,
@@ -51,12 +52,30 @@ pub const PIPE: &str = r"\\.\pipe\blurt-remote-agent";
 pub const PIPE_OUT: &str = r"\\.\pipe\blurt-remote-agent-out";
 const STILL_ACTIVE: u32 = 259;
 
+/// Counted up when the service's part changes in a way its users see (2: a turned monitor upright, 2026-12). Blurt updates itself in the
+/// user's folder; this copy, in Program Files, only with an administrator's yes, so Blurt asks for it only when this number is behind.
+const REVISION: i32 = 2;
+/// `revision` answers with its exit code, above what an older one says to a role it doesn't know (2).
+const REVISION_CODE: i32 = 100;
+
+/// The installed service is older than this build's. Blocking (runs it once); false when none is installed or it can't say.
+pub fn outdated() -> bool {
+    use std::os::windows::process::CommandExt;
+    let p = installed_path();
+    if !p.is_file() {
+        return false;
+    }
+    let code = std::process::Command::new(&p).arg("revision").creation_flags(CREATE_NO_WINDOW.0).status().ok().and_then(|s| s.code());
+    code.is_some_and(|c| c < REVISION_CODE + REVISION)
+}
+
 /// `blurt-remote-service.exe <role>`: the process's exit code.
 pub fn main(args: &[String]) -> i32 {
     match args.first().map(String::as_str) {
         Some("install") => report(install()),
         Some("uninstall") => report(uninstall()),
         Some("run") => run_service(),
+        Some("revision") => REVISION_CODE + REVISION,
         Some("agent") => {
             agent();
             0

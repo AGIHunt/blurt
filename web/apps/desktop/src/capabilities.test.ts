@@ -8,7 +8,7 @@ import {
   type FeedEntry,
 } from './capabilities';
 
-const ACTIONS = ['record', 'menu', 'pause', 'snap', 'stop', 'pen', 'voice', 'project', 'cards', 'text', 'translate', 'reformat'];
+const ACTIONS = ['record', 'menu', 'pause', 'snap', 'stop', 'pen', 'voice', 'project', 'cards', 'text', 'translate', 'edit', 'reformat'];
 
 describe('capabilities', () => {
   it('every global shortcut but Open Blurt has exactly one owner', () => {
@@ -82,7 +82,7 @@ describe("Home's Recent", () => {
 describe('the Phone page', () => {
   const base: RemoteStatus = {
     listening: false, pairing: null, asking: null, devices: [], connected: null, relay: { address: null, fromPhone: false, reachable: null, goBetween: false, goBetweenProblem: null, fallback: false },
-    screenAllowed: true, stayAwake: true, battery: false, service: null, canControl: true, problem: null, firewall: 'ok',
+    screenAllowed: true, stayAwake: true, battery: false, service: null, serviceOld: false, canControl: true, problem: null, firewall: 'ok',
   };
   const phone = { id: 'p', name: 'Pixel', lastSeen: null };
   it('one headline', () => {
@@ -96,6 +96,10 @@ describe('the Phone page', () => {
     expect(phoneProblems({ ...base, devices: [phone], listening: true, firewall: 'blocked' })).toEqual(['firewall']);
     expect(phoneProblems({ ...base, devices: [phone], problem: 'port taken' })).toEqual(['listen']);
     expect(phoneProblems({ ...base, relay: { ...base.relay, address: 'wss://r', reachable: false } })).toEqual(['relay']);
+    // an older system service after Blurt updated itself: on its page, and a quiet line on Home (the phone still works)
+    expect(phoneProblems({ ...base, devices: [phone], service: true, serviceOld: true })).toEqual(['service']);
+    expect(phoneProblems({ ...base, service: false, serviceOld: true })).toEqual([]);
+    expect(phoneNeedsAttention({ ...base, devices: [phone], service: true, serviceOld: true })).toBe(false);
     expect(phoneNeedsAttention({ ...base, devices: [phone], canControl: false })).toBe(true);
     expect(phoneNeedsAttention({ ...base, devices: [phone], relay: { ...base.relay, address: 'wss://r', reachable: false } })).toBe(false);
   });
