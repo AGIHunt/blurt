@@ -896,7 +896,7 @@ Gemini CLI 或 Grok。装了 Blurt skill 的 Agent 也能在对话里整理，Wo
   | 拖到 | 得到 |
   | --- | --- |
   | 备忘录、文本编辑、邮件、信息、Pages、Keynote | 图片和备注，一次一起进去 |
-  | Agent：Codex（Codex 模式下）、Claude Code（Claude App 的 Code 标签页）、WorkBuddy、QoderWork、Qoder、豆包工作、Kimi Code、Cursor、Trae、Windsurf、Antigravity、Kiro，以及你在“设置 → Agent → 拖移卡片”里加的 App | 和终端一样的一行：图片路径，后面跟备注，每张卡片一行。Agent 按路径打开图片，每张图都和自己的备注挨在一起。“把卡片拖进 Agent”选“和其他 App 一样”就改成放图片 |
+  | Agent：Codex（Codex 模式下）、Claude Code（Claude App 的 Code 标签页）、WorkBuddy、QoderWork、Qoder、豆包工作、Kimi Code、Cursor、Trae、Windsurf、Antigravity、Kiro，以及你在“设置 → Agent → 拖动卡片”里加的 App | 和终端一样的一行：图片路径，后面跟备注，每张卡片一行。Agent 按路径打开图片，每张图都和自己的备注挨在一起。“把卡片拖进 Agent”选“和其他 App 一样”就改成放图片 |
   | Chrome、Safari 等浏览器（DeepSeek、ChatGPT、Claude…）、Claude（桌面版的对话）、飞书/Lark、Slack、Notion、其他 Electron App、其他 App | 图片作为附件放进去，然后 Blurt 把备注贴进同一个输入框（需要“辅助功能”权限） |
   | 微信、QQ | 图片放进输入框，然后 Blurt 把备注贴在图片后面（需要“辅助功能”权限） |
   | VS Code、Zed、Xcode、JetBrains 系 IDE 等代码编辑器 | 图片；备注放进剪贴板（“⌘V 可粘贴”）——Blurt 不会自己往代码编辑器里粘贴，光标可能正停在你的代码里 |

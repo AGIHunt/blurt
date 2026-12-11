@@ -185,7 +185,7 @@
 "install.after" = "还差一步：%@";
 "agents.manual.save" = "添加到列表";
 "agents.organize.none" = "需要 Claude Code、Codex 等命令行 Agent。";
-"agents.drop.header" = "拖移卡片";
+"agents.drop.header" = "拖动卡片";
 "agents.drop.line" = "拖入 %@ 的卡片包含图片路径和备注。";
 "agents.drop.edit" = "编辑…";
 "agents.copy" = "拷贝";

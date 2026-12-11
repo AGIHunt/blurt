@@ -123,7 +123,7 @@
  "st.agents.manual.name.hint": "显示在上方列表中。",
  "st.agents.manual.save": "添加到列表",
  "st.agents.organize.none": "需要 Claude Code、Codex 等命令行 Agent。",
- "st.agents.drop.header": "拖移卡片",
+ "st.agents.drop.header": "拖动卡片",
  "st.agents.drop.line": "拖入 {1} 的卡片包含图片路径和备注。",
  "st.agents.drop.none": "拖入任何 App 时仅添加图片。",
  "st.agents.drop.edit": "编辑…",
