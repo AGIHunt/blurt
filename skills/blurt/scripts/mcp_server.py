@@ -390,6 +390,31 @@ def bundle_items(uids: list[str] | None = None, project: str | None = None, stat
     return {k: out[k] for k in keep}
 
 
+# ------------------------------------------------------------------ dictation's dictionary
+@mcp.tool(description=(
+    "The user's dictation dictionary: names and terms Blurt is told about, so it recognises and spells them right. "
+    "query: only the words containing it."))
+def list_words(query: str | None = None) -> dict:
+    import dictation_vocab  # noqa: PLC0415
+    q = (query or "").casefold()
+    return {"words": [{"term": t["term"], "sounds_like": t["sounds_like"], "source": t["source"]}
+                      for t in dictation_vocab.load() if q in t["term"].casefold()]}
+
+
+@mcp.tool(description=(
+    "Add words to the user's dictation dictionary, when they ask for it — also to move one over from another "
+    "dictation app: read its words from that app (or a file it exports), then pass them all in one call. Each is a word "
+    "as it should be spelled (\"Kubernetes\", \"阿林\"), at most 60 characters, or {\"term\", \"sounds_like\": [what it is "
+    "wrongly heard as]}. Names, products and terms only, not everyday words or sentences. In use from the next "
+    "dictation. → added, existing (already there)."))
+def add_words(words: list[str | dict]) -> dict:
+    import dictation_vocab  # noqa: PLC0415
+    try:
+        return dictation_vocab.add_words(words)
+    except ValueError:
+        raise ValueError("the dictionary file can't be read (it isn't valid JSON); nothing was changed") from None
+
+
 # ------------------------------------------------------------------ model setup (agent-setup.md §5)
 SETUP_RULE = ("Blurt (the app) must be running; a change needs the user's consent, which Blurt asks for itself "
               "(code \"denied\": they said no). Answers are {\"ok\": true, …} or {\"ok\": false, \"code\", \"error\"}. "

@@ -1,4 +1,4 @@
-/* The main window's pages of their own — Home, Cards, Phone (HomePage.tsx, CardsPage.tsx, PhonePage.tsx): one column
+/* The main window's pages of their own — Home, Cards, Phone… (HomePage.tsx, CardsPage.tsx, PhonePage.tsx): one column
    as Settings' (its width, its title), boxes in the raised surface with hairlines between rows, the platform's own
    radius and type (tokens.css data-platform win / gnome). */
 
@@ -8,8 +8,9 @@
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
+/* 680 px of content, as an Options tab has (.st-col): a page's tabs end on one edge */
 .pg-col {
-  max-width: 760px;
+  max-width: 752px;
   padding: 22px 32px 40px 40px;
 }
 .pg-col.wide {
@@ -21,14 +22,26 @@
   margin: 0;
 }
 .pg-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 16px;
   margin-bottom: 4px;
 }
-.pg-head-text {
-  flex: 1;
-  min-width: 0;
+/* a feature's page: its name and its tabs on one line (PageHead.tsx), in the same place on every tab */
+.pg-head-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.pg-head-row .pg-title {
+  white-space: nowrap;
+}
+.pg-head-row .seg {
+  margin: -2px 0;
+}
+.app .pg-head-row .seg button {
+  min-width: 52px;
+  justify-content: center;
+}
+.app .pg-head-row .seg button:not(.on):hover {
+  color: var(--ink);
 }
 .pg-sub {
   color: var(--mute);
@@ -40,7 +53,7 @@
   gap: 8px;
   flex-wrap: wrap;
   justify-content: flex-end;
-  padding-top: 2px;
+  margin: -2px 0 -2px auto;
 }
 .pg-head-acts button {
   gap: 6px;
@@ -184,133 +197,161 @@
 }
 
 /* ---------------------------------------------------------------- Home */
-.hm-caps {
-  margin-top: 16px;
+/* one small card per capability that is on, in a row; the whole card is its button */
+.hm-col {
+  container-type: inline-size;
 }
-.hm-row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 12px 14px 12px 14px;
-  min-height: 62px;
-  box-sizing: border-box;
-}
-.hm-row.link {
-  cursor: pointer;
-}
-.hm-row.link:hover {
-  background: var(--hover);
-}
-.hm-ic {
-  width: 32px;
-  height: 32px;
-  flex: none;
+.hm-cards {
   display: grid;
-  place-items: center;
-  border-radius: var(--r-sm);
-  background: var(--brand-tint);
-  color: var(--brand-ink);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 18px;
 }
-.hm-text {
-  flex: 1;
-  min-width: 0;
+.hm-cards[data-n='5'] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.hm-cards:is([data-n='1'], [data-n='2'], [data-n='3']) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@container (max-width: 800px) {
+  /* five don't fit in one row: three, then two across the same width */
+  .hm-cards[data-n='5'] {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .hm-cards[data-n='5'] > .hm-card {
+    grid-column: span 2;
+  }
+  .hm-cards[data-n='5'] > .hm-card:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+}
+.hm-card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  min-height: 104px;
+  box-sizing: border-box;
+  padding: 13px 14px 14px;
+  background: var(--raise);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
 }
-.hm-name {
+.hm-card:hover {
+  border-color: var(--line-2);
+  background: color-mix(in srgb, var(--ink) 2.5%, var(--raise));
+}
+.hm-card:has(.hm-card-go:focus-visible) {
+  box-shadow: 0 0 0 2px var(--focus);
+}
+.hm-card-ic {
+  display: flex;
+  color: var(--brand-ink);
+  margin-bottom: 2px;
+}
+.app button.hm-card-go {
+  display: block;
+  max-width: 100%;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
   font-weight: 600;
+  text-align: start;
+  white-space: normal;
 }
-.hm-what {
+.app button.hm-card-go:focus-visible {
+  outline: none; /* the ring is the card's */
+}
+.hm-card-go::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r);
+}
+.hm-card-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.app .hm-card kbd {
+  font: 500 11.5px var(--font);
+  color: var(--ink-2);
+  background: var(--chip);
+  border: none;
+  border-radius: 4px;
+  padding: 0 6px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+/* a key says what it does under the pointer, over the card's own button */
+.hm-card-keys kbd {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+}
+.hm-card-line {
   font-size: 12.5px;
+  line-height: 1.45;
   color: var(--mute);
   text-wrap: pretty;
 }
-.hm-state {
-  color: var(--ink-2);
-}
-.hm-keys {
-  display: flex;
-  gap: 8px;
-  flex: none;
-}
-.hm-switch {
-  flex: none;
-  display: flex;
-}
-/* off: the glyph, the name and the keys step back; the line stays readable */
-.hm-row.off .hm-ic {
-  background: var(--chip);
-  color: var(--faint);
-}
-.hm-row.off .hm-name {
-  color: var(--mute);
-}
-.hm-row.off .hm-keys {
-  opacity: 0.4;
-}
 .hm-fix {
+  position: relative;
+  z-index: 1;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   flex-wrap: wrap;
-  gap: 6px 8px;
-  margin-top: 4px;
+  gap: 6px;
+  max-width: 100%;
   font-size: 12.5px;
+  line-height: 1.4;
   color: var(--ink-2);
 }
 .hm-fix > svg,
 .hm-fix > .ico {
   color: var(--attn);
   flex: none;
+  margin-top: 2px;
+}
+.hm-fix-text {
+  flex: 1 0 0;
+  min-width: 60%;
 }
 .hm-fix.quiet {
   color: var(--mute);
 }
-.hm-fix .mprog {
-  flex: 1;
+.hm-card .mprog {
+  position: relative;
+  z-index: 1;
+  width: 100%;
 }
-
-/* what waits for you, under the box */
-.pg-waits {
+/* what is off, in one quiet line, with the way to its switch */
+.hm-off {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 12px;
-  padding: 0 4px;
-}
-.pg-wait {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--ink-2);
-}
-.pg-wait > svg,
-.pg-wait > .ico {
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 10px 0 0;
+  font-size: 12.5px;
   color: var(--mute);
-}
-.pg-pill {
-  min-width: 18px;
-  height: 17px;
-  padding: 0 6px;
-  border-radius: 9px;
-  display: inline-grid;
-  place-items: center;
-  font: 600 11px var(--font);
-  font-variant-numeric: tabular-nums;
-  background: var(--brand);
-  color: var(--on-brand);
 }
 
 /* Recent */
+.hm-recent {
+  margin-top: 26px;
+}
 .hm-day + .hm-day {
-  margin-top: 14px;
+  margin-top: 18px;
 }
 .hm-day-title {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  color: var(--mute);
-  margin: 0 0 6px 2px;
+  color: var(--ink-2);
+  margin: 0 0 8px;
 }
 .app button.hm-entry {
   display: flex;
@@ -427,6 +468,11 @@
 .app .pg-search input {
   width: 100%;
   padding-left: 30px;
+}
+/* the line over a page's list: on the page's own edges (DictationView's `.dict-bar` is inset in its column) */
+.dict-bar.sx-bar {
+  margin-top: 10px;
+  padding: 0;
 }
 .cd-sections {
   outline: none;
@@ -633,7 +679,7 @@
 
 /* ---------------------------------------------------------------- Text & Translation (ScreenTextPage.tsx) */
 .sx-head-sub {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 14px;
@@ -688,7 +734,7 @@
   margin-top: 2px;
 }
 .sx-row-orig-k {
-  color: var(--faint);
+  color: var(--mute);
 }
 .sx-row-end {
   flex: none;

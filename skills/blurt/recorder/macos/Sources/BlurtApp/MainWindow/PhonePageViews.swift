@@ -5,8 +5,8 @@
 // phone and computer, then Add Device…, whose code takes its place while open, and under it where the phone app comes
 // from); the computers this Mac controls (ViewerStore's, the Computers window's rows, then Add Computer…); and at the
 // foot, closed until asked for, what to try while a phone should be connecting and isn't. What shows is PhoneChecks'
-// decision (BlurtCore); the options (keys on screen, the screen, the relay) stay in Settings → 远程控制, one button
-// away. No device is listed anywhere else in Settings.
+// decision (BlurtCore); the options (keys on screen, the screen, the relay) are the page's other tab
+// (Settings/RemotePane.swift). No device is listed anywhere else.
 //
 // The grid: the page's title, the headings and the rows' marks on the column's left edge; a row's text 28 pt in (an
 // 18 pt mark slot and 10), Settings' row metrics; every row's one button at the trailing edge, and a list's Add… under
@@ -28,16 +28,7 @@ struct PhonePageView: View {
     var body: some View {
         let f = m.facts
         let problems = PhoneChecks.problems(f), tips = PhoneChecks.tips(f)
-        FullPageFrame(title: T("feature.phone")) {
-            // the page's own button, on the title's line at the column's trailing edge (FullPageFrame has the title
-            // and 20 pt under it; the options are Settings')
-            Color.clear.frame(maxWidth: .infinity).frame(height: 0)
-                .overlay(alignment: .bottomTrailing) {
-                    Button(T("phone.settings")) { AppEnvironment.settings?.show(pane: "remote") }
-                        .buttonStyle(SettingsOutlinedButtonStyle(compact: true))
-                        .help(T("phone.settings.tip"))
-                        .offset(y: -20)
-                }
+        FeaturePage(pane: .remote, tab: .remote) {
             // a new device waiting for a yes comes first, whatever else is on the page
             if let who = m.status.asking {
                 PhoneAsk(who: who, check: m.status.askingCheck ?? "") { m.answer($0) }.padding(.bottom, 4)
@@ -48,6 +39,7 @@ struct PhonePageView: View {
                 controllers
                 app
             }
+            .settingAnchor("remote.devices", wash: .section)
             PhoneSection(T("phone.section.computers")) { computers }
             if !log.isEmpty { PhoneSection(T("phone.log")) { connections } }
             // what to try, closed at the page's foot (Settings' Advanced): one line until it's wanted
@@ -57,6 +49,8 @@ struct PhonePageView: View {
                 }
             }
         }
+        // a pairing code goes with the devices: nobody is at it on the Settings tab
+        .onReceive(FeatureTab.remote.$tab) { t in if t == .options, m.adding { m.setAdding(false) } }
         .phoneRemoveAlert($removing)
         .onReceive(NotificationCenter.default.publisher(for: RemoteConnectionLog.changed)) { _ in log = RemoteConnectionLog.all() }
         .sheet(isPresented: $addingComputer) {
@@ -253,7 +247,7 @@ enum PhoneLinks {
     static let ios = URL(string: "https://blurt.work/ios")!
     static let android = URL(string: "https://blurt.work/android")!
 
-    /// Settings → Phone, at the relay's address.
+    /// The page's options, at the relay's address.
     static func relaySettings() { AppEnvironment.settings?.show(pane: "remote/remote.relay.address") }
 }
 
@@ -341,7 +335,7 @@ enum PhoneText {
     }
 }
 
-// MARK: - pieces Settings → Phone shows too
+// MARK: - pieces Remote Control → Settings shows too
 
 /// The pairing code: the QR on its white plate with when it renews under it, what to do beside it, what went wrong opening the
 /// port, Copy Link for a phone or computer that isn’t beside this one, and a quiet ✕ in the corner (Esc). The card is as wide as what it holds.
@@ -568,7 +562,7 @@ struct QRImage: View {
 /// rows show only while open (Settings' Advanced).
 struct PhoneSection<Content: View, Accessory: View>: View {
     var title: String
-    /// the page's first section, straight under the title: no gap of its own
+    /// the page's first section, level with the first heading of its Settings tab
     var first = false
     var disclosure: Binding<Bool>?
     var content: Content
@@ -622,7 +616,7 @@ struct PhoneSection<Content: View, Accessory: View>: View {
                     .clipped()
             }
         }
-        .padding(.top, first ? 0 : SettingsMetrics.groupGap)
+        .padding(.top, first ? 7 : SettingsMetrics.groupGap)
     }
 }
 

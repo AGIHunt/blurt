@@ -70,7 +70,7 @@
 "settings.privacy.deleted_by_default_once" = "视频中已包含声音。";
 "settings.privacy.freed" = "已释放 ";
 "settings.privacy.index_can_be_deleted" = "索引随时可以重建。";
-"settings.privacy.items_appear_spotlight" = "在 Spotlight 中显示事项";
+"settings.privacy.items_appear_spotlight" = "在“聚焦搜索”中显示事项";
 "settings.privacy.keep_raw_live_caption" = "转写后保留麦克风音频";
 "settings.privacy.local_speech_recognition_only" = "语音识别";
 "settings.privacy.macos_applies_screen_recording" = "重新打开 Blurt 后生效。";
@@ -144,7 +144,7 @@
 "onboarding.background_download.why_later" = "完成后识别更准确，并使用你的词库。";
 "onboarding.models.failed_toast" = "模型下载已中断";
 "onboarding.models.failed_open" = "重试…";
-"onboarding.models.later" = "之后可在“设置 > 模型”中更改。";
+"onboarding.models.later" = "之后可在“设置 > 模型与 API”中更改。";
 "onboarding.uv.needed" = "用于运行语音模型。";
 "onboarding.uv.failed" = "无法安装语音工具，请检查网络后重试。";
 "onboarding.try" = "试用";
@@ -210,15 +210,16 @@
 /* 设置窗口：侧栏分组、搜索、每行下面较短的说明（长说明放在这一行的提示里），以及每行（settings.kw.<id>）和每个面板
    （settings.kw.pane.<pane>）的搜索关键词：逗号分隔，两种语言都会匹配（SettingsCatalog）。 */
 "settings.window.title" = "设置";
-"settings.group.features" = "功能";
-"settings.group.app" = "App";
-"settings.group.mac" = "本机";
+"settings.kit.recording" = "录屏与项目";
+/* 一项设置在哪个功能的页面上：“听写 > 设置” */
+"settings.place" = "%1$@ > %2$@";
 /* 设置按功能排（v1.0.23）：“通用”里的五个开关，“卡片”“录屏与事项”两页，“快捷键”里录屏专用键的说明 */
 "settings.general.features" = "功能";
-"settings.general.features.footer" = "关闭的功能不占用快捷键，也不会出现在菜单、主窗口和设置中。";
+"settings.general.features.footer" = "关闭的功能不占用快捷键，也不会出现在菜单和侧栏中。";
+"settings.general.features.open" = "设置…";
 "settings.cards.section.snaps" = "截图";
 "settings.cards.section.drag" = "拖动卡片";
-"settings.cards.history" = "历史";
+"settings.cards.history" = "历史保留时间";
 "settings.cards.history.detail" = "拖入或粘贴到其他 App 的卡片在卡片页保留多久。";
 "settings.cards.history.days" = "%d 天";
 "settings.cards.history.forever" = "永久";
@@ -230,9 +231,9 @@
 "settings.shortcuts.recording.footer" = "仅在录屏时生效。";
 "settings.feature.off" = "功能已关闭";
 "settings.kw.pane.cards" = "卡片, 截图, 语音备注, 拖动, 刘海";
-"settings.kw.pane.recording" = "录屏, 录制, 视频, 事项, 整理";
+"settings.kw.pane.recording" = "录屏, 录制, 视频, 事项, 整理, 项目, 文件夹, 仓库";
 "settings.kw.general.features" = "功能, 开关, 关闭功能, 打开功能, 隐藏功能, 用不到, 精简";
-"settings.kw.general.feature.dictation" = "关闭这项功能, 打开这项功能, 停用这项功能, 隐藏这项功能, 开关";
+"settings.kw.general.feature.dictation" = "开启, 打开听写, 关闭听写, 关闭这项功能, 打开这项功能, 停用这项功能, 隐藏这项功能, 开关";
 "settings.kw.general.feature.cards" = "关闭这项功能, 打开这项功能, 停用这项功能, 隐藏这项功能, 开关, 截图, 语音备注";
 "settings.kw.general.feature.screen_text" = "关闭这项功能, 打开这项功能, 停用这项功能, 隐藏这项功能, 开关, OCR, 取字, 翻译";
 "settings.kw.general.feature.recording" = "关闭这项功能, 打开这项功能, 停用这项功能, 隐藏这项功能, 开关, 录屏, 事项, 项目";
@@ -243,6 +244,7 @@
 "settings.search.count.one" = "“%@”的 1 条结果";
 "settings.search.count" = "“%2$@”的 %1$ld 条结果";
 "settings.search.open_pane" = "打开“%@”设置";
+"settings.search.open_options" = "打开“%@”设置";
 "settings.search.more" = "再显示 %ld 项";
 "settings.search.fewer" = "收起";
 "settings.search.hint.choose" = "选择";
@@ -305,14 +307,15 @@
 "settings.kw.general.version" = "关于, 更新, 检查更新, 版本号";
 "settings.kw.general.help" = "指南, 说明书, 文档, 帮助";
 "settings.kw.general.assistant" = "引导, 设置助手, 欢迎, 第一次";
-"settings.kw.dictation.enable" = "开启, 关闭, 打开听写";
 "settings.kw.dictation.key" = "Fn, 地球键, Option, 右 Option, 触发键";
 "settings.kw.dictation.mode" = "按一下, 按住, 按住说话, 切换";
 "settings.kw.dictation.double_tap" = "回车, 发送, 按两下, 双击, 连按两下";
 "settings.kw.dictation.modifier_tap" = "双击, 单击, 按两下, shift, command, 结构化, 翻译, 误触";
 "settings.kw.dictation.fn_capture" = "Fn, 地球键, 表情, 输入法";
 "settings.kw.dictation.default_style" = "润色, 原话, 轻整理, 结构化, 自动, 整理";
-"settings.kw.dictation.by_app" = "按应用, 应用类型, 聊天, 代码, 邮件, 笔记";
+"settings.kw.dictation.apps" = "按应用, 每个应用, 应用风格, 单独设置, 添加应用";
+"settings.kw.dictation.saved" = "短语, 快捷短语, 文本替换, 邮箱, 地址, 电话, 变量, 模板";
+"settings.kw.dictation.by_app" = "应用类型, 聊天, 代码, 邮件, 笔记";
 "settings.kw.dictation.polish_timeout" = "超时, 等待, 秒, 润色";
 "settings.kw.dictation.word_list" = "词库, 词典, 自定义词, 名字, 术语, 热词";
 "settings.kw.dictation.context" = "上下文, 光标, 周围的文字";
@@ -400,9 +403,11 @@
 "onboarding.use.key.translate" = "翻译";
 "onboarding.use.key.record" = "录屏";
 "onboarding.use.keys_note" = "快捷键可在“%@”中更改。";
-"onboarding.use.keys_note.link" = "设置 → 快捷键";
+"onboarding.use.keys_note.link" = "设置 > 快捷键";
 "onboarding.use.phone.help" = "在手机上安装 Blurt App 后，在“%@”页配对。";
 "onboarding.cap.right_option" = "右 ⌥";
+"onboarding.cap.right_command" = "右 ⌘";
+"onboarding.cap.right_control" = "右 ⌃";
 "onboarding.dictation.title" = "设置听写";
 "onboarding.dictation.detail" = "选择听写键，然后允许麦克风和辅助功能权限。";
 "onboarding.keyboard" = "键盘";
@@ -412,6 +417,8 @@
 "onboarding.key.fn" = "Fn";
 "onboarding.key.right_option" = "右 Option";
 "onboarding.key.either_option" = "任一 Option";
+"onboarding.key.right_command" = "右 Command";
+"onboarding.key.right_control" = "右 Control";
 "onboarding.fn.detail" = "Fn 键仅用于听写，不触发 macOS 的其他功能。";
 "onboarding.fn.ok" = "Fn 键现在仅用于听写。";
 "onboarding.fn.clash" = "按 Fn 时，macOS 也会响应。";
@@ -489,7 +496,6 @@
 "settings.projects.more" = "更多";
 "settings.kw.projects.capture_into" = "项目, 文件夹, 归到哪里, 未归类, 当前项目, 截图, 语音备注";
 "settings.kw.projects.list" = "文件夹, 仓库, 添加项目, 移除项目, 未归类, 编号";
-"settings.kw.pane.projects" = "文件夹, 仓库, 项目";
 "settings.kw.cards.card_drag" ="拖动, 粘贴, 聊天, 微信, Slack, 飞书, 图片和备注, 备注条, 剪贴板, 拷贝, 复制";
 "settings.kw.cards.agent_drag" ="Agent, 拖动, 路径, 文件路径, 图片路径, 备注";
 "settings.kw.general.about" = "关于, 版本, 更新, 检查更新, 指南, 帮助, 设置助手, 引导";
@@ -669,10 +675,9 @@
 "settings.screen_text.section.history" = "历史";
 "settings.screen_text.history" = "已保存的取字与翻译";
 "settings.screen_text.history.detail" = "保存在本机。";
-"settings.screen_text.history.keep" = "历史保留";
+"settings.screen_text.history.keep" = "历史保留时间";
 "settings.screen_text.history.forever" = "永久";
 "settings.screen_text.history.summary.off" = "不保存";
-"settings.screen_text.history.open" = "打开历史…";
 "settings.screen_text.history.clear" = "清空历史…";
 "settings.screen_text.history.clear.title" = "清空历史？";
 "settings.screen_text.history.clear.message" = "将删除 %ld 条记录，删除后无法恢复。";

@@ -1,41 +1,29 @@
 // Home (the Mac's MainWindow/HomePage.swift + HomeViews.swift; docs/design/capabilities.md): the main window's first
-// page. The five capabilities, one row each — what it does, its keys, its switch, and when something stands in its way
-// one line with the one way to fix it —; what waits for you (new items, cards at the top of the screen); and Recent,
-// one timeline of what was made with the capabilities that are on (dictations, cards, text read or translated from the
+// page. A row of small cards, one per capability that is on: its keys, or its state, or the one thing in its way with
+// the one way to fix it; a capability never used yet says in a line what it does. No switches here (2026-12-11): they are
+// in Settings → General, and the capabilities that are off are one quiet line with the way there. Then Recent, one
+// timeline of what was made with the capabilities that are on (dictations, cards, text read or translated from the
 // screen, recordings with their state, items), newest first by day.
-// A row goes to its place; its right-click menu also opens its settings. Off: the name and keys step back, the line
-// stays readable, the switch brings it back.
+// A card goes to its page; its right-click menu also opens its options.
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Icon } from '@blurt/icons';
 import { KindIcon } from '@blurt/ui/react';
 import { api, listen, type AppStatus, type CardInfo, type HotkeyRow, type ItemRow, type Summary } from '../api';
 import { CAPS, feedDays, feedId, mergeFeed, phoneHeadline, phoneNeedsAttention, SHOWN_KEYS, type Capability, type FeedEntry, type FeedKind } from '../capabilities';
 import * as D from '../dictation';
-import { keyInText } from '../util';
-import { i18n, plural, t } from '../i18n';
-import type { Place } from '../places';
+import { i18n, t } from '../i18n';
+import { needsYouParts, type Place } from '../places';
 import { useRemoteStatus } from '../settings/phone';
-import { Switch } from '../settings/kit';
 import { useMenu, type MenuEntry } from './Menu';
 import { inlineAction, type Recording } from '../recordings';
 import { actionLabel, recClick, recLength, recMenu, recStateText, recTip, recTitle, runRecAction, type RecHandlers } from './Recordings';
 import { screenTextSource } from './ScreenTextPage';
 import { mb, ModelProgress, useDictationModels } from './ModelDownload';
 import { CAP_ICON, dictationKeyName } from './SettingsView';
-import { setCapability, useOff } from './useCapabilities';
+import { useOff } from './useCapabilities';
 import './pages.css';
 
 const BAD = new Set(['taken', 'duplicate', 'system', 'invalid']);
-const caps = (label: string) => label.split('+').map((k) => k.trim()).filter(Boolean);
-
-function Caps({ label }: { label: string }) {
-  return (
-    <span className="pg-caps">
-      {caps(label).map((k, i) => <kbd key={i}>{k}</kbd>)}
-    </span>
-  );
-}
-
 /** "Today", "Yesterday", a weekday within the week, else the date. */
 function dayLabel(day: number): string {
   const d = new Date(day * 1000);
@@ -50,16 +38,33 @@ function dayLabel(day: number): string {
 }
 const clock = (time: number) => new Intl.DateTimeFormat(i18n().locale, { hour: 'numeric', minute: '2-digit' }).format(new Date(time * 1000));
 
-/** Where a capability's row goes. */
-const PLACE: Record<Capability, Place | null> = { dictation: 'dictation', cards: 'cards', screen_text: 'screen_text', recording: 'inbox', phone: 'phone' };
-/** Its Settings pane. */
+/** What each does, for a card never used yet: lines other pages already say. */
+const WHAT: Record<Capability, string> = {
+  dictation: 'st.dictation.settings.enable.detail',
+  cards: 'welcome.use.snap.detail',
+  screen_text: 'feature.screen_text.what',
+  recording: 'feature.recording.what',
+  phone: 'phonepage.head.none.detail',
+};
+/** The capabilities that were used at least once: the others' cards say what they do. */
+const USED = 'blurt.used';
+const usedBefore = (): Set<string> => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(USED) ?? '[]') as string[]);
+  } catch {
+    return new Set();
+  }
+};
+
+/** Where a capability's card goes. */
+const PLACE: Record<Capability, Place> = { dictation: 'dictation', cards: 'cards', screen_text: 'screen_text', recording: 'inbox', phone: 'phone' };
+/** Its options (a link as blurt://settings takes it). */
 const PANE: Record<Capability, string> = { dictation: 'dictation', cards: 'cards', screen_text: 'screentext', recording: 'recording', phone: 'phone' };
 
-export function HomePage({ status, hotkeys, summary, cardsWaiting, onGo, onReveal, onToast, onSettings, tick, recordings, recAgent, recHandlers }: {
+export function HomePage({ status, hotkeys, summary, onGo, onReveal, onToast, onSettings, tick, recordings, recAgent, recHandlers }: {
   status: AppStatus;
   hotkeys: HotkeyRow[];
   summary: Summary | null;
-  cardsWaiting: number;
   onGo: (p: Place) => void;
   onReveal: (uid: string) => void;
   onToast: (m: string) => void;
@@ -77,6 +82,8 @@ export function HomePage({ status, hotkeys, summary, cardsWaiting, onGo, onRevea
   const menu = useMenu();
   const built = { dictation: status.features?.dictation ?? status.platform === 'win', screen_text: status.features?.screen_text ?? status.platform === 'win' };
   const shownCaps = CAPS.filter((c) => (c !== 'dictation' || built.dictation) && (c !== 'screen_text' || built.screen_text));
+  const on = shownCaps.filter((c) => !off.has(c));
+  const offCaps = shownCaps.filter((c) => off.has(c));
   const [cfg, setCfg] = useState<Record<string, any> | null>(null);
   const dict = useDictationModels();
   const agentReady = recAgent;
@@ -86,6 +93,7 @@ export function HomePage({ status, hotkeys, summary, cardsWaiting, onGo, onRevea
   const [cardsTick, setCardsTick] = useState(0);
   /** failed dictations whose Retry is running: "Recognizing…" until the history has their text */
   const [retrying, setRetrying] = useState<Set<string>>(new Set());
+  const [used, setUsed] = useState(usedBefore);
 
   useEffect(() => {
     api.settings().then((s) => setCfg(s.config), () => {});
@@ -163,6 +171,22 @@ export function HomePage({ status, hotkeys, summary, cardsWaiting, onGo, onRevea
     text: r.info.first_line ?? '',
     sub: r.state.kind,
   })), [recordings]);
+  // used once is used: remembered, as the lists themselves are cut after a while
+  useEffect(() => {
+    const now = new Set(used);
+    if (lists.dictations.length || cfg?.record?.dictation?.retention_days === 0) now.add('dictation');
+    if (lists.cards.length) now.add('cards');
+    if (lists.screenTexts.length || cfg?.record?.screen_text?.history_days === 0) now.add('screen_text');
+    if (recordings.length || lists.items.length) now.add('recording');
+    if (remote?.devices.length) now.add('phone');
+    if (now.size === used.size) return;
+    setUsed(now);
+    try {
+      localStorage.setItem(USED, JSON.stringify([...now]));
+    } catch {
+      /* a private window: nothing kept */
+    }
+  }, [used, lists, recordings, remote, cfg]);
   const feed = useMemo(() => mergeFeed({ ...lists, recordings: recEntries }, off), [lists, recEntries, off]);
 
   const hk = (a: string) => hotkeys.find((h) => h.action === a);
@@ -171,9 +195,9 @@ export function HomePage({ status, hotkeys, summary, cardsWaiting, onGo, onRevea
     return h && h.spec !== 'off' && h.label ? h.label : '';
   };
   const dictKey = dictationKeyName(status, cfg ?? undefined);
-  const keysOf = (c: Capability): string[] => (c === 'dictation' ? [dictKey] : SHOWN_KEYS[c].map(keyLabel).filter(Boolean));
-
-  const what = (c: Capability) => (c === 'dictation' ? t('feature.dictation.what', { a: keyInText(dictKey, i18n().lang) }) : t(`feature.${c}.what`));
+  /** a card's shortcuts, each with what it does as its tip */
+  const keysOf = (c: Capability): { label: string; tip: string }[] =>
+    c === 'dictation' ? [{ label: dictKey, tip: t('feature.dictation') }] : SHOWN_KEYS[c].map((a) => ({ label: keyLabel(a), tip: t(`st.capture.action.${a}`) })).filter((k) => k.label);
 
   /** What stands in a capability's way now, and its one fix (only while it is on). */
   const fix = (c: Capability): ReactNode => {
@@ -213,8 +237,8 @@ export function HomePage({ status, hotkeys, summary, cardsWaiting, onGo, onRevea
       );
     if (c === 'recording' && agentReady === false)
       return (
-        <FixLine text={t('home.recording.no_agent')} quiet>
-          <button className="pg-small" onClick={() => onSettings('agents')}>{t('home.recording.set_up_agent')}</button>
+        <FixLine text="" quiet>
+          <button className="pg-small" title={t('home.recording.no_agent')} onClick={() => onSettings('agents')}>{t('home.recording.set_up_agent')}</button>
         </FixLine>
       );
     if (c === 'phone' && remote && phoneNeedsAttention(remote))
@@ -232,41 +256,20 @@ export function HomePage({ status, hotkeys, summary, cardsWaiting, onGo, onRevea
     return null;
   };
 
-  /** The phone's state, quiet after its line ("Maya's iPhone connected"). */
-  const phoneState = (): string => {
-    if (!remote || off.has('phone')) return '';
-    const h = phoneHeadline(remote);
-    if (h.kind === 'connected') return t('phonepage.head.connected', { a: h.name || t('phonepage.unnamed') });
-    if (h.kind === 'not_connected') return t('phonepage.head.not_connected');
+  /** What a card says under its name besides the keys: the phone's state, what waits in the Inbox. */
+  const stateOf = (c: Capability): string => {
+    if (c === 'phone' && remote) {
+      const h = phoneHeadline(remote);
+      return h.kind === 'connected' ? t('phonepage.head.connected', { a: h.name || t('phonepage.unnamed') }) : h.kind === 'not_connected' ? t('phonepage.head.not_connected') : '';
+    }
+    if (c === 'recording' && summary) return needsYouParts(summary.new ?? 0, summary.to_verify ?? 0, t);
     return '';
   };
 
-  const rowMenu = (c: Capability): MenuEntry[] => [
-    ...(PLACE[c] && !off.has(c) ? [{ label: t('home.row.open', { a: t(`feature.${c}`) }), run: () => onGo(PLACE[c]!) }] : []),
-    { label: t('home.row.settings', { a: t(`feature.${c}`) }), disabled: off.has(c), run: () => onSettings(PANE[c]) },
+  const cardMenu = (c: Capability): MenuEntry[] => [
+    { label: t('home.row.open', { a: t(`feature.${c}`) }), run: () => onGo(PLACE[c]) },
+    { label: c === 'recording' ? t('home.row.settings', { a: t('st.settings.kit.recording') }) : t('home.row.options', { a: t(`feature.${c}`) }), run: () => onSettings(PANE[c]) },
   ];
-
-  // the lines under the box: what waits for you
-  const fresh = summary?.new ?? 0;
-  const verify = summary?.to_verify ?? 0;
-  const waiting: ReactNode[] = [];
-  if (!off.has('recording') && (fresh > 0 || verify > 0))
-    waiting.push(
-      <div key="inbox" className="pg-wait" data-testid="home-waiting-inbox">
-        <Icon name="inbox" size={15} />
-        {fresh > 0 && <span className="pg-pill">{i18n().formatNumber(fresh)}</span>}
-        <span>{[fresh > 0 ? t('home.waiting.new') : '', verify > 0 ? t('main.inbox.verify', { n: verify }) : ''].filter(Boolean).join(' · ')}</span>
-        <button className="pg-link" onClick={() => onGo('inbox')}>{t('home.waiting.open_inbox')}</button>
-      </div>,
-    );
-  if (!off.has('cards') && cardsWaiting > 0)
-    waiting.push(
-      <div key="cards" className="pg-wait" data-testid="home-waiting-cards">
-        <Icon name="cards" size={15} />
-        <span>{plural('home.waiting.cards', cardsWaiting)}</span>
-        <button className="pg-link" onClick={() => void api.revealCards().catch(() => {})}>{t('home.waiting.show')}</button>
-      </div>,
-    );
 
   const isFailed = (e: FeedEntry) => e.kind === 'dictation' && e.sub === 'failed';
   const recOf = (e: FeedEntry) => (e.kind === 'recording' ? recByKey.get(e.key) ?? null : null);
@@ -314,73 +317,52 @@ export function HomePage({ status, hotkeys, summary, cardsWaiting, onGo, onRevea
     screen_text: { key: 'home.all.screen_text', place: 'screen_text' },
     item: { key: 'home.all.items', place: 'all' },
   };
-  const allOff = shownCaps.every((c) => off.has(c));
-  const tries = shownCaps.filter((c) => !off.has(c));
-  const tryKey: Record<Capability, string> = { dictation: dictKey, cards: keyLabel('snap'), screen_text: keyLabel('text'), recording: keyLabel('record'), phone: '' };
 
   return (
     <div className="pg" data-testid="home">
-      <div className="pg-col">
+      <div className="pg-col wide hm-col">
         <h1 className="pg-title">{t('home.title')}</h1>
 
-        <section className="pg-box hm-caps" aria-label={t('home.features')}>
-          {shownCaps.map((c) => {
-            const on = !off.has(c);
-            const keys = keysOf(c);
-            const line = fix(c);
-            const state = c === 'phone' ? phoneState() : '';
-            const go = PLACE[c] ?? null;
-            return (
-              <div key={c} className={`hm-row ${on ? '' : 'off'} ${on && (go || c === 'screen_text') ? 'link' : ''}`} data-testid={`home-cap-${c}`}
-                onClick={(e) => {
-                  if (!on || (e.target as HTMLElement).closest('button')) return;
-                  if (go) onGo(go);
-                  else onSettings(PANE[c]);
-                }}
-                onContextMenu={(e) => {
-                  e.preventDefault();
-                  menu.open(rowMenu(c), { x: e.clientX, y: e.clientY }, t(`feature.${c}`));
-                }}
-                title={on && go ? t('home.row.open', { a: t(`feature.${c}`) }) : undefined}>
-                <span className="hm-ic"><Icon name={CAP_ICON[c]} size={18} /></span>
-                <span className="hm-text">
-                  <span className="hm-name">{t(`feature.${c}`)}</span>
-                  <span className="hm-what">{what(c)}{state && <span className="hm-state"> · {state}</span>}</span>
+        {on.length > 0 && (
+          <section className="hm-cards" data-n={on.length} aria-label={t('home.features')}>
+            {on.map((c) => {
+              const line = fix(c);
+              const state = stateOf(c);
+              // never used yet: what it does, in a line
+              const fresh = loaded && !used.has(c);
+              const name = t(`feature.${c}`);
+              return (
+                <div key={c} className={`hm-card ${line ? 'fix' : ''}`} data-testid={`home-cap-${c}`}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    menu.open(cardMenu(c), { x: e.clientX, y: e.clientY }, name);
+                  }}>
+                  <span className="hm-card-ic"><Icon name={CAP_ICON[c]} size={18} /></span>
+                  {/* the whole card is this button (its ::after covers it); a fix's button lies above */}
+                  <button type="button" className="hm-card-go" onClick={() => onGo(PLACE[c])} data-testid={`home-go-${c}`}>{name}</button>
+                  {keysOf(c).length > 0 && <span className="hm-card-keys">{keysOf(c).map((k) => <kbd key={k.label} title={k.tip}>{k.label}</kbd>)}</span>}
+                  {fresh ? <span className="hm-card-line">{t(WHAT[c])}</span> : !line && state ? <span className="hm-card-line">{state}</span> : null}
                   {line}
-                </span>
-                <span className="hm-keys" aria-hidden={!on}>
-                  {keys.map((k, i) => <Caps key={i} label={k} />)}
-                </span>
-                <span className="hm-switch" title={t(on ? 'home.switch.tip.on' : 'home.switch.tip.off', { a: t(`feature.${c}`) })}>
-                  <Switch on={on} label={t(`feature.${c}`)} set={(v) => void setCapability(c, v).catch((e) => onToast(String(e)))} />
-                </span>
-              </div>
-            );
-          })}
-        </section>
-
-        {waiting.length > 0 && <div className="pg-waits">{waiting}</div>}
-
-        <h2 className="pg-h2">{t('home.recent')}</h2>
-        {!loaded ? null : feed.entries.length === 0 ? (
-          <div className="pg-empty" data-testid="home-empty">
-            <div className="pg-empty-title">{t('home.empty.title')}</div>
-            {allOff ? (
-              <div className="pg-empty-line">{t('home.empty.all_off')}</div>
-            ) : (
-              tries.map((c) => (
-                <div key={c} className="pg-empty-line">
-                  <Icon name={CAP_ICON[c]} size={14} />
-                  <span>{c === 'phone' ? t('home.try.phone') : tryLine(`home.try.${c}`, tryKey[c])}</span>
                 </div>
-              ))
-            )}
-          </div>
+              );
+            })}
+          </section>
+        )}
+        {loaded && offCaps.length > 0 && (
+          <p className="hm-off" data-testid="home-off">
+            <span>{t('home.off', { a: offCaps.map((c) => t(`feature.${c}`)).join(t('dictation_words.sep')) })}</span>
+            <button className="pg-link" onClick={() => onSettings('general/general.features')}>{t('home.off.manage')}</button>
+          </p>
+        )}
+
+        {!loaded ? null : feed.entries.length === 0 ? (
+          // what to press is on the cards above
+          <p className="pg-quiet hm-recent" data-testid="home-empty">{t(on.length ? 'home.empty.title' : 'home.empty.all_off')}</p>
         ) : (
-          <div className="hm-recent" data-testid="home-recent">
+          <section className="hm-recent" aria-label={t('home.recent')} data-testid="home-recent">
             {feedDays(feed.entries).map((d) => (
               <section key={d.day} className="hm-day">
-                <h3 className="hm-day-title">{dayLabel(d.day)}</h3>
+                <h2 className="hm-day-title">{dayLabel(d.day)}</h2>
                 <div className="pg-box">
                   {d.rows.map((e) => {
                     const rec = recOf(e);
@@ -450,7 +432,7 @@ export function HomePage({ status, hotkeys, summary, cardsWaiting, onGo, onRevea
                 <button key={k} className="pg-link" onClick={() => onGo(ALL[k]!.place)}>{t(ALL[k]!.key)}</button>
               ))}
             </div>
-          </div>
+          </section>
         )}
       </div>
       {menu.node}
@@ -458,13 +440,13 @@ export function HomePage({ status, hotkeys, summary, cardsWaiting, onGo, onRevea
   );
 }
 
-/** The one thing in a capability's way, under its line: the attention mark and the problem, then its fix. `quiet`: a
+/** The one thing in a capability's way, on its card: the attention mark and the problem, then its fix. `quiet`: a
  *  hint, not a problem (no mark). */
 function FixLine({ text, quiet, children }: { text: string; quiet?: boolean; children?: ReactNode }) {
   return (
     <span className={`hm-fix ${quiet ? 'quiet' : ''}`}>
       {!quiet && <Icon name="warning" size={13} />}
-      <span>{text}</span>
+      {text && <span className="hm-fix-text">{text}</span>}
       {children}
     </span>
   );
@@ -472,20 +454,6 @@ function FixLine({ text, quiet, children }: { text: string; quiet?: boolean; chi
 
 /** Dictation's own shortcuts besides its key (Edit by voice, Reformat the last dictation): said when one is taken too. */
 const HOTKEYS_DICT = ['edit', 'reformat'];
-
-/** "Press [Alt]+[Shift]+[A] to snap…": the key drawn as caps where {a} is (no key: the sentence without it). */
-function tryLine(key: string, label: string): ReactNode {
-  const s = t(key, { a: '\u0000' });
-  const [before, after] = s.split('\u0000');
-  if (!label) return (before + (after ?? '')).replace(/\s+/g, ' ').trim();
-  return (
-    <>
-      {before}
-      <Caps label={label} />
-      {after}
-    </>
-  );
-}
 
 function entryIcon(e: FeedEntry): ReactNode {
   if (e.kind === 'dictation') return <Icon name="character-cursor" size={15} />;

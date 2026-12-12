@@ -9,7 +9,7 @@
 //!  • press once: it listens until the key again or the island's Done — a pause doesn't end it, unless
 //!    record.voice.end_on_pause (off): then `silence_ms` (1500) of quiet after speech does. Held longer than 0.35 s:
 //!    push-to-talk, it ends when the key goes up (capture.rs `voice_released`).
-//!  • at most record.voice.max_seconds (600); nothing heard within 20 s (8 s with end_on_pause) = nothing filed.
+//!  • at most record.voice.max_seconds (3600); nothing heard within 20 s (8 s with end_on_pause) = nothing filed.
 //!  • Esc discards it in its first 10 s only: the hook keeps that Esc from the app in front meanwhile (keys_win
 //!    ESC_TAKEN), then gives it back — Esc is pressed all the time in Claude Code and vim. Discarded after something
 //!    was said, it waits 5 s as NNN.discarded.wav: "Voice note discarded · Undo" files it after all (voice_rules.rs
@@ -18,6 +18,8 @@
 //!    (voice_rules.rs LoneShift); once its words are in, polish's structuring pass lays out what was listed and
 //!    settles self-corrections. The card's note is that text, the transcript stays beside it (`said_raw`). Cloud polish
 //!    only, as dictation's Structured on Windows: without a service the note keeps the transcript.
+//!  • the recording is on the disk while it is being said (recording.rs NoteAudio, `live_dir`); a crash leaves it there
+//!    and the next launch files it (capture.rs `recover_notes`).
 //!  • the wav goes to shots/NNN.wav of the open shots batch (16 kHz mono), its line into shots.jsonl as
 //!    `tk_recorder.py voice` writes it.
 //!  • the pieces' model is whatever the warm server has loaded (dictation's choice); Only my voice stays dictation's.
@@ -125,7 +127,7 @@ fn voice_cfg() -> Value {
         .unwrap_or(json!({}))
 }
 
-fn next_n(session: &Path) -> u32 {
+pub fn next_n(session: &Path) -> u32 {
     let from_lines = std::fs::read_to_string(session.join("shots.jsonl"))
         .unwrap_or_default()
         .lines()
@@ -164,8 +166,13 @@ fn sweep_parked(session: &Path) {
     }
 }
 
+/// Where spoken notes wait while they are being said (recording.rs NoteAudio).
+pub fn live_dir() -> PathBuf {
+    crate::paths::blurt_home().join("tmp").join("voice")
+}
+
 struct Note {
-    audio: Vec<f32>,
+    audio: mic::NoteAudio,
     seg: DictationSegmenter,
     pieces: Vec<(usize, usize)>,
     hard: Vec<bool>,
@@ -272,7 +279,7 @@ pub fn run(app: &AppHandle, session: &Path, project: Option<&str>, hold: bool) -
         let (tx, runner) = (tx.clone(), runner.clone());
         std::thread::spawn(move || {
             while let Ok((slot, wav, prior)) = prx.recv() {
-                let r = super::engine::recognise(&runner, &wav, &prior, None);
+                let r = super::engine::recognise_piece(&runner, &wav, &prior);
                 let _ = std::fs::remove_file(&wav);
                 if tx.send(Ev::Heard(slot, r)).is_err() {
                     break;
@@ -284,7 +291,7 @@ pub fn run(app: &AppHandle, session: &Path, project: Option<&str>, hold: bool) -
     let c = voice_cfg();
     let end_on_pause = c.get("end_on_pause").and_then(Value::as_bool).unwrap_or(false) && !hold;
     let silence = Duration::from_millis(c.get("silence_ms").and_then(Value::as_u64).unwrap_or(1500));
-    let max_s = c.get("max_seconds").and_then(Value::as_f64).unwrap_or(600.0);
+    let max_s = c.get("max_seconds").and_then(Value::as_f64).unwrap_or(voice_rules::MAX_SECONDS);
     let rehear_on = c.get("rehear").and_then(Value::as_bool).unwrap_or(true);
     let wait_s = if end_on_pause { 8.0 } else { 20.0 };
     let debug = std::env::var_os("BLURT_DEBUG_VOICE").is_some();
@@ -313,14 +320,14 @@ pub fn run(app: &AppHandle, session: &Path, project: Option<&str>, hold: bool) -
             Slot::Window(k) => format!("{tag}-w{k}.wav"),
         };
         let wav = tmp.join(name);
-        if mic::write_wav(&wav, &note.audio[s.min(note.audio.len())..e.min(note.audio.len())]).is_ok() {
+        if mic::write_wav(&wav, note.audio.part(s, e)).is_ok() {
             let prior: String = note.texts[..first.min(note.texts.len())].iter().flatten().cloned().collect::<Vec<_>>().join("");
             let _ = ptx.send((slot, wav, prior));
         }
     };
 
     let mut note = Note {
-        audio: vec![],
+        audio: mic::NoteAudio::start(&live_dir(), &tag, &json!({"kind": "voice", "session": session, "project": project})),
         seg: {
             // pieces of 8 s at most: someone who never pauses half a second still sees words while talking (a
             // dictation keeps 20 s — the windows Fun-ASR can take — for the context)
@@ -354,7 +361,7 @@ pub fn run(app: &AppHandle, session: &Path, project: Option<&str>, hold: bool) -
             Some(Ev::Frame(f)) => {
                 let lvl = mic::level(&f);
                 peak_db = peak_db.max(segmenter::level(&f));
-                note.audio.extend_from_slice(&f);
+                note.audio.add(&f);
                 for cut in note.seg.feed(&f) {
                     let start = note.next_start.min(cut.end);
                     note.next_start = cut.next_start;
@@ -461,7 +468,7 @@ pub fn run(app: &AppHandle, session: &Path, project: Option<&str>, hold: bool) -
             let n = next_n(session);
             let file = format!("shots/{n:03}.wav");
             let parked = session.join(voice_rules::parked(&file));
-            if mic::write_wav(&parked, &note.audio).is_err() {
+            if note.audio.keep(&parked).is_err() {
                 return End::Cancelled;
             }
             return End::Parked { n, file, parked, unsure: keep == VoiceKeep::Unsure, structured };
@@ -471,7 +478,7 @@ pub fn run(app: &AppHandle, session: &Path, project: Option<&str>, hold: bool) -
     if ended == Ended::Maxed {
         island::send(
             app,
-            json!({"op": "toast", "kind": "dictation", "msg": "voice.maxed", "vars": {"min": format!("{}", (max_s / 60.0).round())}, "ms": 4000}),
+            json!({"op": "toast", "kind": "dictation", "msg": "voice.maxed", "ms": 4000}),
         );
     }
     // the last piece — heard only in the open window when there is one
@@ -496,7 +503,8 @@ pub fn run(app: &AppHandle, session: &Path, project: Option<&str>, hold: bool) -
     if last_piece && !note.covered_last {
         queue(&note, Slot::Piece(np - 1), start, end, np - 1);
     }
-    let deadline = Instant::now() + Duration::from_secs(120);
+    // (a slow computer may still be pieces behind a long note: faster than hearing all of it again)
+    let deadline = Instant::now() + Duration::from_secs_f64(120.0 + 0.5 * duration);
     while note.waiting() && Instant::now() < deadline {
         match rx.recv_timeout(Duration::from_millis(250)) {
             Ok(Ev::Heard(slot, r)) => note.heard(slot, r),
@@ -509,21 +517,21 @@ pub fn run(app: &AppHandle, session: &Path, project: Option<&str>, hold: bool) -
     let n = next_n(session);
     let file = format!("shots/{n:03}.wav");
     let wav = session.join(&file);
-    if mic::write_wav(&wav, &note.audio).is_err() {
-        clear();
-        return End::NoMic;
-    }
     let mut said = note.said().unwrap_or_default().trim().to_string();
     if said.is_empty() || note.failed || note.waiting() {
         // the whole take once more (Fun-ASR cuts a long one into its own windows)
-        if let Ok(t) = super::engine::recognise(&runner, &wav, "", None) {
+        if let Some(t) = note.audio.whole().ok().and_then(|w| super::engine::recognise(&runner, w, "", None).ok()) {
             if !t.trim().is_empty() {
                 said = t.trim().to_string();
             }
         }
     }
+    if note.audio.keep(&wav).is_err() {
+        clear();
+        return End::NoMic;
+    }
     let (said, raw) = structure(&runner, &said, structured);
-    write_line(session, n, &file, duration, project);
+    write_line(session, n, &file, duration, project, std::time::SystemTime::now());
     clear();
     End::Filed(n, file, Some(said).filter(|s| !s.is_empty()), raw)
 }
@@ -533,14 +541,14 @@ pub fn structure(runner: &crate::scripts::Runner, said: &str, structured: bool) 
     if !structured || said.trim().is_empty() {
         return (said.to_string(), None);
     }
-    let p = super::engine::polish_text(runner, said, None, true, false);
+    let p = super::engine::structure_note(runner, said);
     let s = p.polished.filter(|_| !p.fell_back);
     voice_rules::structure_keep(said, s.as_deref())
 }
 
 /// The note's line in shots.jsonl, as `tk_recorder.py voice` writes it (its words come in a line of their own).
-pub fn write_line(session: &Path, n: u32, file: &str, duration: f64, project: Option<&str>) {
-    let wall = std::time::SystemTime::now()
+pub fn write_line(session: &Path, n: u32, file: &str, duration: f64, project: Option<&str>, ended: std::time::SystemTime) {
+    let wall = ended
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs_f64() - duration)
         .unwrap_or(0.0);
@@ -569,7 +577,7 @@ pub fn unpark(app: &AppHandle, session: &Path, n: u32, file: &str, parked: &Path
     let runner = app.state::<AppState>().runner();
     let said = super::engine::recognise(&runner, &wav, "", None).unwrap_or_default();
     let (said, raw) = structure(&runner, said.trim(), structured);
-    write_line(session, n, file, duration, project);
+    write_line(session, n, file, duration, project, std::time::SystemTime::now());
     Some((Some(said).filter(|s| !s.is_empty()), raw))
 }
 

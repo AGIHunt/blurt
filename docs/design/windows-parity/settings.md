@@ -1,18 +1,20 @@
 # Windows 设置 / 托盘菜单 / 快捷键 / 应用级时刻对齐 Mac（审计 + 实施记录）
 
+> 2026-12-11：设置重新分了家，见 **§2a**：全局的在主窗口的「设置」页，功能自己的选项在功能页的「选项」标签。下面表里说的面板和入口，以 §2a 为准。
+>
 > 2026-11：Agent 会话（终端窗格、交给 Agent 面板、查看改动 / 合并、Claude 桌面端、tmux）已整体删除，`agent-sessions.md` 也删了。下面表里和会话有关的行只是历史记录。
 
 范围：设置（窗口骨架、搜索、九个面板里除 Agents 细节外的每一行）、菜单栏菜单 → 托盘菜单、全局快捷键、开机启动、
 应用级时刻（LaunchMessages、BrandMoments、Housekeeping、Updater、Support）。
 
-规格是 Mac 源码：`Settings/SettingsWindow.swift`、`SettingsSearch.swift`、`SettingsKit.swift`、`GeneralPane.swift`、
+规格是 Mac 源码：`Settings/SettingsScreen.swift`（2026-12-11 前叫 `SettingsWindow.swift`）、`SettingsSearch.swift`、`SettingsKit.swift`、`GeneralPane.swift`、
 `DictationPane.swift`、`ScreenTextPane.swift`、`SpeechPane.swift`、`CloudServicesPane.swift`、`ProjectsPane.swift`、
 `PrivacyStoragePanes.swift`、`TranslateTargets.swift`，`App/AppDelegate.swift` 的 `menuNeedsUpdate`、`SnapApp.swift` 的
 `addSnapMenuItems` / `addWaitingMenuItems`、`Hotkeys.swift`、`HotkeySettings.swift`，BlurtCore 的 `SettingsCatalog.swift`、
 `Hotkeys.swift`、`DictationTranslate.swift`。文案一字不改取自 `Resources/{en,zh-Hans}.lproj/{Settings,Dictation,Capture,
 Speech,Models,Main,Common}.strings`，放在 `web/apps/desktop/src/locales/settings.{en,zh-Hans}.json` 的 `st.<Mac 的 key>` 下
 （生成脚本 `web/apps/desktop/tools/settings_strings.py` 把 ⌘/⌥/⇧ 换成 Ctrl/Alt/Shift、macOS→Windows、Finder→文件资源管理器、钥匙串→Windows 凭据管理器；Mac 专有的句子
-逐条改写在 `settings_strings.overrides.json`，`st.win.*` 是 Windows 才有的几句；改了重新跑脚本，不手改输出）。托盘菜单文案在 `apps/desktop/src-tauri/locales/*.json` 的 `tray.*`。
+逐条改写在 `settings_strings.overrides.json`，`st.win.*` 是 Windows 才有的几句；改了重新跑脚本，不手改输出。**2026-12-11：脚本已经落后于输出**——后来几轮直接改了 json，现在重跑会丢掉几百条，所以先手改 json，等脚本补齐再用）。托盘菜单文案在 `apps/desktop/src-tauri/locales/*.json` 的 `tray.*`。
 
 只在两种情况下和 Mac 不一样：Windows 的惯例，或者系统能力 / 后端不同。每一处都写了原因。
 「Windows 之前」= 本分支 2026-11-02 的 `SettingsView.tsx` / `DictationSettings.tsx` / `lib.rs tray()`（截图 `before-*.png`）。
@@ -57,6 +59,34 @@ Speech,Models,Main,Common}.strings`，放在 `web/apps/desktop/src/locales/setti
 | 2.6 | 打开时：链接指名的面板 / 行，否则上次的面板（`app.settings_pane`）；不认识的面板名开通用；搬走的面板（export）去新地方 | 总是通用 | 对齐（`MOVED` 加了 Windows 旧的 `cloud` → 模型） | 已做 |
 | 2.7 | ⌘, 打开时光标在搜索框 | — | 对齐 | 已做 |
 | 2.8 | `blurt://settings/<pane>[/<row>]` 打开到那一页那一行 | 不认 | 对齐（`lib.rs handle_url` → `nav {view: settings, pane}`） | 已做 |
+
+## 2a. 设置和功能页（2026-12-11，创始人定）
+
+为什么改：看截图的 7 位模拟用户里，Windows 版的设置虽然已经在主窗口里，仍然说它和主界面「像同一个东西」（混淆 8/10）。两个侧栏有四项
+同名同图标，一边是内容一边是选项；主页和「通用」又各有一份五个开关。
+
+| 什么 | 现在 |
+|---|---|
+| 「设置」页 | 主窗口里的一页，主侧栏不动，底部「设置」高亮。页内左边一列导航（200 px，页面自己的底色、中性灰选中，和主侧栏的灰底薄荷选中分开），顶上「搜索设置」。只留全局的：通用（含五个功能开关）· 模型与 API · 快捷键 · 录屏与项目 · Agent · 隐私 · 存储 |
+| 功能的选项 | 在功能页的最后一个标签：听写 = 历史 / 词库 / 设置，卡片 = 全部 / 设置，取字与翻译 = 历史 / 设置，远程控制 = 设备 / 设置（2026-12-12 改名，之前叫「选项」；词库的两个开关在词库标签的 ⋯ 里，取字与翻译的保留时长在历史上方 `HistoryKeep.tsx`）。页头（`PageHead.tsx`）在每个标签上位置不变；标签里就是原来的面板（`FeatureOptions.tsx` 把 `DictationPane` 等放在页头下面） |
+| 录屏与项目 | 「录屏与事项」和「项目」两个面板合成一页（这项功能没有自己的页面）；行的 id 不变（`recording.*`、`projects.*`） |
+| 听写的开关 | 「在任意 App 里听写」从选项里拿掉：它就是通用里「听写」那个开关（同一个键 `record.dictation.enabled`），留着的话一关，用户正看着的页面就没了 |
+| 历史保留多久 | 历史列表右上角「保留 30 天 ⌄」（原来在听写设置靠下处和「⋯」里，7 位模拟用户都没直接找到），清空历史… 在菜单最后；历史是空的或关着时也在 |
+
+**一份清单**（`settings/catalog.ts`）：`PANES` 每个面板带 `page`（没有 = 设置页），`TABS` 是各功能页的标签，`ROW_TAB` 是不在「选项」里的行
+（听写历史、设备列表）。`target(link, off)` 把任何链接变成「哪一页、哪个标签、哪一行」，这些都走它：`blurt://settings/…`、托盘、屏幕顶部的
+按钮、页面里的「更改…」、搜索结果（`settings/open.ts openSettings` → `App.tsx toSettings`）。旧链接照常落地：`projects` → 录屏与项目，
+`dictation/dictation.enable` → 通用的听写开关，`phone/phone.add` → 设备；功能关着时落在它的开关上。折起来的行（按 App 类型里的）被
+指到时自动展开（`kit.tsx useAsked`）。
+
+**搜索**照样搜全部设置；在功能页上的，分组标题写明在哪（「听写 > 设置」「听写 > 历史」），点了就去那一页、那一行闪一下。
+
+**键盘**：Ctrl+, 打开设置，光标在搜索框；↓ 进导航列，↑ ↓ Home End 换面板（Tab 只停一次）；Esc 先清空搜索，再按离开设置，回到之前的地方和标签。
+功能页的标签 ← → 切换，焦点跟着走。
+
+**窄窗口**：设置页在窗口不到 1000 px 时先收起主侧栏（别的页是 900），导航列留着，标题左边出现「‹」返回；最小窗口 960 × 520 就是这样。
+
+没改：每一项设置的键、默认值和行为。
 
 ## 3. 各面板
 

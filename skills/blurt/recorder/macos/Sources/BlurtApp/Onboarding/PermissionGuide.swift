@@ -1,5 +1,5 @@
 // The permission guide (docs/design/dictation.md §Permissions): one "Set up permissions" walk through what's missing,
-// used by the setup assistant, Settings → Privacy, Settings → Dictation ("Turn On…"), the menu-bar "Turn On
+// used by the setup assistant, Settings → Privacy, Dictation → Settings ("Turn On…"), the menu-bar "Turn On
 // Dictation…" row, the island's reminder, and Screen Recording the first time a snap or a recording needs it (the
 // toast's Allow…, the recording's alert). For each step, in order (BlurtCore PermissionPlan):
 //   1. register Blurt in the list (SystemAccess.register: macOS's own prompt the first time), so the user only flips
@@ -76,6 +76,8 @@ final class PermissionGuide: ObservableObject {
     func satisfied(_ k: PermissionKind) -> Bool {
         switch k {
         case .inputMonitoring:
+            // a combination is a system hot key: heard without it
+            if Dictation.enabled, Dictation.key.combo != nil { return true }
             let fnFilter = Dictation.enabled && Dictation.key == .fn
             return SystemAccess.granted(.inputMonitoring)
                 || (fnFilter && (Dictation.shared.listenerKind == .tap || !SystemAccess.granted(.accessibility)))
@@ -301,7 +303,7 @@ final class PermissionGuide: ObservableObject {
         switch source {
         case .onboarding: Onboarding.shared.bringToFront()
         case .privacy: AppEnvironment.settings?.show(pane: "privacy")
-        case .general: AppEnvironment.settings?.show(pane: "cards/cards.card_drag")   // Settings → Cards' drag choice
+        case .general: AppEnvironment.settings?.show(pane: "cards/cards.card_drag")   // Cards → Settings' drag choice
         case .phone: MainActor.assumeIsolated { MainWindowController.shared.show(); MainWindowController.shared.go(.phone) }
         case .dictation, .menu, .island, .page: AppEnvironment.settings?.show(pane: "dictation")
         case .capture, .test: break

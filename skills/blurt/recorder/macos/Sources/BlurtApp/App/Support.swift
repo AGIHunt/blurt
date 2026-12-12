@@ -91,7 +91,8 @@ func emit(_ obj: [String: Any]) {
 enum CaptureLog {
     static let logger = Logger(subsystem: "dev.blurt.recorder", category: "capture")
     static let events: Set<String> = ["snap_failed", "screen_help", "still_late", "still_timeout", "snap_still_fallback", "screen_text",
-                                      "screen_text_failed", "dictation_slow", "dictation_polish_skip", "dictation_polish_skipped"]
+                                      "screen_text_failed", "dictation_slow", "dictation_polish_skip", "dictation_polish_skipped",
+                                      "sound_slow", "sound_late"]
 
     static func line(_ obj: [String: Any]) -> String? {
         guard let e = obj["event"] as? String, events.contains(e) else { return nil }
@@ -153,7 +154,17 @@ func toNS(_ r: CGRect) -> NSRect { NSRect(x: r.minX, y: primaryHeight - r.maxY, 
 /// through their content filters (Recorder / Snap: every window of this process above the normal level).
 let chromeSharing: NSWindow.SharingType = .readOnly
 
+/// BLURT_TEST_BACKGROUND=1 (test copies run while someone works at the Mac): the app never takes the keyboard — no
+/// activation, its windows go in behind everyone else's — and App Nap is held off so a hidden window still keeps time.
+let testBackground: Bool = {
+    let on = ProcessInfo.processInfo.environment["BLURT_TEST_BACKGROUND"] == "1"
+    if on { backgroundActivity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .latencyCritical], reason: "test run in the background") }
+    return on
+}()
+private var backgroundActivity: NSObjectProtocol?
+
 func activateApp() {
+    if testBackground { return }
     if #available(macOS 14.0, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
 }
 

@@ -957,7 +957,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate, AVCaptureAudio
                                 .merging(d) { a, _ in a }.merging(pieces) { a, _ in a })
                 return
             }
-            NSSound(named: "Submarine")?.play()
+            if let u = CueSounds.system("Submarine") { CueSounds.play(u, name: "recording_end") }
             var ev: [String: Any] = ["event": "stopped", "file": opts.out, "duration": duration,
                                      "frames": self.frames, "audio_buffers": self.audioBuffers, "system_buffers": self.systemBuffers,
                                      "region": [self.region.minX, self.region.minY, self.region.width, self.region.height]]

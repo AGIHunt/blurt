@@ -1,10 +1,11 @@
 // BLURT_TEST_COMMANDS=1 only: scripted checks for WP6, over a distributed notification like the shell's channel —
 //   dev.blurt.recorder.wp6[.$BLURT_TEST_CHANNEL]  userInfo {"cmd": "…"}; every answer is one JSON line on stdout.
 //   settings PANE[/ROW] | settingsscroll top|bottom|N | onboarding [STEP] | appearance dark|light | windowid settings|onboarding
-//   settingskeylook on|off       Settings drawn as the key window though another app has the focus (screenshots)
+//   settingsat | settingstab main|options   where the window is (place, page, tab, the row flashing); a feature page's tab
+//   mainback | mainforward | mainsize W H | mainkey KEYCODE [cmd] [CHARS]   Back, Forward, the window's size, a key typed in it
 //   settingsgrid                 the showing pane's grid (SettingsGrid: boxes, text and heading edges, trailing edges,
 //                                in the page column's coordinates) → {"pane", "marks": [{"kind", "x", "y", "max_x", "label"}]}
-//   projectsselect N|none        Settings → Projects: select its Nth project (the row's tint and Show in Finder)
+//   projectsselect N|none        Settings → Recording & Projects: select its Nth project (the row's tint and Show in Finder)
 //   settingssearch TEXT          type TEXT into Settings' search field → {"hits": [id…]} (settingssearch alone clears it)
 //   settingskey down|up|return|esc   a key in that field: ↓ / ↑ walk the results, ↩ opens one, Esc clears
 //   route URL                    parse a blurt:// URL (no action)         url URL   handle it like macOS would
@@ -74,19 +75,52 @@ enum SelfTests {
         case "settingsscroll":          // settingsscroll top|bottom|POINTS: scroll the visible pane
             out(["scrolled": SettingsController.shared.scrollPane(arg.isEmpty ? "bottom" : arg)])
         case "settingsgrid":            // settingsgrid: the showing pane's grid, for the layout lint
-            let p = SettingsNavigator.shared.pane.rawValue
-            out(["pane": p, "marks": SettingsGrid.report(p)])
-        case "settingskeylook":         // settingskeylook on|off: the window drawn as the key one (screenshots)
-            SettingsController.shared.testKeyLook(arg != "off")
-            out(["keylook": arg != "off"])
-        case "projectsselect":          // projectsselect N|none: Settings → Projects with its Nth row selected
+            let p = SettingsController.shared.shownPane?.rawValue ?? ""
+            out(["pane": p, "marks": SettingsGrid.report(p), "origin_x": Double(SettingsGrid.origin[p] ?? -1)])
+        case "featureheader":           // featureheader: where the page's name and tabs are in the window [x0, y0, x1, y1] (the lint)
+            out(["header": FeatureHeaderProbe.report])
+        case "settingsat":              // settingsat: where the window is — {"scope", "pane", "tab", "flash"} (the links' test)
+            let w = MainWindowController.shared
+            let p = SettingsPane.allCases.first { $0.scope == w.model.scope && $0.scope != .settings }
+            out(["scope": w.model.scope.key, "pane": p?.rawValue ?? SettingsNavigator.shared.pane.rawValue,
+                 "tab": p.map { w.tab(of: $0).rawValue } ?? "options", "flash": SettingsFlash.shared.row ?? NSNull(),
+                 "sidebar": w.sidebar.selectedScope?.key ?? NSNull(), "sidebar_shown": !w.split.splitViewItems[0].isCollapsed])
+        case "settingstab":             // settingstab main|options|words: the tab of the feature's page on show, as a click on it
+            let w = MainWindowController.shared
+            if let p = SettingsPane.allCases.first(where: { $0.scope == w.model.scope && $0.scope != .settings }) {
+                w.show(tab: SettingsPlace.Tab(rawValue: arg) ?? .options, of: p)
+            }
+            out(["tab": arg])
+        case "mainback": MainWindowController.shared.goBack(); out(["scope": MainWindowController.shared.model.scope.key])
+        case "mainforward": MainWindowController.shared.goForward(); out(["scope": MainWindowController.shared.model.scope.key])
+        case "mainsize":                // mainsize W H: the main window's size, its top-left corner kept (screenshots)
+            let a = arg.split(separator: " ").compactMap { Double($0) }
+            if a.count == 2, let w = MainWindowController.shared.window {
+                w.setFrame(NSRect(x: w.frame.minX, y: w.frame.maxY - a[1], width: a[0], height: a[1]), display: true)
+                out(["size": [Double(w.frame.width), Double(w.frame.height)]])
+            }
+        case "mainkey":                 // mainkey KEYCODE [cmd] [CHARS]: a key-down to the window, as typed (its first responder takes it)
+            let a = arg.split(separator: " ").map(String.init)
+            if let code = a.first.flatMap({ UInt16($0) }), let w = MainWindowController.shared.window {
+                let named: [UInt16: String] = [125: "\u{F701}", 126: "\u{F700}", 36: "\r", 53: "\u{1B}", 48: "\t"]
+                let chars = a.dropFirst().first { $0 != "cmd" } ?? named[code] ?? ""
+                if let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: a.contains("cmd") ? .command : [],
+                                            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil,
+                                            characters: chars, charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code) {
+                    if !(a.contains("cmd") && w.performKeyEquivalent(with: e)) { w.sendEvent(e) }
+                }
+                let first = w.firstResponder
+                out(["responder": first.map { String(describing: type(of: $0)) } ?? "", "scope": MainWindowController.shared.model.scope.key,
+                     "pane": SettingsNavigator.shared.pane.rawValue])
+            }
+        case "projectsselect":          // projectsselect N|none: Settings → Recording & Projects with its Nth row selected
             let m = ProjectsModel.shown
             m?.selected = Int(arg).flatMap { i in m.flatMap { i < $0.projects.count ? $0.projects[i].id : nil } }
             out(["selected": m?.selected ?? NSNull()])
         case "settingssearch":
             SettingsController.shared.show(pane: nil)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                SettingsController.shared.testSearch(arg)
+                SettingsController.shared.page.nav.setSearch(arg)
                 out(["query": SettingsNavigator.shared.query, "hits": SettingsNavigator.shared.hits.map(\.entry.id)])
             }
         case "settingskey":
@@ -94,8 +128,8 @@ enum SelfTests {
             switch arg {
             case "down": nav.moveSelection(1)
             case "up": nav.moveSelection(-1)
-            case "return": nav.openSelected()
-            default: SettingsController.shared.testSearch("")
+            case "return": _ = nav.openSelected()
+            default: SettingsController.shared.page.nav.setSearch("")
             }
             out(["selected": nav.selected, "pane": nav.pane.rawValue, "query": nav.query])
         case "onboarding":Onboarding.shared.show(step: Int(arg) ?? 0)
@@ -160,11 +194,15 @@ enum SelfTests {
             else { appDelegate?.toast(arg, icon: .check) }
         case "appearance": NSApp.appearance = NSAppearance(named: arg == "dark" ? .darkAqua : .aqua)
         case "windowid":
-            // sheet: the sheet showing over a window (Settings' Only my voice, …)
+            // sheet: the sheet showing over a window (Only my voice, …)
             let n: Int? = arg == "onboarding" ? Onboarding.shared.windowNumber
                         : arg == "sheet" ? NSApp.windows.first { $0.isSheet && $0.isVisible }?.windowNumber
-                        : SettingsController.shared.windowNumber
+                        : MainWindowController.shared.window?.windowNumber
             out(["window": n ?? -1])
+        case "soundstall":              // soundstall SECONDS: the output device takes this long to answer each sound
+                                        // (CueSounds.swift); then the start peep, as a take's first audio plays it
+            CueSounds.testStall = Double(arg) ?? 0
+            out(["played": DictationSound.start.play()])
         case "route": out(["route": URL(string: arg).map { "\(URLRouter.route($0))" } ?? "bad url"])
         case "url":                     // url URL: as if it came from outside (the shell's record / snap included)
             if let u = URL(string: arg) {
@@ -198,12 +236,16 @@ enum SelfTests {
             out(["called": true, "error": err.map { $0 as String } ?? NSNull()])
             pb.releaseGlobally()
         case "shortcut":                // shortcut ACTION SPEC: click the field in Settings → Shortcuts, press SPEC there
+                                        // (dictation_key | dictation_cancel: Custom… in Dictation → Settings; SPEC esc: cancel)
             let a = arg.split(separator: " ").map(String.init)
-            guard a.count == 2, let act = HotAction(rawValue: a[0]), let combo = KeyCombo.parse(a[1]) else { out(["error": "usage"]); return }
-            SettingsController.shared.show(pane: "shortcuts")
+            guard a.count == 2, let slot = Hotkeys.Slot(id: a[0]),
+                  let combo = a[1] == "esc" ? DictationCancelKey.esc.combo : KeyCombo.parse(a[1]) else { out(["error": "usage"]); return }
+            let act: HotAction? = { if case .action(let x) = slot { return x }; return nil }()
+            SettingsController.shared.show(pane: act == nil ? "dictation" : "shortcuts")
+            if act == nil { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { HotkeySettings.shared.choosing = HotkeySettings.shared.popups[slot] } }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                guard let f = HotkeySettings.shared.fields[act], let w = f.window else { out(["error": "no field"]); return }
-                f.start()
+                guard let f = HotkeySettings.shared.fields[slot], let w = f.window else { out(["error": "no field"]); return }
+                if !f.recording { f.start() }
                 var flags: NSEvent.ModifierFlags = []
                 if combo.mods & controlKey != 0 { flags.insert(.control) }
                 if combo.mods & optionKey != 0 { flags.insert(.option) }
@@ -217,10 +259,11 @@ enum SelfTests {
                 }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                     let m = HotkeySettings.shared
-                    out(["action": act.rawValue, "now": Hotkeys.shared.shortcut(act)?.spec ?? "off",
-                         "config": (Config.shared["record.hotkeys"] as? [String: Any])?[act.rawValue] ?? NSNull(),
-                         "state": "\(Hotkeys.shared.states[act].map { "\($0)" } ?? "")",
-                         "refused": m.refusals[act] ?? NSNull(), "note": m.note(act)?.text ?? NSNull(),
+                    let saved = act.map { (Config.shared["record.hotkeys"] as? [String: Any])?[$0.rawValue] }
+                        ?? Config.shared[slot == .dictationKey ? "record.dictation.key" : "record.dictation.cancel_key"]
+                    out(["action": slot.id, "now": slot.combo?.spec ?? "off", "config": saved ?? NSNull(),
+                         "state": "\(act.map { Hotkeys.shared.state($0) } ?? Hotkeys.shared.dictationState)",
+                         "refused": m.refusals[slot] ?? NSNull(), "note": m.note(slot)?.text ?? NSNull(),
                          "asking": m.asking ?? NSNull()])
                     if f.recording { f.stop() }
                 }
@@ -248,23 +291,33 @@ enum SelfTests {
         case "storagehover":            // storagehover NAME: Settings → Storage shows that row's ⋯ as on hover (empty: none)
             MainActor.assumeIsolated { StorageHover.shared.forced = arg.isEmpty ? nil : arg }
             out(["hover": arg])
-        case "shortcutlook":            // shortcutlook ACTION hover|listen|rest: a recorder's state, for a screenshot
+        case "shortcutlook":            // shortcutlook ACTION hover|listen|rest|menu: a recorder's state, for a screenshot
+                                        // (menu: dictation_key | dictation_cancel's pop-up opened; it closes by itself)
             let a = arg.split(separator: " ").map(String.init)
-            guard a.count == 2, let act = HotAction(rawValue: a[0]), let f = HotkeySettings.shared.fields[act] else { out(["error": "no field"]); return }
+            guard a.count == 2, let slot = Hotkeys.Slot(id: a[0]) else { out(["error": "usage"]); return }
+            if a[1] == "listen", slot == .dictationKey || slot == .cancelKey { HotkeySettings.shared.choosing = HotkeySettings.shared.popups[slot]; return }
+            if a[1] == "menu" {
+                func popups(_ v: NSView) -> [NSPopUpButton] { (v as? NSPopUpButton).map { [$0] } ?? v.subviews.flatMap(popups) }
+                let label = T(slot == .cancelKey ? "dictation.settings.cancel_key" : "dictation.settings.key")
+                NSApp.windows.filter(\.isVisible).compactMap(\.contentView).flatMap(popups).first { $0.accessibilityLabel() == label }?.performClick(nil)
+                return
+            }
+            guard let f = HotkeySettings.shared.fields[slot] else { out(["error": "no field"]); return }
             switch a[1] {
             case "hover": f.testHover(true)
             case "listen": f.start()
             default: f.testHover(false); if f.recording { f.stop() }
             }
             let m = HotkeySettings.shared
-            out(["action": act.rawValue, "hovering": f.hovering, "recording": f.recording, "warn": f.warn,
+            out(["action": slot.id, "hovering": f.hovering, "recording": f.recording, "warn": f.warn,
                  "taken": m.takenCount, "others": m.others.map { Int($0) }, "location": m.otherLocation ?? NSNull()])
         case "shortcutswap":            // shortcutswap yes|no: answer the "already used" question; undo: ⌘Z's undo
             let m = HotkeySettings.shared
-            if arg == "undo" { m.fields.values.first?.window?.undoManager?.undo() } else { m.testAnswerSwap(arg == "yes") }
+            if arg == "undo" { MainWindowController.shared.window?.undoManager?.undo() } else { m.testAnswerSwap(arg == "yes") }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                 out(["hotkeys": Dictionary(uniqueKeysWithValues: HotAction.allCases.map { ($0.rawValue, Hotkeys.shared.shortcut($0)?.spec ?? "off") }),
                      "states": Dictionary(uniqueKeysWithValues: HotAction.allCases.map { ($0.rawValue, "\(Hotkeys.shared.state($0))") }),
+                     "dictation": [Dictation.key.rawValue, Dictation.cancelKey.rawValue],
                      "asking": m.asking ?? NSNull()])
             }
         case "peck": PeckCard.shared.leadIn = 1.6; PeckCard.shared.play(title: arg.isEmpty ? "Login button does nothing" : arg, detail: T("main.misc.by_codex"), uid: "test")
@@ -389,6 +442,88 @@ enum SelfTests {
             if c.model.testEmpty != nil || c.model.testMissing != nil || c.model.testEmptyProject != nil { c.list.testEmpty("off") { c.go($0) } }
             if let s = Scope(key: arg) { c.go(s) }
             out(["scope": c.model.scope.key, "rows": c.model.rowCount, "jobs": c.model.jobs.count, "ms": c.model.lastReloadMS])
+        case "mainperf":                // mainperf SCOPE,SCOPE… [ROUNDS]: switch between those places ROUNDS times (default 10),
+                                        // each switch timed: go() itself, the layout + drawing it leaves, and the main
+                                        // thread's busy time in the 600 ms after (SwiftUI's later passes, tasks) → one line each
+            let parts = arg.split(separator: " ")
+            let scopes = (parts.first ?? "").split(separator: ",").compactMap { Scope(key: String($0)) }
+            let rounds = parts.count > 1 ? Int(parts[1]) ?? 10 : 10
+            let c = MainWindowController.shared
+            c.show()
+            Task { @MainActor in
+                let busy = MainBusyMeter()
+                for r in 0..<rounds {
+                    for s in scopes {
+                        let from = c.model.scope.key
+                        let t0 = DispatchTime.now().uptimeNanoseconds
+                        c.go(s)
+                        let t1 = DispatchTime.now().uptimeNanoseconds
+                        c.window?.contentView?.layoutSubtreeIfNeeded()
+                        c.window?.displayIfNeeded()
+                        CATransaction.flush()
+                        let t2 = DispatchTime.now().uptimeNanoseconds
+                        busy.start()
+                        try? await Task.sleep(nanoseconds: 600_000_000)
+                        let (after, stall) = busy.stop()
+                        out(["event": "mainperf", "round": r, "from": from, "to": s.key, "go_ms": Double(t1 - t0) / 1e6,
+                             "draw_ms": Double(t2 - t1) / 1e6, "after_ms": after, "stall_ms": stall])
+                    }
+                }
+                out(["event": "mainperf_done"])
+            }
+        case "tabperf":                 // tabperf TAB,TAB… [ROUNDS]: Dictation's tabs (history, words, options, lab), each
+                                        // switch timed as mainperf's: the switch, the layout + drawing, the busy time after
+            let parts = arg.split(separator: " ")
+            let tabs = (parts.first ?? "").split(separator: ",").compactMap { DictationHistoryModel.Tab(rawValue: String($0)) }
+            let rounds = parts.count > 1 ? Int(parts[1]) ?? 10 : 10
+            let c = MainWindowController.shared
+            c.show()
+            c.go(.dictation)
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                let page = c.dictation
+                let busy = MainBusyMeter()
+                for r in 0..<rounds {
+                    for t in tabs {
+                        let from = page.model.tab.rawValue
+                        let t0 = DispatchTime.now().uptimeNanoseconds
+                        page.model.tab = t
+                        let t1 = DispatchTime.now().uptimeNanoseconds
+                        c.window?.contentView?.layoutSubtreeIfNeeded()
+                        c.window?.displayIfNeeded()
+                        CATransaction.flush()
+                        let t2 = DispatchTime.now().uptimeNanoseconds
+                        busy.start()
+                        try? await Task.sleep(nanoseconds: 600_000_000)
+                        let (after, stall) = busy.stop()
+                        out(["event": "tabperf", "round": r, "from": from, "to": t.rawValue, "go_ms": Double(t1 - t0) / 1e6,
+                             "draw_ms": Double(t2 - t1) / 1e6, "after_ms": after, "stall_ms": stall])
+                    }
+                }
+                out(["event": "tabperf_done"])
+            }
+        case "mainchrome":              // the views in the window's top band (the title bar and what is under it), with
+                                        // their class and frame in window points, and the split view's dividers → one line
+            guard let w = MainWindowController.shared.window, let frame = w.contentView?.superview else { break }
+            var views: [[String: Any]] = []
+            let top = w.frame.height
+            func walk(_ v: NSView, _ depth: Int) {
+                let r = v.convert(v.bounds, to: nil)
+                if r.maxY >= top - 1, r.minY >= top - 140, !v.isHiddenOrHasHiddenAncestor {
+                    views.append(["class": String(describing: type(of: v)), "depth": depth, "x": r.minX, "maxX": r.maxX,
+                                  "y": top - r.maxY, "h": r.height, "layer": v.layer.map { $0.backgroundColor != nil } ?? false])
+                }
+                if depth < 14 { for s in v.subviews { walk(s, depth + 1) } }
+            }
+            walk(frame, 0)
+            let sv = MainWindowController.shared.split.splitView
+            let dividers = sv.arrangedSubviews.dropLast().map { $0.convert($0.bounds, to: nil).maxX }
+            let tb = w.toolbar?.items.first { $0.itemIdentifier == .sidebarTrackingSeparator }
+            let sep = tb.map { "\(type(of: $0)) view=\($0.view.map { NSStringFromRect($0.convert($0.bounds, to: nil)) } ?? "-") split=\(($0 as? NSTrackingSeparatorToolbarItem).map { $0.splitView === sv ? "main" : "other" } ?? "-")" } ?? "none"
+            var arranged: [String] = []
+            for v in sv.arrangedSubviews { arranged.append(NSStringFromRect(v.frame)) }
+            out(["views": views, "dividers": dividers, "split_frame": NSStringFromRect(sv.convert(sv.bounds, to: nil)), "arranged": arranged,
+                 "separator": sep, "sidebar": MainWindowController.shared.sidebar.view.convert(MainWindowController.shared.sidebar.view.bounds, to: nil).maxX])
         case "mainsel":                 // mainsel N[,M…]: select those rows of the list
             let c = MainWindowController.shared
             let rows = IndexSet(arg.split(separator: ",").compactMap { Int($0) })
@@ -771,4 +906,30 @@ final class StubMainWindow: MainWindowHosting {
     func showInbox() { emit(["event": "mainwindow", "call": "show_inbox"]) }
     func showCards() { emit(["event": "mainwindow", "call": "show_cards"]) }
     func toggleCards(via: String) { emit(["event": "mainwindow", "call": "toggle_cards", "via": via]) }
+}
+
+/// The main run loop's busy time: from each wake-up to the next wait, summed, and the longest single stretch.
+@MainActor final class MainBusyMeter {
+    private var observer: CFRunLoopObserver?
+    private var woke: UInt64 = 0
+    private var total: UInt64 = 0
+    private var longest: UInt64 = 0
+    func start() {
+        total = 0; longest = 0; woke = DispatchTime.now().uptimeNanoseconds
+        let o = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.afterWaiting.rawValue, true, 0) { [weak self] _, act in
+            guard let self else { return }
+            let now = DispatchTime.now().uptimeNanoseconds
+            if act == .afterWaiting { self.woke = now } else {
+                let d = now - self.woke
+                self.total += d; self.longest = max(self.longest, d)
+            }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), o, .commonModes)
+        observer = o
+    }
+    func stop() -> (Double, Double) {
+        if let o = observer { CFRunLoopRemoveObserver(CFRunLoopGetMain(), o, .commonModes) }
+        observer = nil
+        return (Double(total) / 1e6, Double(longest) / 1e6)
+    }
 }

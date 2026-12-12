@@ -4,7 +4,9 @@
 // menu, the context menu, M / ⌘↩, ⌘K), a command palette, context
 // menus, Quick Look, a blank detail while there are no items at all (the list's first-run state speaks), window state
 // restored from $BLURT_HOME/ui/main-window.json (not UserDefaults: test builds share the bundle id with the user's
-// real app and must not disturb its state).
+// real app and must not disturb its state). Settings is a page of this window too (Settings/SettingsScreen.swift):
+// opening it parks the page that was on show, and going back there — the sidebar, Back, the next time the window opens —
+// finds it as it was.
 //
 // Reads come from index.db (MainModel / IndexReader v3), projects.json (ProjectStore) and $BLURT_HOME/jobs
 // (JobStore). Every write goes through the CLIs (Scripts): items.py user-ops / state / move, projects.py,
@@ -28,10 +30,31 @@ final class MainWindow: NSWindow {
         if controller?.handleKeyEquivalent(e) == true { return true }
         return super.performKeyEquivalent(with: e)
     }
+    /// The trackpad's "Swipe between pages" with three fingers, and a mouse's side buttons: Back and Forward.
+    override func swipe(with e: NSEvent) {
+        if e.deltaX > 0 { controller?.goBack() } else if e.deltaX < 0 { controller?.goForward() }
+    }
+    override func otherMouseUp(with e: NSEvent) {
+        switch e.buttonNumber {
+        case 3: controller?.goBack()
+        case 4: controller?.goForward()
+        default: super.otherMouseUp(with: e)
+        }
+    }
+}
+
+/// Where the window was: a place, the page of Settings, and what was selected in the items' list there.
+struct Visit: Equatable {
+    var scope: Scope
+    var pane: SettingsPane?
+    var selected: [String] = []
+    var job: String?
+    /// two visits to one page are one step back
+    static func == (a: Visit, b: Visit) -> Bool { a.scope == b.scope && a.pane == b.pane }
 }
 
 final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate, NSSearchFieldDelegate,
-                                  NSMenuDelegate, NSMenuItemValidation, ItemListActions, WebHostActions, SidebarActions, MainWindowHosting {
+                                  NSMenuDelegate, NSMenuItemValidation, NSToolbarItemValidation, ItemListActions, WebHostActions, SidebarActions, MainWindowHosting {
     static let shared = MainWindowController()
 
     let model = MainModel()
@@ -54,8 +77,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         return p
     }
     var dictationIfLoaded: DictationPage? { page }
-    /// The pages that take the whole content area (the detail column steps aside): Home, Cards, Phone — each made on
-    /// first use (HomePage.swift, CardsPage.swift, PhonePage.swift).
+    /// The pages that take the whole content area (the detail column steps aside): Home, Cards, Text & Translation,
+    /// Remote Control, Settings — each made on first use.
     private var fullPages: [Scope: FullPage] = [:]
     func fullPage(_ s: Scope) -> FullPage? {
         if let p = fullPages[s] { return p }
@@ -65,6 +88,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         case .cards: p = CardsPage()
         case .phone: p = PhonePage()
         case .screenText: p = ScreenTextPage()
+        case .settings: p = SettingsScreen()
         default: return nil
         }
         fullPages[s] = p
@@ -75,7 +99,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// The search field of the list on show: the items' (their heading's) or the Dictation history's.
     var searchField: NSSearchField? {
         if model.scope == .dictation { return dictation.model.tab == .history ? dictation.search : nil }
-        if model.scope == .cards { return (fullPage(.cards) as? CardsPage)?.search }
+        if model.scope == .cards { return tab(of: .cards) == .main ? (fullPage(.cards) as? CardsPage)?.search : nil }
+        if model.scope == .settings { return (fullPage(.settings) as? SettingsScreen)?.nav.search }
         return model.scope.isPage ? nil : list.heading.search
     }
     var watcher: IndexWatcher?
@@ -83,6 +108,15 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     lazy var palette = CommandPalette(controller: self)
     private var saveTimer: Timer?
     private var restored = false
+    /// Back and Forward (⌘[, ⌘], the toolbar, a swipe): the places the window was at
+    private var visits = PageHistory<Visit>()
+    private var travelling = false
+    /// the place Settings was opened over: gone back to as it was, and what the window remembers
+    private var parked: Visit?
+    /// the sidebar stepped aside for Settings in a narrow window, and its width before; `sidebarKept`: the user brought
+    /// it back, so it stays
+    private var sidebarFolded: CGFloat?
+    private var sidebarKept = false
     /// The job the detail shows (selected in the jobs section), until another selection replaces it.
     private(set) var shownJob: String?
     /// The reminder sheet while it is up (tests answer it).
@@ -205,8 +239,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         NotificationCenter.default.addObserver(forName: .blurtCardsChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { if self?.restored == true { self?.sidebar.rebuild() } }
         }
-        // a capability turned on or off (Home's tiles, Settings → General): its place comes or goes in the sidebar, the
-        // toolbar and the menus follow, and a window standing in a place that just went away goes Home
+        SettingsNavigator.shared.leaving = { [weak self] in
+            guard let self, self.model.scope == .settings, self.window?.isVisible == true else { return }
+            self.noteVisit()
+        }
+        // a capability turned on or off (Settings → General): its place comes or goes in the sidebar, the
+        // toolbar and the menus follow, and a window standing in a place that just went away goes to its switch
         NotificationCenter.default.addObserver(forName: Capability.didChange, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.capabilitiesChanged() }
         }
@@ -233,18 +271,21 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         if !restored { restoreState(); restored = true } else { model.reloadAll() }
         defer { syncIndexChrome() }
         becomeRegular()
-        activateApp()
-        window?.makeKeyAndOrderFront(nil)
-        window?.orderFrontRegardless()
+        if testBackground { window?.orderBack(nil) } else {
+            activateApp()
+            window?.makeKeyAndOrderFront(nil)
+            window?.orderFrontRegardless()
+        }
         if model.scope == .dictation { dictation.didShow() }
         shownFullPage?.didShow()
         if window?.firstResponder == nil || window?.firstResponder === window { focusList() }
     }
 
-    /// The Dictation page (⌥⌘D, the menu-bar menu, the palette, Settings → Dictation).
+    /// The dictations (⌥⌘D, the menu-bar menu's Dictation History…, the palette): the page, not its options.
     func showDictation() {
         show()
         go(.dictation)
+        if dictation.model.tab == .options { dictation.model.tab = .history }
         focusList()
     }
 
@@ -265,6 +306,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
                     self.window?.makeFirstResponder(t)
                 }
             }
+        } else if let s = shownFullPage as? SettingsScreen, model.scope == .settings {
+            MainActor.assumeIsolated { s.focusList() }
         } else if let p = shownFullPage, model.scope.isPage {
             window?.makeFirstResponder(p.viewController.view)
         } else {
@@ -274,7 +317,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
     func capabilitiesChanged() {
         guard restored else { return }
-        if let c = model.scope.capability, !c.isOn { go(.home) }
+        // a feature's page went away under the window: Settings, at the switch that brings it back; an item's place: Home
+        if let c = model.scope.capability, !c.isOn {
+            if SettingsPane.allCases.contains(where: { $0.scope == model.scope }), window?.isVisible == true {
+                AppEnvironment.settings?.show(pane: "general/" + SettingsCatalog.featureRow(c))
+            } else { go(.home) }
+        }
         sidebar.rebuild()
         sidebar.select(model.scope)
         syncToolbar(for: model.scope)
@@ -294,8 +342,25 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// The Cards page (the menu bar's Show Cards, the island's cards row, Home): the window forward on it.
     func showCards() {
         show()
+        MainActor.assumeIsolated { FeatureTab.cards.tab = .main }
         go(.cards)
         focusList()
+    }
+
+    // MARK: the features' tabs (FeaturePage.swift, DictationPageHeader)
+
+    /// A feature page's own content, or its options.
+    @MainActor func show(tab: SettingsPlace.Tab, of p: SettingsPane) {
+        if p == .dictation {
+            dictation.model.tab = tab == .options ? .options : tab == .words ? .words : .history
+        } else if let f = FeatureTab.of(p), f.tab != tab { f.tab = tab }
+    }
+
+    func tab(of p: SettingsPane) -> SettingsPlace.Tab {
+        MainActor.assumeIsolated {
+            if p == .dictation { return dictationIfLoaded.map { $0.model.tab == .options ? .options : $0.model.tab == .words ? .words : .main } ?? .main }
+            return FeatureTab.of(p)?.tab ?? .options
+        }
     }
 
     /// ⌥H: the window forward on the Cards page — or, when it is in front on that page already, away again, the
@@ -305,7 +370,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     /// `assumeKey`: tests, the window counted as in front (a scripted run can't take the keyboard from the user's app).
     func toggleCards(via: String, assumeKey: Bool?) {
         let key = assumeKey ?? (window?.isKeyWindow == true && NSApp.isActive)
-        let act = CardsPageRules.hotkey(windowKey: key, onCards: model.scope == .cards)
+        let act = CardsPageRules.hotkey(windowKey: key, onCards: model.scope == .cards && tab(of: .cards) == .main)
         switch act {
         case .open:
             let front = NSWorkspace.shared.frontmostApplication
@@ -349,6 +414,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             listColumn.show(list)
             detailColumn.show(detail)
         }
+        fitSidebar()
         if scope.isPage, QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible { QLPreviewPanel.shared().orderOut(nil) }
     }
 
@@ -491,7 +557,9 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             model.reload()
             return model.row(of: uid) != nil
         }
+        let was = here
         _ = look(in: model.scope) || look(in: row.projectID == "inbox" ? .unassigned : .project(row.projectID)) || look(in: .all)
+        if model.scope != was.scope { noteVisit(was) }
         sidebar.select(model.scope)
         list.select(id: uid)
         window?.makeFirstResponder(list.table)
@@ -544,14 +612,54 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     }
 
     func becomeRegular() {
-        NSApp.setActivationPolicy(.regular)
+        if !testBackground { NSApp.setActivationPolicy(.regular) }
         NSApp.mainMenu = MainMenu.build()
     }
 
     // MARK: navigation
 
-    func go(_ s: Scope) {
+    /// Where the window is now.
+    private var here: Visit {
+        Visit(scope: model.scope, pane: model.scope == .settings ? MainActor.assumeIsolated { SettingsNavigator.shared.pane } : nil,
+              selected: list.selectedIDs, job: shownJob)
+    }
+
+    /// The window is about to leave: Back comes here.
+    private func noteVisit(_ v: Visit? = nil) {
+        guard !travelling, restored else { return }
+        visits.leave(v ?? here)
+        window?.toolbar?.validateVisibleItems()
+    }
+
+    @objc func goBack() { travel { self.visits.back(from: self.here, where: self.canVisit) } }
+    @objc func goForward() { travel { self.visits.forward(from: self.here, where: self.canVisit) } }
+
+    /// Still there: its feature is on, its project listed.
+    private func canVisit(_ v: Visit) -> Bool {
+        if let c = v.scope.capability, !c.isOn { return false }
+        if case .project(let p) = v.scope, model.project(id: p) == nil { return false }
+        return v.pane?.shown ?? true
+    }
+
+    private func travel(_ step: () -> Visit?) {
+        guard let v = step() else { return NSSound.beep() }
+        travelling = true
+        defer { travelling = false; window?.toolbar?.validateVisibleItems() }
+        if let p = v.pane { MainActor.assumeIsolated { SettingsNavigator.shared.go(p) } }
+        go(v.scope, resuming: v)
+        emit(["event": "main_travel", "scope": v.scope.key, "pane": v.pane?.rawValue ?? NSNull()])
+    }
+
+    func go(_ s: Scope) { go(s, resuming: nil) }
+
+    /// `resuming`: a place gone back to, with what was selected there; a place Settings was opened over is too.
+    private func go(_ s: Scope, resuming v: Visit?) {
         guard s != model.scope || model.rowCount == 0 else { return }
+        let v = v ?? (model.scope == .settings && parked?.scope == s ? parked : nil)
+        if s != model.scope {
+            noteVisit()
+            parked = s == .settings ? here : nil
+        }
         list.forgetSelection()        // a new place starts at its first row
         shownJob = nil
         focusBanner(nil)
@@ -569,6 +677,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             list.table.deselectAll(nil)
             focusList()
             return
+        }
+        if let v {                    // as it was: the same rows selected, the same recording shown
+            list.reload(keep: v.selected)
+            if let j = v.job, JobStore.shared.job(j) != nil { return selectJob(j) }
         }
         if list.table.selectedRow < 0, model.rowCount > 0 { list.table.selectRowIndexes([0], byExtendingSelection: false) }
         list.scrollToStart()
@@ -640,8 +752,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         let items = split.splitViewItems
         guard items.count == 3 else { return }
         let d = items[2]
-        // a full page (Home, Cards, Phone) has the whole content area; the items' empty states too
-        let fold = model.scope != .dictation && (model.scope.isPage || (shownJob == nil && (model.placeIsEmpty || model.nothingListed)))
+        // the Dictation page folds its own detail (its Settings tab, an empty history): it decides, in the same pass —
+        // unfolding here first and letting it fold again a moment later drew one frame with the narrow list column
+        // (the page's centred settings jumping from the left; 2026-12-12)
+        // and what it folded comes back with the next place that wants the detail (below), not on its way out
+        if model.scope == .dictation {
+            dictation.syncDetailColumn()
+            foldedForEmpty = d.isCollapsed
+            return
+        }
+        // a full page (Home, Cards, Settings…) has the whole content area; the items' empty states too
+        let fold = model.scope.isPage || (shownJob == nil && (model.placeIsEmpty || model.nothingListed))
         if fold, !d.isCollapsed {
             detailWidthBeforeFold = Double(d.viewController.view.frame.width)
             foldedForEmpty = true
@@ -649,6 +770,26 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         } else if !fold, foldedForEmpty {
             foldedForEmpty = false
             d.isCollapsed = false
+        }
+    }
+
+    /// Settings needs its navigation and a readable page beside it: in a narrow window the sidebar steps aside (its
+    /// button brings it back, and then it stays), and it returns with a wider window or another page.
+    func fitSidebar() {
+        let side = split.splitViewItems[0]
+        guard let w = window, restored else { return }
+        if sidebarFolded != nil, !side.isCollapsed { sidebarFolded = nil; sidebarKept = true }       // the user's own doing
+        let width = sidebarFolded ?? (side.isCollapsed ? SidebarController.minimumWidth : sidebar.view.frame.width)
+        let narrow = model.scope == .settings && w.frame.width < width + SettingsScreen.navWidth + SettingsScreen.pageWidth
+        if !narrow { sidebarKept = false }
+        if narrow, !side.isCollapsed, !sidebarKept {
+            sidebarFolded = sidebar.view.frame.width
+            side.isCollapsed = true
+        } else if !narrow, let was = sidebarFolded {
+            sidebarFolded = nil
+            side.isCollapsed = false
+            split.splitView.layoutSubtreeIfNeeded()
+            split.splitView.setPosition(was, ofDividerAt: 0)
         }
     }
 
@@ -1768,6 +1909,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             return shownProject != nil
         case #selector(mRemoveShownProject):
             return shownProject != nil
+        case #selector(goBack): return visits.canGoBack(where: canVisit)
+        case #selector(goForward): return visits.canGoForward(where: canVisit)
         case #selector(mSort(_:)):
             item.state = item.representedObject as? String == model.sort ? .on : .off
             return !model.scope.isPage
@@ -1857,6 +2000,8 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             case "k": palette.toggle(); return true
             case "f": focusSearch(); return true
             case "0": go(.home); return true
+            case "[": goBack(); return true
+            case "]": goForward(); return true
             default: break
             }
             // the items' places and the projects exist with Recording on (Capabilities.swift)
@@ -1886,17 +2031,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     // MARK: toolbar
 
     static let recordID = NSToolbarItem.Identifier("record"), snapID = NSToolbarItem.Identifier("snap")
+    static let backID = NSToolbarItem.Identifier("back"), forwardID = NSToolbarItem.Identifier("forward")
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] { Self.toolbarItems(for: .inbox) }
 
     /// The items' toolbar: Record and Snap (the capture pair, the window's own actions); the place's name, its order,
     /// Filter and search are the list's (ListHeading), so they sit on the list, not over the detail. Moving and handing
     /// off act on the selection, so they live with it (the detail, the Item and context menus, M / ⌘↩, ⌘K) — not twice
-    /// on screen. A page (Dictation, Home, Cards, Phone) names itself in its own heading and has its actions on the
-    /// page: only the sidebar button. Record and Snap show while their capabilities are on. No page has a title item.
+    /// on screen. A page (Dictation, Home, Cards, Settings…) names itself in its own heading and has its actions on the
+    /// page: only the sidebar button and Back / Forward. Record and Snap show while their capabilities are on. No page has a title item.
     static func toolbarItems(for scope: Scope) -> [NSToolbarItem.Identifier] {
-        if scope.isPage { return [.toggleSidebar, .sidebarTrackingSeparator] }
-        return [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace]
+        if scope.isPage { return [.toggleSidebar, .sidebarTrackingSeparator, backID, forwardID] }
+        return [.toggleSidebar, .sidebarTrackingSeparator, backID, forwardID, .flexibleSpace]
             + (Capability.recording.isOn ? [recordID] : []) + (Capability.cards.isOn ? [snapID] : [])
     }
 
@@ -1924,11 +2070,25 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
             return i
         }
         switch id {
+        case Self.backID, Self.forwardID:
+            let back = id == Self.backID
+            let i = button(T(back ? "menu.back" : "menu.forward"), back ? "chevron.left" : "chevron.right", back ? #selector(goBack) : #selector(goForward),
+                           tip: T(back ? "menu.back" : "menu.forward") + (back ? " ⌘[" : " ⌘]"))
+            i.isNavigational = true
+            return i
         case Self.recordID:
             return button(T("main.action.record"), "record.circle", #selector(record), tip: T("main.toolbar.record.tip", hk(.toggleRecord)))
         case Self.snapID:
             return button(T("main.action.snap"), "camera.viewfinder", #selector(snap), tip: T("main.toolbar.snap.tip", hk(.snap)))
         default: return nil
+        }
+    }
+
+    func validateToolbarItem(_ item: NSToolbarItem) -> Bool {
+        switch item.itemIdentifier {
+        case Self.backID: return visits.canGoBack(where: canVisit)
+        case Self.forwardID: return visits.canGoForward(where: canVisit)
+        default: return true
         }
     }
 
@@ -2114,14 +2274,18 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         let items = split.splitViewItems
         var s = State()
         s.frame = w.frameDescriptor
-        s.sidebar = items[0].isCollapsed ? nil : Double(items[0].viewController.view.frame.width)
-        s.sidebarCollapsed = items[0].isCollapsed
-        s.detail = foldedForEmpty ? detailWidthBeforeFold : Double(items[2].viewController.view.frame.width)
-        if case .session = model.scope {} else { s.scope = model.scope.key }
+        // (folded away for Settings in a narrow window: still there the next time)
+        s.sidebar = sidebarFolded.map { Double($0) } ?? (items[0].isCollapsed ? nil : Double(items[0].viewController.view.frame.width))
+        s.sidebarCollapsed = items[0].isCollapsed && sidebarFolded == nil
+        s.detail = foldedForEmpty ? detailWidthBeforeFold
+            : Double((items[2].isCollapsed && model.scope == .dictation ? page?.detailWidth : nil) ?? items[2].viewController.view.frame.width)
+        // Settings isn't a place to come back to: the window opens where it was before
+        let place = model.scope == .settings ? parked?.scope ?? .home : model.scope
+        if case .session = place {} else { s.scope = place.key }
         s.homeSeen = true
         s.filters = model.allFilters
         s.sort = model.sort; s.ascending = model.ascending
-        s.selected = list.selectedIDs
+        s.selected = model.scope == .settings ? parked?.selected ?? [] : list.selectedIDs
         s.open = open
         try? FileManager.default.createDirectory(at: Self.stateURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let d = try? JSONEncoder().encode(s) { try? d.write(to: Self.stateURL, options: .atomic) }
@@ -2169,13 +2333,20 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         }
     }
 
-    func windowDidResize(_ notification: Notification) { scheduleSave() }
+    func windowDidResize(_ notification: Notification) { fitSidebar(); scheduleSave() }
     func windowDidMove(_ notification: Notification) { scheduleSave() }
     func windowDidBecomeKey(_ notification: Notification) { NSApp.mainMenu = MainMenu.build() }
 
     func windowWillClose(_ notification: Notification) {
         saveState(open: false)
+        // closed on Settings: the next time the window opens it is where it was before, as closing the settings window
+        // used to leave it; Back starts over
+        if model.scope == .settings {
+            go(parked.flatMap { canVisit($0) ? $0.scope : nil } ?? .home)
+            shownFullPage?.didHide()
+        }
         page?.didHide()
+        visits = PageHistory()
         palette.close()
         if QLPreviewPanel.sharedPreviewPanelExists(), QLPreviewPanel.shared().isVisible { QLPreviewPanel.shared().orderOut(nil) }
         DispatchQueue.main.async { NSApp.setActivationPolicy(.accessory) }
@@ -2191,6 +2362,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
 /// One column of the split view whose content can be swapped — the items or the Dictation page — without touching
 /// the split view itself (its divider positions and saved widths stay as they are).
+/// A page once shown stays in the column, hidden, its frame frozen: taking a SwiftUI page out of the window and putting
+/// it back made it rebuild its whole tree, and pinning it with constraints laid every page out again whenever the column
+/// changed width (the detail folding for Home, unfolding for Dictation). Frames: the page on show follows the column
+/// (autoresizing), a hidden one keeps its size, and coming back at the same size lays nothing out (2026-12-12: Home
+/// 0.41 s → ~0.04 s). What a page does on show and hide is FullPage.didShow / didHide.
 final class ColumnController: NSViewController {
     private(set) var current: NSViewController
 
@@ -2202,24 +2378,31 @@ final class ColumnController: NSViewController {
 
     override func loadView() {
         view = NSView()
+        view.autoresizesSubviews = true
         embed(current)
     }
 
     func show(_ vc: NSViewController) {
         guard vc !== current else { return }
-        current.view.removeFromSuperview()
-        current.removeFromParent()
+        let old = current
         current = vc
-        if isViewLoaded { embed(vc) }
+        guard isViewLoaded else { return }
+        embed(vc)
+        old.view.autoresizingMask = []
+        old.view.isHidden = true
     }
 
     private func embed(_ vc: NSViewController) {
-        addChild(vc)
         let v = vc.view
-        v.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(v)
-        NSLayoutConstraint.activate([v.topAnchor.constraint(equalTo: view.topAnchor), v.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-                                     v.leadingAnchor.constraint(equalTo: view.leadingAnchor), v.trailingAnchor.constraint(equalTo: view.trailingAnchor)])
+        if vc.parent !== self {
+            vc.parent?.removeFromParent()      // (a page moves columns only in tests)
+            addChild(vc)
+            v.translatesAutoresizingMaskIntoConstraints = true
+            view.addSubview(v)
+        }
+        if v.frame != view.bounds { v.frame = view.bounds }
+        v.autoresizingMask = [.width, .height]
+        v.isHidden = false
     }
 }
 

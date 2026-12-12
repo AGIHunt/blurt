@@ -73,7 +73,7 @@
 //     menuicon DIR            renders the menu-bar template offscreen on light and dark menu bars, 1x and 2x
 //     dictation keys SCRIPT   synthetic key events into the dictation trigger, at their script times (no event tap,
 //                             nothing posted to any app): "ropt-down@0 ropt-up@120" — BlurtCore DictationTrigger.parse
-//     dictation polish install|cancel|use ID | state   Settings → Dictation's model rows (open the pane first)
+//     dictation polish install|cancel|use ID | state   Dictation → Settings's model rows (open the pane first)
 //     dictation toggle|cancel|apply|status · dictation testpad [open|close|text] (our own window with a text view,
 //                             focused: the only place a test pastes into) · dictation history [show|raw ID|item ID|delete ID|query Q]
 //                             (Capture/Dictation/DictationTestHooks.swift)
@@ -562,7 +562,7 @@ extension App {
             } }
         case "recordkey":                               // recordkey ACTION: click that recorder field
             HotkeySettings.shared.show()
-            if let a = HotAction(rawValue: arg) { HotkeySettings.shared.fields[a]?.start() }
+            if let a = HotAction(rawValue: arg) { HotkeySettings.shared.fields[.action(a)]?.start() }
         case "presskey", "rkey":                        // presskey SPEC|esc|delete: a real key event through the app's queue,
                                                         // to the Shortcuts window (presskey) or the main window (rkey)
             guard let w = parts[0] == "rkey" ? MainWindowController.shared.window : HotkeySettings.shared.shortcutsWindow else { return }

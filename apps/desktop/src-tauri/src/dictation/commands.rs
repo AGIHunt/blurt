@@ -12,7 +12,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
 
-use super::{cloud, server};
+use super::{cloud, saved, server};
 use crate::{scripts, settings, AppState};
 
 type R<T> = Result<T, String>;
@@ -527,7 +527,7 @@ pub fn cloud_custom_connect(
         }
     };
     let id = svc["id"].as_str().unwrap_or("").to_string();
-    let typed = key.trim().to_string();
+    let typed = if existing.is_some() { key.trim().to_string() } else { cloud::typed_key(&key, &cloud::address(&svc).0) };
     let saved = existing.as_ref().and_then(|_| cloud::key(&id));
     let m = model.trim().to_string();
     if let Some(code) = cloud::custom_problem(&cloud::address(&svc).0, &m, &typed, saved.is_some()) {
@@ -586,7 +586,8 @@ fn ask(app: &AppHandle, c: &Value) -> R<Value> {
     .ok_or_else(|| "no answer".into())
 }
 
-/// The dictation key seen by Blurt's own window (App.tsx): "AltRight" / "AltLeft" (engine.rs `forward_key`).
+/// The dictation key seen by Blurt's own window (App.tsx, dictkey.ts): "AltRight" / "AltLeft" / "ControlRight" (engine.rs
+/// `forward_key`).
 #[tauri::command]
 pub fn dictation_key_forward(code: String, down: bool) {
     #[cfg(dict)]
@@ -594,12 +595,91 @@ pub fn dictation_key_forward(code: String, down: bool) {
         let vk = match code.as_str() {
             "AltRight" => 0xA5,
             "AltLeft" => 0xA4,
+            "ControlRight" => 0xA3,
+            "Joined" => super::engine::JOINED,
             _ => return,
         };
         super::engine::forward_key(vk, down);
     }
     #[cfg(not(dict))]
     let _ = (code, down);
+}
+
+/// Dictation's key and cancel key where they are a combination, and what is wrong with them (hotkeys.rs).
+#[tauri::command]
+pub fn dictation_key_rows(app: AppHandle) -> Value {
+    crate::hotkeys::dictation_rows(&app)
+}
+
+// ------------------------------------------------------------------ saved info (saved.rs)
+
+#[tauri::command]
+pub fn dictation_saved() -> Value {
+    json!(saved::load().iter().map(saved::Info::json).collect::<Vec<_>>())
+}
+
+/// Add an item or change the one with its id; `at`: where it was (Undo). {"ok", "items"} or {"ok": false, "code"}:
+/// name_taken | empty | unreadable.
+#[tauri::command(async)]
+pub fn dictation_saved_put(id: String, name: String, text: String, at: Option<usize>) -> Value {
+    saved_answer(saved::put(&saved::path(), saved::Info { id, name, text }, at).map(|_| None))
+}
+
+/// → as above, with `at`: where it was.
+#[tauri::command(async)]
+pub fn dictation_saved_remove(id: String) -> Value {
+    saved_answer(saved::remove(&saved::path(), &id))
+}
+
+fn saved_answer(r: Result<Option<usize>, saved::Refusal>) -> Value {
+    match r {
+        Ok(at) => json!({"ok": true, "at": at, "items": dictation_saved()}),
+        Err(why) => json!({"ok": false, "code": why.code()}),
+    }
+}
+
+// ------------------------------------------------------------------ the apps dictated into (Style by app)
+
+/// The apps dictated into, most used first (as often: the one used last first; the Mac's `DictationStyleApps.ranked`), then
+/// `more` (the ones with a style of their own, the ones just added): {"app": its executable's stem, "name", "exe_path",
+/// "takes", "category", "terminal"}. Blurt itself isn't one.
+#[tauri::command(async)]
+pub fn dictation_apps(more: Vec<String>) -> Value {
+    let own = std::env::current_exe().ok().map(|p| super::apps::stem(&p.to_string_lossy()));
+    let mut used = super::history::apps_used();
+    for m in more {
+        let app = super::apps::stem(&m);
+        if !app.is_empty() && !used.iter().any(|u| u["app"] == json!(app)) {
+            used.push(json!({"app": app, "name": null, "exe_path": m.contains(['\\', '/']).then_some(m), "takes": 0}));
+        }
+    }
+    used.retain(|u| u["app"].as_str().is_some_and(|a| Some(a) != own.as_deref()));
+    for u in &mut used {
+        let app = u["app"].as_str().unwrap_or("").to_string();
+        u["category"] = json!(super::apps::category(Some(&app)).as_str());
+        u["terminal"] = json!(super::apps::is_terminal(Some(&app)));
+    }
+    json!(used)
+}
+
+/// Add App…: a program picked in a file dialog (Windows: .exe files, from Program Files; Linux: /usr/bin). None: cancelled.
+#[tauri::command(async)]
+pub fn dictation_app_pick(app: AppHandle) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut d = app.dialog().file();
+    #[cfg(windows)]
+    {
+        d = d.add_filter("exe", &["exe"]);
+        if let Some(p) = std::env::var_os("ProgramFiles") {
+            d = d.set_directory(p);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        d = d.set_directory("/usr/bin");
+    }
+    let picked = d.blocking_pick_file()?.into_path().ok()?;
+    Some(picked.to_string_lossy().into_owned())
 }
 
 // ------------------------------------------------------------------ the word list, the microphone
@@ -622,7 +702,7 @@ pub fn dictation_words() -> Value {
     json!({"terms": super::words::listed(&vocab_doc())})
 }
 
-/// Edit the word list: `op` add (`term` may be "a, b, c") | remove | rename (`to`) | accept | reject | restore |
+/// Edit the word list: `op` add (`term` may be "a, b, c") | remove | remove_list (a word a line) | rename (`to`) | accept | reject | restore |
 /// suggest.
 #[tauri::command]
 pub fn dictation_words_edit(op: String, term: String, to: Option<String>) -> R<Value> {
@@ -631,6 +711,8 @@ pub fn dictation_words_edit(op: String, term: String, to: Option<String>) -> R<V
     let changed = match op.as_str() {
         "add" => words::add(&mut d, &term, &chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false)) > 0,
         "remove" => words::remove(&mut d, &term),
+        // an import's Undo: a word a line
+        "remove_list" => term.lines().fold(false, |c, t| words::remove(&mut d, t) || c),
         "rename" => words::rename(&mut d, &term, to.as_deref().unwrap_or("")),
         "accept" | "restore" => words::set_state(&mut d, &term, "active"),
         "reject" => words::set_state(&mut d, &term, "rejected"),
@@ -642,6 +724,36 @@ pub fn dictation_words_edit(op: String, term: String, to: Option<String>) -> R<V
         save_vocab(&d)?;
     }
     Ok(json!({"changed": changed, "terms": words::listed(&d)}))
+}
+
+/// Words → Import from File…: the Open dialog, then the file's words (a word a line, or a CSV from a spreadsheet or
+/// another dictation app: dictation_vocab.py `read-list`) into the list. None: cancelled. {"read": how many words the
+/// file has (null: it can't be read), "added": the new ones (Undo takes them out: op "remove_list")}.
+#[tauri::command(async)]
+pub fn dictation_words_import(app: AppHandle) -> R<Option<Value>> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(f) = app.dialog().file().add_filter("CSV, TXT", &["csv", "tsv", "txt"]).blocking_pick_file() else { return Ok(None) };
+    let path = f.into_path().map_err(|e| e.to_string())?;
+    let args = ["read-list".to_string(), path.to_string_lossy().into_owned()];
+    let read = app.state::<AppState>().runner().run("dictation_vocab.py", &args, None, Duration::from_secs(30)).unwrap_or(Value::Null);
+    if read["ok"] != json!(true) {
+        return Ok(Some(json!({"read": null, "added": []})));
+    }
+    let words = read["words"].as_array().cloned().unwrap_or_default();
+    let mut d = vocab_doc();
+    let added = super::words::add_list(&mut d, &words, &chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false));
+    if !words.is_empty() {
+        save_vocab(&d)?;
+    }
+    Ok(Some(json!({"read": words.len(), "added": added})))
+}
+
+/// Words → Export…: the user's own words as a CSV, a word a line.
+#[tauri::command(async)]
+pub fn dictation_words_export(app: AppHandle, name: String) -> R<()> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(f) = app.dialog().file().set_file_name(format!("{name}.csv")).add_filter("CSV", &["csv"]).blocking_save_file() else { return Ok(()) };
+    std::fs::write(f.into_path().map_err(|e| e.to_string())?, super::words::csv(&vocab_doc())).map_err(|e| e.to_string())
 }
 
 fn save_vocab(d: &Value) -> R<()> {

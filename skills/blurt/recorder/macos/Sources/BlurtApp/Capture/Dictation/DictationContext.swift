@@ -21,6 +21,10 @@ final class DictationField {
     private weak var textView: NSTextView?
     let app: String?
     let pid: pid_t?
+    /// "line": a one-line text field (a name, an address, a form's field); "search": a search field; "": a text area,
+    /// a document, or not known. Polish writes a value, not a sentence, into a one-line field and the fit drops its
+    /// final full stop (the founder's "谷歌邮箱。" in Blurt's own Saved Info name field, 2026-12-12).
+    var kind = ""
 
     private init(element: AXUIElement?, textView: NSTextView?, app: String?, pid: pid_t?) {
         self.element = element; self.textView = textView; self.app = app; self.pid = pid
@@ -36,8 +40,13 @@ final class DictationField {
     static func focused() -> DictationField? {
         if DictationInsert.testMode {
             guard let tv = DictationTestPad.textView else { return nil }
-            return DictationField(element: nil, textView: tv, app: "Blurt", pid: ProcessInfo.processInfo.processIdentifier)
+            let f = DictationField(element: nil, textView: tv, app: "Blurt", pid: ProcessInfo.processInfo.processIdentifier)
+            if tv.isFieldEditor { f.kind = "line" }
+            return f
         }
+        // one of our own windows (Settings' Saved Info, the pages' search fields): its first responder, read on the main
+        // thread — Accessibility asked of this process from itself only waits for its own main thread
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier { return own() }
         guard AXIsProcessTrusted(), !IsSecureEventInputEnabled() else { return nil }
         let sys = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(sys, 0.25)
@@ -51,7 +60,24 @@ final class DictationField {
         let role = string(el, kAXRoleAttribute), sub = string(el, kAXSubroleAttribute)
         if role == "AXSecureTextField" || sub == "AXSecureTextField" { return nil }
         let app = NSRunningApplication(processIdentifier: pid)?.localizedName
-        return DictationField(element: el, textView: nil, app: app, pid: pid)
+        let f = DictationField(element: el, textView: nil, app: app, pid: pid)
+        f.kind = sub == "AXSearchField" ? "search" : role == "AXTextField" || role == "AXComboBox" ? "line" : ""
+        return f
+    }
+
+    /// The text view with the keyboard in this app's key window (a text field's field editor: "line", or "search").
+    private static func own() -> DictationField? {
+        let read = { () -> DictationField? in
+            guard let tv = NSApp.keyWindow?.firstResponder as? NSTextView, tv.isEditable else { return nil }
+            let f = DictationField.of(tv)
+            if tv.isFieldEditor { f.kind = tv.delegate is NSSearchField ? "search" : "line" }
+            return f
+        }
+        if Thread.isMainThread { return read() }
+        final class Box: @unchecked Sendable { var f: DictationField? }
+        let box = Box(), done = DispatchSemaphore(value: 0)
+        DispatchQueue.main.async { MainActor.assumeIsolated { box.f = read() }; done.signal() }
+        return done.wait(timeout: .now() + 0.25) == .success ? box.f : nil
     }
 
     /// Electron apps (Claude, Slack, VS Code, Notion, Obsidian…) build their Accessibility tree only once a client asks
@@ -300,9 +326,23 @@ final class DictationField {
 struct DictationContext {
     static let chars = 500
     var before = "", after = "", selection = "", title = "", app = ""
+    /// DictationField.kind
+    var field = ""
 
-    var isEmpty: Bool { before.isEmpty && after.isEmpty && selection.isEmpty && title.isEmpty && app.isEmpty }
-    var payload: [String: Any] { ["before": before, "after": after, "selection": selection, "title": title, "app": app] }
+    /// Saved info out of it, its name instead (DictationSavedInfo.mask): the context goes to models, some of them a
+    /// cloud service's, and into the history.
+    var masked: DictationContext {
+        let items = DictationSavedInfoStore.shared.load()
+        guard !items.isEmpty else { return self }
+        var c = self
+        c.before = DictationSavedInfo.mask(before, items)
+        c.after = DictationSavedInfo.mask(after, items)
+        c.selection = DictationSavedInfo.mask(selection, items)
+        return c
+    }
+
+    var isEmpty: Bool { before.isEmpty && after.isEmpty && selection.isEmpty && title.isEmpty && app.isEmpty && field.isEmpty }
+    var payload: [String: Any] { ["before": before, "after": after, "selection": selection, "title": title, "app": app, "field": field] }
     /// For the speech model's request: the title and 300 characters each side of the cursor. Only which custom words
     /// appear in it is used (their order in the model's word list, the near-miss pass); none of it goes to the model.
     var hint: String {
@@ -329,6 +369,7 @@ struct DictationContext {
         var c = DictationContext()
         c.app = f.app ?? ""
         c.title = f.windowTitle ?? ""
+        c.field = f.kind
         if let (text, sel) = f.read() {
             let ns = text as NSString
             let lo = min(max(0, sel.location), ns.length), hi = min(ns.length, lo + max(0, sel.length))

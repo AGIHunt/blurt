@@ -19,7 +19,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon, Mascot, type IconName } from '@blurt/icons';
 import { api, listen, type CloudSummary, type HotkeyRow, type LoginItem, type MicState, type Onboarding } from '../api';
 import { i18n, t } from '../i18n';
-import { keyInText } from '../util';
+import { comboLabel, keyInText } from '../util';
+import { dictationKey, KEYS } from '../dictkey';
 import { Popup, Switch } from '../settings/kit';
 import { CAPS, SHOWN_KEYS, type Capability } from '../capabilities';
 import { CAP_ICON } from './SettingsView';
@@ -192,13 +193,16 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
     if (firstRun) api.onboardingStep(ix).catch(() => {});
   }, [ix]);
 
+  const key = dictationKey(onb.dictation);
+
   // the key check on step 2: while this window has the focus the press is only a check — App.tsx sees
   // [data-key-probe] and doesn't pass it on, so no take starts and the island stays out of the way
   useEffect(() => {
     if (step !== 'dictation') return;
-    const either = onb.dictation.key === 'either_option';
+    // (a combination is a shortcut of the system's: it doesn't come here, the engine says it was pressed)
+    const codes = { right_option: ['AltRight'], either_option: ['AltRight', 'AltLeft'], right_control: ['ControlRight'] }[key as string] ?? [];
     const on = (e: KeyboardEvent) => {
-      if (e.code !== 'AltRight' && !(either && e.code === 'AltLeft')) return;
+      if (!codes.includes(e.code)) return;
       if ((e.target as HTMLElement | null)?.closest?.('.mw-menu')) return;
       const down = e.type === 'keydown';
       setKeyDown(down);
@@ -210,7 +214,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
       window.removeEventListener('keydown', on, true);
       window.removeEventListener('keyup', on, true);
     };
-  }, [step, onb.dictation.key]);
+  }, [step, key]);
 
   // the microphone while its step (or the try card) shows: the switches change in another window
   useEffect(() => {
@@ -269,8 +273,9 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
     if (step === 'try') pressedHere.current = false;
   }, [step]);
 
-  const keyName = t(onb.dictation.key === 'either_option' ? 'dictation.key.either_alt' : 'dictation.key.right_alt');
-  const keyCaps = [onb.dictation.key === 'either_option' ? 'Alt' : t('dictation.key.right_alt')];
+  const name = (k: string) => ({ right_option: t('dictation.key.right_alt'), either_option: t('dictation.key.either_alt'), right_control: t('dictation.key.right_ctrl') })[k] ?? comboLabel(k);
+  const keyName = name(key);
+  const keyCaps = key === 'either_option' ? ['Alt'] : (KEYS as readonly string[]).includes(key) ? [keyName] : keyName.split('+');
   const mode = ['auto', 'tap', 'hold'].includes(onb.dictation.mode) ? onb.dictation.mode : 'auto';
   const micBlocked = !!mic?.supported && (!mic.device || mic.access === 'denied');
 
@@ -367,9 +372,9 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
   const dictation = (
     <div className="wl-rows">
       <Row icon="text-cursor" first title={t('welcome.key.title')} detail={t(`welcome.gesture.${mode}`)} testid="welcome-key">
-        {/* the key, chosen here (the Mac's ChoicePopup on this step) */}
-        <Popup label={t('welcome.key.title')} value={onb.dictation.key === 'either_option' ? 'either_option' : 'right_option'}
-          choices={[['right_option', t('dictation.key.right_alt')], ['either_option', t('dictation.key.either_alt')]]}
+        {/* the key, chosen here (the Mac's ChoicePopup on this step); one of the user's own is recorded in Settings */}
+        <Popup label={t('welcome.key.title')} value={key}
+          choices={[...KEYS, ...((KEYS as readonly string[]).includes(key) ? [] : [key])].map((k) => [k, name(k)] as [string, string])}
           hints={[undefined, t('welcome.key.either_hint')]} onChange={setKey} />
       </Row>
       {/* the check: a row of its own (the Mac's "Fn key in macOS" row), its status at the trailing edge */}

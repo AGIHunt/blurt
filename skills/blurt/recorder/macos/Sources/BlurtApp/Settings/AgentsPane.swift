@@ -473,7 +473,7 @@ struct AgentsPane: View {
             HStack(alignment: .center, spacing: 14) {
                 HStack(spacing: SettingsMetrics.iconGap) {
                     StatusDot(tone: a.conn == "connected" ? .good : .off).frame(width: SettingsMetrics.iconSlot)
-                    Text(a.name).font(.system(size: SettingsMetrics.titleSize, weight: .medium))
+                    Text(a.name).font(.system(size: SettingsMetrics.titleSize))
                         .foregroundStyle(a.conn == "missing" ? .secondary : .primary).lineLimit(1)
                         .gridProbe(.iconText, a.name)
                     if let e = a.edition {
@@ -681,7 +681,7 @@ struct AgentsPane: View {
                     StatusDot(tone: tone(a, ordered: ordered)).frame(width: SettingsMetrics.iconSlot)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 6) {
-                            Text(a.name).font(.system(size: SettingsMetrics.titleSize, weight: .medium))
+                            Text(a.name).font(.system(size: SettingsMetrics.titleSize))
                                 .foregroundStyle(on(a, ordered: ordered) && (a.installed || a.state == "checking") ? .primary : .secondary)
                                 .lineLimit(1)
                                 .gridProbe(.iconText, a.name)
@@ -726,7 +726,7 @@ struct AgentsPane: View {
         HStack(spacing: 4) {
             state
             if let v = a.version.map(shortVersion), !v.isEmpty, a.installed {
-                Text(v).font(.system(size: SettingsMetrics.detailSize).monospacedDigit()).foregroundStyle(.tertiary)
+                Text(v).font(.system(size: SettingsMetrics.detailSize).monospacedDigit()).foregroundStyle(.secondary)
                     .lineLimit(1)
                     .padding(.leading, 2)
                     .help(AL("agents.details.version", v))

@@ -61,7 +61,8 @@ final class DictationASRLineTests: XCTestCase {
     func testATakeNeverWaitsForever() {
         XCTAssertEqual(DictationTakeDeadline.seconds(audioSeconds: 3), 46.5)
         XCTAssertEqual(DictationTakeDeadline.seconds(audioSeconds: 60), 75)
-        XCTAssertEqual(DictationTakeDeadline.seconds(audioSeconds: 300), DictationTakeDeadline.cap)
+        XCTAssertEqual(DictationTakeDeadline.seconds(audioSeconds: 300), 195)
+        XCTAssertEqual(DictationTakeDeadline.seconds(audioSeconds: 3600), DictationTakeDeadline.cap)
         // a cold Whisper load (~30 s) still fits a short take
         XCTAssertGreaterThan(DictationTakeDeadline.seconds(audioSeconds: 1), 35)
     }

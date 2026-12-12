@@ -1,7 +1,5 @@
-// Settings → 远程控制 / Remote Control. First one row for the devices: nothing paired says so, with Add Device… (the main
-// window's page with the code up); paired says how many and who is connected now, with Show Devices. The devices themselves
-// — paired phones and computers, Add Device…'s code, the computers this Mac controls — are on the main window's page
-// (MainWindow/PhonePageViews.swift, docs/design/remote-desktop-viewer.md §One page for the devices). Then two sections:
+// 远程控制 / Remote Control → Settings (the page's other tab has the devices: MainWindow/PhonePageViews.swift,
+// docs/design/remote-desktop-viewer.md §One page for the devices). Two sections:
 //   On this Mac      staying awake, saying when it sleeps, the keys shown here, the screen: one line each, the long version
 //                    in the title's tooltip.
 //   Other networks   how a device on another network gets here (docs/design/remote-go-between.md): the public connection
@@ -137,7 +135,7 @@ final class RemoteModel: ObservableObject {
 
     Don't change anything else on the server or the domain, and ask before opening a port or spending money. Keep credentials out of anything you print.
 
-    When it's up, run `node test.mjs <address>` from that folder and check it passes. Then tell me the one address with its secret, like wss://relay.example.com/<secret>, and that it goes in Blurt → Settings → Remote Control → Other networks → Own relay. Reply in the language I'm writing in.
+    When it's up, run `node test.mjs <address>` from that folder and check it passes. Then tell me the one address with its secret, like wss://relay.example.com/<secret>, and that it goes in Blurt → Remote Control → Settings → Other networks → Own relay. Reply in the language I'm writing in.
     """
 
     func setSayAsleep(_ on: Bool) {
@@ -164,47 +162,10 @@ struct RemotePane: View {
 
     var body: some View {
         SettingsPage(.remote) {
-            devices
             groups
         }
         .onAppear { m.start() }
         .onDisappear { m.stop() }
-    }
-
-    // MARK: the devices
-
-    /// The page's first row: what is paired and who is connected now, with the way to the main window's page (the
-    /// devices themselves are there). Nothing paired: it says so, with Add Device…, which opens that page with the code up.
-    @ViewBuilder private var devices: some View {
-        let list = phone.devices
-        let st = phone.status
-        let canOpen = AppEnvironment.mainWindow != nil
-        let now: String = {
-            guard let n = st.connected else { return T("phone.line.not_connected") }
-            let who = T("phone.line.connected", PhoneStatus.name(n))
-            guard let p = st.path else { return who }
-            return p == .meeting ? T("settings.remote.away.connecting", PhoneText.path(p)) : "\(who) · \(PhoneText.path(p))"
-        }()
-        SettingsGroup(footer: nil) {
-            SettingRow("remote.devices", title: list.isEmpty ? T("phone.none") : TP("settings.remote.devices", list.count),
-                       detail: list.isEmpty ? T("phone.none.detail") : now,
-                       icon: st.connected == nil ? "iphone" : "iphone.radiowaves.left.and.right") {
-                if !canOpen {
-                    EmptyView()
-                } else if list.isEmpty {
-                    Button(T("settings.remote.add")) { openPage(adding: true) }.help(T("phone.add.tip"))
-                } else {
-                    InkLink(T("phone.pane.show")) { openPage(adding: false) }.font(.system(size: SettingsMetrics.titleSize))
-                }
-            }
-        }
-    }
-
-    private func openPage(adding: Bool) {
-        MainWindowController.shared.show()
-        MainWindowController.shared.go(.phone)
-        // the page's own code, as its Add Device… makes it (it goes when the page is left)
-        if adding { DispatchQueue.main.async { PhoneModel.shared.setAdding(true, by: "page") } }
     }
 
     // MARK: the sections

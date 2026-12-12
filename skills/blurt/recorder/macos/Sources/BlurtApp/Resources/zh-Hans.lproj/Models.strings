@@ -42,6 +42,7 @@
 "models.sheet.base_url" = "接口地址";
 "models.sheet.key" = "API Key";
 "models.sheet.key.placeholder" = "粘贴 API Key";
+"models.sheet.key.optional" = "可选";
 "models.sheet.key.stored" = "已保存。粘贴新 Key 可替换。";
 "models.sheet.key.get" = "获取 Key";
 "models.sheet.note.pair" = "App ID 和 Access Token 保存在钥匙串中。";

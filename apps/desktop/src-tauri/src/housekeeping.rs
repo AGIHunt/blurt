@@ -169,10 +169,17 @@ pub fn start(app: &AppHandle) {
     updates_loop(app);
     let app = app.clone();
     let launched = chrono::Local::now();
+    #[cfg(dict)]
+    {
+        // (its own thread: a long note takes minutes to hear)
+        let app = app.clone();
+        std::thread::spawn(move || crate::capture::recover_notes(&app, launched.into()));
+    }
     std::thread::spawn(move || {
         crate::shell_icons::refresh_once(&app.package_info().version.to_string());
         check_contract(&app);
         finish_interrupted_jobs(launched);
+        crate::dictation::history::recover(&app, launched.timestamp());
         ask_carried_over_project(&app);
         shortcuts_that_wont_work(&app);
         delete_old_videos(&app);

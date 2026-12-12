@@ -127,7 +127,7 @@ class Glossary(unittest.TestCase):
                     for gone in ("Recently Dragged Out", "Recently dragged out", "最近拖走", "挂着的", "用过的", "Hanging %@", "“Used”",
                                  "Cards panel", "卡片面板", "7 days", "7 天"):
                         self.assertNotIn(gone, v, (lang, k))
-            self.assertIn("%d", cards["cards.history.kept"], lang)
+            self.assertIn("%d", cards["cards.history.none"], lang)
         self.assertEqual(strings(RES / "en.lproj" / "Cards.strings")["cards.section.current"], "Current")
         self.assertEqual(strings(RES / "en.lproj" / "Cards.strings")["cards.section.history"], "History")
         self.assertEqual(strings(RES / "zh-Hans.lproj" / "Cards.strings")["cards.section.current"], "当前")

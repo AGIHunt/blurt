@@ -3,8 +3,8 @@
 // state for everything outside Settings: the page (PhonePageViews.swift), the menu-bar menu's row and Home's tile
 // (PhoneStatus).
 //
-//  • PhoneModel.shared is the one model of the paired devices for the page AND Settings → 手机和电脑 (which shows
-//    only the options and Away from home): both follow RemoteServer's notifications through it. The pairing code
+//  • PhoneModel.shared is the one model of the paired devices for the page's two tabs, the devices and the options
+//    (Settings/RemotePane.swift): both follow RemoteServer's notifications through it. The pairing code
 //    (`setAdding`) is the page's; it ends when the page is hidden or the window closes.
 //  • The page never opens the port by itself: only Add Device does (RemoteServer.showPairing), and RemoteServer
 //    listens on its own only while a device is paired and the capability is on.
@@ -97,7 +97,7 @@ enum PhoneStatus {
     static var needsAttention: Bool { PhoneChecks.needsAttention(facts) }
 }
 
-/// The phone, for the Phone page and Settings → Phone: what RemoteServer says, what macOS allows, whether the relay
+/// The phone, for the Phone page and Remote Control → Settings: what RemoteServer says, what macOS allows, whether the relay
 /// answers, and the pairing code both of them show.
 @MainActor
 final class PhoneModel: ObservableObject {
@@ -133,7 +133,7 @@ final class PhoneModel: ObservableObject {
                    pairing: adding, relay: relay, away: Self.away(status.away))
     }
 
-    /// What this Mac's own tries found away from home, in BlurtCore's terms (Settings → Remote Control reads the same field).
+    /// What this Mac's own tries found away from home, in BlurtCore's terms (Remote Control → Settings reads the same field).
     nonisolated static func away(_ a: RemoteServer.AwayProblem?) -> PhoneFacts.Away? {
         switch a {
         case .busy?: .busy
@@ -273,7 +273,7 @@ extension PhonePage {
     ///                           … through the relay · a new phone waiting for a yes · the port could not be opened (`deaf other`: an error with no words of its own);
     ///                           also tailscale|meeting|gobetween (connected that way) and busy|nodirect (paired, and why the
     ///                           go-between didn't work) · relaydown (paired, and this Mac's own tries to reach its
-    ///                           relay keep failing): the page's notice, as Settings → Remote Control → Status says it;
+    ///                           relay keep failing): the page's notice, as Remote Control → Settings → Status says it;
     ///                           `code`: with a pairing code on show that is no code (a picture of it gives nothing
     ///                           away: no key, no address, no name) and nothing listening for it
     ///   ax on|off|clear         what Accessibility says · relay none|checking|ok|failed|clear   the relay's answer

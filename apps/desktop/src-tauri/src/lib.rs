@@ -93,6 +93,22 @@ pub fn retitle(app: &AppHandle) {
 }
 
 /// One place for what a hotkey / tray item / deep link does.
+/// Blurt listens or records now (the Mac's MicUse): a microphone of its own is open, or a screen recording runs. The
+/// Dictation page's player pauses for it (`mic://use`, and `capture://status` for a recording).
+#[tauri::command]
+fn mic_in_use(app: AppHandle) -> bool {
+    #[cfg(dict)]
+    if dictation::mic::in_use() {
+        return true;
+    }
+    app.state::<AppState>().capture.recording()
+}
+
+#[cfg(dict)]
+pub(crate) fn mic_use_changed(app: &AppHandle) {
+    let _ = app.emit("mic://use", json!({"on": mic_in_use(app.clone())}));
+}
+
 pub fn dispatch(app: &AppHandle, action: &str) {
     let st = app.state::<AppState>();
     let recording = st.capture.recording();
@@ -1097,6 +1113,9 @@ pub fn run() {
                 .with_handler(|app, sc, ev| {
                     let Some(a) = hotkeys::action_for(app, sc) else { return };
                     match ev.state {
+                        // dictation's own key, when it is a combination: its press and release go to the trigger
+                        #[cfg(dict)]
+                        s if a == hotkeys::KEY => dictation::engine::combo_key(s == ShortcutState::Pressed),
                         ShortcutState::Pressed => hotkeys::fire(app, &a),
                         // K7: the voice key held past 0.35 s is push-to-talk — letting go ends the note
                         ShortcutState::Released if a == "voice" => capture::voice_released(app),
@@ -1233,8 +1252,17 @@ pub fn run() {
             screen_text::history::screen_text_history_delete,
             screen_text::history::screen_text_history_clear,
             dictation::commands::dictation_key_forward,
+            dictation::commands::dictation_key_rows,
+            dictation::commands::dictation_apps,
+            dictation::commands::dictation_app_pick,
+            dictation::commands::dictation_saved,
+            dictation::commands::dictation_saved_put,
+            dictation::commands::dictation_saved_remove,
+            mic_in_use,
             dictation::commands::dictation_words,
             dictation::commands::dictation_words_edit,
+            dictation::commands::dictation_words_import,
+            dictation::commands::dictation_words_export,
             dictation::commands::dictation_mics,
             dictation::commands::app_icon,
             dictation::commands::cloud_summary,
@@ -1244,6 +1272,7 @@ pub fn run() {
             dictation::commands::cloud_edit,
             dictation::commands::cloud_edit_speech,
             dictation::history::dictation_history,
+            dictation::history::dictation_audio,
             dictation::history::dictation_history_edit,
             dictation::history::dictation_history_item,
             dictation::history::dictation_retry,

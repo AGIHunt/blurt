@@ -8,6 +8,7 @@ import type { Transfer } from './viewer/files';
 import { mockInvoke, mockListen } from './mock';
 import type { CardRef } from './drops';
 import type { RecordingInfo } from './recordings';
+import type { UsedApp } from './appstyles';
 import { notePlatform } from './reveal';
 
 export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -285,14 +286,15 @@ export interface HotkeyRow {
   default: string;
   active: boolean;
   /** disabled: its capability is off (the key stays set, but isn't held) */
-  result: 'ok' | 'off' | 'duplicate' | 'system' | 'taken' | 'idle' | 'unsupported' | 'invalid' | 'portal' | 'pending' | 'manual' | 'disabled';
+  result: 'ok' | 'off' | 'duplicate' | 'system' | 'common' | 'taken' | 'idle' | 'unsupported' | 'invalid' | 'portal' | 'pending' | 'manual' | 'disabled';
   of?: string;
   name?: string;
   hint_url?: string;
 }
 
 export interface HotkeyResult {
-  result: 'ok' | 'duplicate' | 'system' | 'taken' | 'invalid';
+  /** common: every app uses these keys (dictation's own keys only; `name`: capture.keys.std.<name>) */
+  result: 'ok' | 'duplicate' | 'system' | 'common' | 'taken' | 'invalid';
   action?: string;
   name?: string;
   spec?: string;
@@ -420,6 +422,15 @@ export interface DictationEntry {
   item_uid?: string | null;
   [k: string]: unknown;
 }
+/** Saved info (dictation/saved.rs): what is kept under a name */
+export interface SavedItem {
+  id: string;
+  name: string;
+  text: string;
+}
+/** `at`: where a removed one was (Undo puts it back there) */
+export type SavedResult = { ok: true; at?: number | null; items: SavedItem[] } | { ok: false; code: 'name_taken' | 'empty' | 'unreadable' };
+
 /** A word in $BLURT_HOME/dictation/vocabulary.json (dictation_vocab.py; the Mac's VocabTerm) */
 export interface VocabTerm {
   term: string;
@@ -539,6 +550,19 @@ export const api = {
   dictationDashscopeModel: (model: string | null) => invoke<void>('dictation_dashscope_model', { model }),
   /** the dictation key pressed in Blurt's own window: the key hook doesn't hear those (engine.rs `forward_key`) */
   dictationKey: (code: string, down: boolean) => invoke<void>('dictation_key_forward', { code, down }),
+  /** dictation's key and cancel key where they are a combination, and what is wrong with them (hotkeys.rs) */
+  dictationKeyRows: () => invoke<{ key: HotkeyRow | null; cancel: HotkeyRow | null }>('dictation_key_rows'),
+  savedInfo: () => invoke<SavedItem[]>('dictation_saved'),
+  savedInfoPut: (i: SavedItem, at?: number) => invoke<SavedResult>('dictation_saved_put', { ...i, at: at ?? null }),
+  savedInfoRemove: (id: string) => invoke<SavedResult>('dictation_saved_remove', { id }),
+  /** the apps dictated into, most used first, then `more` (executables' names or paths) */
+  dictationApps: (more: string[]) => invoke<UsedApp[]>('dictation_apps', { more }),
+  /** Add App…: a program picked in a file dialog (its path), null when cancelled */
+  dictationAppPick: () => invoke<string | null>('dictation_app_pick'),
+  /** a kept recording's bytes, where the webview can't play the file from its address */
+  dictationAudio: (path: string) => invoke<ArrayBuffer>('dictation_audio', { path }),
+  /** Blurt listens or records now; `mic://use` says when that changes for a microphone */
+  micInUse: () => invoke<boolean>('mic_in_use'),
   dictationHistory: () => invoke<DictationHistory>('dictation_history'),
   dictationEdit: (edit: DictationEdit) => invoke<{ ok: boolean; deleted?: DictationEntry[] }>('dictation_history_edit', { edit }),
   dictationItem: (id: string, project: string | null, lang: string) =>
@@ -657,7 +681,10 @@ export const api = {
   /** an app's icon as Windows shows it (a PNG data URL), null when there is none: dictation/commands.rs `app_icon` */
   appIcon: (exe: string) => invoke<string | null>('app_icon', { exe }),
   dictationWords: () => invoke<{ terms: VocabTerm[] }>('dictation_words'),
-  dictationWordsEdit: (op: 'add' | 'remove' | 'rename' | 'accept' | 'reject' | 'restore' | 'suggest', term: string, to?: string) =>
+  /** the Open dialog, then the file's words into the list; null: cancelled */
+  dictationWordsImport: () => invoke<{ /** null: the file can’t be read */ read: number | null; added: string[] } | null>('dictation_words_import'),
+  dictationWordsExport: (name: string) => invoke<void>('dictation_words_export', { name }),
+  dictationWordsEdit: (op: 'add' | 'remove' | 'remove_list' | 'rename' | 'accept' | 'reject' | 'restore' | 'suggest', term: string, to?: string) =>
     invoke<Record<string, unknown>>('dictation_words_edit', { op, term, to: to ?? null }),
   feedbackSend: (ids: string[], context: boolean, preview = false) => invoke<Record<string, any>>('feedback_send', { ids, context, preview }),
   /** Volcengine Speech: App ID + Access Token, tested on a short clip, kept as one Credential Manager item */

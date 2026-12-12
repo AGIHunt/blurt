@@ -67,7 +67,7 @@ struct DictationNow {
             speechKey: connected.contains { $0.preset == "dashscope" } || models.contains { $0.id == DictationChoice.cloudRecognizer.rawValue },
             rtf: m.model(DictationChoice.qwenLarge.rawValue)?.bench?.rtf, slowChip: DictationTier.slowChip(hw?.chip),
             languages: m.languages.isEmpty ? Locale.preferredLanguages : m.languages,
-            volcengineKey: connected.contains { $0.preset == VolcengineSpeech.preset })
+            volcengineKey: connected.contains { $0.preset == VolcengineSpeech.preset }, seen: d.asr?.seenRTF)
         let rec = d.asr.flatMap { a in (a.selectedInstalled ?? true) ? a.selected : nil }
         let machine = hw.map { S("speech.machine.short", $0.chip ?? S("speech.machine.unknown"), ChoiceText.memory($0.ramGB)) }
         return DictationNow(mac: mac, recognizer: rec,

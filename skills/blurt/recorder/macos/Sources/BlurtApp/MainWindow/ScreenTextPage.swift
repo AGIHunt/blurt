@@ -2,9 +2,10 @@
 // (BlurtCore ScreenTextHistory), as the Dictation page keeps what was dictated. Before, the capability had no place in
 // the window: what it gave was on the clipboard and then gone.
 //
-//   the head     the page's name; a row with the search (over the text and, for a translation, its original) and, at
-//                its right end, Copy Text ⌥C and Translate ⌥T as the Cards page has Voice Note ⌥V and Snap ⌥A; under
-//                it how long the history keeps things (Settings… changes it). All on the title's edge, as on Cards.
+//   the line     the name, the tabs History and Settings (FeaturePage.swift; Settings/ScreenTextPane.swift) and, at its end,
+//                Copy Text ⌥C and Translate ⌥T as the Cards page has Voice Note ⌥V and Snap ⌥A
+//   the head     the search (over the text and, for a translation, its original); under it how many there are and, at the
+//                end, how long they are kept, in a menu that also clears them (HistoryKeep.swift), as over the dictations
 //   the list     newest first under their days: the read or translate glyph, "Translate Text from Screen · Safari",
 //                the text in up to three lines, a translation's original under it in one quiet line, the time — under
 //                the pointer Copy instead
@@ -68,8 +69,12 @@ final class ScreenTextPageModel: ObservableObject {
     }
 
     func reload() {
-        keepDays = ScreenTextCopy.historyDays
-        entries = ScreenTextHistory.shared.load()
+        let k = ScreenTextCopy.historyDays
+        if k != keepDays { keepDays = k }
+        // unchanged (the history hands back the list it read last): nothing for the views to redo
+        let es = ScreenTextHistory.shared.load()
+        guard es != entries || days.isEmpty && !es.isEmpty else { return }
+        entries = es
         refilter()
     }
 
@@ -90,14 +95,8 @@ final class ScreenTextPageModel: ObservableObject {
         if let c = cursor, !ids.contains(c) { cursor = nil }
     }
 
-    /// "12 saved · deleted after 30 days" — or kept until deleted, or not kept.
-    var summary: String {
-        switch keepDays {
-        case 0: return T("home.screen_text.summary.off")
-        case ..<0: return T("home.screen_text.summary.forever", entries.count)
-        default: return T("home.screen_text.summary", entries.count, T("dictation.history.days", keepDays))
-        }
-    }
+    /// "12 saved"; nothing while there are none (the empty line says it).
+    var summary: String { entries.isEmpty ? "" : T("home.screen_text.summary", entries.count) }
 
     // MARK: selection
 
@@ -211,8 +210,6 @@ final class ScreenTextPageModel: ObservableObject {
         }
     }
 
-    func openSettings() { AppEnvironment.settings?.show(pane: "screentext/screentext.history_keep") }
-
     // MARK: tests
 
     func testCommand(_ arg: String) {
@@ -256,7 +253,7 @@ struct ScreenTextPageView: View {
     @ObservedObject var m: ScreenTextPageModel
 
     var body: some View {
-        FullPageFrame(title: T("feature.screen_text")) {
+        FeaturePage(pane: .screenText, tab: .screenText) {
             VStack(alignment: .leading, spacing: 0) {
                 head
                 if m.entries.isEmpty {
@@ -279,33 +276,24 @@ struct ScreenTextPageView: View {
             .onMoveCommand { d in
                 if d == .down || d == .up { m.move(down: d == .down, extend: NSEvent.modifierFlags.contains(.shift)) }
             }
+        } actions: { keyed in
+            FeatureAction(title: T("home.screen_text.action.copy"), key: hk(.text), help: Loc.t("capture.menu.text", table: "Capture"), keyed: keyed) { m.copyText() }
+            FeatureAction(title: T("home.screen_text.action.translate"), key: hk(.translateText), help: Loc.t("capture.menu.translate", table: "Capture"),
+                          keyed: keyed) { m.translateText() }
         }
         .onAppear { m.reload() }
     }
 
-    /// The Cards page's row: the search, and at its right end the two keys as buttons; then how long things are kept,
-    /// with Settings….
+    /// The search, then how many there are and how long they are kept, as over the dictations.
     private var head: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
+            if !m.entries.isEmpty { ScreenTextSearchField(text: $m.query) }
             HStack(spacing: 8) {
-                if !m.entries.isEmpty {
-                    ScreenTextSearchField(text: $m.query).frame(minWidth: 120, maxWidth: 280)
-                }
-                Spacer(minLength: 4)
-                Button { m.copyText() } label: {
-                    CardsKeyedLabel(title: Look.menuCase(T("home.screen_text.action.copy")), key: hk(.text))
-                }
-                .buttonStyle(SettingsOutlinedButtonStyle()).help(Loc.t("capture.menu.text", table: "Capture"))
-                Button { m.translateText() } label: {
-                    CardsKeyedLabel(title: Look.menuCase(T("home.screen_text.action.translate")), key: hk(.translateText))
-                }
-                .buttonStyle(SettingsOutlinedButtonStyle()).help(Loc.t("capture.menu.translate", table: "Capture"))
+                Text(m.summary).font(.system(size: 12).monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                Spacer(minLength: 8)
+                ScreenTextKeepMenu(m: m)
             }
-            HStack(spacing: 6) {
-                Text(m.summary).foregroundStyle(.secondary)
-                Button(T("home.screen_text.settings")) { m.openSettings() }.buttonStyle(HomeLinkStyle())
-            }
-            .font(.system(size: SettingsMetrics.detailSize))
+            .frame(height: 24)
         }
     }
 
@@ -341,7 +329,7 @@ private struct ScreenTextSearchField: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSSearchField {
-        let f = NSSearchField()
+        let f = SearchField()
         f.placeholderString = T("home.screen_text.search")
         f.sendsSearchStringImmediately = true
         f.sendsWholeSearchString = false
@@ -361,7 +349,7 @@ private struct ScreenTextSearchField: NSViewRepresentable {
 
     @available(macOS 13.0, *)
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSearchField, context: Context) -> CGSize? {
-        CGSize(width: proposal.width ?? 200, height: max(nsView.intrinsicContentSize.height, OutlinedPopUpButton.height))
+        CGSize(width: proposal.width ?? 200, height: SearchField.height)
     }
 
     final class Coordinator: NSObject, NSSearchFieldDelegate {

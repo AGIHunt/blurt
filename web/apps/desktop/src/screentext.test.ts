@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ScreenTextEntry } from './api';
-import { byDay, click, copied, keepLine, matches, NONE, step } from './screentext';
+import { byDay, click, copied, wouldDelete, matches, NONE, step } from './screentext';
 
 const e = (id: string, time: number, text: string, more: Partial<ScreenTextEntry> = {}): ScreenTextEntry => ({ id, time, translated: false, text, ...more });
 
@@ -54,10 +54,10 @@ describe('the Text & Translation page', () => {
     expect(copied([tr, cp], ['t', 'c'], true)).toBe('The export fails when the name has spaces\n\nnpm ERR! code ERESOLVE');
   });
 
-  it('how long it keeps', () => {
-    const t = (k: string, p?: Record<string, string | number>) => `${k}${p ? JSON.stringify(p) : ''}`;
-    expect(keepLine(0, 5, t)).toBe('home.screen_text.summary.off');
-    expect(keepLine(-1, 5, t)).toBe('home.screen_text.summary.forever{"n":5}');
-    expect(keepLine(7, 5, t)).toBe('home.screen_text.summary{"n":5,"a":"home.screen_text.days{\\"n\\":7}"}');
+  it('what a shorter period would delete', () => {
+    const at = (time: number) => ({ ...cp, time });
+    const es = [at(100 * 86400), at(95 * 86400), at(60 * 86400)];
+    const now = 100 * 86400 + 10;
+    expect([-1, 30, 7, 3, 0].map((d) => wouldDelete(es, d, now))).toEqual([0, 1, 1, 2, 3]);
   });
 });

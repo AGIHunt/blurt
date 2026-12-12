@@ -876,8 +876,7 @@ fn mic_activity(_m: &MicHandle) {}
 #[cfg(dict)]
 fn mic_finish(m: &MicHandle, keep: bool, wav: &Path) -> Option<Option<String>> {
     let take = m.finish(keep)?;
-    crate::dictation::snap_voice::write(&take, wav).ok()?;
-    Some(take.said)
+    crate::dictation::snap_voice::write(take, wav).ok()
 }
 #[cfg(not(dict))]
 fn mic_finish(_m: &MicHandle, _keep: bool, _wav: &Path) -> Option<Option<String>> {

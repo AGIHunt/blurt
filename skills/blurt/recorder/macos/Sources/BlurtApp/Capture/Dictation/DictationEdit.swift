@@ -210,8 +210,8 @@ extension Dictation {
     private func ask(_ e: DictationEdit, _ instruction: String) {
         guard !e.cancelled else { return }
         let t = e.target
-        var req: [String: Any] = ["cmd": "edit", "target": DictationEditTarget.plainBreaks(t.text), "kind": t.kind.rawValue, "instruction": instruction, "before": t.before,
-                                  "after": t.after, "just_said": t.justSaid, "vocab": DictationVocabulary.shared.payload(),
+        var req: [String: Any] = ["cmd": "edit", "target": DictationEditTarget.plainBreaks(t.text), "kind": t.kind.rawValue, "instruction": instruction, "before": DictationSavedInfo.mask(t.before, DictationSavedInfoStore.shared.load()),
+                                  "after": DictationSavedInfo.mask(t.after, DictationSavedInfoStore.shared.load()), "just_said": t.justSaid, "vocab": DictationVocabulary.shared.payload(),
                                   "timeout": Dictation.editTimeout]
         if let c = DictationCloud.editPayload() { req["cloud"] = c }
         let t0 = CACurrentMediaTime()

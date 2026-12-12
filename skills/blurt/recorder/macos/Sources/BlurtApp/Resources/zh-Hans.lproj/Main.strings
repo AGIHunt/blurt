@@ -330,6 +330,7 @@
 "main.palette.placeholder" = "输入命令、项目或事项…";
 "main.palette.project" = "项目 · %@";
 "main.palette.settings_pane" = "设置 · %@";
+"main.palette.feature_options" = "%@ · 设置";
 
 "main.place.all" = "全部事项";
 "main.place.inbox" = "待处理";
@@ -375,6 +376,7 @@
 
 "main.sidebar.inbox.ax" = "待处理：新的和待验证的事项";
 "main.sidebar.label" = "侧栏";
+"main.sidebar.foot" = "文件夹和设置";
 "main.sidebar.missing" = "找不到文件夹";
 "main.missing.title" = "找不到这个文件夹";
 "main.missing.detail" = "文件夹可能已移动或重命名，其中的事项仍列在下方。";
@@ -446,6 +448,8 @@
 "menu.select_all" = "全选";
 
 "menu.settings" = "设置…";
+"menu.back" = "返回";
+"menu.forward" = "前进";
 
 "menu.shortcuts" = "键盘快捷键";
 
@@ -486,8 +490,9 @@
 "main.dictation.stat.saved" = "约省 %ld 分钟";
 "main.dictation.stat.saved.tip" = "按每分钟输入 40 个英文单词或 50 个汉字估算，已减去说话时间";
 "main.dictation.settings" = "听写设置…";
+"main.dictation.open_settings" = "打开设置…";
 "main.dictation.off" = "听写已关闭";
-"main.dictation.off.detail" = "可在设置的“听写”里打开。";
+"main.dictation.off.detail" = "可在“设置 > 通用”中打开。";
 "main.dictation.ready" = "听写已开启";
 "main.dictation.unknown_app" = "未知 App";
 "main.dictation.mark.terms" = "来自词库：%@";
@@ -610,8 +615,15 @@
 "main.dictation.details.open" = "已展开";
 "main.dictation.details.closed" = "已收起";
 "main.dictation.reveal_audio" = "在访达中显示录音";
+"main.dictation.play" = "播放";
+"main.dictation.play.tip" = "播放（空格）";
+"main.dictation.pause" = "暂停";
+"main.dictation.pause.tip" = "暂停（空格）";
+"main.dictation.play.speed" = "播放速度";
+"main.dictation.play.position" = "播放位置";
+"main.dictation.info.app_style" = "此 App 的风格";
 "main.dictation.info.model.gone" = "%@ · 已从本机删除";
-"main.dictation.info.polish.gone" = "已从本机删除的模型";
+"main.dictation.info.polish.gone" = "模型已删除";
 "main.dictation.info.model.choose" = "选择…";
 "main.dictation.correct.title" = "改正文字";
 "main.dictation.correct.save.tip" = "保存改正（⌘↩）";

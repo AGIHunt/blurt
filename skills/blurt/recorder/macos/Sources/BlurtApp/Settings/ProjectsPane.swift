@@ -1,5 +1,5 @@
-// Settings → Projects (Features, after Recording & Items: projects are where items are filed, so the pane is there only
-// while the Recording capability is on): the folders opened in Blurt, managed like macOS's Login Items list.
+// Settings → Recording & Projects, its second half (2026-12-11; before, a pane of its own): the folders opened in Blurt,
+// managed like macOS's Login Items list.
 //   Projects: a heading with Add Folder… at its right end, then one box, a project per row — its folder glyph in the
 //   project's colour (ProjectLook, as in the main window's sidebar) in the page's icon gutter, its name, and under it its
 //   folder, short ("~/…/proj/atlas-web"; the whole path, and the key its item IDs start with, in the tooltip). Nothing
@@ -19,7 +19,7 @@ import BlurtCore
 
 @MainActor
 final class ProjectsModel: ObservableObject {
-    /// the pane's model while it is made (tests: `projectsselect N` selects a row for a screenshot)
+    /// the page's model while it is made (tests: `projectsselect N` selects a row for a screenshot)
     static weak var shown: ProjectsModel?
     @Published var projects: [Project] = []
     /// the current project's id, or "inbox": none — captures go to Unassigned
@@ -123,7 +123,7 @@ final class ProjectsModel: ObservableObject {
             let urls = panel.urls
             self?.run { for u in urls { _ = try await ProjectStore.shared.open(folder: u) } }
         }
-        // a sheet on the Settings window, not an app-wide modal panel
+        // a sheet on the window, not an app-wide modal panel
         if let w = NSApp.keyWindow { panel.beginSheetModal(for: w, completionHandler: open) } else { open(panel.runModal()) }
     }
 
@@ -139,7 +139,7 @@ final class ProjectsModel: ObservableObject {
     }
 }
 
-struct ProjectsPane: View {
+struct ProjectsGroups: View {
     @StateObject var m = ProjectsModel()
     @ObservedObject private var features = SettingsFeatures.shared
     @State private var hovered: String?
@@ -161,7 +161,7 @@ struct ProjectsPane: View {
     }
 
     var body: some View {
-        SettingsPage(.projects) {
+        VStack(alignment: .leading, spacing: 0) {
             SettingsGroup("projects.list", title: T("settings.projects.list_heading"), footer: T("settings.general.projects.hint"), content: {
                 if m.projects.isEmpty {
                     SettingsLine { Text(T("settings.projects.empty")).font(.system(size: SettingsMetrics.detailSize)).foregroundStyle(.secondary) }

@@ -73,7 +73,7 @@
 "capture.keys.bad_key" = "此键不可用";
 "capture.keys.change_it" = " · 可在“设置 > 快捷键”中更改";
 "capture.keys.control" = "⌃ Control 键";
-"capture.keys.dictation_change" = "在听写设置中更改…";
+"capture.keys.dictation_change" = "在“听写 > 设置”中更改…";
 "capture.keys.duplicate" = "与“%@”重复，未生效";
 "capture.keys.failed" = "无法使用此快捷键，可能已被其他 App 占用";
 "capture.keys.fn" = "fn 键";
@@ -333,7 +333,7 @@
 "capture.voice.done_tip" = "结束这条语音备注";
 "capture.voice.sound_settings" = "声音设置";
 "capture.voice.time_left" = "还剩 %@";
-"capture.voice.maxed" = "已达到 %@ 上限，语音备注已保存";
+"capture.voice.maxed" = "已到时长上限，语音备注已保存";
 "capture.voice.words_failed" = "转写失败";
 "capture.voice.needs_model" = "语音备注需要语音模型，录音已保留";
 "capture.voice.structured" = "结构化";
@@ -403,7 +403,7 @@
 "capture.text.read_failed" = "无法识别文字，请再试一次";
 "capture.text.failed" = "无法读取屏幕";
 "capture.action.translate" = "截图翻译";
-"capture.action.translate.detail" = "框选文字并翻译。目标语言在“设置 > 取字与翻译”中选择。";
+"capture.action.translate.detail" = "在“取字与翻译 > 设置”中选择目标语言。";
 "capture.menu.translate" = "截图翻译";
 "capture.text.typed" = "已粘贴";
 "capture.text.translating" = "正在翻译…";

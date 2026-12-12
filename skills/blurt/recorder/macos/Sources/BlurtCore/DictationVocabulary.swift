@@ -52,7 +52,7 @@ public struct VocabTerm: Equatable, Identifiable, Hashable {
         soundsLike = (o["sounds_like"] as? [String]) ?? []
         source = Source(rawValue: o["source"] as? String ?? "") ?? .manual
         state = State(rawValue: o["state"] as? String ?? "") ?? .active
-        added = (o["added"] as? String).flatMap { DictationEntry.iso.date(from: $0) } ?? Date(timeIntervalSince1970: 0)
+        added = (o["added"] as? String).flatMap(DictationEntry.date) ?? Date(timeIntervalSince1970: 0)
         hits = o["hits"] as? Int ?? 0
         seen = o["seen"] as? Int ?? 0
     }
@@ -101,9 +101,21 @@ public final class DictationVocabulary {
     private func read() -> [VocabTerm] { readFile().terms }
 
     /// The file's schema (nil: no file yet) and its terms.
+    /// The file as last read, by its inode, size and modification time: the words are read on every take and every
+    /// visit to the Words tab; an unchanged file is not parsed again (~10 ms for 170 words, 2026-12-12).
+    private var lastRead: (stamp: [Int], schema: Int?, terms: [VocabTerm])?
+    private let readLock = NSLock()
+
     private func readFile() -> (schema: Int?, terms: [VocabTerm]) {
+        readLock.lock(); defer { readLock.unlock() }
+        var st = stat()
+        guard stat(url.path, &st) == 0 else { lastRead = nil; return (nil, []) }
+        let stamp = [Int(st.st_ino), Int(st.st_size), st.st_mtimespec.tv_sec, st.st_mtimespec.tv_nsec]
+        if let r = lastRead, r.stamp == stamp { return (r.schema, r.terms) }
         guard let d = try? Data(contentsOf: url), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return (nil, []) }
-        return (o["schema"] as? Int ?? 1, (o["terms"] as? [[String: Any]] ?? []).compactMap(VocabTerm.init(json:)))
+        let r = (o["schema"] as? Int ?? 1, (o["terms"] as? [[String: Any]] ?? []).compactMap(VocabTerm.init(json:)))
+        lastRead = (stamp, r.0, r.1)
+        return r
     }
 
     private func write(_ terms: [VocabTerm], schema: Int) {
@@ -190,6 +202,41 @@ public final class DictationVocabulary {
             all.append(VocabTerm(term: t, soundsLike: soundsLike.filter { $0 != t }, source: source))
             return true
         }
+    }
+
+    /// A list's words (the Words tab's Import), in one write: each as `add` does. → the ones that are new here.
+    public func add(_ list: [(term: String, soundsLike: [String])]) -> [String] {
+        var added: [String] = []
+        _ = edit { all in
+            var changed = false
+            for w in list {
+                let t = w.term.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !t.isEmpty else { continue }
+                let sounds = w.soundsLike.filter { $0 != t }
+                if let i = DictationVocabulary.index(all, t) {
+                    let new = sounds.filter { !all[i].soundsLike.contains($0) }
+                    if all[i].state != .active {
+                        all[i].state = .active
+                        all[i].source = .manual
+                        added.append(all[i].term)
+                    } else if new.isEmpty { continue }
+                    all[i].soundsLike += new
+                } else {
+                    all.append(VocabTerm(term: t, soundsLike: sounds, source: .manual))
+                    added.append(t)
+                }
+                changed = true
+            }
+            return changed
+        }
+        return added
+    }
+
+    /// The words as a file other apps and spreadsheets read: a CSV of one column, a word a line.
+    public static func csv(_ terms: [VocabTerm]) -> String {
+        terms.map { t in
+            t.term.contains(where: { ",\"\n".contains($0) }) ? "\"" + t.term.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : t.term
+        }.joined(separator: "\n") + "\n"
     }
 
     /// Removes a word: a manual one goes; a seeded one is remembered as removed (never seeded again); a learned one as

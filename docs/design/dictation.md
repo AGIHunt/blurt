@@ -44,17 +44,41 @@ Fn down ──▶ DictationTrigger ── arm ──▶ the mic opens now (MicEn
 | History file | `BlurtCore/DictationHistory.swift`, `scripts/dictation.py` (list / prune / turn into item) |
 | Polish model (Light) + the structuring pass (Structured) + guard + repair + eval | `scripts/polish.py` (`Engine.polish`, `Engine.structure`, `guard`, `repair`), `scripts/polish_models.json`, `tests/fixtures/polish_eval.jsonl` (Light references + `structured` expectations), `tests/fixtures/polish_overdelete.jsonl`, `tests/test_polish.py` |
 | Dictation Lab (record, stages, compare, mark up, cases, scripts, regression) | §Lab: `MainWindow/DictationLab.swift`, `DictationLabViews.swift`; pure: `BlurtCore/DictationLab.swift` (`DictationLabTests`); `scripts/dictation_lab.py`, `scripts/lab_packs/`, `tests/test_dictation_lab.py`, `tests/fixtures/lab_metrics.jsonl` |
-| UI | island ears (`Island/Ears.swift`), Settings → Dictation (`Settings/DictationPane.swift`: the essentials on one short page), dictation's models in Settings → Speech (`Settings/DictationModels.swift`), the main window's Dictation page (`MainWindow/DictationPage.swift`: a sidebar place; the menu-bar menu, `⌥⌘D` and the palette open it; tabs History / Words (`DictationWords.swift`) / Lab) |
+| UI | island ears (`Island/Ears.swift`), the Dictation page's Settings tab (2026-12-11, before that Settings → Dictation; below, "Settings → Dictation" means it: `Settings/DictationPane.swift`: the essentials on one short page), dictation's models in Settings → Speech (`Settings/DictationModels.swift`), the main window's Dictation page (`MainWindow/DictationPage.swift`: a sidebar place; the menu-bar menu, `⌥⌘D` and the palette open it; tabs History / Words (`DictationWords.swift`) / Lab) |
 
 ## Trigger
 
 - **Fn** (keyCode 63, `.maskSecondaryFn`) by default, like Typeless; or right ⌥ (keyCode 61, device bit
   `NX_DEVICERALTKEYMASK` 0x40), or either ⌥ (keyCodes 58 / 61, `NX_DEVICELALTKEYMASK` 0x20 / 0x40: whichever side is
-  tapped alone; both sides at once is not a tap). Pickers list Fn first.
+  tapped alone; both sides at once is not a tap), right ⌘ (54, 0x10) or right ⌃ (62, 0x2000); or a combination or an
+  F-key recorded with Custom… (next item). Pickers list Fn first.
   - Migration: `record.dictation.key` unset = Fn. ≤ 0.8 stored nothing for right ⌥ (the old default), so a user who
     never changed the key gets Fn; any key picked from now on is stored explicitly, the default included.
+  - Stored by name (`right_command`), a combination by its spec (`ctrl+Space`, `F5`: the grammar of `record.hotkeys`).
+    `DictationTrigger.Key(rawValue:)` reads both; anything else is Fn.
   Modifier-only keys can't be Carbon hotkeys, so an event tap (`flagsChanged`, `keyDown`, mouse down) feeds the state
   machine: the Fn filter (below) when the key is Fn, else a **listen-only** tap that never blocks or changes an event.
+- **A combination or an F-key** (2026-12-11) is a Carbon hot key, not the tap's: Carbon reports pressed and released (what
+  ⌥V's push-to-talk has always used), no app gets the key, and no permission is needed to hear it — the guide never asks
+  for Input Monitoring for one. `HotkeyCenter.setDictation` registers it with the actions' keys and by their rules
+  (`dictationState`); the press reaches the trigger as `.press(down:)`, which the phone's talk key sends too. The listener
+  still runs, for ⇧, ⌘, clicks and other keys. Its own keyDown, which a tap sees as well, is dropped
+  (`DictationKeys.ownCombo`), and its repeats are the same press. Its modifiers belong to the press in whatever order the
+  fingers leave: letting go of ⌃ first doesn't cancel push-to-talk, ⌃ up and down between two taps doesn't break a double
+  tap, the ⇧ of ⌥⇧D never counts as Structured's (⇧ twice alone between presses still does). Fn counts as an F-key's own.
+- **Right ⌘ and right ⌃** are pressed for shortcuts all day: any key, click or other modifier while one is down makes the
+  press a shortcut, as Fn-← is; held past the threshold first, the take it started is cancelled quietly. With right ⌘ as
+  the key only the left ⌘ asks for Translate. The listener can miss the other key while still hearing the modifier (secure
+  input on somewhere, such as Terminal's Secure Keyboard Entry; no Input Monitoring): for these two keys the press also
+  compares the system's count of keys pressed (`CGEventSource.counterForEventType`, hardware keys only; readable without any
+  permission, checked 2026-12-11 from an app that had none), and a higher count is a key that joined
+  (`DictationKeys.joinedUnheard`). ⌥ and Fn keep their old behaviour there.
+- **The same keys elsewhere.** The recorder (Custom…, in the pop-up's place in Settings → Dictation and the setup) is the
+  one Settings → Shortcuts uses: it refuses macOS's shortcuts and the common ⌘ ones with the reason, and asks to swap keys
+  an action or the cancel key has (`HotkeyCenter.owner(of:except:)` over every `Slot`); an action recording dictation's keys
+  is asked the same. Dictation is never left without a key: where it has nothing to swap for, it goes back to Fn (the cancel
+  key to Esc). A clash written into config.json by hand is said under the row, and the combination isn't registered. While a
+  recorder listens, the dictation key is off.
 - **Auto** (default, `mode` unset): a clean press released within 500 ms (`autoHold`; 300 ms until 2026-12-09, when "press Fn, then talk" presses of 0.3â0.5 s ended the take at the release: the founder's 0.49 s take held only ãæ¯ã) starts hands-free and the next
   clean press stops it (however long); held alone for 300 ms (the caller ticks at `deadline`) is push-to-talk and
   release stops it. `pushToTalk` tells the app which (push-to-talk has no "nothing said" timeout). Another key or a
@@ -63,7 +87,8 @@ Fn down ──▶ DictationTrigger ── arm ──▶ the mic opens now (MicEn
   when it went down. One tap starts, the next stops. So ⌥-letter, ⌥⇧V and Fn-← never trigger.
 - **Hold**: held alone for 250 ms starts (the caller ticks at `deadline`), release stops, and another key or a click
   joining in cancels.
-- `Esc` cancels. `arm` on a clean key-down warms the models and opens the mic while the user starts talking
+- `Esc` cancels, or the key chosen in Settings (`cancel_key`, `DictationCancelKey`: ⌃Esc, ⇧Esc, or a recorded one; Esc is
+  then a key like any other, and the chosen one is every app's own again once the take ends). `arm` on a clean key-down warms the models and opens the mic while the user starts talking
   (§Start of speech). (v1.0.4) Esc also has a Carbon hotkey for as long as a take listens (`.dictationEsc`): where the
   event tap doesn't see it — secure event input on, another tool holding the key — the hotkey still cancels. A press
   both see counts once (`Dictation.escTwin`, 0.4 s); `dictation_secure_input` logs when secure input was on.
@@ -263,7 +288,8 @@ pronoun + verb; `promo/cases/v0.8-dictation-speed/results/clipped-start.jsonl`):
      when Esc cancels it; voice notes the same. Never while a screen recording runs. Why (the founder): a Fn press that
      didn't register went unnoticed — they talked, pressed again to stop, and that press started the take. Silence
      after a press now says nothing started. The clips are the film's (`assets/sounds/build.py`: its synthesized peep, at
-     1:34, and peck; the founder chose the peep over a recorded hen's cluck), level-matched (−24.4 / −24.5 LUFS). Replaces v0.9's optional Tink (`start_sound`, off).
+     1:34, and peck; the founder chose the peep over a recorded hen's cluck), level-matched (−24.4 / −24.5 LUFS). Replaces v0.9's optional Tink (`start_sound`, off). Played off the main thread
+     (2026-12-12, `CueSounds`; a slow output device used to freeze the app on the Fn press — desktop-app.md §2.1).
    - **Start cue out of the take** (2026-11-12, macOS; BlurtCore `CueEraser`, `NoteVoice.cueStarted`): the peep plays
      while the mic already records, so on the Mac's speakers it was in the take — in 203 of the founder's last 300 kept
      takes, 0.20 s in, around −30 dBFS (headphones: not there). Heard while reviewing pieces for personal ASR; it is
@@ -1118,6 +1144,25 @@ watch needs; ≤ 500 characters each side of the cursor / selection), and the di
   id other than `dev.blurt.recorder`. In a test build the text goes only into the app's own test pad;
   `dictation paste-policy front=other text=unknown …` reports what the policy would decide.
 
+### One-line fields and lists (2026-12-12)
+
+- **A blank line only after Blurt's own list.** A take right after a list item used to start with "\n\n" whoever wrote the
+  list (`after_list`, 10-25). The founder writes their own "1." / "•" lines and goes on dictating in them: 19 of their 2,921
+  typed texts began with line breaks, 18 of them `after_list`, none after a list Blurt had typed (14 of 1,420 takes in two
+  weeks, all in Claude). Now the break comes only when the text before the cursor ends with the last line of the list the
+  previous take typed (`Dictation.endsWithList`); a user's own list line just goes on.
+- **Which field.** `DictationField.kind`: "line" for a one-line field (Accessibility `AXTextField` / `AXComboBox`, or in
+  Blurt's own windows a text field's field editor), "search" for a search field, "" for a text area or a document. Blurt's
+  own fields used to give no context at all (the field reader skipped this process): Settings → Saved Info's name field
+  got "谷歌邮箱。". They are read now from the key window's first responder (on the main thread; Accessibility asked of this
+  process from itself would only wait for it).
+- **A one-line field takes a value.** Polish is told ("typed into a one-line field: a value, not a sentence — no full stop at
+  the end, no comma where the speaker only paused"), and the fit drops the final 。 / . of a single sentence there
+  (`DictationFit.asValue`; two sentences, "Inc.", a number keep theirs). On Gemma 4 E2B the note alone fixed the comma at a
+  pause ("…创新中心，5 号楼…") but left the full stop in 3 of 5 cases, so the full stop is the fit's. The field's label is
+  not told: given it, the model wrote "主题: …" into a subject field. Spoken symbols (杠 for "-") are still not handled
+  outside the terminal; the founder's "603-1" was heard as 603 干 1 before polish.
+
 ## Takes in flight (v0.9 dogfood fixes)
 
 What happens between a take's stop and its text being in (`Capture/Dictation/DictationTakes.swift`; the rules are
@@ -1236,12 +1281,14 @@ BlurtCore's `DictationTakeFlow.swift`, `DictationTakeFlowTests`):
   "连不上云端识别服务" · Retry, 429 → "额度用完或请求太频繁" · Retry. transcribe.py gives every cloud error a code
   (`auth`, `quota`, `network`, `bad_response`); an exception of any other kind used to come back as a bare `error`.
 - **The forgotten hands-free take** (`DictationRunaway`): after 20 s without speech (`NoteEndpointer.quietSeconds`)
-  "还在听 · 按 Fn 结束 · Esc 取消"; from 4:30 the ear counts down (`Dictation.earClock`, "−0:29"); at 5:00 "已到 5
-  分钟上限，听写已结束" and the text goes in (into the app in front then, §Insert); the next tap within 4 s — as long as
+  "还在听 · 按 Fn 结束 · Esc 取消"; after 3 minutes without speech a hands-free take ends by itself and what was said goes
+  in ("3 分钟未说话，听写已结束": nothing limited a forgotten take but the limit, which is an hour since 2026-12-11 — it
+  was 5, and 17 of the founder's takes ran into it); in the last minute the ear counts down (`Dictation.earClock`,
+  "−0:29"); at 1:00:00 "已到 1 小时上限，听写已结束" and the text goes in (into the app in front then, §Insert); the next tap within 4 s — as long as
   that line shows (`DictationTrigger.limitGrace`, `endedByItself`) — is taken as the stop that came late, not a new
-  take (v0.9 dogfood: a tap 2–4 s later started one under the line). The last 30 s show the clock in the island's
-  attention colour with one quiet "还剩 30 秒". A new take drops what the island said about the last one: its tip, the
-  5-minute line, "还在识别…"; the stop drops ⇧'s Structured line (⇧ works only while listening).
+  take (v0.9 dogfood: a tap 2–4 s later started one under the line). The last minute shows the clock in the island's
+  attention colour with one quiet "还剩 1 分钟". A new take drops what the island said about the last one: its tip, the
+  limit's line, "还在识别…"; the stop drops ⇧'s Structured line (⇧ works only while listening).
 - **What used to end in silence**: a skipped Return says why ("没有发送：需要辅助功能权限", "…光标在密码框里",
   "文字已复制，没有发送"; a take whose user switched apps is pasted, and sent after a double tap, in the app in front:
   §Insert 5 — until 2026-10-31 such a take was only copied, with a ⚠ toast), and a double tap within 15 s of a take
@@ -1268,18 +1315,19 @@ BlurtCore's `DictationTakeFlow.swift`, `DictationTakeFlowTests`):
   *Clear History* is a plain button with its title in `err` — never the one that stands out. (Until 1.1.0 it was an
   NSAlert: macOS 26 draws its destructive button as a red-tinted capsule, the loudest thing on the sheet, at about
   2 : 1, and its default in the system accent, never the brand's.)
-- **How long it is kept** is a visible popup in Settings → Dictation (*Keep dictations for*: 7 / 30 / 90 / 365 days /
-  Don't keep), under *Clear History…* and *Open History…* — as Settings → Cards → History (until 1.1.0 it was in Open
-  History…'s menu, and people looking for it didn't find it). A shorter period, or Don't keep, that would delete saved
-  dictations asks first in the same sheet (`DictationSettings.chooseRetention`, `DictationHistory.wouldPrune`): *Delete
+- **How long it is kept** is on the line over the history (`MainWindow/DictationKeep.swift`, 2026-12-11): how many there are
+  on the left, *Keep for 30 days* on the right, a menu (7 / 30 / 90 / 365 days / Don't keep) whose last item is *Clear
+  History…*. Before, they were two rows of Settings → Dictation (until 1.1.0 in Open History…'s menu): none of seven
+  simulated users looking for it found it there (capabilities.md §5). *Keep the audio* stays with the options. A shorter period, or Don't keep, that would delete saved
+  dictations asks first in the same sheet (`DictationHistoryKeep.choose`, `DictationHistory.wouldPrune`): *Delete
   12 dictations?*, which go, *You can't undo this.*; Cancel keeps the period it was (it used to delete at once while
   Clear History asked).
 - **Every island line about dictation has its mark** (IslandContent's leading slot): ⚠ for a failure or something
   missing (not recognised, no speech, not sent, no polish model), the mic while a take listens (Still listening, the
-  5-minute lines), languages for Translate and for macOS speech's language, the list for Structured, else dictation's
+  limit's lines), languages for Translate and for macOS speech's language, the list for Structured, else dictation's
   keyboard — a line with an empty slot read as broken next to one with a mark (1.1.0 dogfood). Two-clause lines are
   *headline · detail* ("没有润色模型 · …" → "本次未润色 · 未下载润色模型"), so they fit one line instead of leaving one word on
-  the second. "Still listening" and "close to the 5-minute limit" are replies to the take in progress, not passive
+  the second. "Still listening" and "1 minute left" are replies to the take in progress, not passive
   tips: they show while it listens (passive lines wait for the take to end, so they never showed).
 - **macOS speech names its language.** It listens in one language (`AppleSpeech`: no detection); "Automatic" is the
   first language people mix English into among the system's languages **and the keyboard input sources turned on**
@@ -1288,11 +1336,64 @@ BlurtCore's `DictationTakeFlow.swift`, `DictationTakeFlowTests`):
   the recognition language) — once a day for each language, before any polish line: the 1.1.0 dogfood's first take
   came out as pinyin-like English under "No polish model downloaded", which blamed the wrong thing.
 
+## The slowest takes (2026-12-11)
+
+What people remember is the take that hung, not the median (the founder: look at p99 and p99.9). On his M5 Max, stop →
+text, takes that typed something: since the priority fix of 11-26 (n = 1338) p50 0.64 s, p95 1.8, p99 3.4, p99.9 5.9, max
+8.0; after more than 10 idle minutes (193 takes) p99 5.7 s. Of the 20 takes over 3 s, 11 came after such a break, 4 of
+them waiting for a model to load (2.6–6.8 s); the rest were a busy machine. Nothing limited the sum: a load had 12 s,
+polish 3 s a window, structuring 10 s.
+
+1. **The models stay while there is room** (`_common.py` `room_idle`): a server the app started no longer ends after 10
+   idle minutes on a Mac with 32 GB or more (until memory runs short or Blurt quits), on 16–24 GB it stays half an
+   hour. Room is macOS's own measure, `kern.memorystatus_level` ≥ 25 / 40, asked while the server is idle; a pressure
+   event still ends it at once (§Memory). 8 GB Macs keep the 10 minutes. The polish model is prewarmed with the speech
+   model at launch from 32 GB, and both after the Mac wakes.
+2. **The key-down wakes them** (`NoteEngine.wake`, `Engine.wake`): after two minutes unused, one short pass on the
+   key-down brings weights macOS compressed or swapped out back while the user talks. Not measured: it can't be made to
+   happen on purpose here.
+3. **One limit for the whole wait** (`BlurtCore/DictationHurry.swift`; `record.dictation.type_by_ms`, 0 = none): 3 s after
+   the stop the text goes in with what is there — Light's text when only structuring is missing, the polished windows
+   and the rest as heard when polish hangs (reason `late`). Words that came late still get a second of polish. A list
+   asked for by hand gets 4.5 s, a long take in the cloud up to 4.5 s. A translation keeps its own limits: there is
+   nothing shorter to type.
+4. **A standby recogniser**: when the speech model hasn't answered 2 s after the stop, macOS's recogniser hears the part
+   that is missing, and its words are typed at 3.5 s if the model still hasn't (reason `asr_late`). Only where its
+   language files are on the Mac already (`AppleSpeech.look` asks, downloads nothing), never with Only My Voice.
+5. **A slow service has the local model beside it** (`polish.py` `hedged`): past ~1.2 s the local model starts too; the
+   cloud's answer is taken until ~2.6 s (both grow with the text), else the local one, at once.
+6. **Every take says what it found** (`machine` in the history: free memory, pressure, swap, load, heat, idle seconds,
+   whether the servers were up). The eight slowest takes of 11-23 / 11-24 (up to 23 s) had warm models and nothing on
+   record to explain them.
+
+### Drafted decoding
+
+Polish mostly copies: the text it gets is a draft of the text it writes. `draft_decode.py` feeds the model its last token
+plus the next up to 16 of the draft and takes every one the model would have written itself from that one pass. Nothing is
+guessed: each token is the model's own greedy choice. The same for a window heard again (§Hearing again), whose pieces
+already said most of it (`draft` in the request: the pieces' text and the last interim text).
+
+| Real texts and recordings of the founder's, M5 Max | Before | Drafted |
+|---|---:|---:|
+| Light, 60 windows: p50 / p90 / max | 731 / 1488 / 2186 ms | 160 / 481 / 1185 ms |
+| structuring, the same 60 | 647 / 1587 / 2124 ms | 109 / 211 / 915 ms |
+| a window heard again, 50: p50 / p90 / max | 766 / 1213 / 1539 ms | 579 / 739 / 1139 ms |
+| the app, stop → text, 23 takes of 4–122 s: p50 / p90 / max | 470 / 1114 / 1195 ms | 369 / 514 / 705 ms |
+| the same on the merged build, the old and the new taking turns while iOS simulator tests of another project ran: p50 / p90 / max | 613 / 1244 / 1478 ms | 656 / 1044 / 1564 ms |
+| the merged build again, once those had ended | — | 375 / 556 / 652 ms |
+
+The words: recognition identical in 50 of 50; Light in 55 of 60 and structuring in 59 of 60, the others a word or a comma
+apart (a pass over several tokens rounds differently from one over one). mlx-lm's sliding-window cache can't give tokens
+back once it has wrapped, so `prompt_cache` keeps those layers' tokens and shows the model its window of them. A model
+whose cache can't do it decodes as before. With polish made to hang for 6 s in the app, the text came at
+3.06–3.07 s (8 takes). With recognition made to hang, macOS's recogniser's words came at 3.5–3.6 s (the same 8 takes, 0.87–1.0
+alike with the speech model's text, nothing said twice or missing at the join); before the standby 5.8–20 s.
+
 ## Polish
 
 `polish.py serve --preload` keeps one MLX model warm:
 - 127.0.0.1 with a token, in `$BLURT_HOME/run/polish-serve.json`;
-- **ends** after 10 minutes without a request (`SERVE_IDLE`, `serve_exit_reason` in `_common.py`; the same for
+- **ends** after 10 minutes without a request — longer where the Mac has room since 2026-12-11 (§The slowest takes) — (`SERVE_IDLE`, `serve_exit_reason` in `_common.py`; the same for
   `transcribe.py serve`): unloading the model is ending the process. An "unload" (gc + `mx.clear_cache`) left most
   of the memory resident — Qwen3-ASR 1.7B went from 2.5 GB to 1.8 GB and stayed there until the process exited
   (arch091) — and the old rules kept the model up to 30 min and the server up to 4 h, ~5 GB for both, after Blurt
@@ -1625,19 +1726,19 @@ the old prompt; Structured = the rule-based list renderer), interleaved. 34 take
 ## Styles
 
 The plan and the research behind it: `dictation-styles.md` (§3, build steps 1–4 and 6; step 5, spoken triggers, was
-dropped: the user dictates instructions to AI agents, where 「帮我列个清单」 / "make a list" is content). Light — the
-polish above — stays the default everywhere and never restructures. Which style a take gets is the user's choice
+dropped: the user dictates instructions to AI agents, where 「帮我列个清单」 / "make a list" is content). **Auto is the
+default in every app but a terminal since 2026-12-11** (§Auto); Light, the default before, never restructures. Which style a take gets is the user's choice
 (settings, ⇧, the island); what a style does with the words is the polish model's (§Rules vs model).
 
 | Style | What is typed | How |
 |---|---|---|
 | Verbatim | the transcript (custom words fixed), its punctuation | polish skipped for the whole take (decided at the key-down) |
-| Light (default) | polish's text: every word said, self-corrections included; never a list | unchanged |
+| Light | polish's text: every word said, self-corrections included; never a list | unchanged |
 | Structured | Light's text after one more pass of the same model: self-corrections resolved, and what the speaker enumerated as `1. …` lines (the sentence before them a line ending in 「：」/ ":") — or a paragraph when nothing was enumerated | polish.py `structure` on the stitched text at key-up (`DictationStream.finish(structure:)`); its own guard; a refusal types Light's |
-| Auto lists | Light, and the structured text only when the model made it a list (≥ 2 list lines) | the same pass |
+| Auto (default) | in the cloud: one paragraph, paragraphs or a list, as the content asks (§Auto); on this Mac: Light, and the structured text only when the model made it a list (≥ 2 list lines, not frayed) | in the cloud one request for everything; here the same pass |
 
 - **Router** (`DictationStyleRouter`, the user's choices): explicit this take (⇧, the island, Fn+⇧) > the app's own
-  style (`styles.apps`) > its category's > `styles.default` > light. Categories (`DictationAppCategory`, exact bundle
+  style (`styles.apps`) > its category's > `styles.default` > Auto (a terminal: Light). Categories (`DictationAppCategory`, exact bundle
   ids, then whole parts of the id — never substrings, so 1Password isn't Word): chat (WeChat, QQ, Slack, Telegram,
   Messages, Discord, Feishu / Lark, DingTalk, WhatsApp, Teams…), code (Terminal, iTerm2, Warp, Ghostty, VS Code,
   Cursor, Xcode, JetBrains, Zed…), mail, notes (Notes, Obsidian, Notion, Bear, Pages, Word…), other.
@@ -1723,9 +1824,24 @@ polish above — stays the default everywhere and never restructures. Which styl
   under the title on what the chosen one does
   (`BlurtCore/DictationStyleChoice`, over the keys the engine already reads: Verbatim = `polish: "off"` plus
   `styles.default: "verbatim"`, so its takes say Verbatim in the history; the others = `polish` unset plus their
-  style as `styles.default`, Light unset). Folded under *By kind of app* (not shown for Verbatim): one picker per
-  category (*Same as above (…)* or a style), the apps set on their own, *Offer a list when a take sounds like one*,
+  style as `styles.default`, Light unset). Folded under *By kind of app* (not shown while polish is off): one picker per
+  category (*Default (…)* or a style), *Offer a list when a take sounds like one*,
   *Suggest an app's style from how I switch*, the polish time limit and the keys.
+- **By app** (2026-12-11, *Style by app* until 12-12, now the last rows of Style; `BlurtCore/DictationStyleApps`, `Settings/DictationAppStyles.swift`): the apps' own styles
+  came out of that folded row, where nobody found them, into a group of their own. It lists the apps the user really
+  dictates into (the history's, most takes first, the five most used), then every other app with a style of its own,
+  each with its icon and a pop-up: *Default (Light)* in secondary — the style it gets from its category or the default —
+  or one of the four. The rest are behind *More apps (N)* (never for one app alone); *Add App…* picks any other. Left
+  out: Blurt's own windows and apps no longer on this Mac, unless a style is stored for them. The order is made once a
+  visit and a row changed on this visit stays, so nothing moves under the pointer; an added app is only stored once it
+  gets a style. A style chosen here is no longer *Learned*.
+  A dictation's detail has the same setting as *Style in this app*, under the style that ran.
+- **An app's style under Verbatim.** Verbatim used to switch polish off for everything, so an app's own style did
+  nothing while the list would have said *Structured*. Now polish goes off only when nothing has a polishing style of
+  its own: with one, `styles.default` stays `verbatim`, `polish` stays unset, and the router decides per take (a take in
+  a Verbatim app already skipped polish). Configs from before with `polish: "off"` and styles stored beside it work as
+  they did: those styles are not in effect, the list shows *Default (Verbatim)*, and giving one app a style doesn't wake
+  the others.
 - **History detail** reports the style that **ran** (`DictationEntryReport.styleRan`: Verbatim when nothing polished
   the take — style, polish off, no model, a fall-back —, Light when Structured's pass gave nothing back or Auto made no
   list) and what polish did (`DictationEntryReport.polish`: the model by name, typed as heard, too short, off, or *No
@@ -1786,6 +1902,100 @@ rounds, warm models (M5 Max). Key-up → paste (`total_ms`):
 - Not measured in the app: a before build side by side (the Light path is the same code; the lab's paired rounds
   above show its latency unchanged).
 
+### Auto (2026-12-11)
+
+Long takes came out as one block: of 234 takes of 100 characters and more typed in Light, 3 had a line break, and in 1522
+takes ⇧ changed the style 3 times — nobody switches by hand. A reviewer's long test prompt scored lower for the same reason. So
+the model decides from the content, with no length threshold, in every app; a chat gets lines at most, a terminal stays
+one line, and any app can be set otherwise (*By app*).
+
+- **In the cloud** one request does it all (`polish_cloud.auto_messages`: Light's job, the layout, what was taken back;
+  `structure` with `layout: "auto"`). Blind, 28 texts (20 of the founder's long takes, two of the reviewer's prompts, six
+  made up), DeepSeek Flash, two Opus judges with different briefs, four versions an item in random order:
+
+  | Version | Judge A | Judge B |
+  |---|---:|---:|
+  | Light, the cloud prompt | 8.1 | 7.0 |
+  | Light and Structured's prompt in one call | 8.1 | 7.1 |
+  | the layout prompt without its paragraph on corrections | 8.6 | 7.8 |
+  | **Auto as shipped** | **8.6** | **8.0** |
+
+  What both judges still found: a take with several topics left as one block now and then (2 of 28), a correction left in
+  (2), two words added once ("再删"). 1.1 s median, 2.4 s at 1000 characters — no slower than Light alone.
+- **A take over 150 s goes in parts** (`DictationStream.Section`): each part, up to a sentence end, is laid out while the
+  rest is being said, so the wait after the stop is for the last part only: a 294 s synthetic take, 2.1–2.2 s. A part ends before
+  its window's last sentence (the recogniser ends a window with a full stop wherever the breath was: "categories 和。"), and
+  the next one starts a paragraph.
+- **On this Mac** Auto is Light plus the structuring pass, typed only when it made a list: 58 ms median now (§Drafted
+  decoding). On 220 ordinary takes it made 3 lists, one of them wrong — it went on cutting the sentences after the list into
+  lines; `DictationStyle.frayed` keeps such a one out. Paragraphs are not attempted: Gemma 4 E2B split at every sentence, moved
+  facts or turned one around when asked to lay a text out, and the same question put to its probabilities at each
+  sentence end (no words rewritten) didn't find the breaks the cloud model and the judges agreed on.
+- **It is the model, not the vendor, that decides.** Every service connected for Polish gets the same one request — DeepSeek,
+  Model Studio, Kimi, GLM, Claude, the user's own address; only DeepSeek Flash was measured. "On this Mac" above is the
+  small model Blurt ships with. A bigger one the user runs (Ollama, LM Studio, llama.cpp: *Custom API (OpenAI-compatible)* at
+  `http://localhost:…/v1`) is a service like any other, so it lays text out too: qwen3:8b on an M5 Max split four made-up
+  takes of 40–226 characters as DeepSeek does, in 0.8–2.8 s (first one cold); qwen3.5:4b did three of four, its cold start was
+  too late, and it left one 不对 in. A server on this computer needs no key (`CloudCustom.noKey`), is told not to think
+  (`THINKING_OFF_LOCAL`: 0.2 s instead of 3–6 s for one sentence) and its row says *on your Mac*, not *cloud*. Late or not
+  running: the shipped model, as for any service.
+- One blank line stays between paragraphs (`clean_structured`; it used to squeeze every one, also in Structured).
+- ⇧ goes to Structured and back to Auto.
+
+### An hour (2026-12-11)
+
+A take may last an hour (5 minutes, then 30, before).
+
+- **The recording is on the disk while it is being said**, on every desktop: a crash costs at most its last second. Windows and
+  Linux wrote it at the stop until now; `recording.rs` `WavFile` writes each second from a thread of its own and keeps the
+  header true, so the file is a whole WAV at any moment. At the next launch `dictation.py recover` puts a take with no entry
+  into the history as "interrupted", with Retry (the Mac's `recoverInterrupted`). A voice edit writes none: it is in no history.
+- **Memory holds its last two to four minutes** (`TakeAudio`; an hour as floats is 230 MB), and whatever the recogniser hasn't
+  answered yet. A cloud recogniser that is asked for the whole take at the end keeps all of it.
+- A piece that fails is heard once more on its own (Windows and Linux; the Mac falls back to the CLI): otherwise one failure
+  in a thousand pieces meant the whole hour again.
+- Measured on an M5 Max: the thousand pieces of an hour join in 2 ms (it happens at every piece); an hour heard whole, as Retry
+  does, takes 86 s and 3.1 GB with Qwen3-ASR 1.7B, so the take's own deadline is 10 minutes at most (it was 3). Not measured:
+  a real hour said into a microphone, an hour through a cloud recogniser, any of it on a real Windows or Linux computer.
+
+**Voice notes** (⌥V) have the same hour (10 minutes before); a snap's spoken note keeps its 2 minutes, the founder's call, and a
+screen recording never had a limit. On Windows and Linux both kinds of note are now on the disk while they are said
+(`NoteAudio`, in `$BLURT_HOME/tmp/voice`), and the next launch files one a crash cut off (`capture.rs recover_notes`); the
+Mac did that for voice notes and now does it for a snap's spoken note too (`CaptureRestore.cutOffNotes`). A whole note
+heard again gets time by its length: it used to be given up on after 60 s.
+
+### Terminal (2026-12-11)
+
+In a terminal a take is a command as often as a sentence for the agent running in it. Light's prompt had one sentence about it
+and got 6 of 14 test commands right. Now a terminal has a prompt of its own (`SYSTEM_TERMINAL`): the window's title, the line
+the cursor is on, the dictation, and — when names of symbols were said — the same words with the symbols in place
+(`spoken_symbols`: 点竖线Grip。MD → . | Grip .MD). The model decides between command and sentence; there are no rules for shells and TUIs.
+`terminal_verdict` checks a command: every word and number in it was said (or sounds like what was said), and none that
+was said is missing. Refused → Light, as before. 31 of 35 made-up and real cases (commands at a prompt, sentences, a coding
+agent's input), no sentence turned into a command, 58 ms. The four others: capital option letters (curl -I), `--one-line`,
+a refused `rm -rf`, a lower-cased file type. Nothing in a terminal presses Return by itself.
+
+### Saved info (2026-12-11)
+
+常用信息: an address, a mailbox, a number kept under a name (Settings; `$BLURT_HOME/dictation/saved.json`, 0600), typed when the name is
+said. The models are told the names (they are in the Words of the request), never the content.
+
+- After the text is finished the app finds the names in it (`DictationSavedInfo.hits`: case, width and spaces ignored, whole
+  words, the longest first, with a 我的 / "my" in front) and puts the content in on this Mac.
+- Whether a sentence wants the content is the model's call: "把合同发到我的 126 邮箱" does, "我的 126 邮箱收不到信" doesn't. `polish.py saved` reads
+  one word's probability (insert / keep), nothing is generated: 43 of 44 made-up sentences right, 13 ms. No answer → the
+  words stay. The name alone is always its content.
+- **The content doesn't reach a service through a dictation**: it goes in after every request, and the text around the
+  cursor, the last dictations and the context kept in the history have it taken out again (`mask`). A take with it isn't
+  learned from. A voice edit is the exception: it sends the text the user asks to have changed, as it stands.
+- A translated take keeps the name as it was translated.
+- **Talking about the entry itself (2026-12-12).** "设置好谷歌邮箱" and "我在常用信息里想添加公司地址的时候…公司地址的内容" got the
+  content typed in: the prompt's "keep" said nothing of setting the entry up, adding it, or what it contains, and any margin
+  above 0 inserted. Added to the prompt, with four examples not in the test set. On 20 labelled sentences
+  (`tests/fixtures/saved_info_cases.jsonl`, run by `tests/eval_saved_info.py`: today's real ones and new ones; Gemma 4 E2B): wrong inserts 3 → 0, missed
+  inserts 0 → 1 ("快递寄到公司地址就行", margin −2.9). A wrong insert puts a private address or mailbox where it wasn't
+  wanted; a miss leaves the name, which the user can see.
+
 ## Rules vs model
 
 The user's principle (the model-first work): "use the model's intelligence, not hard-coded rules. Regexes and word
@@ -1845,6 +2055,11 @@ polish.py; `dictation_corrections.py` gone), `tests/test_dictation_stitch.py::te
 - The Words tab shows the user's own words (added, learned) as **你的词**, the projects' names and keys under their
   own heading **来自你的项目** with where they come from (v0.9 dogfood: "Atlas Web, AW, BA" under "Your words" left the
   user wondering whether to delete them), and the built-in ones folded; the filter shows from 20 of the first two.
+- **Import and Export** (2026-12-11; the ⋯ beside the user's own words). Typeless and Wispr Flow both take a CSV, and neither
+  documents an export, so nothing reads their apps or their databases: a file is a word a line, or a CSV with one column
+  (words) or two (heard wrong, then right), with or without a header, in UTF-8, UTF-16 or GB18030 (`dictation_vocab.py
+  read-list`, one reader for every desktop). Export is the one-column CSV both of them read. Pasting a list into the field
+  works too. An agent can do the moving: MCP `list_words` / `add_words`.
 - The seed, once per launch and when the Words tab or Settings → Dictation opens, adds what's missing: each project's
   name and key (`project`; 2–40 characters, at most three words) and, as `default`, a short list of the products this
   app's users dictate about (`DictationVocabulary.builtIn`, 18): Claude Code, Claude, Codex, Cursor, Typeless, MCP,
@@ -2246,13 +2461,17 @@ one of them Chinese, English or Japanese.
 | 8 GB (light), any other language | Qwen3-ASR 0.6B (20 s, no) | none | 3.34 % | 1.0 / 2.1 GB |
 | 16–24 GB (standard), fast enough | **Qwen3-ASR 1.7B (30 s, yes)** | Gemma 4 E2B | 2.50 % (2.68 % with Gemma) | 2.5 + 3.4 / 3.1 + 2.3 GB |
 | 32 GB+ (pro) | Qwen3-ASR 1.7B (30 s, yes) | Gemma 4 E2B | 2.68 % | as above |
-| a base M1 / M2, or the 1.7B measured too slow | Fun-ASR-Nano (zh / en / ja only), else Qwen3-ASR 0.6B | by memory, as above | 2.92 / 3.34 % | as on 8 GB |
+| a chip with ≤ 200 GB/s (base chips, Pro up to M3), or the 1.7B measured too slow | Fun-ASR-Nano (zh / en / ja only), else Qwen3-ASR 0.6B | by memory, as above | 2.92 / 3.34 % | as on 8 GB |
 | any, with a cloud key | the same local recogniser | the same (the cloud's fall-back) + cloud polish with macOS's transcript | 2.2–2.5 % (1.7B), 2.73 % (Fun-ASR-Nano) | text only leaves |
 
 - **Fast enough**: the 1.7B's real-time factor here, when measured (`transcribe.py bench`, Settings → Speech's Measure:
-  `asr-bench.json`), at most `TIER_RTF_LIMIT` 0.05 (the M5 Max: 0.033); not measured, any chip but a base M1 / M2
-  (`slow_chip`: 7–10 GPU cores against 40, where the last 30 s window at key-up would take over a second). A measured
-  rtf wins over the chip's name.
+  `asr-bench.json`), at most `TIER_RTF_LIMIT` 0.05 (the M5 Max: 0.033); not measured, a chip with more than 200 GB/s of
+  memory bandwidth — every Max and Ultra, a Pro from the M4 on (`slow_chip`; decoding waits on memory). Until 2026-12-11
+  only the base M1 / M2 counted as slow, and a reviewer's M1 Pro with 16 GB, which by that rule ran the 1.7B, took 2.5–9 s
+  after the stop (read off the video; not measured on such a Mac by us).
+- **What dictation measures itself comes first** (`asr-speed.json`, `seen_rtf`: the median of the last 30 requests of 4 s and
+  more, from 8 on; `SEEN_RTF_LIMIT` 0.12, a 10 s piece in 1.2 s). The list is read again once a day; when the 1.7B is
+  too slow here and the faster model isn't on the Mac, the island offers it once a day. Nothing downloads by itself.
 - **Local polish**: Gemma 4 E2B from 16 GB (`polish_models.json` defaults: standard and pro); none on 8 GB and under
   (light / minimal: `null`, `polish.recommended` → None — beside the 0.6B it doesn't fit, and on the founder's takes local
   polish was within ±0.2 points on words on every recogniser). On 16 GB the eval left it open (off or Gemma); it stays
@@ -2575,6 +2794,16 @@ mainland China). Until then dictation types the raw transcript. `mlx-lm` is adde
 recordings wait in `audio/.deleted/` for two minutes and Undo puts them back, so Retry and Add to Lab still work on
 the restored row (v0.9 dogfood: the audio went at once). Launch's retention and Clear History empty that folder.
 
+**Playing a recording** (2026-12-11; `BlurtCore/DictationPlayback` has the rules, `MainWindow/DictationPlayer.swift` the
+player): one row under the detail's header, above the text so it stays in one place from entry to entry — Play / Pause, a
+bar to click or drag (silent while dragged), the time, and 1× / 1.5× (`app.dictation_play_speed`). It is there for a take
+that failed too, and while correcting, when listening again helps most; no recording, or its file gone: no row. Space
+plays or pauses with the list (or nothing in particular) focused, never while typing; another control with the keyboard
+focus keeps its Space. Nothing starts by itself. It stops at the beginning when another entry is selected, the tab, the
+page or the window goes; it **pauses, keeping its place, the moment Blurt listens or records** (`MicUse`: any
+`NoteVoice`, posted before the microphone opens, or a recording from its countdown on), and can't be started until that
+ends, so the mic never hears it. Show Recording in Finder stays in ⋯ and the row's menu.
+
 **The page** says the one step in the way of a first dictation (`DictationPageStatus`): off → on, the key's
 permission → Turn On, **the speech model** → "还没有语音模型（2.5 GB）" with **下载** and its progress while it comes
 down (before: "✓ 听写已开启" with no model), and only then "听写已开启"; the list's header says a missing model in place
@@ -2611,7 +2840,8 @@ never touched.
 | Key | Default |
 |---|---|
 | `enabled` | `true` |
-| `key` | `fn` (unset) \| `right_option` \| `either_option` |
+| `key` | `fn` (unset) \| `right_option` \| `either_option` \| `right_command` \| `right_control` \| a combination or an F-key (`ctrl+Space`, `F5`) |
+| `cancel_key` | `esc` (unset) \| `ctrl_esc` \| `shift_esc` \| a combination or an F-key |
 | `mode` | `auto` (unset) \| `tap` \| `hold` |
 | `fn_capture` | `true`: with Fn and Accessibility, keep the Fn press from macOS (the filter) |
 | `polish` | `light` \| `off` |
@@ -2638,13 +2868,16 @@ never touched.
 | `double_tap_send` | `true`: a double tap of the key presses Return (after a dictation: once it is pasted) |
 | `lab_keep_next` | unset: the Dictation Lab's "keep the audio of my next dictations" — keep the audio of this many more (§Lab) |
 | `lab_mic` | unset (the default input): the Dictation Lab's microphone, by device name |
-| `styles` | unset = light everywhere (§Styles). `{"chat"\|"code"\|"mail"\|"notes"\|"other"\|"default": STYLE, "apps": {BUNDLE: STYLE}, "learned": [BUNDLE]}`, STYLE = `verbatim` \| `light` \| `structured` \| `auto`; written as one dictionary (bundle ids have dots) |
+| `type_by_ms` | `3000`: the whole wait after the stop (§The slowest takes); `0` = no limit |
+| `styles` | unset = Auto, in a terminal Light (§Styles). `{"chat"\|"code"\|"mail"\|"notes"\|"other"\|"default": STYLE, "apps": {BUNDLE: STYLE}, "learned": [BUNDLE]}`, STYLE = `verbatim` \| `light` \| `structured` \| `auto`; written as one dictionary (bundle ids have dots) |
 | `suggest_lists` | `true`: after a light take that may hold a list (24 CJK characters or 12 Latin words), the structuring pass runs in the background (after the paste); when the model made it a list, the island offers *Make a List* |
 | `learn_styles` | `true`: suggest an app's style from the user's switches (asks once; never switches by itself) |
 | `style_asked` | the suggestions already asked (`BUNDLE\|STYLE`), whatever the answer |
 | `style_hint_shown` | how often ⇧ → Structured was explained on the island (`DictationStyleToggleHint`: twice, then the ear's list mark alone) |
 
-App state (not settings): `app.dictation_tips` (`{"takes", "send", "list", "reformat"}`: the first takes' tips shown,
+The apps' styles are *By app* on the page, the categories' *By kind of app* (§Styles); both are `styles`.
+
+App state (not settings): `app.dictation_play_speed` (`1.5`; unset = 1×: the history's player), `app.dictation_tips` (`{"takes", "send", "list", "reformat"}`: the first takes' tips shown,
 §Takes in flight), `app.dictation_notices` (the day each once-a-day notice was last said).
 
 ## Lab
@@ -2799,6 +3032,29 @@ by tag (`length:short`, `feature:correction` …).
 
 (Each entry describes the code of its time; later work may have replaced what it checked — the model-first entry says
 what went.)
+
+- The slowest takes, Auto, terminals, saved info, 30 minutes (2026-12-11): `swift test` `DictationHurryTests`,
+  `DictationSavedInfoTests`, `DictationStyleTests`, `DictationTakeFlowTests`, `DictationTierTests`; `pytest` `test_draft_decode.py` (the
+  answer is the model's whatever the draft, the hedge, the idle rule), `test_polish_terminal.py`, `test_asr_select.py`. In the
+  isolated test app (`skill_dir` in the scratch config.json, or it finds no scripts and falls back to macOS's
+  recogniser without polish — two runs were lost to that): 23 real takes old against new, and with
+  `BLURT_TEST_POLISH_DELAY=6` / `BLURT_TEST_ASR_DELAY=6`. Not tried: a Mac slower than an M5 Max, memory really short, a service
+  that is really slow.
+
+- More dictation keys, a cancel key of one's own (2026-12-11): `swift test` `DictationKeyChoiceTests` (old and new stored
+  values; tap, hold, double tap and cancel for every kind of key; right ⌘ / ⌃ with a key, a click, another modifier; left
+  ⌘ alone for Translate; a combination's own modifiers in any order; who else has the keys; Carbon's pressed / released
+  events through the app's own handler), `DictationTriggerTests`, `HotkeysTests`. The isolated test build
+  (`dev.blurt.recorder.hotkeytest`, scratch `BLURT_HOME`, `BLURT_TEST_KEYS_FREE=1`): `shortcut dictation_key|dictation_cancel
+  SPEC` presses the recorder (set, refused, asks to swap, undo, a clash written by hand), `shortcutlook … menu|listen` shows
+  it, `dictation keys hot-down@0 hot-up@100` is a combination's press. With `BLURT_TEST_REAL_HOTKEYS=1` macOS accepted F20 and
+  ⌃⌥⇧⌘F19. Only a person at a keyboard can check: a real press and hold of each kind of key, which side lets go first,
+  right ⌘C / ⌘Tab / ⌘Space in quick use, and the same with Terminal's Secure Keyboard Entry on.
+- Playing a recording, Style by app (2026-12-11; an isolated test build, `dev.blurt.recorder.histstyles`, a scratch
+  `BLURT_HOME` with a made-up history and `say` audio at 1/1000 of its level): `swift test --filter
+  'DictationPlaybackTests|DictationStyleAppsTests|DictationStyleChoiceTests|SettingsCatalogTests'`; in the app, through
+  `dictation history player play|seek S|drag S|speed|style STYLE|-|space` (a real Space key event to its own window) and
+  `dictation settings-scroll appstyle:BUNDLE=STYLE|-`, `appstyle:add=BUNDLE`, `more_apps`.
 
 - Live text (`promo/cases/v0.9-polish/livetext/`, not in git: `audio/` the three `say` clips, `results/` the takes
   (`results-r3.jsonl`, `summary-r3.txt`, `waits.txt`; the two earlier rounds with the wall-clock release kept for the

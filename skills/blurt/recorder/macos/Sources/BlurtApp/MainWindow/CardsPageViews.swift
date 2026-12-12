@@ -103,8 +103,9 @@ final class CardsBoardView: NSView {
         var note: String?
         var tiles: [CardTile]
         var empty: String?
-        /// at the end of the heading's row, while the section shows a tile
+        /// at the end of the heading's row, while the section shows a tile — or always
         var accessory: NSView?
+        var alwaysAccessory = false
     }
 
     /// `tile`: the picture size the tiles were made at (`tile`, asked before making them).
@@ -131,7 +132,7 @@ final class CardsBoardView: NSView {
                 hint = h
             }
             c.tiles.forEach(addSubview)
-            let accessory = c.tiles.isEmpty ? nil : c.accessory
+            let accessory = c.tiles.isEmpty && !c.alwaysAccessory ? nil : c.accessory
             if let a = accessory { addSubview(a) }
             return Section(heading: heading, accessory: accessory, hint: hint, tiles: c.tiles)
         }
@@ -140,9 +141,9 @@ final class CardsBoardView: NSView {
         invalidateIntrinsicContentSize()
     }
 
-    /// "Current  6" · "History  3   Kept for 7 days": the name in the headings' weight, the count and the note quieter.
+    /// "Current  6": the name in the headings' weight, the count and a note quieter.
     static func heading(_ title: String, count: Int, note: String?) -> NSAttributedString {
-        let s = NSMutableAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+        let s = NSMutableAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 15, weight: .semibold),
                                                                       .foregroundColor: NSColor.labelColor])
         s.append(NSAttributedString(string: "  " + Loc.number(count),
                                     attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular),
@@ -200,6 +201,13 @@ final class CardsBoardView: NSView {
         return ceil(y)
     }
 
+    /// The last section (History) brought into view: a search or a link landed on how long it keeps cards.
+    func revealLast() {
+        guard let s = sections.last else { return }
+        layoutSubtreeIfNeeded()
+        s.heading.scrollToVisible(s.heading.bounds.insetBy(dx: 0, dy: -60))
+    }
+
     func height(for width: CGFloat) -> CGFloat { arrange(width, place: false) }
     override var intrinsicContentSize: NSSize { NSSize(width: NSView.noIntrinsicMetric, height: height(for: layoutWidth)) }
     override func layout() {
@@ -233,7 +241,7 @@ struct CardsSearchField: NSViewRepresentable {
     func updateNSView(_ f: NSSearchField, context: Context) {}
     @available(macOS 13.0, *)
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSearchField, context: Context) -> CGSize? {
-        CGSize(width: proposal.width ?? 200, height: max(nsView.intrinsicContentSize.height, OutlinedPopUpButton.height))
+        CGSize(width: proposal.width ?? 200, height: SearchField.height)
     }
 }
 

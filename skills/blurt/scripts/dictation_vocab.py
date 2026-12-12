@@ -652,9 +652,120 @@ def learn(raw: str, corrected: str, explicit: bool = True, path: Path | None = N
     return {"ok": True, "fixes": found, "path": str(path), "written": written}
 
 
+# ------------------------------------------------------------------ a list from a file (the Words tab's Import), an agent's
+MAX_IMPORT = 5000
+MAX_WORD = 60            # characters: longer is a sentence or a snippet, not a name
+# what the first row says when it names its columns (Wispr Flow's, Typeless's and other apps' lists, and ours)
+_HEAD_LIST = {"word", "words", "term", "terms", "phrase", "phrases", "vocabulary", "dictionary", "词", "词语", "词汇", "单词", "术语", "词条"}
+_HEAD_WORD = _HEAD_LIST | {"name", "correct", "correction", "correct spelling", "replacement", "replace with", "to", "正确写法"}
+_HEAD_HEARD = {"misspelling", "misspelled", "wrong", "incorrect", "original", "from", "heard", "sounds like", "replace",
+               "错误写法", "误识别", "原词"}
+
+
+def _decode(data: bytes) -> str:
+    """UTF-8 (with or without its mark), UTF-16, or the Chinese Windows encoding a spreadsheet saves a CSV in."""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        return data.decode("utf-16", "replace")
+    for enc in ("utf-8-sig", "gb18030"):
+        try:
+            return data.decode(enc)
+        except UnicodeDecodeError:
+            pass
+    return data.decode("utf-8", "replace")
+
+
+def read_list(data: bytes | str) -> dict:
+    """The words in a file: one a line (.txt), or a CSV / TSV — one column of words, or two: what was heard wrong, then
+    how it is spelled (the layout other dictation apps import). → {"words": [{"term", "sounds_like"}], "skipped": n}
+    (`skipped`: lines too long to be a word)."""
+    import csv
+    import io
+    text = (_decode(data) if isinstance(data, bytes) else data).replace("\x00", "")
+    lines = [ln for ln in text.splitlines() if ln.strip()]
+    if len(lines) == 1:                 # everything on one line: "a, b、c"
+        rows = [[w] for w in re.split(r"[,，、;；\t]", lines[0])]
+    else:
+        tabs = sum("\t" in ln for ln in lines) > len(lines) / 2
+        rows = list(csv.reader(io.StringIO("\n".join(lines)), delimiter="\t" if tabs else ","))
+    rows = [[c.strip() for c in r] for r in rows]
+    rows = [r for r in rows if any(r)]
+    word, heard = None, None
+    if rows:
+        head = [c.lower().replace("_", " ") for c in rows[0]]
+        word = next((i for i, c in enumerate(head) if c in (_HEAD_WORD if len(head) > 1 else _HEAD_LIST)), None)
+        heard = next((i for i, c in enumerate(head) if c in _HEAD_HEARD), None)
+        if len(rows) > 1 and (word is not None or heard is not None):
+            rows = rows[1:]
+        else:
+            word = heard = None
+    out: dict[str, dict] = {}
+    skipped = 0
+
+    def wordlike(s: str) -> bool:       # not a count, a date or a yes / no beside the word
+        return any(ch.isalpha() for ch in s) and s.lower() not in ("true", "false", "yes", "no")
+    for r in rows:
+        cell = lambda i: r[i] if i is not None and i < len(r) else ""
+        if word is None and heard is None:
+            two = len(r) > 1 and r[0] and wordlike(r[1])
+            term, wrong = (r[1], r[0]) if two else (next((c for c in r if c), ""), "")
+        else:
+            term, wrong = cell(word), cell(heard)
+            term, wrong = (term, wrong) if term else (wrong, "")
+        if not term:
+            continue
+        if len(term) > MAX_WORD or len(out) >= MAX_IMPORT:
+            skipped += 1
+            continue
+        t = out.setdefault(term.casefold(), {"term": term, "sounds_like": []})
+        if wrong and _key(wrong) != _key(term) and len(wrong) <= MAX_WORD and wrong not in t["sounds_like"]:
+            t["sounds_like"].append(wrong)
+    return {"words": list(out.values()), "skipped": skipped}
+
+
+def add_words(words: list, path: Path | None = None) -> dict:
+    """Words the user asked for, in use at once (an agent's `add_words`, the apps' Import): strings, or {"term",
+    "sounds_like"}. One removed before comes back; one already there only gains what it is heard as. → {"ok", "added":
+    [term…], "existing": [term…]}."""
+    path = Path(path) if path else vocab_file()
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(doc, dict):
+            raise ValueError("not a dictionary file")
+    except FileNotFoundError:
+        doc = {}
+    doc.setdefault("schema", SCHEMA)
+    terms = doc.setdefault("terms", [])
+    at = {str(t.get("term") or "").casefold(): t for t in terms}
+    added, existing = [], []
+    for w in words:
+        w = {"term": w} if isinstance(w, str) else w
+        term = str(w.get("term") or "").strip()
+        if not term or len(term) > MAX_WORD:
+            continue
+        sounds = [s.strip() for s in w.get("sounds_like") or [] if isinstance(s, str) and s.strip() and s.strip() != term]
+        t = at.get(term.casefold())
+        if t is None:
+            t = {"term": term, "sounds_like": [], "source": "manual", "state": "active", "added": _now(), "hits": 0, "seen": 0}
+            terms.append(t)
+            at[term.casefold()] = t
+            added.append(term)
+        elif t.get("state", "active") != "active":
+            t.update(state="active", source="manual")
+            added.append(t["term"])
+        elif term not in added:
+            existing.append(t["term"])
+        have = t.setdefault("sounds_like", [])
+        have += [s for s in sounds if s not in have]
+    if added or existing:
+        _write_doc(path, doc)
+    return {"ok": True, "added": added, "existing": existing}
+
+
 def main(argv=None) -> int:
     """dictation_vocab.py learn --raw TEXT --corrected TEXT [--suggest] [--dry-run] [--file PATH]
-    dictation_vocab.py fixes --raw TEXT --corrected TEXT          what would be learned; writes nothing"""
+    dictation_vocab.py fixes --raw TEXT --corrected TEXT          what would be learned; writes nothing
+    dictation_vocab.py read-list LIST.csv                         the words in a file; writes nothing
+    dictation_vocab.py add WORD… | --from LIST.csv                words into the dictionary"""
     import argparse
     ap = argparse.ArgumentParser(prog="dictation_vocab.py", description=main.__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -667,7 +778,20 @@ def main(argv=None) -> int:
         if name == "learn":
             p.add_argument("--suggest", action="store_true", help="a new word only as a suggestion (as the watch does)")
             p.add_argument("--dry-run", action="store_true")
+    p = sub.add_parser("read-list")
+    p.add_argument("path")
+    p = sub.add_parser("add")
+    p.add_argument("words", nargs="*")
+    p.add_argument("--from", dest="list", help="a file of words: one a line, or a CSV")
     a = ap.parse_args(argv)
+    if a.cmd in ("read-list", "add"):
+        try:
+            found = read_list(Path(a.path if a.cmd == "read-list" else a.list).read_bytes()) if a.cmd == "read-list" or a.list else {"words": []}
+            out = {"ok": True, **found} if a.cmd == "read-list" else add_words([*a.words, *found["words"]])
+        except (OSError, ValueError) as e:
+            out = {"ok": False, "code": "unreadable", "error": str(e)}
+        print(json.dumps(out, ensure_ascii=False))
+        return 0 if out["ok"] else 1
     path = Path(a.file) if a.file else None
     out = learn(a.raw, a.corrected, explicit=not getattr(a, "suggest", False), path=path,
                 dry_run=a.cmd == "fixes" or getattr(a, "dry_run", False))

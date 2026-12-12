@@ -199,6 +199,17 @@ enum AppleSpeech {
         return await task.value
     }
 
+    /// Looks whether the language's files are here, and asks for nothing: a Mac whose dictation runs on another model has
+    /// macOS's recogniser as its standby (DictationHurry) only when it costs no download.
+    static func look(language: String? = nil) {
+        guard available, let l = locale(for: language), knownAssets(l) != .installed else { return }
+        Task.detached(priority: .utility) {
+            let a = await assets(l)
+            remember(l, a)
+            emit(["event": "apple_speech_assets", "locale": l, "result": a.rawValue, "via": "look"])
+        }
+    }
+
     /// Asks macOS for the language's files in the background (nothing to fetch when they are here). `done` on the
     /// main thread with what is true afterwards.
     static func prepare(language: String? = nil, via: String, done: ((Assets) -> Void)? = nil) {

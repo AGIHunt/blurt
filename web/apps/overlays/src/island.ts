@@ -147,15 +147,15 @@ const ic = (name: IconName, size = 16, cls = '') => iconSvg(name, { size, classN
 const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const num = (n: number) => i18n.formatNumber(n);
 const clock = (s: number) => i18n.formatDuration(s, 'clock');
-/** dictation's clock: the time so far, then — from 4:30 — the time left before the 5-minute limit, with a minus
+/** dictation's clock: the time so far, then — in the last minute — the time left before the one-hour limit, with a minus
  *  ("−0:29") in the attention colour (BlurtCore DictationRunaway.clock; Rust: dictation/flow.rs `Runaway`) */
-const DICT_COUNTDOWN = 270;
-const DICT_LIMIT = 300;
+const DICT_LIMIT = 3600;
+const DICT_COUNTDOWN = DICT_LIMIT - 60;
 function dictClock(): string {
   const e = dictElapsed();
   return e >= DICT_COUNTDOWN ? clock(Math.max(0, Math.ceil(DICT_LIMIT - e))) : clock(e);
 }
-/** in its last half minute the clock counts down: its minus is drawn by .time.neg::before, kerned onto the digits
+/** in its last minute the clock counts down: its minus is drawn by .time.neg::before, kerned onto the digits
  *  (Segoe UI's U+2212 carries wide side bearings — "− 0:28" read as two things; the Mac sets it tight) */
 const dictCountdown = () => dictElapsed() >= DICT_COUNTDOWN;
 const tipKey = (label: string, key?: string) => (key ? t('island.tip_key', { label, key }) : label);
@@ -429,7 +429,7 @@ function dictMarks(): string {
 }
 
 /** The clock's group: the translate target in the clock's own white before the time ("EN 0:22"; the Mac's
- *  Dictation.earClock), the time in the attention colour in its last half minute. */
+ *  Dictation.earClock), the time in the attention colour in its last minute. */
 function dictClockHtml(): string {
   const d = S.dictation!;
   const tgt = d.translate && d.target ? `<span class="tgt">${esc(d.target)}</span>` : '';
@@ -451,7 +451,7 @@ function voiceHint(): string {
   if (!v) return '';
   let s = voiceEndHint();
   if (voiceElapsed() < 10) s += ` · ${t('island.voice.esc_hint')}`;
-  const limit = (v as { limit?: number }).limit;
+  const limit = v.limit?.max;
   if (limit) {
     const left = Math.max(0, Math.ceil(limit - voiceElapsed()));
     if (left <= 60) s += ` · ${t('island.voice.time_left', { time: clock(left) })}`;

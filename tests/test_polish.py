@@ -366,6 +366,7 @@ class CleanOutput(unittest.TestCase):
     def test_structured_output(self):
         self.assertEqual(polish.clean_structured("**明天要做三件事：**\n\n1. 跑测试\n2. 写文档\n"), "明天要做三件事：\n1. 跑测试\n2. 写文档")
         self.assertEqual(polish.clean_structured("## Steps\n1. Run it"), "Steps\n1. Run it")
+        self.assertEqual(polish.clean_structured("一。\n\n\n二：\n\n- 甲\n\n- 乙\n\n三。"), "一。\n\n二：\n- 甲\n- 乙\n\n三。")
         self.assertEqual(polish.list_lines("intro:\n1. a\n2. b\n- c"), 3)
         self.assertEqual(polish.without_list_marks("1. a\n2、b"), "a\nb")
 
@@ -662,6 +663,12 @@ class RequestNotes(unittest.TestCase):
         m = polish.user_message("the new layout is fine", None, {"before": "I think "})
         self.assertIn("continues the sentence before the cursor", m)
         self.assertNotIn("continues", polish.user_message("the new layout is fine", None, {"before": "Done. "}))
+
+    def test_a_one_line_field_asks_for_a_value(self):
+        m = polish.user_message("谷歌邮箱。", None, {"before": "", "field": "line"})
+        self.assertIn("one-line field: a value, not a sentence", m)
+        self.assertIn("one-line field", polish.user_message("鹈鹕骑自行车", None, {"field": "search"}))
+        self.assertNotIn("one-line", polish.user_message("还有些问题。", None, {"before": "", "field": ""}))
 
     def test_a_terminal_says_a_command_stays_a_command(self):
         m = polish.user_message("get status", None, None, "terminal")

@@ -144,7 +144,7 @@
 "onboarding.background_download.why_later" = "When it’s done, recognition is more accurate and uses your word list.";
 "onboarding.models.failed_toast" = "Model download interrupted";
 "onboarding.models.failed_open" = "Try Again…";
-"onboarding.models.later" = "You can change this later in Settings > Models.";
+"onboarding.models.later" = "You can change this later in Settings > Models & API.";
 "onboarding.uv.needed" = "Needed to run speech models.";
 "onboarding.uv.failed" = "Couldn’t install the speech tools. Check your connection and try again.";
 "onboarding.try" = "Try it";
@@ -211,16 +211,17 @@
    tooltip), and search keywords per row (settings.kw.<id>) and per pane (settings.kw.pane.<pane>): comma-separated
    words people may type for it, matched in either language (SettingsCatalog). */
 "settings.window.title" = "Settings";
-"settings.group.features" = "Features";
-"settings.group.app" = "App";
-"settings.group.mac" = "This Mac";
+"settings.kit.recording" = "Recording & Projects";
+/* where a feature's setting is: "Dictation > Settings" */
+"settings.place" = "%1$@ > %2$@";
 /* Settings by capability (v1.0.23): General's five switches, the Cards and the Recording & Items panes, the note on
    the recording-only keys in Shortcuts */
 "settings.general.features" = "Features";
-"settings.general.features.footer" = "Features that are off don’t use shortcuts or appear in menus, the main window or Settings.";
+"settings.general.features.footer" = "Features that are off don’t use shortcuts or appear in menus or the sidebar.";
+"settings.general.features.open" = "Settings…";
 "settings.cards.section.snaps" = "Snaps";
 "settings.cards.section.drag" = "Dragging cards";
-"settings.cards.history" = "History";
+"settings.cards.history" = "Keep history for";
 "settings.cards.history.detail" = "How long cards dragged or pasted into other apps stay on the Cards page.";
 "settings.cards.history.days" = "%d days";
 "settings.cards.history.forever" = "Forever";
@@ -232,9 +233,9 @@
 "settings.shortcuts.recording.footer" = "Active only while recording.";
 "settings.feature.off" = "Feature is off";
 "settings.kw.pane.cards" = "card, snap, screenshot, voice note, drag, notch";
-"settings.kw.pane.recording" = "record, screen recording, video, items, organize";
+"settings.kw.pane.recording" = "record, screen recording, video, items, organize, projects, folders, repos";
 "settings.kw.general.features" = "features, capabilities, switch, turn off, turn on, disable, enable, hide, simplify";
-"settings.kw.general.feature.dictation" = "turn this feature off, turn this feature on, disable this feature, enable this feature, hide this feature, switch";
+"settings.kw.general.feature.dictation" = "on, off, turn on dictation, turn off dictation, turn this feature off, turn this feature on, disable this feature, enable this feature, hide this feature, switch";
 "settings.kw.general.feature.cards" = "turn this feature off, turn this feature on, disable this feature, enable this feature, hide this feature, switch, snap, screenshot, voice note";
 "settings.kw.general.feature.screen_text" = "turn this feature off, turn this feature on, disable this feature, enable this feature, hide this feature, switch, OCR, copy text, translate";
 "settings.kw.general.feature.recording" = "turn this feature off, turn this feature on, disable this feature, enable this feature, hide this feature, switch, screen recording, items, projects";
@@ -245,6 +246,7 @@
 "settings.search.count.one" = "1 result for “%@”";
 "settings.search.count" = "%1$ld results for “%2$@”";
 "settings.search.open_pane" = "Open %@ settings";
+"settings.search.open_options" = "Open %@ settings";
 "settings.search.more" = "Show %ld more";
 "settings.search.fewer" = "Show fewer";
 "settings.search.hint.choose" = "Choose";
@@ -307,14 +309,15 @@
 "settings.kw.general.version" = "about, update, check for updates, version number";
 "settings.kw.general.help" = "guide, manual, docs, documentation, help";
 "settings.kw.general.assistant" = "onboarding, setup, welcome, first run";
-"settings.kw.dictation.enable" = "on, off, turn on, dictation";
 "settings.kw.dictation.key" = "Fn, globe, option, right option, trigger key";
 "settings.kw.dictation.mode" = "tap, hold, push to talk, toggle";
 "settings.kw.dictation.double_tap" = "enter, return, send, double tap";
 "settings.kw.dictation.modifier_tap" = "double tap, single tap, shift, command, structured, translate, misfire";
 "settings.kw.dictation.fn_capture" = "Fn, globe key, emoji, input source";
 "settings.kw.dictation.default_style" = "polish, verbatim, light, structured, auto, clean up";
-"settings.kw.dictation.by_app" = "per app, app category, chat, code, mail, notes";
+"settings.kw.dictation.apps" = "per app, each app, app style, add app";
+"settings.kw.dictation.saved" = "snippet, text replacement, email, address, phone, template, shortcut phrase";
+"settings.kw.dictation.by_app" = "app category, chat, code, mail, notes";
 "settings.kw.dictation.polish_timeout" = "timeout, wait, seconds, polish";
 "settings.kw.dictation.word_list" = "vocabulary, dictionary, custom words, names, terms, hotwords";
 "settings.kw.dictation.context" = "context, cursor, surrounding text";
@@ -403,9 +406,11 @@
 "onboarding.use.key.translate" = "Translate";
 "onboarding.use.key.record" = "Record";
 "onboarding.use.keys_note" = "You can change these keys in %@.";
-"onboarding.use.keys_note.link" = "Settings → Shortcuts";
+"onboarding.use.keys_note.link" = "Settings > Shortcuts";
 "onboarding.use.phone.help" = "Install the Blurt app on your phone, then pair it on the %@ page.";
 "onboarding.cap.right_option" = "right ⌥";
+"onboarding.cap.right_command" = "right ⌘";
+"onboarding.cap.right_control" = "right ⌃";
 "onboarding.dictation.title" = "Set up dictation";
 "onboarding.dictation.detail" = "Choose a key, then allow Microphone and Accessibility.";
 "onboarding.keyboard" = "Keyboard";
@@ -415,6 +420,8 @@
 "onboarding.key.fn" = "Fn";
 "onboarding.key.right_option" = "Right Option";
 "onboarding.key.either_option" = "Either Option";
+"onboarding.key.right_command" = "Right Command";
+"onboarding.key.right_control" = "Right Control";
 "onboarding.fn.detail" = "Fn only starts dictation and doesn’t trigger macOS features.";
 "onboarding.fn.ok" = "Fn is now used only for dictation.";
 "onboarding.fn.clash" = "Pressing Fn also triggers a macOS feature.";
@@ -492,13 +499,12 @@
 "settings.projects.more" = "More";
 "settings.kw.projects.capture_into" = "project, folder, inbox, unassigned, where, destination, current project, snaps, voice notes";
 "settings.kw.projects.list" = "folder, repo, repository, add project, remove project, unassigned, key";
-"settings.kw.pane.projects" = "folders, repos, projects";
 "settings.kw.cards.card_drag" ="drag, paste, chat, WeChat, Slack, Feishu, picture and note, caption, strip, clipboard, copy";
 "settings.kw.cards.agent_drag" ="agent, drag, path, file path, picture path, note";
 "settings.kw.general.about" = "about, version, update, check for updates, guide, manual, help, setup assistant, onboarding";
 "settings.kw.dictation.lab" = "lab, developer, test bench, debug, compare models";
 "settings.projects.make_current" = "Set as Current Project";
-"settings.privacy.where_files" = "Where files are kept…";
+"settings.privacy.where_files" = "Where files are kept…";
 "settings.privacy.perms.all_allowed" = "All allowed";
 "settings.privacy.perms.why" = "Used to record your screen and voice, and to type dictated text.";
 "settings.privacy.perms.missing" = "Not allowed: %@";
@@ -675,7 +681,6 @@
 "settings.screen_text.history.keep" = "Keep history for";
 "settings.screen_text.history.forever" = "Forever";
 "settings.screen_text.history.summary.off" = "Not saved";
-"settings.screen_text.history.open" = "Open History…";
 "settings.screen_text.history.clear" = "Clear History…";
 "settings.screen_text.history.clear.title" = "Clear the history?";
 "settings.screen_text.history.clear.message" = "%ld entries will be deleted. This can’t be undone.";

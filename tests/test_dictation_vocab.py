@@ -33,6 +33,52 @@ TERMS = V.normalize([
 ])
 
 
+class Lists(unittest.TestCase):
+    """A list from another dictation app, a spreadsheet or a note; an agent's add_words."""
+    def words(self, data):
+        return [(w["term"], *w["sounds_like"]) for w in V.read_list(data)["words"]]
+
+    def test_one_word_a_line_or_all_on_one(self):
+        self.assertEqual(self.words("Kubernetes\n\n  阿林 \nkubernetes\nClaude Code\n"), [("Kubernetes",), ("阿林",), ("Claude Code",)])
+        self.assertEqual(self.words("Kubernetes, 阿林、豆包；tmux"), [("Kubernetes",), ("阿林",), ("豆包",), ("tmux",)])
+
+    def test_a_csv_of_words_or_of_corrections(self):
+        self.assertEqual(self.words('word\n"Smith, Lee & Co"\nGRPO\n'), [("Smith, Lee & Co",), ("GRPO",)])
+        self.assertEqual(self.words("cloud code,Claude Code\ncooper netties,Kubernetes\nGRPO,\n"),
+                         [("Claude Code", "cloud code"), ("Kubernetes", "cooper netties"), ("GRPO",)])
+        self.assertEqual(self.words("Misspelling,Correct Spelling\nclock code,Claude Code\ncloud code,Claude Code\n"),
+                         [("Claude Code", "clock code", "cloud code")])
+        # a count or a date beside the word is not its spelling
+        self.assertEqual(self.words("term,added,used\n豆包,2026-12-01,3\n"), [("豆包",)])
+        self.assertEqual(self.words("豆包,3\ntmux,12\n"), [("豆包",), ("tmux",)])
+        self.assertEqual(self.words("豆宝\t豆包\n气泡\tPeep\n"), [("豆包", "豆宝"), ("Peep", "气泡")])
+
+    def test_how_files_are_written(self):
+        self.assertEqual(self.words("词\n豆包\n通义千问\n".encode("gb18030")), [("豆包",), ("通义千问",)])
+        self.assertEqual(self.words("豆包\r\ntmux\r\n".encode("utf-8-sig")), [("豆包",), ("tmux",)])
+        self.assertEqual(self.words("豆包\ntmux\n".encode("utf-16")), [("豆包",), ("tmux",)])
+        r = V.read_list("tmux\n" + "这一行是一段话，不是一个词" * 6 + "\n")
+        self.assertEqual(([w["term"] for w in r["words"]], r["skipped"]), (["tmux"], 1))
+        self.assertEqual(V.read_list(b"")["words"], [])
+
+    def test_words_go_in_once(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "dictation" / "vocabulary.json"
+            self.assertEqual(V.add_words(["tmux", {"term": "Claude Code", "sounds_like": ["cloud code"]}], p)["added"], ["tmux", "Claude Code"])
+            doc = json.loads(p.read_text())
+            doc["terms"].append({"term": "豆包", "state": "removed", "source": "learned"})
+            p.write_text(json.dumps(doc))
+            r = V.add_words(["TMUX", "豆包", "豆包", {"term": "claude code", "sounds_like": ["clock code"]}], p)
+            self.assertEqual((r["added"], r["existing"]), (["豆包"], ["tmux", "Claude Code"]))
+            t = {x["term"]: x for x in V.load(p)}
+            self.assertEqual(t["Claude Code"]["sounds_like"], ["cloud code", "clock code"])
+            self.assertEqual(len(t), 3)
+            p.write_text("{broken")
+            with self.assertRaises(ValueError):
+                V.add_words(["x"], p)
+            self.assertEqual(p.read_text(), "{broken")
+
+
 class Store(unittest.TestCase):
     def test_only_active_terms_deduplicated(self):
         names = [t["term"] for t in TERMS]

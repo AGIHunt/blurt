@@ -106,17 +106,16 @@ release (`python3 tools/copy-check.py v<last release>`), and the founder reads t
 | Connection paths | 同一网络 · 直连 · Tailscale · 虚拟局域网 · 自建中转 · 公共连接服务 | Same network · Direct · Tailscale · Virtual network · Own relay · Public connection service |
 | One computer driving another (remote-desktop-viewer.md) | 电脑 · 添加电脑 · 打开窗口 · 连接 · 移除 | Computers · Add Computer · Open Window · Connect · Remove |
 | A computer's state in that list (sentence case: a state line, not a label) | 已连接 · 可连接 · 离线 · 需要自建中转 · 中转无响应 | Connected · Available · Offline · Needs its own relay · Relay not responding |
-| That row's button and tooltip when it needs its own relay | 重试 · 从这个网络无法直接连到 X。请在 X 上打开 Blurt 设置 → 远程控制，填写中转地址。在同一网络下不需要中转。 | Try Again · X can't be reached directly from this network. On X, open Blurt Settings → Remote Control and set a relay address. On the same network, no relay is needed. |
+| That row's button and tooltip when it needs its own relay | 重试 · 从这个网络无法直接连到 X。请在 X 的 Blurt 中前往“远程控制 > 设置”，填写中转地址。在同一网络下不需要中转。 | Try Again · X can't be reached directly from this network. In Blurt on X, go to Remote Control > Settings and set a relay address. On the same network, no relay is needed. |
 | Add Computer's two ways in, and the digits step (the joining side confirms first, then the computer: 2026-11-26) | 同一网络 · 其他网络 · 核对 X 上的数字 · 如果 X 显示相同的数字，请点“配对”。 · 请在 X 上点“允许”。 | On this network · On another network · Check the Digits on X · If X shows these digits, click Pair. · Click Allow on X. |
 | The same on a phone's card | 核对 X 上的数字 · 如果 X 显示 123456，请轻点“配对”。 · 等待电脑确认 · 请在 X 上点“允许”。 | Check the Digits on X · If X shows 123456, tap Pair. · Waiting for your computer · Click Allow on X. |
 | When the pairing code on screen gives way to a new one (the Mac renews it; the desktop app's expiring code says 还剩 1:40) | 1:40 后更换二维码 | New code in 1:40 |
 | The viewer, when the public connection service finds no direct path | 无法直连。请在对方电脑上设置自建中转。 | Can't connect directly. Set up your own relay on the other computer. |
 | The viewer's controls | 屏幕 · 按键发往远端 · 跟着远端指针换屏 · 在新窗口中打开 | Display · Keys to Remote · Follow the Pointer · Open in New Window |
 | The release hint | 按 ⌃⌘ 交还键盘和鼠标 (Windows/Linux: Ctrl+Alt) | Press ⌃⌘ to release the keyboard and mouse |
-| The feature, its main-window page with every paired device, and the Settings pane with its options (Home's row, the sidebar, the menu bar's row); on the Mac one key, `feature.phone` (2026-11-20, was 手机和电脑) | 远程控制 | Remote Control |
+| The feature, its main-window page with every paired device, and its Settings tab (Home's row, the sidebar, the menu bar's row); on the Mac one key, `feature.phone` (2026-11-20, was 手机和电脑) | 远程控制 | Remote Control |
 | That page's empty lists | 还没有配对的设备 · 还没有添加电脑 | No devices paired yet · No computers added yet |
-| Settings → 远程控制's first row, the way to the page (nothing paired · paired) | 还没有配对的设备 · 添加设备… · 已配对 2 台设备 · 查看设备 | No devices paired yet · Add Device… · 2 devices paired · Show Devices |
-| Settings → 远程控制's sections | 本机 · 其他网络 | On this Mac · Other networks |
+| 远程控制 → 设置's sections | 本机 · 其他网络 | On this Mac · Other networks |
 | A new device asking the host for a yes | 允许 %@ 控制本机？ · %@ 显示相同的数字时才允许。 · 不允许 · 允许 | Allow %@ to control this Mac? · Allow only if %@ shows the same digits. · Don't Allow · Allow |
 | Its two groups: what controls this computer · what this computer controls | 能控制本机的设备 · 本机可控制的电脑 | Devices That Can Control This Computer · Computers You Can Control |
 | Pairing a new phone or computer on the host | 添加设备… · 拷贝链接 | Add Device… · Copy Link |
@@ -132,5 +131,17 @@ release (`python3 tools/copy-check.py v<last release>`), and the founder reads t
 | One dictation (the thing in History; "take" stays inside the Dictation Lab) | 听写 | dictation |
 | Copying (Apple's word on every platform; Duplicate stays 复制一份) | 拷贝 · 已拷贝 · 全部拷贝 · 拷贝指令给 Agent | Copy · Copied · Copy All · Copy instruction for agent |
 | The list of names and terms, and a word going into it (the toast after a fix, History's Save, the Words page; same as Blurt Keyboard). Was *Learned “%@”* / 记住了“%@” until 2026-12-03 | 词库 · 加入词库 · 已把“%@”加入词库 · “%@”已在词库里 · 来自你的改正 | Words · Add to Words · Added “%@” to Words · “%@” is already in Words · From your corrections |
+| A feature page's tab with the feature's own settings (Dictation, Cards, Text & Translation, Remote Control; 2026-12-12, was 选项 / Options for a day: the founder looked for 设置, a simulated beginner couldn't tell the two words apart) | 设置 | Settings |
+| Where a feature's setting is, in a sentence (2026-12-11): the page, then the tab | 听写 > 设置 · 卡片 > 设置 | Dictation > Settings · Cards > Settings |
+| The way from Settings → General to a feature's settings, beside its switch (2026-12-12) | 设置… | Settings… |
+| How long a history is kept, over the history (Dictation, Cards, Text & Translation; 2026-12-12) | 保留 30 天 · 永久保留 · 不保存 | Keep for 30 days · Keep forever · Not saved |
+| Dictation > Settings' first sections (2026-12-12) | 按键 · 声音 · 风格 | Keys · Sound · Style |
+| The style in general, per kind of app, and per app (2026-12-12; was 风格, 按 App 类型, 各 App 的风格) | 默认风格 · 按 App 类型 · 单个 App | Default style · By kind of app · By app |
+| A feature page's first tab, beside Settings | 听写、取字与翻译：历史 · 卡片：全部 · 远程控制：设备 | Dictation, Text & Translation: History · Cards: All · Remote Control: Devices |
+| Home's line for features that are off, and the way to their switches | 已关闭：录屏与事项 · 管理… | Off: Recording & Items · Manage… |
+| How long dictations are kept, on the line over the history (a menu, Clear History… last in it) | 保留 30 天 · 清空历史… | Keep for 30 days · Clear History… |
+| Settings' page for recordings and the projects items are filed in | 录屏与项目 | Recording & Projects |
+| Text typed when its name is said in a dictation, and one of them | 常用信息 · 名称 · 内容 | Saved info · Name · Text |
+| The dictation styles (Auto is the default: laid out by what was said) | 自动 · 轻度润色 · 结构化 · 原话 | Auto · Light · Structured · Verbatim |
 
 Add to this table whenever a new concept reaches the UI.

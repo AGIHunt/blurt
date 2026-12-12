@@ -217,6 +217,61 @@ Windows/Linux: Blurt（Tauri 2）
 - **浮层**：选区、倒计时、HUD、墨迹、鸡舍、气泡。macOS 继续用原生实现；Win/Linux 用透明 WebView 窗口重写同样的动效
   （弹簧参数照搬 `Perch.swift`）。GNOME Wayland 上没法置顶，鸡舍降级成窗口内的托盘加系统通知 [S16]。
 - **「修好了」时刻**：条目划掉，小鸡把虫子啄掉，同时发系统通知。
+- **按真实 SDK 标记可执行文件（2026-12-12）**：SwiftPM 的新构建系统（Xcode 27）把部署目标写成了 SDK 版本，Blurt 到
+  1.3.0 为止的每个版本都是「sdk 13.0」。macOS 因此把 Blurt 当成旧 App，用 macOS 12 时代的工具栏和侧栏样式来画。在 macOS 27
+  上，这套旧样式的标题栏底色比侧栏分隔线往左多出 2 pt（创始人的截图：218 对 220）。现在 `record.py` 的 `stamp_sdk` 用
+  `vtool` 写入真实的 SDK 版本（最低系统仍是 13.0），窗口用上当前系统的样式：玻璃按钮、侧栏行稍高、标题栏底色和分隔线对齐。
+  布局检查里的 `chrome_problems` 守住这一点。只做最小复现时这个问题不出现，因为 `swiftc` 直接编译会写入真实的 SDK 版本。
+- **切换地方要快（2026-12-12）**：创始人从主页切到听写要等将近 1 秒。在后台测试版里用创始人真实的听写历史（2,900 条，10 MB）
+  量每次切换（`mainperf` 测试钩子：`go()` 本身，加上它留下的布局和绘制；`sample` 看调用栈）。中位数，毫秒：
+
+  | 切到 | 改之前 | 改之后 | 主要原因 |
+  |---|---:|---:|---|
+  | 听写 | 1128 | 38 | 每次重读整份历史，好几遍，日期用 ICU 解析；列表每次重算分组并逐行比较 |
+  | 主页 | 410 | 39 | 同上；时间线为每条听写做预览，逐条发 @Published 通知 |
+  | 取字与翻译 | 176 | 21 | 每次读两遍历史文件，O(n²) 去重 |
+  | 卡片 | 85 | 35 | 每次把所有卡片重建两遍 |
+  | 项目列表 | 103 | 68 | 每行新建 DateFormatter |
+  | 设置 | 44 | 29 | |
+
+  做法：历史只读追加的部分（`DictationHistory.load`，按 inode 和读到的位置）、词库和取字历史按文件戳缓存、手写 ISO 时间解析、
+  页面数据只在变了时重算；列里的页面不再移出窗口，隐藏后冻结 frame（`ColumnController`）——移出再放回会让 SwiftUI 重建整棵树，
+  用约束固定又会让每个隐藏页在列宽变化时重新布局。听写页「设置」先靠左再居中的一闪：切过去时先展开详情栏、下一刻又收起，现在由
+  听写页在同一轮里决定（`fitDetailToPlace`）。测试版默认不抢焦点（`BLURT_TEST_BACKGROUND`：不激活，窗口放在最后面）。
+- **听写页的四个标签（2026-12-12）**：创始人：历史、词库靠左，设置居中，切来切去在跳；标签之间切换也慢。
+  - 对齐：「设置」原来按功能页的样子居中（`featureHeader` + `SettingsLayout.feature`），页名和切换条跟着往右挪 108 pt（1280 宽的窗口），
+    鼠标下的标签就换了位置。现在「设置」用 `SettingsLayout.split`：页名和切换条留在历史、词库的位置，设置那一列从同一条左边开始
+    （行里的字对齐页名），最宽 760 pt，不再居中。
+  - 速度（`tabperf` 测试命令，1280 × 800，3000 条假历史，中位数：切换加画出来）：回到历史 96 → 50 ms，到设置 83 → 51 ms，到词库
+    63 → 41 ms；切换后主线程最长一次卡顿 53 → 9 ms。什么都不做的切换也要 23 ms（整窗重画），所以剩下的多半是画。原因：每次切换
+    都从头搭整个标签（`switch`）——「设置」占一半（布局，再加上每次问 LaunchServices 每个正在运行的 App：`fnClashApps` 现在只问
+    那两个 id），历史列表重做每一行占四分之一；「设置」收起详情栏又晚一轮，整页布局两遍。现在每个标签第一次出现时搭好就留着
+    （`KeptTabs`：各自一个 NSHostingView，切换只是隐藏、显示；隐藏的不画、不接点击、不进 Tab 键顺序，也不跟着列宽重排，
+    显示时才排一次），详情栏随切换在同一轮收起或展开。留着的标签收不到 onAppear / onDisappear：要轮询或监听的视图用
+    `whileShown`（听写设置每秒一次的刷新只在显示时跑）。
+- **在虚拟机里测（2026-12-12）**：后台模式只够设置和主窗口；便签、灵动岛、按键面板、引导和视觉审查要键盘和前台窗口，在创始人
+  的 Mac 上跑会抢他的输入。这些放进 macOS 虚拟机：`tools/vm-test.py`（tart，Apple Virtualization；镜像是 cirruslabs 的
+  macOS 27 golden image，约 40 GB，已登录 admin、关了 SIP、带 Homebrew Python）。虚拟机不开窗口，本仓库只读共享进去，结果从
+  共享的 out 目录拿回。`tools/vm-test.py lint --only panels` 在本机构建测试版、拷进虚拟机再跑；`sh '命令'` 跑任意命令。
+  8 核 24 GB；开机到能执行命令 17 秒。不带声音启动（`--no-audio`）：tart 默认把虚拟机的音箱和麦克风接到本机上，测试不该碰创始人的
+  麦克风；接着时，Blurt 在主线程上播提示音，卡在等这块声卡（一开语音便签，整个应用就不再响应；已改，见下面「提示音不占主线程」）。tart 用 GitHub release 里公证过的 tart.app（Homebrew 的 tap 已迁到要手动信任的 openai/tools）。
+  虚拟机没有触控板，滚动条一直显示（接鼠标的 Mac 也是这样），所以它也替这类用户看页面。第一次在里面跑就查出：卡片、取字与翻译、
+  远程控制的「设置」页名比下面的行靠左 8.5 pt，听写的「设置」（比窗口长，滚动条出来了）又比这三页靠左 8.5 pt，切页时整列在跳。
+  原因：页名总是给滚动条让出它的宽度，可页面不比窗口长时滚动条并不出现。现在页名照旧让出，内容在滚动条没出现时自己空出同样宽
+  （`ScrollerEdges`：量滚动视图和它内容的右边缘），每页的列都在一个地方。
+  `tools/vm-test.py test tests/test_xxx_app.py` 在虚拟机里跑那些要 `BLURT_GUI_TESTS=1` 的应用测试（虚拟机里没有 pytest，按脚本跑）。
+  `lint` / `test` 跑完就关掉虚拟机（`--keep` 留着）：开着它占本机 8 核 24 GB。`tools/vm-test.py manual` 给创始人一台自己的：
+  测试虚拟机的 APFS 克隆 `blurt-manual`（改了才占盘），有窗口、有声音和麦克风，本机的下载文件夹只读共享进去；在里面装什么、点什么都
+  不会带进测试那台。适合看第一次打开、权限提示、引导、接鼠标时的样子；不适合测听写的快慢和准确（虚拟机没有神经网络引擎，GPU 也是虚拟的）。
+- **提示音不占主线程（2026-12-12）**：`NSSound.play` 要先备好一条音频队列，备的时候在主线程上等 coreaudiod，直到输出设备应答
+  （`sample`：`AudioQueuePrime → HALC_ProxyObject::SetPropertyData → mach_msg`）。虚拟机里那块声卡一直不应答，应用就一直卡着；
+  真 Mac 上输出设备慢的时候（蓝牙耳机刚醒或正在连、切换输出、coreaudiod 忙）也是同样地等，只是短一些，而每次都正好卡在按 Fn 那一下。
+  现在听写的提示音、录屏结束的 Submarine、截图快门都走 `CueSounds`（`Capture/CueSounds.swift`）：一条自己的队列，用 AVAudioPlayer，
+  主线程只把声音交出去。晚到的声音照样播（按下去没声音就等于说没开始），晚过 2 秒才丢掉并记 `sound_late`；开始播花了 50 ms 以上
+  记 `sound_slow`（两个都进系统日志 capture 类，好查用户 Mac 上的慢声卡）。开头的「哔」晚过录音里找提示音的 0.6 秒窗口，就会留在录音里
+  （`note_voice_cue` found: false）。测试：`soundstall 3` 让每个声音等 3 秒，应用照样立刻应答（`tests/test_sound_off_main.py`）。
+  还在主线程上的：听写历史的播放条和语音便签的播放键（用户自己按的播放，界面要跟着它走）；`NSSound.beep()` 交给系统声音服务，不在本进程备队列。
+
 
 ### 2.2 引导
 
@@ -664,6 +719,8 @@ WHERE items_fts MATCH ?1 AND i.status != 'deleted' [AND i.kind IN (…)] ORDER B
 | `get_transcript` | `session: str, start?: float, end?: float` | `[{start, end, text, speaker?}]` |
 | `update_item` | `uid: str, set: object, unset?: [str]` | 和 `items.py patch` 一样（保留 `_user` 改过的字段）：`{ok, written, kept_user}` |
 | `mark_fixed` | `uid: str, state="fixed", commit?, pr?, note?, agent?` | 和 `items.py fix` 一样 |
+| `list_words` | `query?: str` | 词库里在用的词：`{words: [{term, sounds_like, source}]}`（2026-12-11） |
+| `add_words` | `words: [str \| {term, sounds_like}]` | 加进词库，下一句就生效：`{ok, added, existing}`。从别的听写 App 搬词库时由 agent 调用 |
 
 工具描述里要写明：只能用这些工具或 `items.py` 改条目，不能直接写文件。
 

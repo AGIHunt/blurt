@@ -330,6 +330,7 @@
 "main.palette.placeholder" = "Type a command, a project or an item…";
 "main.palette.project" = "Project · %@";
 "main.palette.settings_pane" = "Settings · %@";
+"main.palette.feature_options" = "%@ · Settings";
 
 "main.place.all" = "All Items";
 "main.place.inbox" = "Inbox";
@@ -374,6 +375,7 @@
 
 "main.sidebar.inbox.ax" = "Inbox: new items and items to verify";
 "main.sidebar.label" = "Sidebar";
+"main.sidebar.foot" = "Folders and Settings";
 "main.sidebar.missing" = "folder not found";
 "main.missing.title" = "This folder can’t be found";
 "main.missing.detail" = "The folder may have been moved or renamed. Its items are listed below.";
@@ -445,6 +447,8 @@
 "menu.select_all" = "Select All";
 
 "menu.settings" = "Settings…";
+"menu.back" = "Back";
+"menu.forward" = "Forward";
 
 "menu.shortcuts" = "Keyboard Shortcuts";
 
@@ -485,8 +489,9 @@
 "main.dictation.stat.saved" = "about %ld min saved";
 "main.dictation.stat.saved.tip" = "Compared with typing it at about 40 English words or 50 Chinese characters a minute, minus the time you spent talking";
 "main.dictation.settings" = "Dictation Settings…";
+"main.dictation.open_settings" = "Open Settings…";
 "main.dictation.off" = "Dictation is off";
-"main.dictation.off.detail" = "Turn it on in Settings, under Dictation.";
+"main.dictation.off.detail" = "Turn it on in Settings > General.";
 "main.dictation.ready" = "Dictation is on";
 "main.dictation.unknown_app" = "Unknown app";
 "main.dictation.mark.terms" = "Words used: %@";
@@ -609,8 +614,15 @@
 "main.dictation.details.open" = "Expanded";
 "main.dictation.details.closed" = "Collapsed";
 "main.dictation.reveal_audio" = "Show Recording in Finder";
+"main.dictation.play" = "Play";
+"main.dictation.play.tip" = "Play (Space)";
+"main.dictation.pause" = "Pause";
+"main.dictation.pause.tip" = "Pause (Space)";
+"main.dictation.play.speed" = "Playback Speed";
+"main.dictation.play.position" = "Playback Position";
+"main.dictation.info.app_style" = "Style in this app";
 "main.dictation.info.model.gone" = "%@ · no longer on this Mac";
-"main.dictation.info.polish.gone" = "A model no longer on this Mac";
+"main.dictation.info.polish.gone" = "Model removed";
 "main.dictation.info.model.choose" = "Choose…";
 "main.dictation.correct.title" = "Correct the text";
 "main.dictation.correct.save.tip" = "Save the correction (⌘↩)";

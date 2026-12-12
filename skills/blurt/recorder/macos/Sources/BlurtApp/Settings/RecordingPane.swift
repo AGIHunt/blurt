@@ -1,14 +1,15 @@
-// Settings → Recording & Items (v1.0.23: its own pane, named as the capability is everywhere; before, the Recording
-// box of General). Two boxes, in the order of a recording:
+// Settings → Recording & Projects (v1.0.23: a pane of its own; before, the Recording box of General; 2026-12-11: with the
+// projects its items are filed in). In the order of a recording:
 //   Recording   the countdown before it starts (record.countdown), system audio (record.system_audio), "Don't record
 //               the notch" (record.hide_notch: a take running now follows at once).
 //   Items       what happens after one (record.process: organised into items by your agent, or the video kept as it
 //               is), and, while they are organised, a row that is not a setting but the way to the ones that decide
 //               how: which agent, its model and effort (Settings → Agents, at Organize). A link, not a copy: each
 //               setting is kept, and found by search, in one place (the QA walkthrough: "a recording's settings are in
-//               three places"). Where the items are filed is the next pane in the sidebar, Projects: no row for it.
-// The recording's shortcuts are in Shortcuts, its models in Models. The pane is there only while the Recording
-// capability is on (SettingsCatalog.paneShown), and so is Projects; links to these rows' old ids in General land here
+//               three places").
+//   Projects, New snaps and voice notes   ProjectsPane.swift: the folders opened in Blurt, and where new snaps go.
+// The recording's shortcuts are in Shortcuts, its models in Models. The page is there only while the Recording
+// capability is on (SettingsCatalog.paneShown); links to these rows' old ids in General land here
 // (SettingsCatalog.movedRows).
 import AppKit
 import SwiftUI
@@ -70,6 +71,8 @@ struct RecordingPane: View {
                     }
                 }
             }
+
+            ProjectsGroups()
         }
         .onAppear { m.reload() }
     }
