@@ -52,7 +52,7 @@ public struct VocabTerm: Equatable, Identifiable, Hashable {
         soundsLike = (o["sounds_like"] as? [String]) ?? []
         source = Source(rawValue: o["source"] as? String ?? "") ?? .manual
         state = State(rawValue: o["state"] as? String ?? "") ?? .active
-        added = (o["added"] as? String).flatMap { DictationEntry.iso.date(from: $0) } ?? Date(timeIntervalSince1970: 0)
+        added = (o["added"] as? String).flatMap(DictationEntry.date) ?? Date(timeIntervalSince1970: 0)
         hits = o["hits"] as? Int ?? 0
         seen = o["seen"] as? Int ?? 0
     }
@@ -101,9 +101,21 @@ public final class DictationVocabulary {
     private func read() -> [VocabTerm] { readFile().terms }
 
     /// The file's schema (nil: no file yet) and its terms.
+    /// The file as last read, by its inode, size and modification time: the words are read on every take and every
+    /// visit to the Words tab; an unchanged file is not parsed again (~10 ms for 170 words, 2026-12-12).
+    private var lastRead: (stamp: [Int], schema: Int?, terms: [VocabTerm])?
+    private let readLock = NSLock()
+
     private func readFile() -> (schema: Int?, terms: [VocabTerm]) {
+        readLock.lock(); defer { readLock.unlock() }
+        var st = stat()
+        guard stat(url.path, &st) == 0 else { lastRead = nil; return (nil, []) }
+        let stamp = [Int(st.st_ino), Int(st.st_size), st.st_mtimespec.tv_sec, st.st_mtimespec.tv_nsec]
+        if let r = lastRead, r.stamp == stamp { return (r.schema, r.terms) }
         guard let d = try? Data(contentsOf: url), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return (nil, []) }
-        return (o["schema"] as? Int ?? 1, (o["terms"] as? [[String: Any]] ?? []).compactMap(VocabTerm.init(json:)))
+        let r = (o["schema"] as? Int ?? 1, (o["terms"] as? [[String: Any]] ?? []).compactMap(VocabTerm.init(json:)))
+        lastRead = (stamp, r.0, r.1)
+        return r
     }
 
     private func write(_ terms: [VocabTerm], schema: Int) {

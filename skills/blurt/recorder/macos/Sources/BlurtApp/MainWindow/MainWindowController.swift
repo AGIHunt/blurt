@@ -271,9 +271,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         if !restored { restoreState(); restored = true } else { model.reloadAll() }
         defer { syncIndexChrome() }
         becomeRegular()
-        activateApp()
-        window?.makeKeyAndOrderFront(nil)
-        window?.orderFrontRegardless()
+        if testBackground { window?.orderBack(nil) } else {
+            activateApp()
+            window?.makeKeyAndOrderFront(nil)
+            window?.orderFrontRegardless()
+        }
         if model.scope == .dictation { dictation.didShow() }
         shownFullPage?.didShow()
         if window?.firstResponder == nil || window?.firstResponder === window { focusList() }
@@ -610,7 +612,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
     }
 
     func becomeRegular() {
-        NSApp.setActivationPolicy(.regular)
+        if !testBackground { NSApp.setActivationPolicy(.regular) }
         NSApp.mainMenu = MainMenu.build()
     }
 
@@ -750,8 +752,17 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         let items = split.splitViewItems
         guard items.count == 3 else { return }
         let d = items[2]
+        // the Dictation page folds its own detail (its Settings tab, an empty history): it decides, in the same pass —
+        // unfolding here first and letting it fold again a moment later drew one frame with the narrow list column
+        // (the page's centred settings jumping from the left; 2026-12-12)
+        // and what it folded comes back with the next place that wants the detail (below), not on its way out
+        if model.scope == .dictation {
+            dictation.syncDetailColumn()
+            foldedForEmpty = d.isCollapsed
+            return
+        }
         // a full page (Home, Cards, Settings…) has the whole content area; the items' empty states too
-        let fold = model.scope != .dictation && (model.scope.isPage || (shownJob == nil && (model.placeIsEmpty || model.nothingListed)))
+        let fold = model.scope.isPage || (shownJob == nil && (model.placeIsEmpty || model.nothingListed))
         if fold, !d.isCollapsed {
             detailWidthBeforeFold = Double(d.viewController.view.frame.width)
             foldedForEmpty = true
@@ -2351,6 +2362,11 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
 
 /// One column of the split view whose content can be swapped — the items or the Dictation page — without touching
 /// the split view itself (its divider positions and saved widths stay as they are).
+/// A page once shown stays in the column, hidden, its frame frozen: taking a SwiftUI page out of the window and putting
+/// it back made it rebuild its whole tree, and pinning it with constraints laid every page out again whenever the column
+/// changed width (the detail folding for Home, unfolding for Dictation). Frames: the page on show follows the column
+/// (autoresizing), a hidden one keeps its size, and coming back at the same size lays nothing out (2026-12-12: Home
+/// 0.41 s → ~0.04 s). What a page does on show and hide is FullPage.didShow / didHide.
 final class ColumnController: NSViewController {
     private(set) var current: NSViewController
 
@@ -2362,24 +2378,31 @@ final class ColumnController: NSViewController {
 
     override func loadView() {
         view = NSView()
+        view.autoresizesSubviews = true
         embed(current)
     }
 
     func show(_ vc: NSViewController) {
         guard vc !== current else { return }
-        current.view.removeFromSuperview()
-        current.removeFromParent()
+        let old = current
         current = vc
-        if isViewLoaded { embed(vc) }
+        guard isViewLoaded else { return }
+        embed(vc)
+        old.view.autoresizingMask = []
+        old.view.isHidden = true
     }
 
     private func embed(_ vc: NSViewController) {
-        addChild(vc)
         let v = vc.view
-        v.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(v)
-        NSLayoutConstraint.activate([v.topAnchor.constraint(equalTo: view.topAnchor), v.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-                                     v.leadingAnchor.constraint(equalTo: view.leadingAnchor), v.trailingAnchor.constraint(equalTo: view.trailingAnchor)])
+        if vc.parent !== self {
+            vc.parent?.removeFromParent()      // (a page moves columns only in tests)
+            addChild(vc)
+            v.translatesAutoresizingMaskIntoConstraints = true
+            view.addSubview(v)
+        }
+        if v.frame != view.bounds { v.frame = view.bounds }
+        v.autoresizingMask = [.width, .height]
+        v.isHidden = false
     }
 }
 

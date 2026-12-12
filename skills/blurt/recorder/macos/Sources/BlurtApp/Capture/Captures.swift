@@ -352,7 +352,7 @@ final class Snapper {
     func playShutter() {
         guard recordConfig()["snap_sound"] as? Bool ?? false else { return }     // off unless Settings → General turns it on
         let p = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif"
-        if FileManager.default.fileExists(atPath: p) { NSSound(contentsOfFile: p, byReference: true)?.play() }
+        if FileManager.default.fileExists(atPath: p) { CueSounds.play(URL(fileURLWithPath: p), name: "shutter") }
     }
 
     // MARK: voice notes

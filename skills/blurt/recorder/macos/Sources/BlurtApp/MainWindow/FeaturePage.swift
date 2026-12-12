@@ -23,9 +23,41 @@ enum PageHeaderMetrics {
     /// a full page's column and its margins (FullPageFrame)
     static let column: CGFloat = 760
     static let margin: CGFloat = 32
-    /// Scroll bars that always show take their width from the column under the header: the header gives it up too.
+    /// Scroll bars that always show take their width from the column under the header: the header gives it up too, and
+    /// a page too short to scroll leaves it free (ScrollerEdges.spare), so the column stands in one place on every page.
     static var scrollerWidth: CGFloat {
         NSScroller.preferredScrollerStyle == .legacy ? NSScroller.scrollerWidth(for: .regular, scrollerStyle: .legacy) : 0
+    }
+}
+
+/// Where a scroll view's right edge is and where its content's is: what is between them is its scroll bar. Overlay scroll
+/// bars take nothing; scroll bars that always show (a mouse, or System Settings) take their width only while the page is
+/// longer than the window. The line over a page always gives that width up, so a page that is not scrolling leaves it
+/// free too (2026-12-12: found in a VM, which has no trackpad: on Cards, Text & Translation and Remote Control's Settings
+/// the name stood 8.5 pt left of the rows, and Dictation's, long enough to scroll, 8.5 pt left of the others). A
+/// preference doesn't come out of a ScrollView, so both edges are written in place.
+struct ScrollerEdges: Equatable {
+    var outer: CGFloat = 0
+    var inner: CGFloat = 0
+    var bar: CGFloat { outer > 0 && inner > 0 ? max(0, (outer - inner).rounded()) : 0 }
+    /// what the content leaves free at its right: the scroll bar's width while it isn't showing
+    var spare: CGFloat { max(0, PageHeaderMetrics.scrollerWidth - bar) }
+}
+
+extension View {
+    /// On a ScrollView: its right edge.
+    func scrollerOuterEdge(_ e: Binding<ScrollerEdges>) -> some View {
+        background(GeometryReader { g in
+            Color.clear.onAppear { e.wrappedValue.outer = g.frame(in: .global).maxX }
+                .onChange(of: g.frame(in: .global).maxX) { e.wrappedValue.outer = $0 }
+        })
+    }
+    /// On a ScrollView's content, as wide as the scroll view lets it be: its right edge.
+    func scrollerInnerEdge(_ e: Binding<ScrollerEdges>) -> some View {
+        background(GeometryReader { g in
+            Color.clear.onAppear { e.wrappedValue.inner = g.frame(in: .global).maxX }
+                .onChange(of: g.frame(in: .global).maxX) { e.wrappedValue.inner = $0 }
+        })
     }
 }
 
@@ -75,11 +107,16 @@ enum SettingsLayout {
     case page
     /// a feature page's Settings tab: no title, the page's own column, the rows' text on the title's edge
     case feature
+    /// a Settings tab beside a page's list (Dictation): no title, the column from the left, the rows' text on the edge
+    /// the list's tabs put the page's name — so the name and the tabs never move under the pointer between tabs
+    /// (2026-12-12, the founder: History and Words on the left, Settings in the middle, the line jumping between them)
+    case split
 
     var width: CGFloat {
         switch self {
         case .page: return SettingsMetrics.pageWidth
         case .feature: return PageHeaderMetrics.column + 2 * PageHeaderMetrics.margin
+        case .split: return PageHeaderMetrics.column + 2 * DictationPageHeader.titleInset
         }
     }
     /// the rows' boxes are 12 pt (SettingsMetrics.boxInset) wider than their text on either side
@@ -87,8 +124,11 @@ enum SettingsLayout {
         switch self {
         case .page: return SettingsMetrics.gutter
         case .feature: return PageHeaderMetrics.margin - SettingsMetrics.boxInset
+        case .split: return DictationPageHeader.titleInset - SettingsMetrics.boxInset
         }
     }
+    /// where the column sits in what it has
+    var alignment: Alignment { self == .split ? .topLeading : .top }
 }
 
 private struct SettingsLayoutKey: EnvironmentKey { static let defaultValue = SettingsLayout.page }
@@ -159,6 +199,7 @@ struct FeaturePage<Content: View, Actions: View>: View {
     @ViewBuilder var content: () -> Content
     /// at the end of the page's first line, on its own tab; `keyed`: with their keycaps, while there is room
     @ViewBuilder var actions: (_ keyed: Bool) -> Actions
+    @State private var edges = ScrollerEdges()
 
     private func line(keyed: Bool) -> some View {
         HStack(spacing: 16) {
@@ -184,8 +225,11 @@ struct FeaturePage<Content: View, Actions: View>: View {
                             .frame(maxWidth: PageHeaderMetrics.column, alignment: .leading)
                             .padding(.horizontal, PageHeaderMetrics.margin)
                             .padding(.top, 12).padding(.bottom, 32)
+                            .padding(.trailing, edges.spare)
                             .frame(maxWidth: .infinity)
+                            .scrollerInnerEdge($edges)
                     }
+                    .scrollerOuterEdge($edges)
                     .overlay(alignment: .top) { EdgeFade() }
                     .modifier(FlashLanding(place: SettingsPlace(pane.rawValue, .main)) { id in
                         proxy.scrollTo(id, anchor: UnitPoint(x: 0.5, y: 0.2))       // clear of the fade under the page's line

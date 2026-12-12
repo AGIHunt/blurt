@@ -69,8 +69,12 @@ final class ScreenTextPageModel: ObservableObject {
     }
 
     func reload() {
-        keepDays = ScreenTextCopy.historyDays
-        entries = ScreenTextHistory.shared.load()
+        let k = ScreenTextCopy.historyDays
+        if k != keepDays { keepDays = k }
+        // unchanged (the history hands back the list it read last): nothing for the views to redo
+        let es = ScreenTextHistory.shared.load()
+        guard es != entries || days.isEmpty && !es.isEmpty else { return }
+        entries = es
         refilter()
     }
 

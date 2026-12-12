@@ -168,15 +168,31 @@ extension Dictation {
     }
 
     /// The fit at the cursor (DictationFit), or for a list: it starts on a line of its own.
-    static func fit(_ text: String, before: String, after: String, list: Bool) -> (text: String, changes: [String]) {
+    /// `afterOwnList`: the cursor is at the end of the list Blurt's previous take typed here.
+    /// `oneLine`: the field holds one line (DictationField.kind): a value, so one sentence loses its final full stop.
+    static func fit(_ text: String, before: String, after: String, list: Bool, afterOwnList: Bool = false,
+                    oneLine: Bool = false) -> (text: String, changes: [String]) {
+        if oneLine, !list, let t = DictationFit.asValue(text) {
+            let fit = DictationFit.fit(t, before: before, after: after)
+            return (fit.trimmed ? fit.text : t, ["one_line"] + fit.changes)
+        }
         if list {
             let b = before.trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
             return !b.isEmpty && !b.hasSuffix("\n") ? ("\n" + text, ["list_line"]) : (text, [])
         }
-        // right after a list item: the take starts a paragraph of its own
-        if DictationFit.endsInListItem(before: before, after: after) { return ("\n\n" + text, ["after_list"]) }
+        // right after a list Blurt just typed: the take starts a paragraph of its own. Only that list — a line the user
+        // started with "1." or "•" and is still writing goes on ("• 听写上：▮"; the founder's 18 stray blank lines,
+        // all after their own list lines, 2026-12-12)
+        if afterOwnList, DictationFit.endsInListItem(before: before, after: after) { return ("\n\n" + text, ["after_list"]) }
         let fit = DictationFit.fit(text, before: before, after: after)
         return fit.trimmed ? (fit.text, fit.changes) : (text, [])
+    }
+
+    /// The text before the cursor ends with the list `lp` typed (its last line, as typed: nothing written after it).
+    static func endsWithList(_ lp: DictationLastPaste, before: String) -> Bool {
+        let typed = lp.typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard DictationStitch.listLines(typed) >= 2, let last = typed.components(separatedBy: "\n").last, !last.isEmpty else { return false }
+        return before.trimmingCharacters(in: .whitespaces).hasSuffix(last)
     }
 
     /// After the paste: what reformat-last needs, the ≡ suggestion for a take the model finds a list in, and the

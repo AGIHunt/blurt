@@ -288,7 +288,8 @@ pronoun + verb; `promo/cases/v0.8-dictation-speed/results/clipped-start.jsonl`):
      when Esc cancels it; voice notes the same. Never while a screen recording runs. Why (the founder): a Fn press that
      didn't register went unnoticed — they talked, pressed again to stop, and that press started the take. Silence
      after a press now says nothing started. The clips are the film's (`assets/sounds/build.py`: its synthesized peep, at
-     1:34, and peck; the founder chose the peep over a recorded hen's cluck), level-matched (−24.4 / −24.5 LUFS). Replaces v0.9's optional Tink (`start_sound`, off).
+     1:34, and peck; the founder chose the peep over a recorded hen's cluck), level-matched (−24.4 / −24.5 LUFS). Replaces v0.9's optional Tink (`start_sound`, off). Played off the main thread
+     (2026-12-12, `CueSounds`; a slow output device used to freeze the app on the Fn press — desktop-app.md §2.1).
    - **Start cue out of the take** (2026-11-12, macOS; BlurtCore `CueEraser`, `NoteVoice.cueStarted`): the peep plays
      while the mic already records, so on the Mac's speakers it was in the take — in 203 of the founder's last 300 kept
      takes, 0.20 s in, around −30 dBFS (headphones: not there). Heard while reviewing pieces for personal ASR; it is
@@ -1143,6 +1144,25 @@ watch needs; ≤ 500 characters each side of the cursor / selection), and the di
   id other than `dev.blurt.recorder`. In a test build the text goes only into the app's own test pad;
   `dictation paste-policy front=other text=unknown …` reports what the policy would decide.
 
+### One-line fields and lists (2026-12-12)
+
+- **A blank line only after Blurt's own list.** A take right after a list item used to start with "\n\n" whoever wrote the
+  list (`after_list`, 10-25). The founder writes their own "1." / "•" lines and goes on dictating in them: 19 of their 2,921
+  typed texts began with line breaks, 18 of them `after_list`, none after a list Blurt had typed (14 of 1,420 takes in two
+  weeks, all in Claude). Now the break comes only when the text before the cursor ends with the last line of the list the
+  previous take typed (`Dictation.endsWithList`); a user's own list line just goes on.
+- **Which field.** `DictationField.kind`: "line" for a one-line field (Accessibility `AXTextField` / `AXComboBox`, or in
+  Blurt's own windows a text field's field editor), "search" for a search field, "" for a text area or a document. Blurt's
+  own fields used to give no context at all (the field reader skipped this process): Settings → Saved Info's name field
+  got "谷歌邮箱。". They are read now from the key window's first responder (on the main thread; Accessibility asked of this
+  process from itself would only wait for it).
+- **A one-line field takes a value.** Polish is told ("typed into a one-line field: a value, not a sentence — no full stop at
+  the end, no comma where the speaker only paused"), and the fit drops the final 。 / . of a single sentence there
+  (`DictationFit.asValue`; two sentences, "Inc.", a number keep theirs). On Gemma 4 E2B the note alone fixed the comma at a
+  pause ("…创新中心，5 号楼…") but left the full stop in 3 of 5 cases, so the full stop is the fit's. The field's label is
+  not told: given it, the model wrote "主题: …" into a subject field. Spoken symbols (杠 for "-") are still not handled
+  outside the terminal; the founder's "603-1" was heard as 603 干 1 before polish.
+
 ## Takes in flight (v0.9 dogfood fixes)
 
 What happens between a take's stop and its text being in (`Capture/Dictation/DictationTakes.swift`; the rules are
@@ -1969,6 +1989,12 @@ said. The models are told the names (they are in the Words of the request), neve
   cursor, the last dictations and the context kept in the history have it taken out again (`mask`). A take with it isn't
   learned from. A voice edit is the exception: it sends the text the user asks to have changed, as it stands.
 - A translated take keeps the name as it was translated.
+- **Talking about the entry itself (2026-12-12).** "设置好谷歌邮箱" and "我在常用信息里想添加公司地址的时候…公司地址的内容" got the
+  content typed in: the prompt's "keep" said nothing of setting the entry up, adding it, or what it contains, and any margin
+  above 0 inserted. Added to the prompt, with four examples not in the test set. On 20 labelled sentences
+  (`tests/fixtures/saved_info_cases.jsonl`, run by `tests/eval_saved_info.py`: today's real ones and new ones; Gemma 4 E2B): wrong inserts 3 → 0, missed
+  inserts 0 → 1 ("快递寄到公司地址就行", margin −2.9). A wrong insert puts a private address or mailbox where it wasn't
+  wanted; a miss leaves the name, which the user can see.
 
 ## Rules vs model
 

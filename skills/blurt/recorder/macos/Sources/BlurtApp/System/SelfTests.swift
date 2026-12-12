@@ -199,6 +199,10 @@ enum SelfTests {
                         : arg == "sheet" ? NSApp.windows.first { $0.isSheet && $0.isVisible }?.windowNumber
                         : MainWindowController.shared.window?.windowNumber
             out(["window": n ?? -1])
+        case "soundstall":              // soundstall SECONDS: the output device takes this long to answer each sound
+                                        // (CueSounds.swift); then the start peep, as a take's first audio plays it
+            CueSounds.testStall = Double(arg) ?? 0
+            out(["played": DictationSound.start.play()])
         case "route": out(["route": URL(string: arg).map { "\(URLRouter.route($0))" } ?? "bad url"])
         case "url":                     // url URL: as if it came from outside (the shell's record / snap included)
             if let u = URL(string: arg) {
@@ -438,6 +442,88 @@ enum SelfTests {
             if c.model.testEmpty != nil || c.model.testMissing != nil || c.model.testEmptyProject != nil { c.list.testEmpty("off") { c.go($0) } }
             if let s = Scope(key: arg) { c.go(s) }
             out(["scope": c.model.scope.key, "rows": c.model.rowCount, "jobs": c.model.jobs.count, "ms": c.model.lastReloadMS])
+        case "mainperf":                // mainperf SCOPE,SCOPE… [ROUNDS]: switch between those places ROUNDS times (default 10),
+                                        // each switch timed: go() itself, the layout + drawing it leaves, and the main
+                                        // thread's busy time in the 600 ms after (SwiftUI's later passes, tasks) → one line each
+            let parts = arg.split(separator: " ")
+            let scopes = (parts.first ?? "").split(separator: ",").compactMap { Scope(key: String($0)) }
+            let rounds = parts.count > 1 ? Int(parts[1]) ?? 10 : 10
+            let c = MainWindowController.shared
+            c.show()
+            Task { @MainActor in
+                let busy = MainBusyMeter()
+                for r in 0..<rounds {
+                    for s in scopes {
+                        let from = c.model.scope.key
+                        let t0 = DispatchTime.now().uptimeNanoseconds
+                        c.go(s)
+                        let t1 = DispatchTime.now().uptimeNanoseconds
+                        c.window?.contentView?.layoutSubtreeIfNeeded()
+                        c.window?.displayIfNeeded()
+                        CATransaction.flush()
+                        let t2 = DispatchTime.now().uptimeNanoseconds
+                        busy.start()
+                        try? await Task.sleep(nanoseconds: 600_000_000)
+                        let (after, stall) = busy.stop()
+                        out(["event": "mainperf", "round": r, "from": from, "to": s.key, "go_ms": Double(t1 - t0) / 1e6,
+                             "draw_ms": Double(t2 - t1) / 1e6, "after_ms": after, "stall_ms": stall])
+                    }
+                }
+                out(["event": "mainperf_done"])
+            }
+        case "tabperf":                 // tabperf TAB,TAB… [ROUNDS]: Dictation's tabs (history, words, options, lab), each
+                                        // switch timed as mainperf's: the switch, the layout + drawing, the busy time after
+            let parts = arg.split(separator: " ")
+            let tabs = (parts.first ?? "").split(separator: ",").compactMap { DictationHistoryModel.Tab(rawValue: String($0)) }
+            let rounds = parts.count > 1 ? Int(parts[1]) ?? 10 : 10
+            let c = MainWindowController.shared
+            c.show()
+            c.go(.dictation)
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                let page = c.dictation
+                let busy = MainBusyMeter()
+                for r in 0..<rounds {
+                    for t in tabs {
+                        let from = page.model.tab.rawValue
+                        let t0 = DispatchTime.now().uptimeNanoseconds
+                        page.model.tab = t
+                        let t1 = DispatchTime.now().uptimeNanoseconds
+                        c.window?.contentView?.layoutSubtreeIfNeeded()
+                        c.window?.displayIfNeeded()
+                        CATransaction.flush()
+                        let t2 = DispatchTime.now().uptimeNanoseconds
+                        busy.start()
+                        try? await Task.sleep(nanoseconds: 600_000_000)
+                        let (after, stall) = busy.stop()
+                        out(["event": "tabperf", "round": r, "from": from, "to": t.rawValue, "go_ms": Double(t1 - t0) / 1e6,
+                             "draw_ms": Double(t2 - t1) / 1e6, "after_ms": after, "stall_ms": stall])
+                    }
+                }
+                out(["event": "tabperf_done"])
+            }
+        case "mainchrome":              // the views in the window's top band (the title bar and what is under it), with
+                                        // their class and frame in window points, and the split view's dividers → one line
+            guard let w = MainWindowController.shared.window, let frame = w.contentView?.superview else { break }
+            var views: [[String: Any]] = []
+            let top = w.frame.height
+            func walk(_ v: NSView, _ depth: Int) {
+                let r = v.convert(v.bounds, to: nil)
+                if r.maxY >= top - 1, r.minY >= top - 140, !v.isHiddenOrHasHiddenAncestor {
+                    views.append(["class": String(describing: type(of: v)), "depth": depth, "x": r.minX, "maxX": r.maxX,
+                                  "y": top - r.maxY, "h": r.height, "layer": v.layer.map { $0.backgroundColor != nil } ?? false])
+                }
+                if depth < 14 { for s in v.subviews { walk(s, depth + 1) } }
+            }
+            walk(frame, 0)
+            let sv = MainWindowController.shared.split.splitView
+            let dividers = sv.arrangedSubviews.dropLast().map { $0.convert($0.bounds, to: nil).maxX }
+            let tb = w.toolbar?.items.first { $0.itemIdentifier == .sidebarTrackingSeparator }
+            let sep = tb.map { "\(type(of: $0)) view=\($0.view.map { NSStringFromRect($0.convert($0.bounds, to: nil)) } ?? "-") split=\(($0 as? NSTrackingSeparatorToolbarItem).map { $0.splitView === sv ? "main" : "other" } ?? "-")" } ?? "none"
+            var arranged: [String] = []
+            for v in sv.arrangedSubviews { arranged.append(NSStringFromRect(v.frame)) }
+            out(["views": views, "dividers": dividers, "split_frame": NSStringFromRect(sv.convert(sv.bounds, to: nil)), "arranged": arranged,
+                 "separator": sep, "sidebar": MainWindowController.shared.sidebar.view.convert(MainWindowController.shared.sidebar.view.bounds, to: nil).maxX])
         case "mainsel":                 // mainsel N[,M…]: select those rows of the list
             let c = MainWindowController.shared
             let rows = IndexSet(arg.split(separator: ",").compactMap { Int($0) })
@@ -820,4 +906,30 @@ final class StubMainWindow: MainWindowHosting {
     func showInbox() { emit(["event": "mainwindow", "call": "show_inbox"]) }
     func showCards() { emit(["event": "mainwindow", "call": "show_cards"]) }
     func toggleCards(via: String) { emit(["event": "mainwindow", "call": "toggle_cards", "via": via]) }
+}
+
+/// The main run loop's busy time: from each wake-up to the next wait, summed, and the longest single stretch.
+@MainActor final class MainBusyMeter {
+    private var observer: CFRunLoopObserver?
+    private var woke: UInt64 = 0
+    private var total: UInt64 = 0
+    private var longest: UInt64 = 0
+    func start() {
+        total = 0; longest = 0; woke = DispatchTime.now().uptimeNanoseconds
+        let o = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.afterWaiting.rawValue, true, 0) { [weak self] _, act in
+            guard let self else { return }
+            let now = DispatchTime.now().uptimeNanoseconds
+            if act == .afterWaiting { self.woke = now } else {
+                let d = now - self.woke
+                self.total += d; self.longest = max(self.longest, d)
+            }
+        }
+        CFRunLoopAddObserver(CFRunLoopGetMain(), o, .commonModes)
+        observer = o
+    }
+    func stop() -> (Double, Double) {
+        if let o = observer { CFRunLoopRemoveObserver(CFRunLoopGetMain(), o, .commonModes) }
+        observer = nil
+        return (Double(total) / 1e6, Double(longest) / 1e6)
+    }
 }

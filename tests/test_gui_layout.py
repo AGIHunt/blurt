@@ -141,7 +141,10 @@ class App:
                 "BLURT_TEST_MIC_WAV": quiet,
                 "BLURT_NO_NOTIFICATIONS": 1, "BLURT_NO_ONBOARDING": 1, "BLURT_TEST_COMMANDS": 1,
                 "BLURT_TEST_CHANNEL": self.channel, "BLURT_SPOTLIGHT_DOMAIN": f"dev.blurt.test.{self.channel}",
-                "BLURT_ALLOW_MULTI": 1, "BLURT_DEBUG_CHROME": 1, "PATH": os.environ.get("PATH", ""),
+                "BLURT_ALLOW_MULTI": 1, "BLURT_DEBUG_CHROME": 1,
+                # never take the keyboard from whoever is working at the Mac: no activation, windows behind theirs
+                # (BLURT_TEST_FOREGROUND=1: in front, as before — a check that needs the key window)
+                "BLURT_TEST_BACKGROUND": 0 if os.environ.get("BLURT_TEST_FOREGROUND") == "1" else 1, "PATH": os.environ.get("PATH", ""),
                 "HOME": os.environ.get("HOME", ""), **self.extra_env}
         cmd = ["open", "-n", "-g"]
         for k, v in envs.items():
@@ -369,6 +372,25 @@ FEATURE_PANES = ["dictation", "cards", "screentext", "remote"]
 ALIKE_WIDTHS = [(900, 640), (1180, 760), (1600, 900)]
 
 
+def chrome_problems(app: "App") -> list[dict]:
+    """The toolbar's sections against the split view: the content's title bar band starts at the sidebar's divider. An
+    app that macOS takes for an old one (its executable saying "sdk 13.0", record.py stamp_sdk) drew it 2 pt to the
+    left on macOS 27 (the founder's screenshot, 2026-12-12)."""
+    out: list[dict] = []
+    for scope in ("unassigned", "home"):
+        app.do(f"main {scope}", settle=1.5)
+        app.mark()
+        app.post("mainchrome")
+        e = app.wait("wp6", cmd="mainchrome")
+        divider = e["dividers"][0]
+        bands = [v for v in e["views"] if v["class"] == "NSTitlebarBackgroundView" and v["maxX"] > divider + 10]
+        if bands and abs(min(v["x"] for v in bands) - divider) > 0.5:
+            out.append({"screen": f"main {scope}", "lang": app.lang, "window": "Blurt", "size": "", "kind": "toolbar", "role": "titlebar",
+                        "label": f"the title bar band starts at {min(v['x'] for v in bands)}, the sidebar's divider at {divider}",
+                        "frame": [], "bounds": ""})
+    return out
+
+
 def alike_problems(app: "App") -> list[dict]:
     """The features' pages against each other: what stands in one place on one page stands there on all of them."""
     out: list[dict] = []
@@ -394,6 +416,7 @@ def alike_problems(app: "App") -> list[dict]:
         app.do("main home")
         app.do(f"mainsize {w} {h}", settle=1.5)
         seen: dict[str, dict[str, float]] = {}
+        dictation: dict[str, dict[str, float]] = {}
         for pane in FEATURE_PANES:
             app.do(f"settings {pane}", settle=1.5)
             hd = header(pane, "settings", size)
@@ -401,24 +424,36 @@ def alike_problems(app: "App") -> list[dict]:
             app.post("settingsgrid")
             g = app.wait("wp6", cmd="settingsgrid")
             boxes = [m for m in g.get("marks") or [] if m["kind"] == "box"]
+            # from the sidebar's edge: a narrow window squeezes the sidebar once a page shows the detail column (Dictation's
+            # history at 900 pt: 220 → 197 pt), and the pages measured after it would all seem 23 pt to the left
+            app.mark()
+            app.post("mainchrome")
+            edge = app.wait("wp6", cmd="mainchrome")["dividers"][0]
             if hd and boxes:
                 left = g["origin_x"] + min(b["x"] for b in boxes) + GRID_INSET
-                seen[pane] = {"name's left": hd["title"][0], "name's top": hd["title"][1], "rows' left": left,
+                # Dictation's Settings tab stands where its History and Words put the name (SettingsLayout.split,
+                # 2026-12-12, the founder: the line jumped between its tabs), not in the middle as the other features'
+                (dictation if pane == "dictation" else seen)[pane] = {"name's left": hd["title"][0] - edge, "name's top": hd["title"][1], "rows' left": left - edge,
                               "rows' width": max(b["max_x"] for b in boxes) - min(b["x"] for b in boxes)}
                 if abs(left - hd["title"][0]) > GRID_TOL:
                     bad(size, f"{pane} settings: the rows start at {left:.1f}, the name at {hd['title'][0]:.1f}")
             app.do("settingstab main", settle=1.2)
             own = header(pane, "own tab", size)
-            if pane != "dictation" and own and hd and abs(own["title"][0] - hd["title"][0]) > GRID_TOL:
+            if own and hd and abs(own["title"][0] - hd["title"][0]) > GRID_TOL:
                 bad(size, f"{pane}: the name moves between its tabs ({own['title'][0]:.1f}, {hd['title'][0]:.1f})")
         for what in ("name's left", "name's top", "rows' left", "rows' width"):
             vals = {p: round(v[what], 1) for p, v in seen.items()}
             if vals and max(vals.values()) - min(vals.values()) > GRID_TOL:
                 bad(size, f"the pages differ in the {what}: {vals}")
-    # Dictation's other tabs: their line is over the list, in one place in all of them
+    # Dictation's other tabs: their line is over the list, in one place in all of them, Settings too
+    app.do("dictation history tab options", "shell", settle=1.5)
+    opts = header("dictation", "settings", "")
     for tab in ["words"] + (["lab"] if app.lab else []):
         app.do(f"dictation history tab {tab}", "shell", settle=1.5)
-        header("dictation", tab, "")
+        h = header("dictation", tab, "")
+        if h and opts and abs(h["title"][0] - opts["title"][0]) > GRID_TOL:
+            bad("", f"dictation: the name moves between Settings and {tab} ({opts['title'][0]:.1f}, {h['title'][0]:.1f})")
+    app.do("dictation history tab history", "shell", settle=1)
     app.do("main home")
     return out
 
@@ -469,6 +504,8 @@ def lint(app_path: Path | None, langs: list[str], only: set[str] | None, keep: b
                 a.start()
                 time.sleep(2)
                 problems += run_lint(a, only)
+                if not only or "main" in only:
+                    problems += chrome_problems(a)
                 if not only or "settings" in only:
                     problems += alike_problems(a)
             finally:

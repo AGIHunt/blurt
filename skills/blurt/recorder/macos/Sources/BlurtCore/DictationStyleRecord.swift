@@ -40,7 +40,7 @@ public struct DictationReformatRecord: Hashable {
         from = o["from"] as? String ?? ""
         to = o["to"] as? String ?? ""
         replaced = o["replaced"] as? Bool ?? false
-        time = (o["t"] as? String).flatMap { DictationEntry.iso.date(from: $0) } ?? Date(timeIntervalSince1970: 0)
+        time = (o["t"] as? String).flatMap(DictationEntry.date) ?? Date(timeIntervalSince1970: 0)
         text = o["text"] as? String
         before = o["before"] as? String
     }

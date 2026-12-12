@@ -463,15 +463,21 @@ final class HomeModel: ObservableObject {
         var ds: [HomeFeed.Entry] = [], cs: [HomeFeed.Entry] = [], sts: [HomeFeed.Entry] = [], rs: [HomeFeed.Entry] = [], its: [HomeFeed.Entry] = []
         dictations = [:]; shots = [:]; items = [:]; screenTexts = [:]; failed = []; thumbs = [:]; recordings = [:]
         if Capability.dictation.isOn {
+            // newest first: the timeline shows `HomeFeed.limit` rows at most, so no more dictations than that can be on
+            // it (one more tells merge the list goes on). Every one of ~2,900 made a preview, and each Retry state
+            // cleared went out to the views on its own: ~37 ms a visit (2026-12-12)
+            var done = Set<String>()
             for e in DictationHistory.shared.load() where DictationRetry.onHome(e, audioKept: App.audioKept) {
+                if ds.count > HomeFeed.limit { break }
                 dictations[e.id] = e
                 let isFailed = DictationRetry.failed(e)
-                if isFailed { failed.insert(e.id) } else { retrying.remove(e.id) }
+                if isFailed { failed.insert(e.id) } else if retrying.contains(e.id) { done.insert(e.id) }
                 ds.append(.init(kind: .dictation, key: e.id, time: e.time,
                                 source: AppNames.display(name: e.app, bundle: e.bundle) ?? T("main.dictation.unknown_app"),
                                 text: isFailed ? T("home.entry.failed", DictationHistoryModel.duration(e.duration))
                                                : DictationEntry.preview(e.finalText)))
             }
+            if !done.isEmpty { retrying.subtract(done) }
         }
         if Capability.cards.isOn {
             for s in snapper.cards + snapper.recentlyTaken {

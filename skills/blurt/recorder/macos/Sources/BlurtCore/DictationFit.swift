@@ -41,6 +41,18 @@ public enum DictationFit {
         return DictationStitch.listLines(last) == 1
     }
 
+    /// One sentence for a one-line field (a name, an address, a search): without its final full stop ("谷歌邮箱。" →
+    /// "谷歌邮箱"). nil when there is nothing to take off, or more than one sentence (then the marks are the speaker's).
+    public static func asValue(_ text: String) -> String? {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let last = t.last, last == "。" || last == ".", !t.contains("\n") else { return nil }
+        let body = t.dropLast()
+        guard !body.isEmpty, !body.contains(where: { terminators.contains($0) }) else { return nil }
+        // "etc." / "Inc." / "3.": a dot that ends a word or a number, not the sentence, stays
+        if last == ".", let w = body.split(separator: " ").last, w.count <= 4, w.first?.isUppercase == true || w.allSatisfy(\.isNumber) { return nil }
+        return String(body)
+    }
+
     /// `text` fitted between `before` and `after` (the field's text on each side of the cursor or selection).
     public static func fit(_ text: String, before: String, after: String) -> Result {
         var t = text.trimmingCharacters(in: .whitespacesAndNewlines)

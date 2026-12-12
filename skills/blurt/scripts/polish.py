@@ -896,6 +896,12 @@ def user_message(text: str, terms: list[dict] | None = None, context: dict | str
     # stops mid-sentence, as DictationFit does; whether a capital is a name's is the model's call.
     if continues_sentence(context):
         notes.append("it continues the sentence before the cursor: its first word keeps a capital only if it is a name")
+    # a one-line field (a name, an address, a search box): what goes there is a value, not prose — the founder's
+    # "谷歌邮箱。" in a name field, "…创新中心，5 号楼 603 干 1。" in an address field (2026-12-12). (Its label is not
+    # said: Gemma 4 E2B wrote "主题: …" into a subject field. The final full stop also goes in DictationFit.)
+    if isinstance(context, dict) and context.get("field") in ("line", "search"):
+        notes.append("typed into a one-line field: a value, not a sentence — no full stop at the end, no comma where "
+                     "the speaker only paused")
     if variant == "terminal":
         notes.append("typed into a terminal: when it is a shell command (git status, npm test), write the command, in lower "
                      "case with no full stop; anything else is an ordinary sentence, tidied as usual")
@@ -1212,7 +1218,7 @@ def peak_memory_mb() -> float | None:
 SYSTEM_SAVED = """Someone keeps short texts (an address, an email address, a phone number, a link) under names, and dictates. In the sentence, one name is in 【】. Should the saved text itself stand there instead of its name?
 
 insert: the reader needs the actual text — something is sent to it, delivered there, filled in, given to someone, or the sentence says what it is.
-keep: the sentence only talks about the thing — a problem with it, a setting, a question about it, going there, remembering or changing it.
+keep: the sentence only talks about the thing — a problem with it, a setting, a question about it, going there, remembering or changing it — or about the saved entry itself: setting it up, adding or saving it, what it contains, how it was typed or recognised.
 
 Answer with one word, insert or keep."""
 SAVED_EXAMPLES = [("把合同发到【工作邮箱】，抄送给小王", "insert"), ("【工作邮箱】昨天又收到一堆垃圾邮件", "keep"),
@@ -1220,7 +1226,10 @@ SAVED_EXAMPLES = [("把合同发到【工作邮箱】，抄送给小王", "inser
                   ("You can reach me at 【my phone】 after six", "insert"), ("I forgot 【my phone】 at the office", "keep"),
                   ("我的联系方式是【手机号】，有事打给我", "insert"), ("【手机号】是不是该换个套餐了", "keep"),
                   ("帮我把登录页里的【官网链接】改成可以点击的", "keep"), ("详情看【官网链接】", "insert"),
-                  ("我的【手机号】收不到验证码，你看看是不是欠费了", "keep"), ("注册页要加一个【手机号】的输入框", "keep")]
+                  ("我的【手机号】收不到验证码，你看看是不是欠费了", "keep"), ("注册页要加一个【手机号】的输入框", "keep"),
+                  # the saved entry itself (2026-12-12: "设置好谷歌邮箱", "想添加公司地址的时候" got the content typed in)
+                  ("我刚把【家庭住址】存进去了", "keep"), ("录入【家庭住址】的时候总是识别错", "keep"),
+                  ("配置完【工作邮箱】再试一次", "keep"), ("面试结果请寄到【家庭住址】", "insert")]
 
 
 def saved_message(item: dict) -> str:

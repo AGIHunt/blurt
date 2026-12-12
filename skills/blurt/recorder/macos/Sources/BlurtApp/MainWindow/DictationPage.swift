@@ -122,9 +122,9 @@ final class DictationHistoryModel: ObservableObject {
     @Published var feedbackOpen = false
     /// "Add to Lab" on an entry (the page sets it: the lab takes it in and shows it)
     var addToLab: ((DictationEntry) -> Void)?
-    @Published var entries: [DictationEntry] = []
-    @Published var extras: [String: DictationExtras] = [:]
-    @Published var query = ""
+    @Published var entries: [DictationEntry] = [] { didSet { derived = nil } }
+    @Published var extras: [String: DictationExtras] = [:] { didSet { derived = nil } }
+    @Published var query = "" { didSet { if query != oldValue { derived = nil } } }
     @Published var mode: Mode = .polished
     @Published var working: Set<String> = []
     @Published var error: String?
@@ -140,10 +140,18 @@ final class DictationHistoryModel: ObservableObject {
     /// the selected dictation's recording (DictationPlayer.swift)
     let player = DictationPlayer()
 
+    /// what `entries` and `extras` were read from (DictationHistory.readVersion): showing the page again reads nothing
+    private var loadedVersion = ""
+
     func reload() {
         let h = DictationHistory.shared
-        entries = h.load()
-        extras = DictationExtras.load(h.url)
+        let es = h.load()
+        let v = h.readVersion
+        if v != loadedVersion {
+            loadedVersion = v
+            entries = es
+            extras = DictationExtras.load(h.url)
+        }
         let ids = Set(entries.map(\.id))
         if !selection.isSubset(of: ids) { selection = selection.intersection(ids) }
         refreshAccess()
@@ -157,7 +165,38 @@ final class DictationHistoryModel: ObservableObject {
         if styles != st { styles = st }
     }
 
-    var filtered: [DictationEntry] {
+    /// What the list shows, worked out once per change of the entries or the query (and of the day, for Today), not
+    /// on every pass of the view: with ~2,900 dictations the grouping, the counts and the usual speed made every visit to
+    /// the page cost ~1 s, and SwiftUI compared freshly made arrays row by row (2026-12-12).
+    private struct Derived {
+        let day: Date
+        let filtered: [DictationEntry]
+        let days: [(day: Date, rows: [DictationEntry])]
+        let today: DictationStats
+        let speed: DictationSpeed?
+    }
+    private var derived: Derived?
+    private var made: Derived {
+        let now = Calendar.current.startOfDay(for: Date())
+        if let d = derived, d.day == now { return d }
+        let f = filter()
+        let cal = Calendar.current
+        var out: [(day: Date, rows: [DictationEntry])] = []
+        for e in f {
+            let d = cal.startOfDay(for: e.time)
+            if let i = out.indices.last, out[i].day == d { out[i].rows.append(e) } else { out.append((d, [e])) }
+        }
+        let d = Derived(day: now, filtered: f, days: out, today: DictationStats(entries.prefix { $0.time >= now }.filter { cal.isDateInToday($0.time) }),
+                        speed: DictationSpeed(entries))
+        derived = d
+        return d
+    }
+
+    var filtered: [DictationEntry] { made.filtered }
+    /// the page's usual wait (DictationSpeedText.usual), over every dictation
+    var speed: DictationSpeed? { made.speed }
+
+    private func filter() -> [DictationEntry] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return entries }
         return entries.filter { e in
@@ -167,17 +206,9 @@ final class DictationHistoryModel: ObservableObject {
     }
 
     /// (day, rows) newest day first.
-    var days: [(day: Date, rows: [DictationEntry])] {
-        let cal = Calendar.current
-        var out: [(Date, [DictationEntry])] = []
-        for e in filtered {
-            let d = cal.startOfDay(for: e.time)
-            if let i = out.indices.last, out[i].0 == d { out[i].1.append(e) } else { out.append((d, [e])) }
-        }
-        return out
-    }
+    var days: [(day: Date, rows: [DictationEntry])] { made.days }
 
-    var today: DictationStats { DictationStats(entries.filter { Calendar.current.isDateInToday($0.time) }) }
+    var today: DictationStats { made.today }
 
     var selected: [DictationEntry] { filtered.filter { selection.contains($0.id) } }
     /// The one dictation the detail shows (nil: none or several selected).
@@ -533,6 +564,10 @@ final class DictationPage {
         }
         model.addToLab = { [weak self] e in self?.addToLab(e) }
         tabWatch = model.$tab.sink { [weak self] t in
+            // the detail column folds or comes back with the switch itself, in the same layout pass: a fold one turn
+            // later laid the page out twice and drew the new tab in the old width first (2026-12-12). (The sink runs
+            // before `tab` changes: the new value is passed.)
+            MainActor.assumeIsolated { self?.syncDetailColumn(tab: t) }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
                     guard let self = self else { return }
@@ -581,11 +616,12 @@ final class DictationPage {
     /// A search that found nothing (or no dictation at all) leaves no dictation to show: the detail column folds away,
     /// so the empty state stands alone in the middle of the window instead of beside a blank pane; it comes back with
     /// the first match. The options have the whole width too.
-    func syncDetailColumn() {
+    func syncDetailColumn(tab: DictationHistoryModel.Tab? = nil) {
         let c = MainWindowController.shared
         guard c.split.splitViewItems.count > 2 else { return }
         let item = c.split.splitViewItems[2]
-        let fold = visible && (model.tab == .options || model.tab == .history && model.filtered.isEmpty)
+        let t = tab ?? model.tab
+        let fold = visible && (t == .options || t == .history && model.filtered.isEmpty)
         guard item.isCollapsed != fold else { return }
         if fold {
             detailWidth = item.viewController.view.frame.width
@@ -645,7 +681,8 @@ final class DictationPage {
         visible = false
         model.player.listenForSpace(false, window: { nil }, table: { nil })
         model.player.show(nil)
-        syncDetailColumn()               // the items' detail is never folded away
+        // (the detail it folded comes back with the next place that wants it: MainWindowController.fitDetailToPlace,
+        // in the same pass — unfolding it here first laid the columns out twice)
         lab.visible = false
         accessTimer?.invalidate()
         accessTimer = nil
@@ -655,6 +692,7 @@ final class DictationPage {
     var table: NSTableView? { DictationPage.firstTable(list.view) }
 
     static func firstTable(_ v: NSView) -> NSTableView? {
+        guard !v.isHidden else { return nil }       // a kept tab that isn't showing (KeptTabs)
         if let t = v as? NSTableView { return t }
         for s in v.subviews { if let t = firstTable(s) { return t } }
         return nil
@@ -710,20 +748,16 @@ struct DictationPageHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if m.tab == .options {
-                ViewThatFits(in: .horizontal) { line(gap: 16); line(gap: 16, tight: true) }
-                    .featureHeader()
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    line(gap: 16, command: true)
-                    line(gap: 16, command: false)
-                    line(gap: 5, tight: true, command: false)
-                    line(gap: 8, tight: true)
-                }
-                .frame(height: PageHeaderMetrics.row)
-                .padding(.leading, DictationPageHeader.titleInset).padding(.trailing, 6)
-                .padding(.top, PageHeaderMetrics.top).padding(.bottom, DictationPageHeader.gap)
+            // the same place on every tab, Settings too (SettingsLayout.split): the tabs never move under the pointer
+            ViewThatFits(in: .horizontal) {
+                line(gap: 16, command: true)
+                line(gap: 16, command: false)
+                line(gap: 5, tight: true, command: false)
+                line(gap: 8, tight: true)
             }
+            .frame(height: PageHeaderMetrics.row)
+            .padding(.leading, DictationPageHeader.titleInset).padding(.trailing, 6)
+            .padding(.top, PageHeaderMetrics.top).padding(.bottom, m.tab == .options ? PageHeaderMetrics.bottom : DictationPageHeader.gap)
             if m.tab == .lab {
                 LabCommandBar(lab: lab)
                     .padding(.leading, DictationPageHeader.inset - 6).padding(.trailing, 10).padding(.top, 2)
@@ -845,11 +879,14 @@ struct DictationPageList: View {
             DictationPageHeader(m: m, lab: lab, words: words)
                 // the options are on one ground with their tabs, as on the other features' pages
                 .background(m.tab == .options ? SettingsMetrics.ground : .clear)
-            switch m.tab {
-            case .lab: LabListView(lab: lab)
-            case .words: DictationWordsList(w: words)
-            case .options: DictationPane().environment(\.settingsLayout, .feature)
-            case .history: DictationListView(m: m, search: search)
+            // each tab built once and kept (KeptTabs.swift): a switch never builds one again
+            KeptTabs(tab: m.tab) { [m, lab, words, search] t in
+                switch t {
+                case .lab: return AnyView(LabListView(lab: lab))
+                case .words: return AnyView(DictationWordsList(w: words))
+                case .options: return AnyView(DictationPane().environment(\.settingsLayout, .split))
+                case .history: return AnyView(DictationListView(m: m, search: search))
+                }
             }
         }
     }
@@ -880,11 +917,13 @@ struct DictationPageDetail: View {
     @ObservedObject var lab: DictationLabModel
     @ObservedObject var words: DictationWordsModel
     var body: some View {
-        switch m.tab {
-        case .lab: LabDetailView(lab: lab)
-        case .words: DictationWordsDetail(w: words)
-        case .options: Color.clear               // folded away
-        case .history: DictationDetailView(m: m)
+        // kept as the list's tabs are (KeptTabs); Settings has none: the column is folded away then
+        KeptTabs(tab: m.tab == .options ? .history : m.tab) { [m, lab, words] t in
+            switch t {
+            case .lab: return AnyView(LabDetailView(lab: lab))
+            case .words: return AnyView(DictationWordsDetail(w: words))
+            case .options, .history: return AnyView(DictationDetailView(m: m))
+            }
         }
     }
 }
@@ -1056,7 +1095,7 @@ struct DictationListView: View {
                 // own rule under it, a second line over every group
                 DayHeading(title: DictationHistoryModel.dayTitle(group.day), first: n == 0, tip: todayTip(group.day),
                            speed: n == 0 && m.query.trimmingCharacters(in: .whitespaces).isEmpty
-                               ? DictationSpeed(m.entries).map(DictationSpeedText.usual) : nil)
+                               ? m.speed.map(DictationSpeedText.usual) : nil)
                 ForEach(group.rows) { e in
                     DictationRow(m: m, e: e).tag(e.id)
                         .listRowBackground(RowWash(on: m.selection.contains(e.id), working: m.working.contains(e.id)))

@@ -537,8 +537,8 @@ struct DictationPane: View {
             if id == "dictation.by_app" || SettingsCatalog.entry(id)?.fold == "dictation.by_app" { showByApp = true }
         }
         .onReceive(NotificationCenter.default.publisher(for: Dictation.settingsChanged)) { _ in m.refresh() }
-        .onAppear { m.start(); perms.start(); vp.refresh() }
-        .onDisappear { m.stop(); perms.stop() }
+        // (Dictation's Settings tab is kept while another tab shows: KeptTabs)
+        .whileShown(start: { m.start(); perms.start(); vp.refresh() }, stop: { m.stop(); perms.stop() })
     }
 
     // MARK: how dictating works

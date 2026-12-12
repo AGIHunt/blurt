@@ -580,7 +580,9 @@ extension Dictation {
             // transcript heard in lower case keeps it (keepCase)
             let cased = !styleRecord.rendered && r.translated == nil && DictationStitch.midSentence(before)
                 ? DictationStitch.keepCase(input: r.raw, output: text) : text
-            var fit = Dictation.fit(cased, before: before, after: after, list: styleRecord.rendered)
+            var fit = Dictation.fit(cased, before: before, after: after, list: styleRecord.rendered,
+                                    afterOwnList: lastPaste.map { Dictation.endsWithList($0, before: before) } ?? false,
+                                    oneLine: field?.kind == "line" || field?.kind == "search")
             if cased != text { fit.changes.append("capital") }
             if fit.changes.count > 0 {
                 emit(["event": "dictation_fit", "id": id, "changes": fit.changes, "from": text.count, "to": fit.text.count])

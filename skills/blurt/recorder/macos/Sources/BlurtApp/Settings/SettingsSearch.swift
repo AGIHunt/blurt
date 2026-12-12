@@ -295,6 +295,7 @@ struct SettingsSearchResults: View {
     @ObservedObject var nav = SettingsNavigator.shared
     /// the pen's hold key, shown on its row
     @ObservedObject private var keys = HotkeySettings.shared
+    @State private var edges = ScrollerEdges()
 
     /// The page's lines as boxes: each pane's heading, then its rows — the lines themselves, keyed by their item, never
     /// indices into nav.lines: SwiftUI can run a row of the last query against a shorter list of the next one (typing
@@ -346,8 +347,11 @@ struct SettingsSearchResults: View {
                 }
                 .padding(.horizontal, SettingsMetrics.gutter).padding(.top, SettingsMetrics.pageTop).padding(.bottom, 40)
                 .frame(maxWidth: SettingsMetrics.pageWidth, alignment: .leading)
+                .padding(.trailing, edges.spare)
                 .frame(maxWidth: .infinity)
+                .scrollerInnerEdge($edges)
             }
+            .scrollerOuterEdge($edges)
             // the bottom edge as the top: rows go under a short fade instead of being cut by the window
             .overlay(alignment: .bottom) {
                 LinearGradient(colors: [SettingsMetrics.ground.opacity(0), SettingsMetrics.ground], startPoint: .top, endPoint: .bottom)

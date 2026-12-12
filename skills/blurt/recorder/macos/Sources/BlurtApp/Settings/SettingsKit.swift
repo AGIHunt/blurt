@@ -188,6 +188,7 @@ struct SettingsPage<Content: View>: View {
     /// types: never a page that jumps back under the user.
     @State private var hold: Hold?
     @Environment(\.settingsLayout) private var layout
+    @State private var edges = ScrollerEdges()
     private struct Hold { let id: String; let anchor: UnitPoint; let since: Date; var until: Date }
     /// `subtitle`: the page's one lead line (what the page does) — the same place and inset on every page.
     init(_ pane: SettingsPane, subtitle: String? = nil, @ViewBuilder content: () -> Content) {
@@ -226,7 +227,9 @@ struct SettingsPage<Content: View>: View {
                 .padding(.top, SettingsMetrics.pageTop).padding(.bottom, 24)
                 // (held to the top: a row that takes another height than it first asked for never moves the page's start)
                 .frame(maxWidth: layout.width, alignment: .topLeading)
-                .frame(maxWidth: .infinity, alignment: .top)
+                .padding(.trailing, edges.spare)
+                .frame(maxWidth: .infinity, alignment: layout.alignment)
+                .scrollerInnerEdge($edges)
                 .coordinateSpace(name: SettingsGrid.space)
                 // (a preference doesn't come out of a ScrollView: the height is watched in place)
                 .background(GeometryReader { g in
@@ -235,6 +238,7 @@ struct SettingsPage<Content: View>: View {
                         .onChange(of: g.frame(in: .global).minX) { SettingsGrid.origin[pane.rawValue] = $0 }
                 })
             }
+            .scrollerOuterEdge($edges)
             .onAppear { go(proxy) }
             .onReceive(flash.$request) { _ in go(proxy) }
         }

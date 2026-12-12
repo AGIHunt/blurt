@@ -70,8 +70,9 @@ enum SystemAccess {
     static let fnApps: [String: String] = ["now.typeless.desktop": "Typeless", "com.electron.wispr-flow": "Wispr Flow"]
     static var fnClashApps: [String] {
         if testMode, let t = env["BLURT_TEST_FN_APPS"] { return t.split(separator: ",").map(String.init) }
-        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        return fnApps.filter { running.contains($0.key) }.map(\.value).sorted()
+        // by their ids: reading every running app's id asks LaunchServices once per app, on the main thread
+        // (≈ 6 % of a switch to Dictation's Settings tab, 2026-12-12; the pane asks again every second)
+        return fnApps.filter { !NSRunningApplication.runningApplications(withBundleIdentifier: $0.key).isEmpty }.map(\.value).sorted()
     }
 
     // MARK: register (the user clicked Allow)

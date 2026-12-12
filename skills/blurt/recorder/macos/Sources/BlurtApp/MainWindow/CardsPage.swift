@@ -83,6 +83,11 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
     private var dragging = false
     private var reloadLater = false
     private var reloadQueued = false
+    /// the cards changed while the page was hidden (a notice came): showing it reads them again — else what it shows
+    /// is still right, and a visit rebuilds nothing (it rebuilt every tile twice: ~25 ms, 2026-12-12)
+    private var stale = true
+    /// the tile size the board was last filled at
+    private var shownTile: CGSize?
     private var observers: [NSObjectProtocol] = []
     private var findMonitor: Any?
     private var previewMonitor: Any?
@@ -106,7 +111,10 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
         preview.host = self
         // the column got another width (the window, the sidebar): the tiles at the size that fills it — once per
         // pass, and never while SwiftUI is laying the board out
-        board.onTileSize = { [weak self] in self?.reloadSoon() }
+        board.onTileSize = { [weak self] in
+            guard let self, self.board.tile != self.shownTile else { return }
+            self.reloadSoon()
+        }
         search.placeholderString = T("cards.search.placeholder")
         search.sendsSearchStringImmediately = true
         search.sendsWholeSearchString = false
@@ -146,7 +154,7 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
     func didShow() {
         shown = true
         watchFind(true)
-        reload()
+        if stale || board.tile != shownTile { reload() } else { restate() }
     }
 
     func didHide() {
@@ -162,7 +170,8 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
     /// The cards changed (or the column's width did): read them again on the next pass — once, however many notices
     /// came, and after whoever posted has finished (a delete says the count changed before it marks the card deleted).
     private func reloadSoon() {
-        guard shown, !reloadQueued else { return }
+        guard shown else { stale = true; return }
+        guard !reloadQueued else { return }
         reloadQueued = true
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -206,6 +215,8 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
         usedCount = usedShots.count
         shownCount = tiles.count
         revision += 1
+        stale = false
+        shownTile = size
     }
 
     /// What the search reads of a card: its note (typed and said), its name ("Snap · 19:05"), the type chosen for it,
