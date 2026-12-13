@@ -3927,7 +3927,10 @@ fn start_watch(app: &AppHandle, pid: u32, typed: &str, location: usize) {
             }
         }
         let runner = app.state::<AppState>().runner();
-        let args: Vec<String> = ["learn", "--raw", &typed, "--corrected", &edited, "--suggest"].iter().map(|s| s.to_string()).collect();
+        let mut args: Vec<String> = ["learn", "--raw", &typed, "--corrected", &edited, "--suggest"].iter().map(|s| s.to_string()).collect();
+        for p in plain_fixes(&runner, &typed, &edited) {
+            args.extend(["--plain".to_string(), p]);
+        }
         let Ok(v) = runner.run("dictation_vocab.py", &args, None, Duration::from_secs(30)) else { return };
         let mut suggested: Vec<String> = Vec::new();
         for fx in v["fixes"].as_array().cloned().unwrap_or_default() {
@@ -3944,6 +3947,48 @@ fn start_watch(app: &AppHandle, pid: u32, typed: &str, location: usize) {
             say_suggested(&app, &suggested, false);
         }
     });
+}
+
+/// The fixes in an edit that would add a word but only fixed ordinary words (可以签 → 可以迁): the polish model says
+/// which are names or terms (polish.py `term`, the cloud's model here), given the sentence. Asked only when an edit
+/// would add a word; no service or no answer in time: none, so everything is learned as before (dictation.md §Learning
+/// from corrections; the Mac's DictationWatch does the same).
+fn plain_fixes(runner: &crate::scripts::Runner, typed: &str, edited: &str) -> Vec<String> {
+    let args: Vec<String> = ["fixes", "--raw", typed, "--corrected", edited].iter().map(|s| s.to_string()).collect();
+    let Ok(v) = runner.run("dictation_vocab.py", &args, None, Duration::from_secs(30)) else { return vec![] };
+    let fresh: Vec<(String, String)> = v["fixes"]
+        .as_array()
+        .map(|a| a.iter().filter(|f| f["new"] == json!(true)))
+        .into_iter()
+        .flatten()
+        .filter_map(|f| Some((f["heard"].as_str()?.to_string(), f["fixed"].as_str()?.to_string())))
+        .collect();
+    if fresh.is_empty() {
+        return vec![];
+    }
+    let Some(cloud) = super::cloud::payload("polish").filter(|_| server::running(server::POLISH)) else { return vec![] };
+    let chars: Vec<char> = edited.chars().collect();
+    let items: Vec<Value> = fresh
+        .iter()
+        .map(|(heard, fixed)| {
+            let at = edited.find(fixed.as_str()).map(|b| edited[..b].chars().count());
+            let (before, after) = at.map_or((String::new(), String::new()), |i| {
+                let end = i + fixed.chars().count();
+                (chars[i.saturating_sub(50)..i].iter().collect(), chars[end..(end + 50).min(chars.len())].iter().collect())
+            });
+            json!({"heard": heard, "fixed": fixed, "before": before, "after": after})
+        })
+        .collect();
+    let t0 = Instant::now();
+    let r = server::call(server::POLISH, &json!({"cmd": "term", "items": items, "cloud": cloud}), Duration::from_secs(3), None);
+    let yes: Vec<bool> = r
+        .filter(|v| v["ok"] == json!(true))
+        .and_then(|v| Some(v["term"].as_array()?.iter().map(|x| x == &json!(true)).collect()))
+        .filter(|y: &Vec<bool>| y.len() == fresh.len())
+        .unwrap_or_default();
+    let plain: Vec<String> = fresh.iter().zip(&yes).filter(|(_, y)| !**y).map(|((_, f), _)| f.clone()).collect();
+    eprintln!("dictation: learn: {} new, {} ordinary words, answered {}, {} ms", fresh.len(), plain.len(), !yes.is_empty(), t0.elapsed().as_millis());
+    plain
 }
 
 /// Between words in one line: 「A、B」 / "A, B".

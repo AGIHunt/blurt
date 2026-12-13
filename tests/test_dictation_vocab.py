@@ -683,8 +683,31 @@ class LearnFromCorrection(unittest.TestCase):
             self.assertFalse(V.learn("我用Kimmi", "我用Kimi", path=path, dry_run=True)["written"])
             self.assertEqual(path.read_text(), before)
 
+    def test_ordinary_words_the_model_named_stay_out(self):
+        # 2026-12-14: 125 of 150 learned words were fragments of ordinary text (可以签 → 可以迁, 一边 → 以便), and a long
+        # list of them pushed 风扇 to 封山. The watch asks the polish model about each fix that would add a word ("new")
+        # and passes the ordinary ones as `plain`: fixed in place, never learned.
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "vocabulary.json"
+            path.write_text(json.dumps({"schema": 1, "terms": [{"term": "Claude", "state": "active", "source": "default"}]}))
+            dry = V.learn("这个可以签过去，问 cloud", "这个可以迁过去，问 Claude", explicit=False, path=path, dry_run=True)
+            self.assertEqual({f["fixed"]: f["new"] for f in dry["fixes"]}, {"可以迁": True, "Claude": False})
+            r = V.learn("这个可以签过去，问 cloud", "这个可以迁过去，问 Claude", explicit=False, path=path, plain={"可以迁"})
+            self.assertEqual({f["fixed"]: f["result"] for f in r["fixes"]}, {"可以迁": "plain", "Claude": "known"})
+            self.assertEqual([t["term"] for t in json.loads(path.read_text())["terms"]], ["Claude"])
+            before = path.read_text()
+            self.assertFalse(V.learn("可以签", "可以迁", explicit=False, path=path, plain={"可以迁"})["written"])
+            self.assertEqual(path.read_text(), before)
+
     def test_cli(self):
         import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "vocabulary.json"
+            out = subprocess.run([sys.executable, str(SCRIPTS / "dictation_vocab.py"), "learn", "--raw", "这个可以签过去",
+                                  "--corrected", "这个可以迁过去", "--suggest", "--plain", "可以迁", "--file", str(path)],
+                                 capture_output=True, text=True, check=True).stdout
+            self.assertEqual(json.loads(out)["fixes"][0]["result"], "plain")
+            self.assertFalse(path.exists())
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "vocabulary.json"
             out = subprocess.run([sys.executable, str(SCRIPTS / "dictation_vocab.py"), "learn", "--raw", "我用Typless听写",

@@ -2027,7 +2027,7 @@ whole take), **(b)** kept as a mechanical safety net that doesn't interpret mean
 | `clean_output` label regex (Output: / Dictation: …), think blocks, code fences, quotes | the model's output format | **(b)**: format, not the speaker's words (the Chinese labels 输出 / 结果 / 润色后 … are gone) |
 | Numbers (`cn_number`, `same_number`, `_NUMERAL`) | "numbers stay as said" in the repair; Structured's `number` check | **(b)**: a notation compared by value |
 | CJK–Latin spacing, no space between two CJK characters, overlap trim at the cursor (`DictationFit`), echo strip (`strip_echo`), hard-cut overlap (`dropOverlap`), commit split at marks, `keepCase`, list-line counting | layout and alignment | **(b)** |
-| Learning from the user's fixes (`DictationLearn.fixes`, `dictation_vocab.fixes`: function-word list, pinyin / consonant similarity) | which edits become vocabulary | kept for now: not on the typed text's path (it only suggests words, the user confirms); a candidate for the same treatment |
+| Learning from the user's fixes (`DictationLearn.fixes`, `dictation_vocab.fixes`: function-word list, pinyin / consonant similarity) | which edits become vocabulary | finds the candidates; since 2026-12-14 the polish model decides whether a new one is a name or a term (§Auto-learn, Only names and terms) |
 | Eval-only lists (`polish.py score`'s `_EVAL_FILLERS`, the lab scorer's) | measuring | kept: measurement, not the pipeline |
 
 Tests that hold the line: `tests/test_polish.py::Guard::test_no_language_rules_in_the_guard` (none of the old lists in
@@ -2333,6 +2333,23 @@ After a paste, `DictationWatch` follows the same AX element (the one focused jus
   island says *Added “pull request” to Words* with **Undo** (已把“pull request”加入词库 · 撤销; one wording with History and Blurt Keyboard
   since 2026-12-03, copy.md). Never from secure
   fields; nothing of the surrounding text is kept; `record.dictation.learn` turns it off.
+- **Only names and terms** (2026-12-14): before a fix that would add a word (not already in use) is learned, the
+  polish model is asked whether the fixed text is a name or a term, or only ordinary words (`polish.py` `term`: what
+  was heard, and the edited sentence with the fix in 【】; first-token margin `term` − `plain`, as saved info's; the
+  model on this Mac, else the user's cloud model; Mac `Dictation.areTerms` from `DictationWatch`, Windows / Linux
+  `engine.rs` `plain_fixes` → `dictation_vocab.py learn --plain TEXT`). Ordinary words stay fixed in the text and are
+  neither learned nor offered. It runs only when an edit would add a word — 150 times in 38 days for the founder, not
+  per dictation — and takes ≈ 15 ms on the Mac's Gemma 4 E2B. No polish server, no model or no answer in 2 s (3 s on
+  Windows / Linux): learned as before. Why: of the founder's 150 learned words, 125 were later rejected — mostly pieces
+  of ordinary text the single-character rule above picks up (可以签 → 可以迁, 一边 → 以便, 这一张 → 这一章, Tom → 特么,
+  and to do → 突度) — and a long list of them in Qwen's context pushes borderline ordinary words toward them (风扇 → 封山,
+  todo → 突度; on 62 of the founder's takes the list is still worth ≈ 10 points on names, 77 % → 87 %, so it stays).
+  Measured on those 150, labelled by hand (49 names / terms, 86 ordinary, 15 either way), with the sentence found
+  again in the history for 88 of them: **44 / 49 names kept, 83 / 86 ordinary blocked** (with a sentence 25 / 29 and
+  45 / 48). Blocked names: 口喷鸡 (no sentence), Finder, TabBoard, 猎聘, Hex; ordinary words kept: two pieces of
+  company names, 追赶者. A line in the prompt asking it to lean towards names for made-up words changed nothing, so it
+  isn't there. Explicit corrections (the Dictation page's Correct, the lab) and voice edits are not asked: the user
+  named the word. Words unused for weeks are not retired yet: nothing measured says they hurt.
 - **A new word is offered at once** (2026-11-26): every edit that leaves suggestions has the island say 「可加入词库：Claude」
   / "Add to Words: Claude" (the main window's wording for the same offer) with **Add to Words** (8 s; several words in one line, one button; `Dictation.toastSuggested`,
   Windows / Linux `engine.rs` `dictation.accept`). Before, the first fix said nothing — the word waited in the Words
@@ -2360,11 +2377,12 @@ rewrite teaches nothing):
   note add|undo` (event `dictation_history` action `correct` with the fixes and their results).
 - **For tools outside the app** (the Dictation Lab): `scripts/dictation_vocab.py`, the same rules ported to Python
   (pinyin through macOS's own `CFStringTransform` via ctypes, as the app; `pypinyin` elsewhere when installed):
-  - `learn(raw, corrected, explicit=True, path=None, dry_run=False)` → `{"ok", "fixes": [{"heard", "fixed",
-    "kind": case|spelling|sound, "result": learned|suggested|known|null}], "path", "written"}`; writes
-    `$BLURT_HOME/dictation/vocabulary.json` (read, change, atomic replace). `explicit=False` makes a suggestion, as
-    the watch does. `fixes(raw, corrected)` only finds them.
-  - CLI: `dictation_vocab.py learn --raw TEXT --corrected TEXT [--suggest] [--dry-run] [--file PATH]`,
+  - `learn(raw, corrected, explicit=True, path=None, dry_run=False, plain=())` → `{"ok", "fixes": [{"heard",
+    "fixed", "kind": case|spelling|sound, "new", "result": learned|suggested|known|plain|null}], "path", "written"}`;
+    writes `$BLURT_HOME/dictation/vocabulary.json` (read, change, atomic replace). `explicit=False` makes a
+    suggestion, as the watch does. `new`: the word isn't in use yet; `plain`: fixed texts the polish model called
+    ordinary words, not learned (§Auto-learn). `fixes(raw, corrected)` only finds them.
+  - CLI: `dictation_vocab.py learn --raw TEXT --corrected TEXT [--suggest] [--plain TEXT]… [--dry-run] [--file PATH]`,
     `dictation_vocab.py fixes --raw … --corrected …`.
   - The app holds no lock another process can see: a tool writing while the app seeds or counts hits can lose one of
     the two writes. Call it while the user isn't dictating (a lab session).

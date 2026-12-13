@@ -1236,6 +1236,29 @@ def saved_message(item: dict) -> str:
     return " ".join(f"{item.get('before') or ''}【{item.get('name') or ''}】{item.get('after') or ''}".split())[-400:]
 
 
+# A fix the user made to what was typed (docs/design/dictation.md §Learning from corrections): is the new text a word the
+# recognizer should remember (a name or a term), or did it only fix ordinary words? Asked only when a fix would add a
+# word to the list, never per dictation.
+SYSTEM_TERM = """Speech recognition typed what someone said, and they fixed it. The fixed text is in 【】 in their sentence; "heard" is what was typed there before.
+
+Should the recognizer remember the fixed text as one of their words?
+term: a name or a term a recognizer may not know — a person, a product, an app, a company, a project, a place, a brand, jargon, an acronym, a model or version name, a code name.
+plain: ordinary words, a number, a piece of a phrase, or wording — the fix only made everyday language right.
+
+Answer with one word, term or plain."""
+TERM_EXAMPLES = [("heard: 陈思源\n明天和【陈思远】对一下排期", "term"), ("heard: 可以在\n这个【可以再】改改", "plain"),
+                 ("heard: get lab\n把代码推到【GitLab】上", "term"), ("heard: 其时\n这个方案【其实】还行", "plain"),
+                 ("heard: 浓神\n记在【Notion】那个页面里", "term"), ("heard: 他门\n【他们】说得对", "plain"),
+                 ("heard: O 奥斯\n登录要走【OAuth】", "term"), ("heard: 三八\n一共【三百】块", "plain"),
+                 ("heard: 是个\n我觉得【适合】先上线", "plain"), ("heard: 拉玛\n本地跑的是【Llama】", "term"),
+                 ("heard: 小美\n跟【小梅】说一声", "term"), ("heard: 再说了\n【再说吧】，不急", "plain")]
+
+
+def term_message(item: dict) -> str:
+    sentence = " ".join(f"{item.get('before') or ''}【{item.get('fixed') or ''}】{item.get('after') or ''}".split())[-400:]
+    return f"heard: {item.get('heard') or ''}\n{sentence}"
+
+
 class CPUEmbedding:
     """A quantized embedding table read from its safetensors file (np.memmap) and gathered on the CPU, the rows then
     dequantized as mlx's own QuantizedEmbedding does. For Gemma 4's per-layer embeddings: 1.26 GB of E2B's 2.48 GB of
@@ -1796,8 +1819,31 @@ class Engine:
             raise Fail("no model to ask", "model_missing")
         return {"ok": True, "insert": yes + [False] * (len(items) - len(yes)), **res, "ms": int((time.perf_counter() - t0) * 1000)}
 
-    def _insert_margin(self, msgs: list[dict]) -> float:
-        """log P(insert) − log P(keep) as the answer's first token."""
+    def term(self, items: list[dict], cloud: dict | None = None) -> dict:
+        """For each {"heard", "fixed", "before", "after"}: is the fixed text a name or a term to remember (not ordinary
+        words)? The model here when there is one, else the user's cloud model. → {"ok", "term": [bool], "margin"}."""
+        t0 = time.perf_counter()
+        msgs = [[{"role": "system", "content": SYSTEM_TERM},
+                 *(m for q, a in TERM_EXAMPLES for m in ({"role": "user", "content": q}, {"role": "assistant", "content": a})),
+                 {"role": "user", "content": term_message(i)}] for i in items[:16]]
+        if selected():
+            self.load()
+            margins = self.on_model_thread(lambda: [self._insert_margin(m, "term", ("term", "plain")) for m in msgs])
+            self.last = time.time()
+            yes = [m > 0 for m in margins]
+            res = {"margin": [round(m, 2) for m in margins]}
+        elif cloud:
+            import polish_cloud
+            cfg = polish_cloud.settings(cloud)
+            yes = ["term" in polish_cloud.complete(cfg, m, 1.8, max_tokens=8)["text"].lower() for m in msgs]
+            res = {"cloud": True}
+        else:
+            raise Fail("no model to ask", "model_missing")
+        # past the first 16 (never seen in one edit): not asked, learned as before
+        return {"ok": True, "term": yes + [True] * (len(items) - len(yes)), **res, "ms": int((time.perf_counter() - t0) * 1000)}
+
+    def _insert_margin(self, msgs: list[dict], key: str = "saved", words: tuple[str, str] = ("insert", "keep")) -> float:
+        """log P(words[0]) − log P(words[1]) as the answer's first token (the fixed prompt's cache kept under `key`)."""
         import copy
         import mlx.core as mx
         kw = {"tokenize": False, "add_generation_prompt": True}
@@ -1807,17 +1853,17 @@ class Engine:
             text = self.tok.apply_chat_template(msgs, **kw)
         toks = self.tok.encode(text, add_special_tokens=False)
         # the fixed part once (its cache is kept like a style's prompt)
-        prefix, cache = self.prefixes.get("saved") or ([], None)
+        prefix, cache = self.prefixes.get(key) or ([], None)
         if cache is None or toks[:len(prefix)] != prefix:
             head = self.tok.encode(text[:text.rindex(msgs[-1]["content"])], add_special_tokens=False)
             if toks[:len(head)] == head:
                 cache, _ = prompt_cache(self.model)
                 mx.eval(self.model(mx.array(head)[None], cache=cache))
-                self.prefixes["saved"] = prefix, cache = head, cache
+                self.prefixes[key] = prefix, cache = head, cache
             else:
                 prefix, cache = [], None
         logits = self.model(mx.array(toks[len(prefix):])[None], cache=copy.deepcopy(cache) if cache else None)[0, -1].astype(mx.float32)
-        a, b = (self.tok.encode(w, add_special_tokens=False)[0] for w in ("insert", "keep"))
+        a, b = (self.tok.encode(w, add_special_tokens=False)[0] for w in words)
         return (logits[a] - logits[b]).item()
 
     def structure(self, text: str, model_id: str | None = None, timeout: float | None = None,
@@ -2174,7 +2220,7 @@ def _server_call(req: dict, timeout: float) -> dict | None:
         return None
 
 
-ASKS = ("polish", "structure", "translate", "saved", "edit")
+ASKS = ("polish", "structure", "translate", "saved", "term", "edit")
 
 
 def ask(eng: Engine, req: dict) -> dict:
@@ -2194,6 +2240,8 @@ def ask(eng: Engine, req: dict) -> dict:
     try:
         if cmd == "saved":      # saved info: does the sentence want the content there?
             return eng.saved(req.get("items") or [], req.get("cloud"))
+        if cmd == "term":       # a fix the user made: a name or term to remember, or ordinary words?
+            return eng.term(req.get("items") or [], req.get("cloud"))
         import voice_edit       # ⌥E: a spoken instruction changes text in the field
         return voice_edit.edit(req)
     except polish_cloud.CloudError as e:
