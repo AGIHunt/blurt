@@ -1944,6 +1944,18 @@ final class Dictation {
         return a
     }
 
+    /// For each fix the after-typing watch would learn as a new word ({"heard", "fixed", "before", "after"}): is the fixed
+    /// text a name or a term, not ordinary words? (polish.py `term`: the model on this Mac, else the cloud's.) nil without
+    /// an answer in time. Blocking: off the main thread.
+    static func areTerms(_ items: [[String: String]], cloud: [String: Any]?) -> [Bool]? {
+        guard WarmServer.running("polish-serve") else { return nil }
+        var req: [String: Any] = ["cmd": "term", "items": items]
+        if let c = cloud { req["cloud"] = c }
+        guard let r = WarmServer.call("polish-serve", req, timeout: 2), r["ok"] as? Bool == true,
+              let a = r["term"] as? [Bool], a.count == items.count else { return nil }
+        return a
+    }
+
     /// How long a request to the polish server may wait (PolishWait): a ping — answered at once, also while the model
     /// preloads — says whether its model is loaded; with no answer its health decides. The Polish time limit holds once
     /// the model is loaded; a stuck server is not asked and is replaced now, not at the next key-down. nil: don't ask.

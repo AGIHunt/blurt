@@ -917,6 +917,42 @@ class FormattingAndContext(unittest.TestCase):
         self.assertEqual(e.asked[1][1][-1]["content"], "空中云汇")
 
 
+class TermJudge(unittest.TestCase):
+    """`term`: is a fix the after-typing watch would learn a name or a term, or only ordinary words? (dictation.md
+    §Learning from corrections; measured on 150 learned words, 2026-12-14.)"""
+
+    def test_the_question_carries_what_was_heard_and_the_sentence(self):
+        self.assertEqual(polish.term_message({"heard": "可以签", "fixed": "可以迁", "before": "这个", "after": "过去"}),
+                         "heard: 可以签\n这个【可以迁】过去")
+        a, b = (polish.TERM_EXAMPLES[0][1], polish.TERM_EXAMPLES[1][1])
+        self.assertEqual({a, b}, {"term", "plain"})
+
+    def test_the_local_model_answers_by_margin(self):
+        eng = polish.Engine()
+        with mock.patch.object(polish, "selected", return_value="m"), mock.patch.object(eng, "load"), \
+                mock.patch.object(eng, "_insert_margin", side_effect=[3.0, -2.0]) as m:
+            r = eng.term([{"heard": "提个 Hub", "fixed": "TikHub"}, {"heard": "一边", "fixed": "以便"}])
+        self.assertEqual(r["term"], [True, False])
+        self.assertEqual(m.call_args.args[1:], ("term", ("term", "plain")))
+
+    def test_the_cloud_answers_without_a_local_model_and_nothing_without_either(self):
+        import polish_cloud
+        eng = polish.Engine()
+        with mock.patch.object(polish, "selected", return_value=None), \
+                mock.patch.object(polish_cloud, "settings", return_value={}), \
+                mock.patch.object(polish_cloud, "complete", side_effect=[{"text": "term"}, {"text": "plain"}]):
+            self.assertEqual(eng.term([{"fixed": "Qoder"}, {"fixed": "以便"}], cloud={"provider": "x"})["term"], [True, False])
+        with mock.patch.object(polish, "selected", return_value=None), self.assertRaises(polish.Fail):
+            eng.term([{"fixed": "Qoder"}])
+
+    def test_serve_routes_it(self):
+        eng = polish.Engine()
+        with mock.patch.object(eng, "term", return_value={"ok": True, "term": [True]}) as t:
+            self.assertEqual(polish.ask(eng, {"cmd": "term", "items": [{"fixed": "Qoder"}]})["term"], [True])
+        t.assert_called_once_with([{"fixed": "Qoder"}], None)
+        self.assertIn("term", polish.ASKS)
+
+
 class Translate(unittest.TestCase):
     """The one translate prompt (⌥⇧T and dictation's translate mode): the new parameters are opt-in, and without them
     the prompt and the message are what ⌥⇧T has always sent."""
