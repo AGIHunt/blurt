@@ -58,7 +58,7 @@ from _common import uv_bin  # noqa: E402
 from _common import (BLURT_HOME, MODELS_DIR, SERVE_IDLE, global_config, landed_in, load_json, progress_line,  # noqa: E402
                      memory_level, room_idle, save_config_if_readable, save_json, server_exit, serve_exit_reason,
                      serve_said, disk_full)
-from _common import (begin_download, download_lock, download_path, end_download, fetch, folder_complete,  # noqa: E402
+from _common import (begin_download, download_lock, download_path, end_download, fetch_resumable, folder_complete,  # noqa: E402
                      safetensors_complete, watch_parent)
 
 HERE = Path(__file__).parent
@@ -2523,7 +2523,7 @@ def _modelscope(m: dict) -> Path:
             if time.time() - t0[0] > 1:
                 serve_said(progress_line((done + have / 2**20) * 2**20, total * 2**20))
                 t0[0] = time.time()
-        got = fetch(url, tmp, f.get("Size"), progress)
+        got = fetch_resumable(url, tmp, f.get("Size"), progress)
         if f.get("Size") and got != f["Size"]:      # a dropped connection can end the read quietly (kept: next try continues)
             raise RuntimeError(f"{f['Path']} came short ({got} of {f['Size']} bytes)")
         done += got / 2**20

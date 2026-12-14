@@ -831,6 +831,40 @@ def fetch(url: str, tmp: Path, size: int | None = None, progress=None, timeout: 
     return have
 
 
+def fetch_resumable(url: str, tmp: Path, size: int | None = None, progress=None, timeout: float = 60,
+                    retries: int = 3, max_resumes: int = 20, retry_delay: float = 0.5) -> int:
+    """`fetch()` with bounded HTTP Range retries on transient mid-stream drops or short reads.
+    Progress (more bytes on disk) resets the stall counter up to `max_resumes` total resumes; disk-full (ENOSPC) and
+    non-retryable 4xx responses fail immediately without retrying."""
+    import urllib.error
+    stalls = resumes = 0
+    while True:
+        before = tmp.stat().st_size if tmp.exists() else 0
+        try:
+            got = fetch(url, tmp, size, progress, timeout)
+            if not size or got == size:
+                return got
+            err: BaseException = RuntimeError(f"short read ({got} of {size} bytes)")
+        except BaseException as e:
+            if not isinstance(e, Exception) or disk_full(e):
+                raise
+            if isinstance(e, urllib.error.HTTPError) and 400 <= e.code < 500 and e.code not in (408, 429):
+                raise
+            err = e
+        after = tmp.stat().st_size if tmp.exists() else 0
+        if after > before:
+            stalls = 0
+            resumes += 1
+            if resumes >= max_resumes:
+                raise err
+        else:
+            stalls += 1
+            if stalls >= retries:
+                raise err
+            if retry_delay > 0:
+                time.sleep(retry_delay * stalls)
+
+
 def watch_parent(pid: int | None, interval: float = 1.0) -> None:
     """A setup started by an app (`--parent PID`) ends when that app is gone, at once (what came down stays: the next
     setup continues it) — not orphaned, and not dying later on a closed stderr."""
