@@ -188,6 +188,59 @@ class FunASRNano(unittest.TestCase):
         self.assertEqual(w.got[0], "Windows PowerShell")
         self.assertEqual(b.got, ["Kubernetes"])
         self.assertFalse(T.FunAsrOnnx.app_hint)
+        self.assertTrue(T.FunAsrOnnx.sticky_vocab)
+
+    def test_sticky_vocab_avoids_rebuilds_across_takes_and_clears_for_voice_notes(self):
+        """#157: FunAsrOnnx rebuilds its ONNX recognizer whenever hotwords change (~3 s on CPU).
+        Consecutive dictation pieces (even with changing prior/hint) must not rebuild, and a following
+        voice note (vocab=None) still clears hotwords before decoding."""
+        import tempfile
+        import test_asr_select as A
+
+        class StickyFake(A.FakeBackend):
+            max_terms = 24
+            app_hint = False
+            sticky_vocab = True
+            builds = []
+
+            def __init__(self, args):
+                super().__init__(args)
+                self.hotwords = getattr(args, "hotwords", "") or ""
+                StickyFake.builds.append(self.hotwords)
+
+            def set_vocab(self, terms):
+                hw = T.dictation_vocab.hotwords(terms[: self.max_terms])
+                if hw != self.hotwords:
+                    self.hotwords = hw
+                    StickyFake.builds.append(hw)
+                return bool(hw)
+
+            def transcribe(self, x):
+                return [(0.0, len(x) / A.SR, "带上星河计划的材料", "zh")]
+
+        old_backends, old_vad = T.BACKENDS, T.vad_segments
+        T.BACKENDS = {**T.BACKENDS, "sensevoice": StickyFake}
+        T.vad_segments = lambda x, max_speech=25: [(0.0, len(x) / A.SR)]
+        real = A.fake_installed("sensevoice-small")
+        try:
+            with tempfile.TemporaryDirectory() as d, A.config({"asr": {"auto": False, "backend": "sensevoice"}}):
+                wav = A.write_wav(Path(d) / "n.wav", 1.5)
+                eng = T.NoteEngine()
+                vocab = [{"term": "星河计划"}, {"term": "CodexBar"}]
+                # Cold load with vocab builds ONCE directly with hotwords (no empty "" build + rebuild)
+                eng.note(wav, vocab=vocab)
+                # Second piece with different prior & hint triggers ZERO rebuilds
+                eng.note(wav, vocab=vocab, prior="刚才提到了CodexBar", hint="星河计划 - VS Code")
+                # Third piece with same vocab: still ZERO rebuilds
+                eng.note(wav, vocab=vocab, app="Terminal")
+                # Subsequent voice note (vocab=None) lazily clears hotwords so voice notes aren't biased
+                eng.note(wav, vocab=None)
+                # Another voice note: ZERO rebuilds
+                eng.note(wav, vocab=None)
+        finally:
+            T.BACKENDS, T.vad_segments, T.installed = old_backends, old_vad, real
+
+        self.assertEqual(StickyFake.builds, ["CodexBar; 星河计划", ""])
 
     def test_a_repetition_loop_is_kept_once(self):
         loop = "where it appeared that he should have been able to discover a practical case, "
