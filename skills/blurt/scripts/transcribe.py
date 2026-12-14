@@ -1550,6 +1550,7 @@ class FunAsrOnnx:
     vad_gate = True             # …but a piece with no speech in it isn't decoded (transcribe_track)
     max_terms = 24              # each term costs prompt tokens out of the 512
     app_hint = False            # its hotwords are fixed when the recognizer is built (bias)
+    sticky_vocab = True         # rebuilding on CPU takes ~3 s: keep hotwords across takes; clear lazily on voice notes
 
     def __init__(self, args):
         d = _model_dir(args, "fun-asr-nano-int8")
@@ -1559,9 +1560,12 @@ class FunAsrOnnx:
         if cpu_check(FUN_CPU) is False:
             raise Fail(self.NO_TEXT, "cpu_unsupported")
         self.model = "fun-asr-nano-int8"
-        self.dir, self.threads, self.hotwords = d, _threads(args), ""
-        self.rec = self._build("")
-        if cpu_check(FUN_CPU) is None:
+        self.dir, self.threads = d, _threads(args)
+        probed = cpu_check(FUN_CPU) is not None
+        hw = str(getattr(args, "hotwords", "") or "") if probed else ""
+        self.hotwords = hw
+        self.rec = self._build(hw)
+        if not probed:
             self._probe()
 
     NO_TEXT = "Fun-ASR-Nano (CPU) gives no text on this processor (no AVX-512 VNNI): another model hears instead"
@@ -3793,10 +3797,15 @@ class NoteEngine:
         self.backend = self.name = self.model_id = None
         self.last = time.time()
 
-    def load(self, language: str | None = None, model_id: str | None = None):
+    def load(self, language: str | None = None, model_id: str | None = None, vocab=None):
         a = argparse.Namespace(backend=None, model=None, model_id=model_id, language=language, prompt=None)
         name = resolve_backend(a, "note")
         if self.backend is None or a.model_id != self.model_id or (language or None) != getattr(self, "language", None):
+            cls = BACKENDS.get(name)
+            if vocab is not None and getattr(cls, "sticky_vocab", False):
+                terms = dictation_vocab.load() if vocab is True else dictation_vocab.normalize(vocab) if vocab else []
+                cap = getattr(cls, "max_terms", dictation_vocab.QWEN_MAX_TERMS)
+                a.hotwords = dictation_vocab.hotwords(dictation_vocab.ranked(terms, "", "", cap)[:cap])
             if self.backend is not None and a.model_id != self.model_id and hasattr(self.backend, "close"):
                 self.backend.close()     # its model goes before the next one loads (a language change keeps it)
             elif self.backend is not None and hasattr(self.backend, "_ex"):
@@ -3872,13 +3881,13 @@ class NoteEngine:
         was = self.backend
         t_load = time.perf_counter()
         try:
-            self.load(language, model_id)
+            self.load(language, model_id, vocab=vocab)
         except Fail as e:
             if e.code != "cpu_unsupported":
                 raise
             # its probe just came back empty (FunAsrOnnx._probe): the next model hears this very request
             model_id = dictation_models()["selected"] if purpose == "dictation" else None
-            self.load(language, model_id)
+            self.load(language, model_id, vocab=vocab)
         load_ms = int((time.perf_counter() - t_load) * 1000) if self.backend is not was else 0
         if stop is not None and not getattr(self.backend, "interruptible", False):
             if not getattr(self.backend, "quick_decode", False):
@@ -3921,7 +3930,7 @@ class NoteEngine:
         finally:
             if stop is not None:
                 self.backend.stop_check = None
-            if biased:
+            if biased and not getattr(self.backend, "sticky_vocab", False):
                 self.backend.set_vocab([])  # a voice note after this gets no dictation words
             if prior and hasattr(self.backend, "set_prior"):
                 self.backend.set_prior("")
@@ -3960,8 +3969,13 @@ def bias(backend, vocab, prior: str | None = None, hint: str | None = None, app:
         return False
     terms = dictation_vocab.load() if vocab is True else dictation_vocab.normalize(vocab) if vocab else []
     cap = getattr(backend, "max_terms", dictation_vocab.QWEN_MAX_TERMS)
-    limit = min(PRIOR_TERMS, cap) if prior else cap
-    use = dictation_vocab.ranked(terms, prior or "", hint or "", limit)
+    if getattr(backend, "sticky_vocab", False):
+        # hotwords are baked into the recognizer (~3 s rebuild on CPU): keep a stable list independent of transient
+        # prior/hint so streamed pieces and app switches never rebuild
+        use = dictation_vocab.ranked(terms, "", "", cap)
+    else:
+        limit = min(PRIOR_TERMS, cap) if prior else cap
+        use = dictation_vocab.ranked(terms, prior or "", hint or "", limit)
     # the app's name goes first — not to a model whose words are built into it (FunAsrOnnx: a new word list is a new
     # recognizer, ~3 s on a CPU; an app switch must not cost that)
     name = " ".join(str(app or "").split())[:40] if getattr(backend, "app_hint", True) else ""
@@ -4273,7 +4287,7 @@ def cmd_serve(a):
             # --no-download: a model that isn't here stays unloaded (the server still answers: model_missing)
             try:
                 with no_download(getattr(a, "no_download", False)):
-                    eng.load(None, mid)
+                    eng.load(None, mid, vocab=True if getattr(a, "purpose", None) == "dictation" else None)
             except Fail as e:
                 if e.code != "model_missing":
                     raise
