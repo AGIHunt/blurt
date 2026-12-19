@@ -170,6 +170,10 @@ site; the Windows app had no SKILL.md to link; an agent's own runs found neither
 - **Agent-started runs** — `_common.apply_app_env`: `$BLURT_HOME/bin` at the end of PATH (uv, ffmpeg, ffprobe), and
   `$BLURT_HOME/run/env.json` (written by the app at launch: mirrors, a chosen data folder's caches) filled in where
   the variable isn't set. SKILL.md §0 says where uv / ffmpeg are.
+- **Codex on Windows** — when the configured commands include `codex` but none resolve on PATH, check
+  `%LOCALAPPDATA%/OpenAI/Codex/bin/*/codex.exe` in descending file modification order. Require a valid OpenAI
+  Authenticode signature and a Codex CLI version response before use. Detection and background commands resolve
+  the path afresh so a desktop update can replace the build directory without a settings change.
 - **Found** = the agent's own config folder exists (`home`: the signal that a skill / MCP written there is read) or
   its app is found by an id that doesn't move: macOS bundle ids (Info.plist under /Applications…, then `mdfind`),
   Windows program stems (Uninstall keys incl. WOW6432Node: DisplayIcon / InstallLocation; App Paths; Start Menu

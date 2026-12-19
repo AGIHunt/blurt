@@ -379,7 +379,12 @@ def uv_path(env: dict | None = None) -> str:
 def find_bin(defn: dict, env: dict | None = None) -> str | None:
     env = os.environ if env is None else env
     p = next((p for p in (shutil.which(b, path=env.get("PATH")) for b in defn.get("bins", [defn["id"]])) if p), None)
-    return unshim(p) if p else None
+    if p:
+        return unshim(p)
+    if defn["id"] == "codex" and "codex" in defn.get("bins", ["codex"]) and os_key() == "windows":
+        from _codex_windows import desktop_cli
+        return desktop_cli(env, probe)
+    return None
 
 
 # the program the shim hands its arguments to ("…\\claude.exe" %*) — not the node.exe a JavaScript CLI's shim runs
@@ -965,7 +970,7 @@ def detect(ids: list[str] | None = None, login: bool = True, version: bool = Tru
         if not headless and not r["path"] and (app or home):  # an app agent: its app or its own folder is here
             r.update(path=app or str(home), state="unknown", why="app" if L == "en" else "应用", fix="")
         r["installed"] = r["state"] != "not_installed"
-        r["version"] = version_of(d, r["path"], env) if version and headless and r["installed"] and find_bin(d, env) else None
+        r["version"] = version_of(d, r["path"], env) if version and headless and r["path"] else None
         r["login"] = LOGIN.get(r["state"], "unknown")
         r["headless"] = headless
         r["home"] = str(home) if home else None
