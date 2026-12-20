@@ -433,7 +433,11 @@ seeds of 10 s, 3 % lost in threes, what the phone says lost as often):
 Tried on the way: pacing alone ends the standstill but leaves 5 % of seconds under 30 frames at 60 ms on the narrow link; keeping alone does
 nothing for a keyframe that never gets through; patience alone makes the narrow link worse.
 
-Not seen: a real router or phone; the new receivers on an Android phone or emulator (unit tests only).
+The Android app on the emulator against the fake host (a still picture scrolled, 1 Mbps, a round trip of 1–3 ms), 12 s: clean 60 frames a
+second, with 3 % lost in threes 58, the longest gap 84–155 ms; the app before this change the same (57–59, 168–174 ms). Nothing was given up
+in those runs, and what changed in the receiver only runs once something is. Later runs are left out: the Mac was at a load of over 300.
+
+Not seen: a real router or phone.
 
 ### Measured, before and after (same tests, `BLURT_SCREEN_REPAIR=0` on the phone for before)
 
