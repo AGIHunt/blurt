@@ -110,6 +110,18 @@ Windows): how many of the words that were said were in the list.
 
 It is the share in the list, not the share recognised. With 24 words or fewer all three are the same list.
 
+**On Windows with the real model** (GitHub's runners with VNNI: EPYC 9V45 and 9V74, Xeon 8573C, two of each; Windows' own
+English voice; 27 words, three of them low in the order and on the screen in half the takes; 10 pieces in 4 takes):
+
+| The list | Recognisers built | A piece after the first | The three words right |
+|---|---:|---:|---:|
+| chosen for every piece (until 1.4.0) | 21 | 15.6–16.5 s (Xeon) | 2 of 6 |
+| fixed (#177) | 1 | 2.5–2.9 s | 0 of 6 |
+| kept until a word on the screen is missing | 2 | 2.5–2.9 s, once 9.4–9.6 s | 2 of 6 |
+
+The same counts on all six machines. One build took 3.0–3.2 s (9V45), 4.2–4.7 s (9V74) and 5.4–6.8 s (Xeon). Only Supabase was
+ever heard right; being in the list doesn't make a word sure.
+
 ## Processors: Fun-ASR-Nano needs VNNI (2026-11-26)
 
 A user's Windows PC (Intel i7-8700 class, 6 cores, 16 GB; phone mic through Blurt Remote) never got a word: every take
