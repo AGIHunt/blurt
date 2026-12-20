@@ -16,6 +16,7 @@
 //
 // The window is the full width of the screen and click-through except over what is drawn (we report those rects).
 // Rust (apps/desktop/src-tauri/src/island.rs) sends `state` / `cards` / … ops and gets actions back.
+import { captionLines } from './caption';
 import { dropSuperseded, queueLine } from './toastqueue';
 import { iconSvg, type IconName } from '@blurt/icons/core';
 import { mascotHtml, setMascotLevel } from '@blurt/icons/mascot';
@@ -2227,18 +2228,7 @@ function captioned(l: Live): string | null {
     const cv = document.createElement('canvas');
     const g = cv.getContext('2d')!;
     g.font = `500 ${font}px "Segoe UI", system-ui, sans-serif`;
-    // whole words to the strip's width (CJK breaks anywhere)
-    const lines: string[] = [];
-    for (const para of l.card.text.split('\n')) {
-      let line = '';
-      for (const tok of para.match(/[\u3000-\u9fff\uff00-\uffef]|\S+\s*/g) ?? ['']) {
-        if (line && g.measureText(line + tok).width > w - 2 * pad) {
-          lines.push(line.trimEnd());
-          line = tok.trimStart();
-        } else line += tok;
-      }
-      lines.push(line.trimEnd());
-    }
+    const lines = captionLines(l.card.text, w - 2 * pad, g.font);
     const strip = pad * 2 + lines.length * Math.round(font * 1.4);
     cv.width = w;
     cv.height = img.naturalHeight + strip;
