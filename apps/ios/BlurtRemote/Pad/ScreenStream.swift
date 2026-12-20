@@ -1023,6 +1023,7 @@ final class ScreenStream {
     func probeBack(_ d: Data) {
         guard d.count == 8 else { return }
         let bits = d.withUnsafeBytes { $0.loadUnaligned(as: UInt64.self) }
+        guard bits != 0 else { return }        // the channel's own question whether the path is there (RemoteChannel.holdLocal), not a measured one
         q.async { self.probes.append((CACurrentMediaTime() - Double(bitPattern: bits)) * 1000) }
     }
 

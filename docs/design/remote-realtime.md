@@ -358,8 +358,82 @@ gets through), 30 s from 3 s into the picture: 1.4.0 showed 9.4 frames a second 
 session still up; now 25.9, with one gap of 4.9 s. The host's part: `tests/ended.rs` (a stream that ends, one that gives nothing, one that won't
 start again, the last frame twice).
 
-Not seen: a real GPU reset or stuck encoder on Windows, a phone's own decoder stalling. The Windows code is type-checked here, and its tests
-run in CI. The iPhone's `RemoteChannel` has the first two holes too (a local path is never asked), and the Mac host the last one: not changed yet.
+**The iPhone, the Mac viewer and the Mac host** have the same now. `RemoteChannel` (both viewers) goes on reading after an error, asks a
+quiet local path and opens it again (`RemoteLocalPath`); a frame the decoder won't take, or frames it takes and gives nothing back for
+(`RemoteDecoderStall`), start it over from a keyframe; the Mac host sends a frame's last piece once more (`sendTail`). Measured with the iPhone
+app (iPhone 17 Pro simulator, iOS 27.2) against the same fake host (`--udp-dies-at 12 --fps 60`), 30 s: before 14 frames a second on average
+and no picture after the path went; now 52, with one gap of 4.5 s.
+
+Not seen: a real GPU reset or stuck encoder on Windows, a phone's own decoder stalling, the Mac's `sendTail` at work (the Rust host's is tested).
+
+### 11. A picture drowned by its own repairs (2026-12-20)
+
+`tests/realtime.rs` failed about once in eight runs on Windows, always the same way: at a 60 ms round trip with 3 % lost the picture fell to
+10 frames a second and stayed there. The cause is older than that test, and worse on a narrower way:
+
+1. A keyframe (150 KB and up) and pieces asked for again went out all at once. The narrowest place on the way (a router, a hotspot, Windows'
+   64 KB socket buffer) keeps a few dozen KB and drops the rest; what was dropped was asked for again, and went all at once again.
+2. While the phone waited for a recovery frame it threw away everything else, also the frames behind a recovery frame that only lacked a
+   piece. Once that was whole, each of those frames had to be asked for whole: 25 KB a frame, several at once, past the host's budget for a
+   second, so some never came and the next frame was given up.
+3. The phone waited 0.15 s at most for a piece. Past a 60 ms round trip that is less than a piece lost twice takes.
+
+So the picture could stand still for as long as it was watched, with the session alive and taps working, on a link with room to spare.
+Whether this was the user's trouble in §10 isn't known; it looks the same from outside.
+
+Now: **paced** (`pace.rs`, `RemotePacer.swift`): a burst of a frame and a half (at least 32 KB) goes at once, the rest at twice the picture's
+rate, what's sent again first. **Kept** (all three receivers): frames behind a recovery frame of which something has arrived stay, and only
+what they lack is asked for. **Patience** up to 0.25 s: giving up costs a round trip anyway. Nothing changed on the wire, so an older phone
+gains from a new host's pacing and a new phone from keeping with an older host. The relay's direct path was paced already, in batches of 16
+pieces; it goes the same way as the rest now. The Windows / Linux viewer's socket asks for 1 MB.
+
+**On a real queue**, the Mac host in a VM (macOS 27, a page scrolling at 60 Hz, `examples/phone --measure`, 12 Mbps), the narrow way made by
+the system's own dummynet on loopback, 10 s, two runs each, before and after in turn:
+
+| Network | | Frames shown / s | Longest gap, ms | Dropped | Age p50 / p95, ms |
+|---|---|---|---|---|---|
+| clean | before | 59.8, 60.0 | 33, 21 | 0 | −5.1 / −3.0, −3.6 |
+| | after | 60.0, 60.0 | 34, 33 | 0 | −5.2 / 0.5, 0.6 |
+| 20 Mbps, 64 KB queue, nothing else lost | before | **0, 0** | no picture | – | – |
+| | after | 59.9, 60.0 | 38, 38 | 0 | 5.9 / 16.8, 4.1 / 13.1 |
+| the same, 3 % lost in threes | before | **0, 0** | no picture | – | – |
+| | after | 59.9, 60.0 | 58, 54 | 0 | 6.8 / 24.1, 6.8 / 23.5 |
+| the same, 60 ms round trip | before | 54.7, 50.3 | 928, 2,216 | 76, 196 | 35 / 212, 35 / 246 |
+| | after | 60.0, 59.6 | 187, 208 | 0 | 41 / 124, 41 / 113 |
+
+(The age is against the host's clock as the phone works it out; below zero means a few ms off. Only the differences count: pacing costs a
+clean path about 4 ms at p95, for the frames bigger than the burst, and nothing at p50.) With 64 KB at 400 Mbps, or no limit at all, at
+60 ms and 3 %, before and after were alike there: 60 frames a second, nothing dropped.
+
+**On Windows**, `tests/realtime.rs` 36 times each (GitHub's runners), before and after: 4 runs failed, none; in its 60 ms stage 17 runs of 36
+dropped frames, none; the slowest run showed 10.2 frames a second, 59.8.
+
+**With made-up time** (`tests/repair_sim.rs`: the real host's and phone's halves, no clock or threads, so a seed always gives the same run; 100
+seeds of 10 s, 3 % lost in threes, what the phone says lost as often):
+
+| Recovery by | Round trip | Way | Before: frames / s, seconds under 30 | After |
+|---|---|---|---|---|
+| LTR | 4 ms | 20 Mbps, 64 KB | **5.0**, 92 % | 60.0, 0 % |
+| | 60 ms | no limit | 59.8, 0 % | 59.9, 0.1 % |
+| | | 64 KB | 46.2, 24 % | 59.9, 0.1 % |
+| | | 20 Mbps, 64 KB | 53.1, 11 % | 59.8, 0 % |
+| | 100 ms | no limit | 55.3, 2.4 % | 59.6, 0.2 % |
+| | | 64 KB | 39.7, 31 % | 59.6, 0.2 % |
+| | | 20 Mbps, 64 KB | 33.2, 43 % | 58.6, 0.2 % |
+| keyframe | 4 ms | 20 Mbps, 64 KB | **0.1**, 100 % | 60.0, 0 % |
+| | 60 ms | no limit | 59.8, 0.1 % | 59.8, 0 % |
+| | | 64 KB | 44.4, 27 % | 59.8, 0 % |
+| | | 20 Mbps, 64 KB | **3.5**, 99 % | 59.9, 0 % |
+| | 100 ms | no limit | 54.3, 6 % | 59.6, 0 % |
+| | | 64 KB | 26.5, 56 % | 59.6, 0 % |
+| | | 20 Mbps, 64 KB | **1.1**, 100 % | 58.7, 0.2 % |
+
+(At 4 ms with no limit, or 64 KB and a fast way, both show 60.)
+
+Tried on the way: pacing alone ends the standstill but leaves 5 % of seconds under 30 frames at 60 ms on the narrow link; keeping alone does
+nothing for a keyframe that never gets through; patience alone makes the narrow link worse.
+
+Not seen: a real router or phone; the new receivers on an Android phone or emulator (unit tests only).
 
 ### Measured, before and after (same tests, `BLURT_SCREEN_REPAIR=0` on the phone for before)
 
@@ -505,7 +579,7 @@ Encoders, what each can do for `ltr`:
    feedback / keyframe. Feed it every piece; call `tick` every 4 ms while the stream is on; `decoded` after each successful decode;
    `decoderFailed` on a codec error or `MediaCodec.CodecException`.
 2. Timers (seconds; rtt = the last ping's round trip): piece asked after a later piece / later frame / max(0.03, 2 rtt) quiet; again after
-   max(0.012, 1.5 rtt), at most 4 times, not while nothing at all has arrived for 0.02; patience min(0.15, max(0.04, 3 rtt + 0.02)) while
+   max(0.012, 1.5 rtt), at most 4 times, not while nothing at all has arrived for 0.02; patience min(0.25, max(0.04, 3 rtt + 0.02)) (0.15 until 2026-12-20, §11) while
    pieces arrive, at most 0.35 regardless; lost / keyframe asked every 0.25 while broken, the first 0.3 after the stream starts only if no
    keyframe came; acks batched every ≥ 0.02. The patience counts only time with pieces arriving (nothing for 0.02 is a stall) and the
    phone running: a tick more than 0.015 after the last one (the phone itself was busy) gives no frame up, since the pieces that came
@@ -617,7 +691,7 @@ a frame at 12 Mbps, a make-believe LTR encoder; every frame's bytes checked; 12 
 | 80 ms stall every 2 s | after | 60 | 101 | 0.7 / 2.4 / 85 | 0 | 0 | 12.1 | 12 | 40 asked needlessly |
 | 3 %, bursts of 3, 60 ms round trip | after | 55 | 321 | 34 / 110 / 147 | 60 | 0 | 8.3 | 5.1 | 869 sent again, 124 by parity (1,314 parity pieces, G = 8), 4 recovery frames |
 
-The last row is the one that doesn't hold up: a 60 ms round trip with bursts of three. A piece lost twice needs two round trips and a
+(Before §11.) The last row is the one that doesn't hold up: a 60 ms round trip with bursts of three. A piece lost twice needs two round trips and a
 retry wait (60 + 90 + 60 ms), past the 150 ms patience, so frames are given up (4 recovery frames, no keyframe) and the rate controller
 reads the 60 lost frames as congestion. Parity (G = 8 at that loss) mends about a third. The same spec on the Mac would do the same; away
 from home with that much loss, G = 4 sooner or a longer patience would be the knobs (not tried).
