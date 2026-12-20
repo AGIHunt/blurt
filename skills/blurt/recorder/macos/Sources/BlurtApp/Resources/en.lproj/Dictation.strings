@@ -186,7 +186,7 @@
 "dictation.vocab.context" = "Use the text near the cursor";
 "dictation.vocab.context.detail" = "Reads the text near the cursor when dictation starts, to spell names correctly. Password fields are never read.";
 "dictation.vocab.learn" = "Learn from my corrections";
-"dictation.vocab.learn.detail" = "A name you correct twice is added to Words automatically.";
+"dictation.vocab.learn.detail" = "When cloud polish is on, names and terms you correct are suggested for Words.";
 
 /* Fn as the key: auto mode, keeping Fn from macOS, macOS’s 🌐 setting */
 "dictation.mode.auto" = "Tap or hold";
@@ -526,7 +526,7 @@
 "dictation.words.mine" = "Added";
 "dictation.words.projects" = "From your projects";
 "dictation.words.projects.detail" = "Project names and keys are added automatically. Remove any you don’t need.";
-"dictation.words.mine.empty" = "None yet. Add names and terms you say often. Words you correct in the history are added too.";
+"dictation.words.mine.empty" = "None yet. Add names and terms you say often.";
 "dictation.words.suggested" = "To review";
 "dictation.words.builtin" = "Built-in";
 "dictation.words.show" = "Show";

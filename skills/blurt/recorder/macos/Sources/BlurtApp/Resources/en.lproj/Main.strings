@@ -627,9 +627,7 @@
 "main.dictation.correct.title" = "Correct the text";
 "main.dictation.correct.save.tip" = "Save the correction (⌘↩)";
 "main.dictation.correct.cancel.tip" = "Discard the changes (Esc)";
-"main.dictation.correct.caption" = "After you save, you can add the names you fixed to Words.";
-"main.dictation.correct.caption.none" = "No recognition errors found";
-"main.dictation.correct.caption.found" = "Words found:";
+"main.dictation.correct.caption" = "After you save, you can add corrected names to Words.";
 
 /* The Dictation page (v0.9 redesign, round 2) */
 "main.dictation.chip.copied_raw" = "Copied · not polished";

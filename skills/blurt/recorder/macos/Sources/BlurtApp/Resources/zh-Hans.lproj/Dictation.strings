@@ -186,7 +186,7 @@
 "dictation.vocab.context" = "参考光标附近的文字";
 "dictation.vocab.context.detail" = "开始听写时会读取光标附近的文字，用于写对名字。不读取密码框。";
 "dictation.vocab.learn" = "从我的改正中学习";
-"dictation.vocab.learn.detail" = "同一个名字改正两次后，会自动加入词库。";
+"dictation.vocab.learn.detail" = "使用云端润色时，会建议将改正的名字和术语加入词库。";
 
 /* Fn 作为听写键：自动模式、不让 macOS 响应 Fn、macOS 的 🌐 键设置 */
 "dictation.mode.auto" = "按一下或按住";
@@ -526,7 +526,7 @@
 "dictation.words.mine" = "已添加";
 "dictation.words.projects" = "来自你的项目";
 "dictation.words.projects.detail" = "自动添加项目名称和缩写，不需要的可以移除。";
-"dictation.words.mine.empty" = "暂无。添加常说的名字和术语；在听写历史中改正的词也会加入。";
+"dictation.words.mine.empty" = "暂无。添加常说的名字和术语。";
 "dictation.words.suggested" = "待确认";
 "dictation.words.builtin" = "内置";
 "dictation.words.show" = "显示";

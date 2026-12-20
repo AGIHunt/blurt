@@ -177,6 +177,8 @@ final class Dictation {
     private var holdTimer: Timer?
     private var escRegistered = false
     var polishServer: Process?
+    /// whether `polishServer` is starting, up or on its way out (main thread)
+    var polishSlot = WarmServerSlot()
     /// `polish.py models` said a model is installed and selected (refreshed at launch and by Settings)
     private(set) var polishModel: String?
     private var generation = 0
@@ -485,7 +487,8 @@ final class Dictation {
         emit(["event": "dictation_learned_toast", "terms": terms])
     }
 
-    /// "New word from your edit: Claude · Add to Words" — every time an edit names a word Words doesn't have yet. Left
+    /// "New word from your edit: Claude · Add to Words" — every time an edit names a word Words doesn't have yet
+    /// (confirmNames). Left
     /// alone, it stays a suggestion (the Words tab lists it), and the same fix a second time adds it by itself.
     static func toastSuggested(_ terms: [String]) {
         let list = terms.joined(separator: Loc.t("main.dictation.correct.sep", table: "Main"))
@@ -1057,6 +1060,7 @@ final class Dictation {
         guard polishModel != nil || DictationCloud.ready || startingEdit else { return }     // (an edit asks its own service)
         let terminal = DictationAppCategory.isTerminal(bundle: DictationInsert.testMode ? testStyleBundle : NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         if WarmServer.running("polish-serve") {
+            polishSlot.up()
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 // the polish server's run file can name a stuck process too (VoiceInput.replaceIfStuck): replaced
                 let pid = WarmServer.pid("polish-serve")
@@ -1069,7 +1073,13 @@ final class Dictation {
                     self?.replacePolishServer(h, pid: pid)
                 }
             }
-        } else if polishServer?.isRunning != true {
+        } else {
+            switch polishSlot.missing(processRunning: polishServer?.isRunning == true) {
+            case .wait: return
+            case .replace: if let s = polishServer { WarmSpawn.end(s, server: "polish-serve") }
+            case .start: break
+            }
+            polishSlot.started()
             polishServer = WarmSpawn.start("polish.py", ["serve", "--preload"], server: "polish-serve")
         }
     }
@@ -1944,16 +1954,37 @@ final class Dictation {
         return a
     }
 
-    /// For each fix the after-typing watch would learn as a new word ({"heard", "fixed", "before", "after"}): is the fixed
-    /// text a name or a term, not ordinary words? (polish.py `term`: the model on this Mac, else the cloud's.) nil without
-    /// an answer in time. Blocking: off the main thread.
-    static func areTerms(_ items: [[String: String]], cloud: [String: Any]?) -> [Bool]? {
-        guard WarmServer.running("polish-serve") else { return nil }
-        var req: [String: Any] = ["cmd": "term", "items": items]
-        if let c = cloud { req["cloud"] = c }
-        guard let r = WarmServer.call("polish-serve", req, timeout: 2), r["ok"] as? Bool == true,
-              let a = r["term"] as? [Bool], a.count == items.count else { return nil }
-        return a
+    /// Which of the user's fixes put a name right, and the whole name (DictationVocabulary.learn(_:names:) keeps only those):
+    /// the cloud model polish uses reads each in its sentence (polish.py `names`). The fixes are cut out by character, so
+    /// most are pieces of ordinary text (派几 → 派子), and the 2B model on this Mac can't tell (dictation.md §Auto-learn).
+    /// Asked only for a word that isn't in use yet; with polish on this Mac, or no answer, there are none. `then`: main thread.
+    static func confirmNames(_ fixes: [DictationLearn.Fix], in edited: String, then: @escaping ([Int: DictationLearn.Fix]) -> Void) {
+        let asked = fixes.indices.filter { !DictationVocabulary.shared.isActive(fixes[$0].fixed) }
+        guard !asked.isEmpty, let cloud = DictationCloud.payload() else { return then([:]) }
+        let ns = edited as NSString
+        let items: [[String: String]] = asked.map { i in
+            let r = ns.range(of: fixes[i].fixed)
+            guard r.location != NSNotFound else { return ["heard": fixes[i].heard, "fixed": fixes[i].fixed] }
+            let from = max(0, r.location - 50), end = NSMaxRange(r)
+            return ["heard": fixes[i].heard, "fixed": fixes[i].fixed,
+                    "before": ns.substring(with: NSRange(location: from, length: r.location - from)),
+                    "after": ns.substring(with: NSRange(location: end, length: min(50, ns.length - end)))]
+        }
+        DispatchQueue.global(qos: .utility).async {
+            let t0 = CACurrentMediaTime()
+            let r = WarmServer.call("polish-serve", ["cmd": "names", "items": items, "cloud": cloud], timeout: 8)
+            let answer = r?["ok"] as? Bool == true ? r?["names"] as? [Any] : nil
+            var names: [Int: DictationLearn.Fix] = [:]
+            for (i, a) in zip(asked, answer ?? []) {
+                guard let o = a as? [String: String], let h = o["heard"], let f = o["fixed"] else { continue }
+                names[i] = DictationLearn.Fix(heard: h, fixed: f, kind: fixes[i].kind)
+            }
+            let ms = Int((CACurrentMediaTime() - t0) * 1000)
+            DispatchQueue.main.async {
+                emit(["event": "dictation_names", "asked": asked.count, "names": names.count, "answered": answer != nil, "ms": ms])
+                then(names)
+            }
+        }
     }
 
     /// How long a request to the polish server may wait (PolishWait): a ping — answered at once, also while the model
@@ -2011,6 +2042,23 @@ enum WarmSpawn {
     private static var retiredPids = Set<Int32>()
     static func retire(_ pid: Int32) { retiredLock.lock(); retiredPids.insert(pid); retiredLock.unlock() }
     static func retired(_ pid: Int32) -> Bool { retiredLock.lock(); defer { retiredLock.unlock() }; return retiredPids.contains(pid) }
+
+    /// Ends a process of ours that is no server any more (WarmServerSlot: told to exit, or no run file for too long): `uv`
+    /// and the Python under it, which a kill of `uv` alone would leave behind. SIGKILL: a stuck teardown takes no SIGTERM.
+    static func end(_ p: Process, server: String) {
+        guard p.isRunning else { return }
+        let top = p.processIdentifier
+        retire(top)
+        var all = [top], i = 0
+        while i < all.count, all.count < 16 {
+            var kids = [pid_t](repeating: 0, count: 16)
+            let n = proc_listchildpids(all[i], &kids, Int32(kids.count * MemoryLayout<pid_t>.size))
+            if n > 0 { all += kids.prefix(min(Int(n), kids.count)).filter { $0 > 1 && !all.contains($0) } }
+            i += 1
+        }
+        for pid in all.reversed() { kill(pid, SIGKILL) }
+        emit(["event": "warm_server_replaced", "server": server, "pids": all.map(Int.init)])
+    }
 
     static func start(_ script: String, _ args: [String], server: String) -> Process? {
         if testNoServers {

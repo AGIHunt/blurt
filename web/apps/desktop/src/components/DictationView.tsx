@@ -792,7 +792,6 @@ export function DictationView({ tab, onTab, project, onShowItem, onToast }: {
                   setEditing(null);
                 }
               }} />
-            <p className="dim small dict-caption">{t('dictation_page.correct.caption')}</p>
             <div className="dict-acts">
               <button className="primary" disabled={!draft.trim()} onClick={() => saveCorrection(e)}>{t('dictation_page.correct.save')}</button>
               <button onClick={() => setEditing(null)}>{t('dictation_page.correct.cancel')}</button>
