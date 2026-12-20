@@ -1096,6 +1096,7 @@ private struct ModelPopUp: View {
 
 private struct ModelLibrary: View {
     var close: () -> Void
+    @StateObject private var fit = SheetFit()
     @ObservedObject var m = SpeechModel.shared
     @ObservedObject var d = DictationModels.shared
     @ObservedObject private var dl = ModelDownloads.shared
@@ -1126,9 +1127,9 @@ private struct ModelLibrary: View {
                 }
             }
             note.padding(.top, 6).fixedSize(horizontal: false, vertical: true)
-            // a dozen rows at most: the sheet grows to fit them instead of scrolling. Open, no box: the table shares the
-            // title's and Done's edges
-            SettingsGroup("speech.models", title: "", boxed: false) {
+            // a dozen rows at most: the sheet grows to fit them (SheetList). Open, no box: the table shares the title's and
+            // Done's edges
+            SheetList(fit: fit) { SettingsGroup("speech.models", title: "", boxed: false) {
                 header
                 if tab == .asr {
                     ForEach(asrModels.filter(shown)) { asrRow($0) }
@@ -1140,7 +1141,8 @@ private struct ModelLibrary: View {
                     if !rest.isEmpty { moreToggle(rest.count); if more { ForEach(rest) { polishRow($0) } } }
                 }
             }
-            .padding(.top, 16 - SettingsMetrics.groupGap)
+            // inside the list: where it scrolls, nothing of it reaches over the line above
+            .padding(.top, 16 - SettingsMetrics.groupGap) }
             HStack(alignment: .center) {
                 if tab == .asr && m.models.contains(where: { $0.local && !($0.runsHere ?? true) }) {
                     Text(S("speech.models.elsewhere")).font(.system(size: SettingsMetrics.detailSize)).foregroundStyle(.secondary)
@@ -1155,7 +1157,7 @@ private struct ModelLibrary: View {
         .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 18)
         // 740 pt, as Dictation Choices: inside the Settings window at its 760 pt minimum
         .frame(width: 740)
-        .fixedSize(horizontal: false, vertical: true)
+        .fitsSheet(fit)
         // screenshots of a test build in the background: drawn as the key sheet people see, Done filled
         .modifier(TestKeyLook(on: SettingsTestKeyLook.on))
         .alert(S("speech.remove.title"), isPresented: Binding(get: { confirmRemove != nil }, set: { if !$0 { confirmRemove = nil } })) {
@@ -1221,7 +1223,7 @@ private struct ModelLibrary: View {
     }
 
     func moreToggle(_ n: Int) -> some View {
-        Button { withAnimation(.easeOut(duration: 0.15)) { more.toggle() } } label: {
+        Button { more.toggle() } label: {       // not animated: the sheet takes its new height in the same pass
             HStack(spacing: 6) {
                 Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
                     .rotationEffect(.degrees(more ? 90 : 0))

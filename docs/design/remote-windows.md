@@ -125,7 +125,8 @@ comes from GDI, which is upright whatever the rest does; something has to move.
 **The service doesn't update with Blurt (found 2026-12-11).** Its copy is in Program Files, so no fix in the agent reached anyone who had switched it on until they
 switched it off and on again. It now has a number of its own (`service.rs` `REVISION`, asked with `blurt-remote-service.exe revision`), counted up only when its part
 changes for its users, so most updates ask nothing. Behind: “The remote control service needs an update.” on the Remote Control page, with Update… (one UAC prompt), and
-a quiet line on Home. **Count it up when you change capture, input or the agent.**
+a quiet line on Home. **Count it up when you change capture, input or the agent.** (3: 2026-12-20, a stopped picture is noticed and started again,
+[remote-realtime.md](remote-realtime.md) §10.)
 
 On Windows (blurt-win: GCP g2-standard-4, NVIDIA L4 with Google's GRID driver 596.86, Windows Server 2025 build 26100, an 800×600
 console display on Microsoft's basic adapter plus a second 1280×800 one): `cargo build --release --examples`, `cargo test --release`

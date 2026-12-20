@@ -263,6 +263,7 @@ enum DictationChoiceAction {
 
 struct DictationCompareSheet: View {
     var close: () -> Void
+    @StateObject private var fit = SheetFit()
     @ObservedObject var m = SpeechModel.shared
     @ObservedObject var d = DictationModels.shared
     @ObservedObject private var dl = ModelDownloads.shared
@@ -304,7 +305,7 @@ struct DictationCompareSheet: View {
                 .padding(.top, 4)
             // the catalogue's section (a search for "accuracy" lands on this sheet), open: no box, no inset of its own,
             // so the headings and names share the title's edge
-            SettingsGroup("speech.compare", title: "", boxed: false) {
+            SheetList(fit: fit) { SettingsGroup("speech.compare", title: "", boxed: false) {
                 ForEach(Section.allCases, id: \.self) { sec in
                     let rows = order(shown.filter { sec == .local ? $0.local : !$0.local }, now: now, lang: lang)
                     if !rows.isEmpty {
@@ -313,7 +314,8 @@ struct DictationCompareSheet: View {
                     }
                 }
             }
-            .padding(.top, 18 - SettingsMetrics.groupGap)
+            // inside the list: where it scrolls, nothing of it reaches over the line above
+            .padding(.top, 18 - SettingsMetrics.groupGap) }
             HStack(alignment: .center, spacing: 12) {
                 if let mac = now.machine {
                     Text(S("speech.compare.mac", mac)).font(.system(size: SettingsMetrics.detailSize)).foregroundStyle(.secondary)
@@ -328,7 +330,7 @@ struct DictationCompareSheet: View {
         }
         .padding(.horizontal, Col.inset).padding(.top, 20).padding(.bottom, 18)
         .frame(width: Col.width)
-        .fixedSize(horizontal: false, vertical: true)
+        .fitsSheet(fit)
         // screenshots of a test build in the background: drawn as the key sheet people see, Done filled
         .modifier(TestKeyLook(on: SettingsTestKeyLook.on))
         .sheet(item: $adding) { a in

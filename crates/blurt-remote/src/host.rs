@@ -319,6 +319,12 @@ pub trait Screen: Send {
         let _ = max_qp;
         self.refresh()
     }
+    /// The stream ended by itself (the GPU was reset, the encoder stopped answering): nothing more will come from it, whatever is asked.
+    /// The server starts it again (screen.rs `Restart`). Default: false, for a backend that can't tell; the server then notices by a
+    /// keyframe that never comes.
+    fn ended(&self) -> bool {
+        false
+    }
     fn stop(&mut self);
     /// `stop` in two halves: what has to happen under the backend's lock (telling the capture to end), returned with the wait for it to
     /// end, which the caller runs without the lock so input, keeping awake and the server's other work go on meanwhile (screen.rs,

@@ -15,6 +15,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
 import android.os.SystemClock
+import dev.blurt.remote.core.LocalPath
 import dev.blurt.remote.core.PhoneHandshake
 import dev.blurt.remote.core.RemoteCandidate
 import dev.blurt.remote.core.RemoteFrameKind
@@ -258,19 +259,54 @@ class Channel(
 
     /** The computer said where: send it packets until `udpConfirmed`. */
     fun openUDP(port: Int, session: Long) = h.post {
-        val to = transport.remote ?: return@post
         if (local != null || closed) return@post
         udpSession = session
-        try {
+        udpPort = port
+        if (openLocal()) probe(6)
+    }
+
+    private var udpPort = 0
+    private val localPath = LocalPath()
+
+    private fun openLocal(): Boolean {
+        val to = transport.remote ?: return false
+        return try {
             val s = DatagramSocket()
             runCatching { s.trafficClass = 0xB8 }      // DSCP EF: voice-like, the pointer can't wait
             runCatching { s.receiveBufferSize = 4 shl 20 }     // a keyframe comes as a burst of a hundred pieces or more
-            s.connect(InetSocketAddress(to, port))
+            s.connect(InetSocketAddress(to, udpPort))
+            local?.close()
             local = s
             receive(s)
-            probe(6)
+            true
         } catch (_: IOException) {
+            false
         }
+    }
+
+    /** The local path is asked now and then whether it's there, as the direct one over a relay is (holdDirect): the computer answers on the
+     *  address it last heard. Nothing back for a while, with the session itself alive: the pointer goes in the stream meanwhile, and a new
+     *  socket knocks (a firewall, a VPN or the router may have let go of the old one's path), less and less often, until one is heard. */
+    private val holdLocal = object : Runnable {
+        override fun run() {
+            if (closed || local == null) return
+            when (localPath.tick(Net.now())) {
+                LocalPath.Step.ASK -> localProbe()
+                LocalPath.Step.REOPEN -> {
+                    udpOK = false
+                    if (openLocal()) localProbe()
+                }
+                LocalPath.Step.WAIT -> {}
+            }
+            h.postDelayed(this, 1000)
+        }
+    }
+
+    /** whether `udpOK` or not: this is how a path that came back is found */
+    private fun localProbe() {
+        val s = local ?: return
+        val sealer = sealer ?: return
+        runCatching { sendUDP(s, sealer.sealPacket(byteArrayOf(RemoteFrameKind.PROBE.raw.toByte()) + ByteArray(8), udpSession), null) }
     }
 
     private fun probe(left: Int) {
@@ -282,7 +318,12 @@ class Channel(
     }
 
     fun udpConfirmed() = h.post {
-        if (!isRelay && local != null) udpOK = true
+        if (!isRelay && local != null) {
+            udpOK = true
+            localPath.heard(Net.now())
+            h.removeCallbacks(holdLocal)
+            h.postDelayed(holdLocal, 1000)
+        }
         // the host saw a datagram from here: on the go-between, everything moves to the direct path
         if (goBetween && moveAllowed && !moved) move()
     }
@@ -292,7 +333,13 @@ class Channel(
             val buf = ByteArray(2048)
             while (!closed && !s.isClosed) {
                 val p = DatagramPacket(buf, buf.size)
-                try { s.receive(p) } catch (_: IOException) { break }
+                // an error isn't the end: a connected socket reports what a router or the computer once said of an earlier packet ("port
+                // unreachable"), and goes on working. Ended here, the picture stopped for good while taps, on the stream, went on
+                try { s.receive(p) } catch (_: IOException) {
+                    if (closed || s.isClosed) break
+                    Thread.sleep(20)
+                    continue
+                }
                 val d = buf.copyOf(p.length)
                 val from = p.socketAddress
                 h.post { packet(s, d, from) }
@@ -311,6 +358,12 @@ class Channel(
         if (s === direct) {
             if (chosen == null && trying.any { it == from }) choose(from)
             if (from == chosen) directHeard = Net.now()
+        } else if (s === local) {
+            localPath.heard(Net.now())
+            if (localPath.lost) {
+                localPath.lost = false
+                udpOK = true
+            }
         }
         if (plain.isEmpty()) return
         when (plain[0].toInt() and 0xFF) {
@@ -520,6 +573,7 @@ class Channel(
         encoder?.close()
         encoder = null
         h.removeCallbacks(streamTicker)
+        h.removeCallbacks(holdLocal)
         onClose?.invoke(failure)
     }
 }
