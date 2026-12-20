@@ -3928,13 +3928,11 @@ fn start_watch(app: &AppHandle, pid: u32, typed: &str, location: usize) {
         }
         let runner = app.state::<AppState>().runner();
         let mut args: Vec<String> = ["learn", "--raw", &typed, "--corrected", &edited, "--suggest"].iter().map(|s| s.to_string()).collect();
-        for p in plain_fixes(&runner, &typed, &edited) {
-            args.extend(["--plain".to_string(), p]);
-        }
+        args.extend(["--names".to_string(), confirmed_names(&runner, &typed, &edited).to_string()]);
         let Ok(v) = runner.run("dictation_vocab.py", &args, None, Duration::from_secs(30)) else { return };
         let mut suggested: Vec<String> = Vec::new();
         for fx in v["fixes"].as_array().cloned().unwrap_or_default() {
-            let Some(term) = fx["fixed"].as_str() else { continue };
+            let Some(term) = fx["term"].as_str().or(fx["fixed"].as_str()) else { continue };
             if fx["result"] == "learned" {
                 say_learned(&app, &[term.to_string()]);
             } else if fx["result"] == "suggested" && !suggested.iter().any(|t| t == term) {
@@ -3949,13 +3947,14 @@ fn start_watch(app: &AppHandle, pid: u32, typed: &str, location: usize) {
     });
 }
 
-/// The fixes in an edit that would add a word but only fixed ordinary words (可以签 → 可以迁): the polish model says
-/// which are names or terms (polish.py `term`, the cloud's model here), given the sentence. Asked only when an edit
-/// would add a word; no service or no answer in time: none, so everything is learned as before (dictation.md §Learning
-/// from corrections; the Mac's DictationWatch does the same).
-fn plain_fixes(runner: &crate::scripts::Runner, typed: &str, edited: &str) -> Vec<String> {
+/// Which fixes in an edit put a name right, and the whole name: {fixed text: {"heard", "fixed"}} for `dictation_vocab.py learn
+/// --names`, which adds only those. The cloud model polish uses reads each fix in its sentence (polish.py `names`): the
+/// fixes are cut out by character, and most are pieces of ordinary text (派几 → 派子). Asked only when an edit would add a
+/// word; no service or no answer: none (dictation.md §Auto-learn; the Mac's Dictation.confirmNames does the same).
+fn confirmed_names(runner: &crate::scripts::Runner, typed: &str, edited: &str) -> Value {
+    let none = json!({});
     let args: Vec<String> = ["fixes", "--raw", typed, "--corrected", edited].iter().map(|s| s.to_string()).collect();
-    let Ok(v) = runner.run("dictation_vocab.py", &args, None, Duration::from_secs(30)) else { return vec![] };
+    let Ok(v) = runner.run("dictation_vocab.py", &args, None, Duration::from_secs(30)) else { return none };
     let fresh: Vec<(String, String)> = v["fixes"]
         .as_array()
         .map(|a| a.iter().filter(|f| f["new"] == json!(true)))
@@ -3964,9 +3963,9 @@ fn plain_fixes(runner: &crate::scripts::Runner, typed: &str, edited: &str) -> Ve
         .filter_map(|f| Some((f["heard"].as_str()?.to_string(), f["fixed"].as_str()?.to_string())))
         .collect();
     if fresh.is_empty() {
-        return vec![];
+        return none;
     }
-    let Some(cloud) = super::cloud::payload("polish").filter(|_| server::running(server::POLISH)) else { return vec![] };
+    let Some(cloud) = super::cloud::payload("polish").filter(|_| server::running(server::POLISH)) else { return none };
     let chars: Vec<char> = edited.chars().collect();
     let items: Vec<Value> = fresh
         .iter()
@@ -3980,15 +3979,16 @@ fn plain_fixes(runner: &crate::scripts::Runner, typed: &str, edited: &str) -> Ve
         })
         .collect();
     let t0 = Instant::now();
-    let r = server::call(server::POLISH, &json!({"cmd": "term", "items": items, "cloud": cloud}), Duration::from_secs(3), None);
-    let yes: Vec<bool> = r
-        .filter(|v| v["ok"] == json!(true))
-        .and_then(|v| Some(v["term"].as_array()?.iter().map(|x| x == &json!(true)).collect()))
-        .filter(|y: &Vec<bool>| y.len() == fresh.len())
-        .unwrap_or_default();
-    let plain: Vec<String> = fresh.iter().zip(&yes).filter(|(_, y)| !**y).map(|((_, f), _)| f.clone()).collect();
-    eprintln!("dictation: learn: {} new, {} ordinary words, answered {}, {} ms", fresh.len(), plain.len(), !yes.is_empty(), t0.elapsed().as_millis());
-    plain
+    let r = server::call(server::POLISH, &json!({"cmd": "names", "items": items, "cloud": cloud}), Duration::from_secs(8), None);
+    let answer = r.filter(|v| v["ok"] == json!(true)).and_then(|v| v["names"].as_array().cloned());
+    let names: serde_json::Map<String, Value> = fresh
+        .iter()
+        .zip(answer.iter().flatten())
+        .filter(|(_, n)| n.is_object())
+        .map(|((_, fixed), n)| (fixed.clone(), n.clone()))
+        .collect();
+    eprintln!("dictation: learn: {} new, {} names, answered {}, {} ms", fresh.len(), names.len(), answer.is_some(), t0.elapsed().as_millis());
+    Value::Object(names)
 }
 
 /// Between words in one line: 「A、B」 / "A, B".

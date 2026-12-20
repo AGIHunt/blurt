@@ -150,4 +150,36 @@ final class WarmServerTests: XCTestCase {
         XCTAssertEqual(PolishWait.decide(loaded: nil, health: .stuck(orphaned: false), timeout: 3, loadBudget: 12), .giveUp)
         XCTAssertEqual(PolishWait.decide(loaded: nil, health: .gone, timeout: 3, loadBudget: 12), .giveUp)
     }
+
+    // 2026-12-18 23:21: a process of ours without a run file was taken for one that is starting, at every key-down
+    func testAServerOnItsWayOutOrNeverUpIsReplaced() {
+        let t = Date(timeIntervalSince1970: 1_000)
+        var s = WarmServerSlot()
+        XCTAssertEqual(s.missing(processRunning: false, now: t), .start)
+        s.started(now: t)
+        XCTAssertEqual(s.missing(processRunning: true, now: t.addingTimeInterval(2)), .wait)            // starting
+        XCTAssertEqual(s.missing(processRunning: true, now: t.addingTimeInterval(19)), .wait)
+        XCTAssertEqual(s.missing(processRunning: true, now: t.addingTimeInterval(21)), .replace)        // never came up
+        s.started(now: t)
+        s.up()
+        // gone by itself (a restart that adds a package): the first key-down that sees it starts the clock
+        XCTAssertEqual(s.missing(processRunning: true, now: t.addingTimeInterval(500)), .wait)
+        XCTAssertEqual(s.missing(processRunning: true, now: t.addingTimeInterval(505)), .wait)
+        XCTAssertEqual(s.missing(processRunning: true, now: t.addingTimeInterval(521)), .replace)
+        s.started(now: t)
+        s.up()
+        s.toldToExit(now: t)
+        XCTAssertEqual(s.missing(processRunning: true, now: t.addingTimeInterval(0.1)), .replace)       // told to exit
+        XCTAssertEqual(s.missing(processRunning: false, now: t.addingTimeInterval(0.1)), .start)
+        s.started(now: t.addingTimeInterval(1))
+        XCTAssertEqual(s.missing(processRunning: true, now: t.addingTimeInterval(2)), .wait)            // the fresh one
+    }
+
+    func testAMemoryWarningKeepsTheServersOnlyWithRoom() {
+        XCTAssertTrue(WarmServerRoom.keeps(critical: false, gigabytes: 128, level: 47))
+        XCTAssertFalse(WarmServerRoom.keeps(critical: true, gigabytes: 128, level: 47))
+        XCTAssertFalse(WarmServerRoom.keeps(critical: false, gigabytes: 128, level: 20))
+        XCTAssertFalse(WarmServerRoom.keeps(critical: false, gigabytes: 24, level: 60))
+        XCTAssertFalse(WarmServerRoom.keeps(critical: false, gigabytes: 128, level: nil))
+    }
 }

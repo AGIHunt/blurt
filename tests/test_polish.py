@@ -917,40 +917,51 @@ class FormattingAndContext(unittest.TestCase):
         self.assertEqual(e.asked[1][1][-1]["content"], "空中云汇")
 
 
-class TermJudge(unittest.TestCase):
-    """`term`: is a fix the after-typing watch would learn a name or a term, or only ordinary words? (dictation.md
-    §Learning from corrections; measured on 150 learned words, 2026-12-14.)"""
+class Names(unittest.TestCase):
+    """`names`: which of the user's fixes put a name right, and the whole name (dictation.md §Auto-learn). Asked of the cloud
+    model only; its answer is held against the sentence, so the list never gets a word the user didn't write."""
 
-    def test_the_question_carries_what_was_heard_and_the_sentence(self):
-        self.assertEqual(polish.term_message({"heard": "可以签", "fixed": "可以迁", "before": "这个", "after": "过去"}),
-                         "heard: 可以签\n这个【可以迁】过去")
-        a, b = (polish.TERM_EXAMPLES[0][1], polish.TERM_EXAMPLES[1][1])
-        self.assertEqual({a, b}, {"term", "plain"})
-
-    def test_the_local_model_answers_by_margin(self):
-        eng = polish.Engine()
-        with mock.patch.object(polish, "selected", return_value="m"), mock.patch.object(eng, "load"), \
-                mock.patch.object(eng, "_insert_margin", side_effect=[3.0, -2.0]) as m:
-            r = eng.term([{"heard": "提个 Hub", "fixed": "TikHub"}, {"heard": "一边", "fixed": "以便"}])
-        self.assertEqual(r["term"], [True, False])
-        self.assertEqual(m.call_args.args[1:], ("term", ("term", "plain")))
-
-    def test_the_cloud_answers_without_a_local_model_and_nothing_without_either(self):
+    def name(self, before, fixed, after, heard, answer):
         import polish_cloud
-        eng = polish.Engine()
-        with mock.patch.object(polish, "selected", return_value=None), \
-                mock.patch.object(polish_cloud, "settings", return_value={}), \
-                mock.patch.object(polish_cloud, "complete", side_effect=[{"text": "term"}, {"text": "plain"}]):
-            self.assertEqual(eng.term([{"fixed": "Qoder"}, {"fixed": "以便"}], cloud={"provider": "x"})["term"], [True, False])
-        with mock.patch.object(polish, "selected", return_value=None), self.assertRaises(polish.Fail):
-            eng.term([{"fixed": "Qoder"}])
+        return polish_cloud.whole_name({"before": before, "fixed": fixed, "after": after, "heard": heard}, answer)
 
-    def test_serve_routes_it(self):
-        eng = polish.Engine()
-        with mock.patch.object(eng, "term", return_value={"ok": True, "term": [True]}) as t:
-            self.assertEqual(polish.ask(eng, {"cmd": "term", "items": [{"fixed": "Qoder"}]})["term"], [True])
-        t.assert_called_once_with([{"fixed": "Qoder"}], None)
-        self.assertIn("term", polish.ASKS)
+    def test_the_name_is_taken_whole_from_the_sentence(self):
+        self.assertEqual(self.name("接入", "云帆支", "付，先看", "云翻支", "云帆支付"), {"heard": "云翻支付", "fixed": "云帆支付"})
+        self.assertEqual(self.name("直接", "叫小禾", "处理", "叫小何", "小禾"), {"heard": "小何", "fixed": "小禾"})
+        self.assertEqual(self.name("去", "找沈亦", "舟要数据", "找沈一", "沈亦舟"), {"heard": "沈一舟", "fixed": "沈亦舟"})
+        self.assertEqual(self.name("传到 ", "Grafana", " 上", "格拉法纳", "“Grafana”。"), {"heard": "格拉法纳", "fixed": "Grafana"})
+        self.assertEqual(self.name("就像 ", "Yann lecun", " 说的", "杨乐坤", "Yann LeCun")["fixed"], "Yann LeCun")
+
+    def test_nothing_the_user_did_not_write_there(self):
+        self.assertIsNone(self.name("你", "派子", "个任务", "派几", "none"))
+        self.assertIsNone(self.name("你", "派子", "个任务", "派几", ""))
+        self.assertIsNone(self.name("改", "成乐昆", "说得对", "成乐坤", "杨立昆"))            # not in the text
+        self.assertIsNone(self.name("GitLab 上的", "以便", "查", "一边", "GitLab"))            # in it, but not what was fixed
+        self.assertIsNone(self.name("", "以便", "后面查", "一边", "The fix is an ordinary word, so none."))
+        self.assertIsNone(self.name("给", "她", "看", "他", "她"))                             # one character is no name
+
+    def test_one_question_a_fix_and_only_to_the_cloud(self):
+        import polish_cloud
+        with self.assertRaises(polish.Fail):
+            polish.Engine.names([{"fixed": "Qoder"}])
+        asked = []
+
+        def answer(_cfg, msgs, *_a, **_k):
+            asked.append(msgs[-1]["content"])
+            return {"text": "Qoder" if "Qoder" in msgs[-1]["content"] else "none"}
+        items = [{"heard": "Coder", "fixed": "Qoder", "before": "用 ", "after": " 写"}, {"heard": "派几", "fixed": "派子", "before": "", "after": "个"}]
+        with mock.patch.object(polish_cloud, "settings", return_value={}), mock.patch.object(polish_cloud, "complete", side_effect=answer):
+            r = polish.ask(polish.Engine(), {"cmd": "names", "items": items, "cloud": {"provider": "x"}})
+        self.assertEqual(r["names"], [{"heard": "Coder", "fixed": "Qoder"}, None])
+        self.assertIn("before: Coder\n用 【Qoder】 写", asked)
+        self.assertIn("names", polish.ASKS)
+
+    def test_the_examples_follow_the_rules_they_teach(self):
+        import re
+        import polish_cloud
+        for q, a in polish_cloud.NAME_EXAMPLES:
+            heard, b, f, t = re.fullmatch(r"before: (.*)\n(.*)【(.*)】(.*)", q).groups()
+            self.assertEqual((self.name(b, f, t, heard, a) or {}).get("fixed"), None if a == "none" else a)
 
 
 class Translate(unittest.TestCase):

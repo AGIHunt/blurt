@@ -481,45 +481,16 @@ final class DictationWatch {
         if DictationReformat.reverted(typed: typed, edited: edited) { onReverted?() }
         let fixes = DictationLearn.fixes(typed: typed, edited: edited, isCommonWord: DictationLearn.isCommonWord)
         emit(["event": "dictation_watch", "state": "learn", "fixes": fixes.count])
-        // A fix that would add a word fixed a name or a term, or only ordinary words (可以签 → 可以迁, 一边 → 以便): the
-        // polish model says which (polish.py `term`, given the sentence), and ordinary words stay fixed where they are
-        // without joining the list. Asked only here, a few times a day; no answer in time: learned as before
-        // (dictation.md §Learning from corrections).
-        let asked = fixes.indices.filter { !DictationVocabulary.shared.isActive(fixes[$0].fixed) }
-        guard !asked.isEmpty else { return keep(fixes, plain: []) }
-        let ns = edited as NSString
-        let items: [[String: String]] = asked.map { i in
-            let r = ns.range(of: fixes[i].fixed)
-            guard r.location != NSNotFound else { return ["heard": fixes[i].heard, "fixed": fixes[i].fixed] }
-            let from = max(0, r.location - 50), end = NSMaxRange(r)
-            return ["heard": fixes[i].heard, "fixed": fixes[i].fixed,
-                    "before": ns.substring(with: NSRange(location: from, length: r.location - from)),
-                    "after": ns.substring(with: NSRange(location: end, length: min(50, ns.length - end)))]
-        }
-        let cloud = DictationCloud.payload()
-        DispatchQueue.global(qos: .utility).async {
-            let t0 = CACurrentMediaTime()
-            let verdict = Dictation.areTerms(items, cloud: cloud)
-            let ms = Int((CACurrentMediaTime() - t0) * 1000)
-            DispatchQueue.main.async {
-                let plain = Set(zip(asked, verdict ?? []).filter { !$0.1 }.map(\.0))
-                emit(["event": "dictation_term", "asked": asked.count, "plain": plain.count, "answered": verdict != nil, "ms": ms])
-                self.keep(fixes, plain: plain)
-            }
-        }
+        let found = DictationVocabulary.shared
+        Dictation.confirmNames(fixes, in: edited) { [weak self] names in self?.keep(found.learn(fixes, names: names)) }
     }
 
-    /// The fixes into the word list, but those at `plain` (ordinary words): a new word, a suggestion, a known one.
-    private func keep(_ fixes: [DictationLearn.Fix], plain: Set<Int>) {
+    /// The words the fixes gave: said on the island (a new one waits there, and in the Words tab, for the user's Add).
+    private func keep(_ results: [(fix: DictationLearn.Fix, result: DictationVocabulary.Learned?)]) {
         var suggested: [String] = []
-        for (i, fx) in fixes.enumerated() {
-            if plain.contains(i) {
-                emit(["event": "dictation_learn", "heard": fx.heard, "fixed": fx.fixed, "kind": fx.kind.rawValue, "result": "plain"])
-                continue
-            }
-            let r = DictationVocabulary.shared.learn(heard: fx.heard, fixed: fx.fixed)
+        for (fx, r) in results {
             emit(["event": "dictation_learn", "heard": fx.heard, "fixed": fx.fixed, "kind": fx.kind.rawValue,
-                  "result": r.map { "\($0)" } ?? "ignored"])
+                  "result": r.map { "\($0)" } ?? "plain"])
             if case .learned(let t)? = r { onLearned?(t) }
             if case .suggested(let t)? = r, !suggested.contains(t) { suggested.append(t) }
         }

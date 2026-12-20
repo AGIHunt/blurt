@@ -160,6 +160,73 @@ def messages(text: str, terms: list[str], context: dict | None, variant: str | N
     return m + [{"role": "user", "content": user_message(text, terms, context, variant)}]
 
 
+# A fix the user made to what was typed (docs/design/dictation.md §Auto-learn): the name it put right, whole. The program
+# that finds fixes cuts them out by character, so 派几 → 派子 and 找沈一 → 找沈亦 (舟) look alike to it; only a reader of the
+# sentence can say what the word is. Asked when a fix would add a word, a few times a day, never per dictation.
+NAME = """A speech recognizer typed what someone said, and they corrected the text by hand. You get the corrected text with the changed part in 【】, and what was typed there before. A few corrections put right a name the recognizer doesn't know: that name goes on the person's word list, so it is recognized next time. A wrong entry makes other speech worse, so most corrections add nothing.
+
+Reply with the name alone, whole, spelled as in the corrected text, or with none. Nothing else.
+
+A name is a person, product, app, model, company, brand, project or place, or a specialist term or acronym, that was misheard as something that sounds like it. The 【】 are set by a program: they often hold only a piece of the name, or have a neighbouring word stuck to it. Take the whole name from the sentence, without the words around it.
+
+none for everything else:
+- ordinary words, however right the correction is, and phrases, grammar, pronouns, numbers, wording
+- a word everyone in the field uses, which any recognizer writes right by itself (Agent, API, 模型)
+- a change of mind: the new word doesn't sound like the old one
+- a name that is cut off or half typed in the text itself
+- when you aren't sure"""
+NAME_EXAMPLES = [('before: 叫小何\n合同的事你直接【叫小禾】处理就行', '小禾'),
+                 ('before: 可以在\n这个【可以再】改改', 'none'),
+                 ('before: 云翻支\n下周要接入【云帆支】付，先看看文档', '云帆支付'),
+                 ('before: 但他\n【但她】说下周才有空', 'none'),
+                 ('before: get lab\n把代码推到【GitLab】上', 'GitLab'),
+                 ('before: 派几\n你【派子】个任务出去', 'none'),
+                 ('before: 浓神\n记在【Notion】那个页面里', 'Notion'),
+                 ('before: Figma\n这个在【Fi】里改', 'none'),
+                 ('before: models\n换一个 【model】 试试', 'none'),
+                 ('before: 拉玛三\n本地跑的是【Llama 3】', 'Llama 3'),
+                 ('before: 检察\n让他再【检查】一遍', 'none'),
+                 ('before: 小王\n这个给【老李】看', 'none')]
+NAME_MAX = 40           # characters: longer is a sentence, not a name
+
+
+def name_messages(item: dict) -> list[dict]:
+    """One fix {"heard", "fixed", "before", "after"} → the request that asks for the name in it."""
+    m = [{"role": "system", "content": NAME}]
+    for q, a in NAME_EXAMPLES:
+        m += [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
+    sentence = f"{item.get('before') or ''}【{item.get('fixed') or ''}】{item.get('after') or ''}"
+    return m + [{"role": "user", "content": f"before: {item.get('heard') or ''}\n{sentence}"}]
+
+
+def whole_name(item: dict, answer: str) -> dict | None:
+    """The model's answer held against the sentence → {"heard", "fixed"}: the whole name and what was typed in its place.
+    None for "none", and for anything that isn't in the corrected text where the fix is: the list never gets a word the
+    user didn't write. Only its capitals may be the model's (Yann lecun → Yann LeCun)."""
+    lines = (answer or "").strip().splitlines()
+    name = lines[0].strip(" \t“”\"'`【】「」。.") if lines else ""
+    if not 2 <= len(name) <= NAME_MAX or name.lower() == "none" or any(c in "，。、；：！？,;:!?…" for c in name):
+        return None
+    before, fixed, after, heard = (str(item.get(k) or "") for k in ("before", "fixed", "after", "heard"))
+    text, start, end = before + fixed + after, len(before), len(before) + len(fixed)
+    at = -1
+    while (at := text.lower().find(name.lower(), at + 1)) >= 0:
+        stop = at + len(name)
+        if at >= end or stop <= start:
+            continue
+        # the same stretch of what was typed: longer than the fix by what the name has around it, shorter by the
+        # neighbour that was stuck to it (the same characters on both sides)
+        if at >= start and heard[:at - start] == fixed[:at - start]:
+            front, heard_from = "", at - start
+        else:
+            front, heard_from = before[at:], 0
+        tail = fixed[stop - start:] if stop < end else ""
+        heard_to = len(heard) - len(tail) if tail and heard.endswith(tail) else len(heard)
+        was = (front + heard[heard_from:heard_to] + (after[:stop - end] if stop > end else "")).strip()
+        return {"heard": was, "fixed": name} if was and was != name else None
+    return None
+
+
 # Auto (2026-12-11, docs/design/dictation.md §Auto): Light's job and the layout in one request — the model decides from
 # what was said whether it stays one paragraph, becomes paragraphs or gets a list; no length decides. Blind on 20 of the
 # founder's long takes, two of a reviewer's test prompts and six made-up ones (two Opus judges, four versions an item):

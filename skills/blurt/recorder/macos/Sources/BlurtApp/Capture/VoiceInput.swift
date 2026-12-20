@@ -310,6 +310,8 @@ final class VoiceInput {
     }
 
     private static var server: Process?
+    /// whether `server` is starting, up or on its way out (main thread)
+    static var slot = WarmServerSlot()
 
     /// K9's voice-note server: answers "already" when one runs (this app's or another), else stays up on its own
     /// (unloads the model after 5 idle minutes, exits after 30).
@@ -323,7 +325,9 @@ final class VoiceInput {
             server = WarmSpawn.start("transcribe.py", ["serve", "--no-download"], server: "asr-serve")
             return
         }
-        if dictation && WarmServer.running("asr-serve") {
+        let up = WarmServer.running("asr-serve")
+        if up { slot.up() }
+        if dictation && up {
             // a run file can name a server that will never answer (stuck since an app long gone, or ours hung): the
             // key-down asks it, and one that is stuck is replaced — on a relaunch too (v0.9 dogfood: every take
             // waited ~20 s for one, then ran the CLI, until a reboot)
@@ -333,7 +337,18 @@ final class VoiceInput {
             }
             return
         }
-        if let s = server, s.isRunning { return }
+        // (a server that runs, asked for by a voice note: nothing to do, as before)
+        if up, server?.isRunning == true { return }
+        if !up {
+            switch slot.missing(processRunning: server?.isRunning == true) {
+            case .wait: return
+            case .replace:
+                if let s = server { WarmSpawn.end(s, server: "asr-serve") }
+                server = nil
+            case .start: break
+            }
+        }
+        slot.started()
         // dictation's preload never downloads a model (no model: the server waits unloaded; Dictation says so)
         server = WarmSpawn.start("transcribe.py", ["serve", "--preload"] + (dictation ? ["--purpose", "dictation", "--no-download"] : []),
                                  server: "asr-serve")

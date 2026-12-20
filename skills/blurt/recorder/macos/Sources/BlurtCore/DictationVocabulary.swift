@@ -3,20 +3,22 @@
 // ones); scripts/dictation_vocab.py reads it. The words are hints to the models — the speech model's context / prompt /
 // hotwords and polish's word list — never rules: nothing replaces one string with another.
 //
-//   {"schema": 2, "terms": [{"term", "sounds_like": [...], "source": manual|learned|project|default,
+//   {"schema": 3, "terms": [{"term", "sounds_like": [...], "source": manual|learned|project|default,
 //                            "state": active|suggested|rejected|removed, "added", "hits", "seen"}]}
 //
 //   sounds_like what a speech model wrote instead (learned from the user's fixes): it only says when a word is
 //               relevant (dictation_vocab.ranked / relevant), so it is one the models are told about
 //   active      used (the models get it)
-//   suggested   learned once from a fix (the after-typing watch, or a saved correction); accepted by the user, or by
-//               itself the second time the same fix is seen. A term never has sentence punctuation in it.
+//   suggested   a name in a fix the user made, confirmed by the cloud model (Dictation.confirmNames); accepted by the user,
+//               or by itself the second time the same fix is seen. A term never has sentence punctuation in it.
 //   rejected    a learned word the user turned down: never suggested again
 //   removed     a seeded word the user removed: never seeded again
 //
 // Schema 2 (`migrate`, run once by `seed`): the seed is a short list of product names; a word of the older, longer seed
 // the user never touched goes (people's names among them; one they used or corrected stays as theirs), and the
 // sounds-likes the old seed shipped are dropped.
+//
+// Schema 3: the suggestions made before (2026-12-20) go once: nobody had judged them, and most were pieces of ordinary text.
 import Foundation
 
 public struct VocabTerm: Equatable, Identifiable, Hashable {
@@ -76,7 +78,7 @@ public final class DictationVocabulary {
     ]
 
     /// The file format this code writes; an older file is migrated once by `seed`.
-    public static let schema = 2
+    public static let schema = 3
 
     /// What the schema-1 seed added that `builtIn` no longer has, and the sounds-likes it shipped. Migration data
     /// only: an untouched retired word goes, a shipped sounds-like is dropped.
@@ -324,7 +326,10 @@ public final class DictationVocabulary {
         lock.lock(); defer { lock.unlock() }
         let file = readFile()
         var all = file.terms
-        if let s = file.schema, s < DictationVocabulary.schema { DictationVocabulary.migrate(&all) }
+        if let s = file.schema {
+            if s < 2 { DictationVocabulary.migrate(&all) }
+            if s < 3 { all.removeAll { $0.state == .suggested } }
+        }
         DictationVocabulary.dropRetired(&all)
         var added: [String] = []
         for (t, source) in want where DictationVocabulary.index(all, t) == nil && !added.contains(t) {
@@ -385,17 +390,15 @@ public final class DictationVocabulary {
         case known(String)
     }
 
-    /// The user saved a corrected version of a dictation (the Dictation page's "Save correction"): every recognition
-    /// fix in it (DictationLearn.fixes — small spans that sound or look alike, never a rewrite, never two fixes run
-    /// together) is offered. A new word is a suggestion that the page's note adds with one click (and takes back); a
-    /// word already on the list gains what was heard. This is how a name gets learned where the after-typing watch
-    /// can't see the field (WeChat). It learns words, never replacements. `activate`: in use at once. The same rules
-    /// as `dictation_vocab.py learn`.
+    /// The user's fixes of a dictation (DictationLearn.fixes: the after-typing watch, the Dictation page's Save Correction).
+    /// A word in use gains what was heard. Any other fix adds only the whole name confirmed for it (`names`, by the fix's
+    /// index: Dictation.confirmNames), as a suggestion; without one it is fixed where it is and nothing is learned (nil): the
+    /// fixes are cut out by character and most are pieces of ordinary text. The same rules as `dictation_vocab.py learn`.
     @discardableResult
-    public func learnCorrection(typed: String, corrected: String, activate: Bool = false,
-                                isCommonWord: (String) -> Bool = DictationLearn.isCommonWord) -> [(fix: DictationLearn.Fix, result: Learned?)] {
-        DictationLearn.fixes(typed: typed, edited: corrected, isCommonWord: isCommonWord).map {
-            ($0, learn(heard: $0.heard, fixed: $0.fixed, explicit: activate))
+    public func learn(_ fixes: [DictationLearn.Fix], names: [Int: DictationLearn.Fix]) -> [(fix: DictationLearn.Fix, result: Learned?)] {
+        fixes.enumerated().map { i, fx in
+            guard let f = isActive(fx.fixed) ? fx : names[i] else { return (fx, nil) }
+            return (f, learn(heard: f.heard, fixed: f.fixed))
         }
     }
 
@@ -408,7 +411,7 @@ public final class DictationVocabulary {
     /// The user changed `heard` into `fixed` in a dictation. A known word gets `heard` as a sounds-like (a hint that the
     /// word is relevant when it is heard; nothing rewrites it); a new one is a suggestion, used at once when the fix is
     /// only case or spacing ("claude" → "Claude") or the second time the same fix is seen. `explicit`: the user saved
-    /// this correction themselves (the Dictation page, the lab) — a new word is used at once. nil = nothing to learn
+    /// this correction themselves (the lab) — a new word is used at once. nil = nothing to learn
     /// (a word the user rejected or removed). scripts/dictation_vocab.py `learn` is the same rules for tools outside
     /// the app.
     public func learn(heard: String, fixed: String, explicit: Bool = false) -> Learned? {

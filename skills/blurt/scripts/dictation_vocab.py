@@ -27,7 +27,7 @@ _CJK_RE = re.compile(rf"[{_CJK}]")
 _WORD = re.compile(r"[A-Za-z0-9]+(?:['’][A-Za-z]+)?")
 MAX_TERMS = 40           # in an ASR prompt or the polish prompt (Whisper's prompt is ~224 tokens)
 QWEN_MAX_TERMS = 64      # Qwen3-ASR's context: ~2 tokens a word, prefilled with the audio (+64 words ≈ +6 ms)
-SCHEMA = 2               # the file's format (BlurtCore DictationVocabulary.schema; the app migrates older files)
+SCHEMA = 3               # the file's format (BlurtCore DictationVocabulary.schema; the app migrates older files)
 
 
 def vocab_file() -> Path:
@@ -627,15 +627,16 @@ def learn_fix(doc: dict, heard: str, fixed: str, explicit: bool = True) -> str |
 
 
 def learn(raw: str, corrected: str, explicit: bool = True, path: Path | None = None, dry_run: bool = False,
-          plain: set[str] | frozenset[str] = frozenset()) -> dict:
+          names: dict[str, dict | None] | None = None) -> dict:
     """The user corrected a dictation (`raw`: what was typed — or heard —; `corrected`: their version). The fixes found
     (fixes()) go into the vocabulary file the app reads: a misheard name becomes a word, with what was heard as its
     sounds-like, so the next dictation that sounds like it tells the models about the word (a word, never a
     replacement rule).
-    explicit (default): the user saved this correction, so a new word is used at once; False = a suggestion, as the
-    after-typing watch makes. `plain`: fixed texts the polish model called ordinary words (polish.py `term`): fixed
-    where they are, never learned. Each fix says whether it would add a word ("new": not in use yet), the fixes the
-    watch asks the model about. → {"ok", "fixes": [{"heard", "fixed", "kind", "new", "result"}], "path", "written"}."""
+    explicit (default): the user saved this correction in a tool of ours, so a new word is used at once. False = as the
+    after-typing watch: a fix that would add a word ("new": not in use yet) adds only the whole name the cloud model
+    confirmed for it (`names`: fixed text → {"heard", "fixed"}, polish.py `names`), as a suggestion; any other is fixed
+    where it is and not learned (result "plain"). → {"ok", "fixes": [{"heard", "fixed", "kind", "new", "result",
+    "term"?}], "path", "written"}."""
     path = Path(path) if path else vocab_file()
     found = fixes(raw, corrected)
     try:
@@ -651,7 +652,13 @@ def learn(raw: str, corrected: str, explicit: bool = True, path: Path | None = N
         return {"ok": True, "fixes": found, "path": str(path), "written": False}
     doc.setdefault("schema", SCHEMA)
     for fx in found:
-        fx["result"] = "plain" if fx["fixed"] in plain else learn_fix(doc, fx["heard"], fx["fixed"], explicit)
+        if explicit or not fx["new"]:
+            fx["result"] = learn_fix(doc, fx["heard"], fx["fixed"], explicit)
+        elif name := (names or {}).get(fx["fixed"]):
+            fx["term"] = name["fixed"]
+            fx["result"] = learn_fix(doc, name["heard"], name["fixed"], False)
+        else:
+            fx["result"] = "plain"
     written = any(fx["result"] not in (None, "plain") for fx in found)
     if written:
         _write_doc(path, doc)
@@ -768,7 +775,7 @@ def add_words(words: list, path: Path | None = None) -> dict:
 
 
 def main(argv=None) -> int:
-    """dictation_vocab.py learn --raw TEXT --corrected TEXT [--suggest] [--plain TEXT]… [--dry-run] [--file PATH]
+    """dictation_vocab.py learn --raw TEXT --corrected TEXT [--suggest [--names JSON]] [--dry-run] [--file PATH]
     dictation_vocab.py fixes --raw TEXT --corrected TEXT          what would be learned; writes nothing
     dictation_vocab.py read-list LIST.csv                         the words in a file; writes nothing
     dictation_vocab.py add WORD… | --from LIST.csv                words into the dictionary"""
@@ -784,8 +791,7 @@ def main(argv=None) -> int:
         if name == "learn":
             p.add_argument("--suggest", action="store_true", help="a new word only as a suggestion (as the watch does)")
             p.add_argument("--dry-run", action="store_true")
-            p.add_argument("--plain", action="append", default=[], metavar="TEXT",
-                           help="a fixed text the model called ordinary words: not learned (repeatable)")
+            p.add_argument("--names", metavar="JSON", help="with --suggest: the names polish.py `names` confirmed, {fixed text: {heard, fixed}}")
     p = sub.add_parser("read-list")
     p.add_argument("path")
     p = sub.add_parser("add")
@@ -802,7 +808,7 @@ def main(argv=None) -> int:
         return 0 if out["ok"] else 1
     path = Path(a.file) if a.file else None
     out = learn(a.raw, a.corrected, explicit=not getattr(a, "suggest", False), path=path,
-                dry_run=a.cmd == "fixes" or getattr(a, "dry_run", False), plain=set(getattr(a, "plain", None) or []))
+                dry_run=a.cmd == "fixes" or getattr(a, "dry_run", False), names=json.loads(getattr(a, "names", None) or "{}"))
     print(json.dumps(out, ensure_ascii=False))
     return 0
 
