@@ -733,6 +733,31 @@ takes at a time: 0.52 s median / 0.62 s p90 on 4–7 s takes, 0.62 / 0.69 s on 5
 0.52 / 0.70 s). Settings → Models' comparison shows it as its own row for Chinese speakers (five stars, ~0.5 s,
 ≈ ¥1 an hour of speech, voice to Volcengine; DictationChoices `.volcengine`).
 
+### DeepSeek Speech to Text: measured, not added (2026-11-14)
+
+DeepSeek opened its app's tools as APIs on 2026-11-13, speech recognition among them: `POST
+https://api.deepseek.com/v1/tools/asr`, multipart `file` (16-bit WAV or Ogg Opus, ≤ 120 s, ≤ 8 MiB), answer `{text,
+duration_ms}`. No language, prompt, context or hot-word parameter; no timestamps; no streaming; 50 requests in flight.
+$0.116 an hour of audio, $0.058 (≈ ¥0.4) at the launch discount — half of Qwen3-ASR Flash.
+
+Measured whole takes through the eval's harness and scorer (`harness/run_deepseek.py`, engine `ds:asr`, ~60 min of
+audio, $0.06):
+
+| Set | DeepSeek | Qwen3-ASR Flash (words + field / plain) | Volcengine Seed-ASR 2.0 | Local Qwen3-ASR 1.7B |
+|---|---:|---:|---:|---:|
+| founder's 95 takes, error / terms | 3.08 % / 66 % | 2.00 / 2.24 % · 80 / 74 % | 2.18 % / 79 % | 2.57 % / 78 % |
+| AISHELL | 2.58 % | 1.52 % | 3.28 % | 1.64 % |
+| ASCEND (zh-en switching) | 6.59 % | 7.27 % | 7.95 % | 7.50 % |
+| LibriSpeech clean | 1.08 % | 1.47 % | 1.08 % | 1.16 % |
+| Common Voice ja / de | 15.9 / 6.9 % | 12.2 / 3.7 % | 10.4 / 4.6 % | 16.0 / 7.6 % |
+
+After the request is sent (Beijing): 0.84 s median / 1.25 s p90 on ≤ 10 s takes, 2.35 / 3.02 s on ≥ 40 s ones —
+slower than Flash (0.52 / 1.47 s). On the founder's takes it loses where dictation needs it most: English words in
+Chinese speech (GitHub issue → 「help在艺术上」, feature → 「心肺肠」, Blurt → Blood, iOS → 「IO S」), with nothing to
+pass the word list to, and a full stop at every pause (「然后版本，要改为。1.0.7。」). Worse than the free local model on
+the founder's takes, so it isn't offered; the cheaper price is ¥0.4 an hour. Worth a re-run if it gains hot words or
+context.
+
 ### Punctuation at the seams
 
 What the user saw: the meaning was kept, but there was **a full stop at every pause**, in the middle of sentences

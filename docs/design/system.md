@@ -1134,3 +1134,15 @@ The site (`site/`) is intentionally not in this list (§3.8).
 | `docs/design/desktop-app.md` §2.4 "品牌橙…" and line 625 "不替代品牌橙" | point here; "品牌薄荷" |
 | `promo/` and README screenshots | retake after implementation |
 
+
+## Mac tutorial film (1.4, 2026-12-13)
+
+Start at the cursor. The first six seconds show Fn, speech and the inserted sentence. Permissions take 5 seconds and model choice takes 6, down from 22 seconds combined. Each language has 30 topics in 9 MP4 chapters over 251 seconds at 1920 × 1080, 24 fps. Matching timestamps let viewers switch languages without losing their place. The music is instrumental.
+
+Use the mint keycap against the dark instruction strip with a 48-unit gap on the 1600 × 900 design canvas. Keep button labels on one line. Reserve space for the full translated text and move the pointer off the result. The examples use simplified app windows and default Mac shortcuts, including the language-dependent voice edit key.
+
+At 01:50, keep the checkout fixed until Return. Only show the microphone and toolbar after selection ends. Use a shipping fee that contradicts free delivery so the example stays legible. Keep the last annotation and edited note on the card during the drag. Use the same example in the recording and review.
+
+At 03:07, the phone and computer share the same desktop state. Show a tap opening Notes, then teach pairing, Touch Mode, scrolling and remote dictation. Reserve only 4 seconds for the trackpad alone. Hold both download codes still for 14 seconds, 396 px per code including the quiet zone. Show short addresses beside them and verify both after encoding. Never show a real pairing code.
+
+For preview environments that cannot load sibling MP4s, Blurt-Offline.html contains both 720p H.264/AAC videos and creates a local Blob URL on first use. Keyframes are at most 2 seconds apart. A pending seek waits for metadata and only the latest request may change playback. The original 1080p files retain their embedded chapters.

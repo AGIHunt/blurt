@@ -336,6 +336,9 @@ pub struct Receiver {
 }
 
 const QUIET: f64 = 0.02;
+/// The longest a frame waits for a piece while others arrive: at a round trip of 80 ms the piece can be lost, asked for, lost again and
+/// still come. At 0.15 a piece lost twice was never waited for past 60 ms, and giving up costs a round trip itself.
+const PATIENCE: f64 = 0.25;
 /// a stall this long is given up on regardless
 const LONGEST: f64 = 0.35;
 /// ticks further apart than this: the phone was busy (a frame at 60 Hz without one)
@@ -371,10 +374,16 @@ impl Receiver {
         }
     }
 
+    /// While broken: the first frame that can end the wait, of which something has arrived. What follows it will be wanted.
+    fn start(&self) -> Option<u32> {
+        let floor = self.next.unwrap_or(0);
+        self.partials.range(floor..).find(|(_, f)| f.key || (f.refresh && self.ltr && !self.needs_key)).map(|(id, _)| *id)
+    }
+
     /// How long frames wait behind a missing one before it's given up: a few round trips, within reason. Without nack, not at all.
     pub fn patience(&self) -> f64 {
         if self.nack {
-            0.15f64.min((self.rtt * 3.0 + 0.02).max(0.04))
+            PATIENCE.min((self.rtt * 3.0 + 0.02).max(0.04))
         } else {
             0.0
         }
@@ -393,8 +402,9 @@ impl Receiver {
         if self.next.is_some_and(|n| p.frame < n) {
             return vec![]; // decoded already, or given up: a second copy, or late
         }
-        // waiting to start over: only what can end the wait is worth keeping
-        if self.broken && !p.keyframe && !(p.refresh && self.ltr && !self.needs_key) {
+        // waiting to start over: only what can end the wait is worth keeping, and what follows it. Thrown away, every frame that came
+        // while the recovery frame waited for a piece had to be asked for whole, all at once, and that is how the next one was lost
+        if self.broken && !p.keyframe && !(p.refresh && self.ltr && !self.needs_key) && self.start().is_none_or(|s| p.frame < s) {
             return vec![];
         }
         if !self.partials.contains_key(&p.frame) {
@@ -571,8 +581,9 @@ impl Receiver {
                     self.broken_at = now;
                     self.asked_at = -1.0;
                     self.late_since = None;
-                    // what's behind it is no use now, except what could end the wait
-                    self.partials.retain(|_, p| p.key || p.refresh);
+                    // what's behind it is no use now, except what could end the wait and what follows that
+                    let start = self.start();
+                    self.partials.retain(|id, p| p.key || p.refresh || start.is_some_and(|s| *id > s));
                     self.whole.clear();
                 }
             } else {
@@ -603,14 +614,15 @@ impl Receiver {
     fn missing(&mut self, now: f64) -> Vec<Output> {
         let mut want = vec![];
         let floor = self.next.unwrap_or(0);
+        let start = if self.broken { self.start() } else { None };
         let (tail, retry, heard, newest, broken, ltr, needs_key) =
             (self.tail_wait(), self.retry(), self.heard_at, self.newest, self.broken, self.ltr, self.needs_key);
         for (id, f) in self.partials.range_mut(floor..) {
             if f.complete() {
                 continue;
             }
-            // while broken only what could end it is worth having
-            if broken && !(f.key || (f.refresh && ltr && !needs_key)) {
+            // while broken only what could end it is worth having, and what follows that
+            if broken && !(f.key || (f.refresh && ltr && !needs_key)) && start.is_none_or(|s| *id < s) {
                 continue;
             }
             let later = newest.is_some_and(|n| n > *id);
@@ -638,8 +650,8 @@ impl Receiver {
                 want.push(Missing { frame: *id, pieces: ask });
             }
         }
-        if !self.broken {
-            for (id, a) in self.whole.range_mut(floor..) {
+        if !self.broken || start.is_some() {
+            for (id, a) in self.whole.range_mut(start.unwrap_or(floor)..) {
                 if a.1 < 4 && now - a.0 >= retry {
                     *a = (now, a.1 + 1);
                     want.push(Missing { frame: *id, pieces: vec![] });
@@ -1020,6 +1032,48 @@ mod tests {
         assert_eq!(frames(&feed(&mut r, frame(n + 1, 3000, false, true, false), t + 0.02)), [n + 1]);
         assert!(!r.broken);
         assert_eq!(frames(&feed(&mut r, plain(n + 2), t + 0.03)), [n + 2]);
+    }
+
+    /// The recovery frame itself loses a piece, and frames go on arriving behind it. They were thrown away, and then every one of them
+    /// was asked for whole, all at once.
+    #[test]
+    fn frames_behind_a_recovery_frame_are_kept() {
+        for ltr in [true, false] {
+            let mut r = Receiver::new(true, ltr, 0.0);
+            r.rtt = 0.06;
+            let all = |r: &mut Receiver, v: Vec<VideoPacket>, now: f64| v.into_iter().flat_map(|p| r.add(p, now)).collect::<Vec<_>>();
+            all(&mut r, key(1), 0.0);
+            // frame 2 never comes, whatever is asked
+            let mut now = 0.016;
+            let mut id = 3;
+            while !r.broken {
+                all(&mut r, plain(id), now);
+                for _ in 0..4 {
+                    now += 0.004;
+                    r.tick(now);
+                }
+                id += 1;
+            }
+            let lone = all(&mut r, plain(id), now);
+            assert!(lone.is_empty() && r.partials.is_empty(), "nothing to end the wait yet: nothing kept");
+            let start = id + 1;
+            let mut recovery = frame(start, 3000, !ltr, ltr, false);
+            let hole = recovery.remove(1);
+            all(&mut r, recovery, now);
+            for next in start + 1..start + 5 {
+                assert!(all(&mut r, plain(next), now).is_empty());
+            }
+            let asked: Vec<Missing> = r
+                .tick(now + 0.004)
+                .into_iter()
+                .filter_map(|o| if let Output::Feedback(Feedback::Nack(m)) = o { Some(m) } else { None })
+                .flatten()
+                .collect();
+            assert_eq!(asked, [Missing { frame: start, pieces: vec![1] }], "only the piece that's missing");
+            let shown: Vec<u32> =
+                all(&mut r, vec![hole], now + 0.06).into_iter().filter_map(|o| if let Output::Frame(f) = o { Some(f.id) } else { None }).collect();
+            assert_eq!(shown, (start..start + 5).collect::<Vec<_>>(), "ltr {ltr}");
+        }
     }
 
     #[test]

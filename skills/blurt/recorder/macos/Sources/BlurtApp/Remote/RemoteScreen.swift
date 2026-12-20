@@ -101,6 +101,10 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
     private var heldSince = 0.0
     /// the direct path's pieces are still going out
     private var pacedUntil = 0.0
+    /// datagrams waiting for their turn (RemotePacer), and whether a timer is set to send them
+    private var pacer = RemotePacer(), pacing = false
+    /// the last datagram of the last frame, until it has gone a second time (`sendTail`)
+    private var lastPiece: (at: Double, data: Data)?
     /// NACK, LTR refresh, parity (RemoteScreenRepair.swift, docs/design/remote-realtime.md)
     private let repair = ScreenRepair()
     private var timing = ScreenTiming()
@@ -534,6 +538,7 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
         }
         if tick % max(1, fps / 4) == 0 { checkShape() }
         followPointer()
+        sendTail()
         refine()
     }
 
@@ -849,7 +854,9 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
             guard self.running else { return }
             switch self.repair.feedback(d, rate: self.rate.bitrate, now: CACurrentMediaTime()) {
             case let .resend(pieces)?:
-                pieces.forEach { self.channel.sendDatagram(.video, $0) }
+                guard !self.relayed || self.channel.hasDatagrams else { return }     // the stream loses nothing: asked for before the path changed
+                self.pacer.pushAgain(pieces)
+                self.sendDue()
             case .refresh?:
                 self.sharpen.again()
                 if self.cropsUnderWay == 0, let i = self.lastImage, CACurrentMediaTime() - self.lastFrameAt > 0.05 {
@@ -879,6 +886,7 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
         let whole = relayed && !channel.hasDatagrams
         if whole != wasWhole {      // a change of path: what went the other way says nothing about this one
             wasWhole = whole
+            pacer.clear()
             sentTotal = receivedTotal
         }
         let token = ScreenRepair.token(b)
@@ -886,19 +894,15 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
                                              captured: captured, payload: whole ? max(body.count, 1) : RemoteVideoPacket.payloadSize)
         let encodedPieces = pieces.map { $0.encoded() }
         pieces += repair.sent(Self.frameID, token: token, pieces: pieces, encoded: encodedPieces, datagrams: !whole, now: CACurrentMediaTime())
-        if relayed, !whole, pieces.count > Self.burst {
-            // a keyframe all at once is what a thin link's queue drops, and one lost piece costs the whole frame: spread out over twice the rate
-            let gap = Double(Self.burst * RemoteVideoPacket.payloadSize) * 8 / Double(rate.bitrate * 2)
-            let batches = stride(from: 0, to: pieces.count, by: Self.burst).map { Array(pieces[$0..<min($0 + Self.burst, pieces.count)]) }
-            pacedUntil = CACurrentMediaTime() + gap * Double(batches.count - 1)
-            for (i, batch) in batches.enumerated() {
-                q.asyncAfter(deadline: .now() + gap * Double(i)) { [weak self] in
-                    guard let self, self.running else { return }
-                    batch.forEach { self.channel.sendDatagram(.video, $0.encoded()) }
-                }
-            }
+        let all = encodedPieces + pieces.dropFirst(encodedPieces.count).map { $0.encoded() }
+        if whole {
+            all.forEach { channel.sendDatagram(.video, $0) }
+            lastPiece = nil
         } else {
-            for (i, p) in pieces.enumerated() { channel.sendDatagram(.video, i < encodedPieces.count ? encodedPieces[i] : p.encoded()) }
+            pacer.push(all)
+            sendDue()
+            // (a phone that can't ask for the rest gains nothing from it)
+            lastPiece = repair.nack ? encodedPieces.last.map { (CACurrentMediaTime(), $0) } : nil
         }
         timing.add(captured: captured, encodeStart: encodeStart, encoded: doneAt > 0 ? doneAt : CACurrentMediaTime(), sent: CACurrentMediaTime())
         if switchBegan > 0 {
@@ -929,7 +933,30 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
         return body.count
     }
 
-    private static let burst = 16
+    /// What may go now goes, and the rest in its turn.
+    private func sendDue() {
+        let now = CACurrentMediaTime()
+        for p in pacer.take(now: now, rate: rate.bitrate) { channel.sendDatagram(.video, p) }
+        pacedUntil = now + pacer.left(rate: rate.bitrate)
+        guard !pacing, let wait = pacer.wait(rate: rate.bitrate) else { return }
+        pacing = true
+        q.asyncAfter(deadline: .now() + wait) { [weak self] in
+            guard let self else { return }
+            self.pacing = false
+            guard self.running else { return self.pacer.clear() }
+            self.sendDue()
+        }
+    }
+
+    /// A frame's last piece goes once more when nothing has followed it for this long. On a still screen nothing follows: lost on the way,
+    /// the phone can't know there was a frame, so it can't ask for it, and shows the picture before it until something moves.
+    private static let tail = 0.12
+
+    private func sendTail() {
+        guard let l = lastPiece, CACurrentMediaTime() - max(l.at, pacedUntil) > Self.tail else { return }
+        lastPiece = nil
+        if !relayed || channel.hasDatagrams { channel.sendDatagram(.video, l.data) }
+    }
 
     private static func sets(_ f: CMFormatDescription) -> [Data] {
         var count = 0
@@ -975,6 +1002,8 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
             self.stopped = true
             self.lastImage = nil
             self.heldImage = nil
+            self.pacer.clear()
+            self.lastPiece = nil
             self.lastRaw = nil
             self.early = nil
             self.cropper.reset()
