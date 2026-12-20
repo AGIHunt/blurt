@@ -89,6 +89,39 @@ SenseVoice (dictation.md §Defaults by Mac). It is the best CPU model for Chines
 | the same without AVX-512 VNNI (most Intel before Ice Lake, AMD before Zen 4), or any other language | Qwen3-ASR 0.6B int8 (940 MB) | as above |
 | < 8 GB or ≤ 2 cores | SenseVoice | as above |
 
+## The words (2026-12-20)
+
+Fun-ASR-Nano takes at most 24 words, and they are built into the recogniser: another list is another recogniser, ~3 s on a
+CPU. Every dictation piece used to build two, one with the words and one without (issue #157: 0.5 s became 7 s). PR #177
+kept one fixed list, which is fast but leaves out what the user is about to say once there are more than 24 words.
+
+So the list is kept, and chosen anew only when the user's words change or a word that is on the screen (the window's title,
+the text around the cursor) isn't in it (`transcribe.request_words`). The text said so far doesn't start a change, so a take
+costs one rebuild at most, on its first piece. The choice itself is `dictation_vocab.ranked`, as for every model.
+
+Replayed on the founder's history (3,288 takes, the 36 words in use; the Mac's takes, so a model of the choice, not of
+Windows): how many of the words that were said were in the list.
+
+| The list | Said words in it | Rebuilds |
+|---|---:|---:|
+| chosen for every piece (until 1.4.0) | 53 % | two a piece |
+| fixed (#177) | 16 % | 0 |
+| kept until a word on the screen is missing | **72 %** | 144 |
+
+It is the share in the list, not the share recognised. With 24 words or fewer all three are the same list.
+
+**On Windows with the real model** (GitHub's runners with VNNI: EPYC 9V45 and 9V74, Xeon 8573C, two of each; Windows' own
+English voice; 27 words, three of them low in the order and on the screen in half the takes; 10 pieces in 4 takes):
+
+| The list | Recognisers built | A piece after the first | The three words right |
+|---|---:|---:|---:|
+| chosen for every piece (until 1.4.0) | 21 | 15.6–16.5 s (Xeon) | 2 of 6 |
+| fixed (#177) | 1 | 2.5–2.9 s | 0 of 6 |
+| kept until a word on the screen is missing | 2 | 2.5–2.9 s, once 9.4–9.6 s | 2 of 6 |
+
+The same counts on all six machines. One build took 3.0–3.2 s (9V45), 4.2–4.7 s (9V74) and 5.4–6.8 s (Xeon). Only Supabase was
+ever heard right; being in the list doesn't make a word sure.
+
 ## Processors: Fun-ASR-Nano needs VNNI (2026-11-26)
 
 A user's Windows PC (Intel i7-8700 class, 6 cores, 16 GB; phone mic through Blurt Remote) never got a word: every take
