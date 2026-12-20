@@ -347,6 +347,8 @@ async fn read(inner: Arc<Inner>, mut reader: FrameReader, mut inn: SealIn, mut o
 fn dual_stack_udp() -> std::io::Result<UdpSocket> {
     let s = socket2::Socket::new(socket2::Domain::IPV6, socket2::Type::DGRAM, Some(socket2::Protocol::UDP))?;
     let _ = s.set_only_v6(false);
+    // Windows keeps 64 KB: half a keyframe
+    let _ = s.set_recv_buffer_size(1 << 20);
     s.bind(&SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 0).into())?;
     s.set_nonblocking(true)?;
     UdpSocket::from_std(s.into())

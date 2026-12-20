@@ -33,6 +33,7 @@ use crate::channel::Chan;
 use crate::displays::{self, Follow};
 use crate::host::{DisplayInfo, EncodedFrame, FrameSink, ScreenConfig};
 use crate::input::{Cmd, Shared, Told};
+use crate::pace::Pacer;
 use crate::packets::{cursor, pack_payload, Kind, VideoPacket};
 use crate::rate::{Probe, Rate};
 use crate::repair::{Answer, HostRepair};
@@ -41,8 +42,6 @@ use crate::wire::{Crop, ScreenReport, ScreenRequest, ToPhone};
 
 /// Across streams, so a late piece of the last one can't pass for a frame of this one.
 static FRAME_ID: AtomicU32 = AtomicU32::new(0);
-
-const BURST: usize = 16;
 
 /// The phone's request within reason: a number out of range mustn't trap anything.
 pub fn clamp(r: &ScreenRequest) -> ScreenRequest {
@@ -78,6 +77,9 @@ struct St {
     busy_skips: i64,
     held_since: f64,
     paced_until: f64,
+    /// datagrams waiting for their turn, and whether a task is sending them (`send`)
+    pacer: Pacer,
+    pacing: bool,
     was_whole: bool,
     // keyframes
     broken: bool,
@@ -136,6 +138,8 @@ impl St {
             busy_skips: 0,
             held_since: 0.0,
             paced_until: 0.0,
+            pacer: Pacer::default(),
+            pacing: false,
             was_whole: false,
             broken: false,
             key_owed: None,
@@ -563,9 +567,12 @@ impl ScreenSession {
         };
         match answer {
             Some(Answer::Resend(pieces)) => {
-                for p in &pieces {
-                    self.chan.send_datagram(Kind::Video, p);
+                let mut s = self.st.lock().unwrap();
+                if s.relayed && !self.chan.has_datagrams() {
+                    return; // the stream loses nothing: asked for before the path changed
                 }
+                s.pacer.push_again(pieces);
+                send(&self.st, &mut s, &self.chan, &self.view.rt);
             }
             Some(Answer::Acknowledged(refs)) => {
                 if let Some(sc) = self.backend.lock().unwrap().screen() {
@@ -653,6 +660,44 @@ fn holding_back(s: &mut St, chan: &Chan) -> bool {
     now - s.last_report_at < 3.0
 }
 
+/// What may go now goes, and a task sends the rest in its turn (pace.rs). Under the lock its caller holds: taking it again here hung
+/// the backend's thread for good, and with it every phone's connection waiting on this stream.
+fn send(st: &Arc<Mutex<St>>, s: &mut St, chan: &Arc<Chan>, rt: &tokio::runtime::Handle) {
+    let wait = send_due(s, chan);
+    if s.pacing {
+        return;
+    }
+    let Some(mut wait) = wait else { return };
+    s.pacing = true;
+    let (chan, st) = (chan.clone(), st.clone());
+    rt.spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs_f64(wait)).await;
+            let mut s = st.lock().unwrap();
+            if !s.running || chan.is_closed() {
+                s.pacer.clear();
+            }
+            match send_due(&mut s, &chan) {
+                Some(w) => wait = w,
+                None => {
+                    s.pacing = false;
+                    return;
+                }
+            }
+        }
+    });
+}
+
+/// How long until the next may go; None: nothing waits.
+fn send_due(s: &mut St, chan: &Chan) -> Option<f64> {
+    let (now, rate) = (s.now(), s.rate.bitrate);
+    for p in s.pacer.take(now, rate) {
+        chan.send_datagram(Kind::Video, &p);
+    }
+    s.paced_until = now + s.pacer.left(rate);
+    s.pacer.wait(rate)
+}
+
 /// One encoded frame from the backend's thread.
 fn frame(st: &Arc<Mutex<St>>, chan: &Arc<Chan>, rt: &tokio::runtime::Handle, log: &Arc<dyn Fn(serde_json::Value) + Send + Sync>, f: EncodedFrame) {
     let mut s = st.lock().unwrap();
@@ -691,6 +736,7 @@ fn frame(st: &Arc<Mutex<St>>, chan: &Arc<Chan>, rt: &tokio::runtime::Handle, log
     if whole != s.was_whole {
         // a change of path: what went the other way says nothing about this one
         s.was_whole = whole;
+        s.pacer.clear();
         s.sent_total = s.received_total;
     }
     let size = if whole { body.len().max(1) } else { VideoPacket::PAYLOAD };
@@ -703,35 +749,13 @@ fn frame(st: &Arc<Mutex<St>>, chan: &Arc<Chan>, rt: &tokio::runtime::Handle, log
     s.last_piece = if whole || !s.repair.nack { None } else { encoded.last().map(|p| (now, p.clone())) };
     let parity = s.repair.sent(id, f.reference, &pieces, &encoded, !whole, now);
     pieces.extend(parity);
-    if s.relayed && !whole && pieces.len() > BURST {
-        // a keyframe all at once is what a thin link's queue drops, and one lost piece costs the whole frame: spread out over
-        // twice the rate
-        let gap = (BURST * VideoPacket::PAYLOAD) as f64 * 8.0 / (s.rate.bitrate as f64 * 2.0);
-        let batches: Vec<Vec<VideoPacket>> = pieces.chunks(BURST).map(|c| c.to_vec()).collect();
-        s.paced_until = now + gap * (batches.len() - 1) as f64;
-        for (i, batch) in batches.into_iter().enumerate() {
-            if i == 0 {
-                // now, under the lock this frame already holds (taking it again here hung the backend's thread for good, and
-                // with it every phone's connection waiting on this stream)
-                for p in &batch {
-                    chan.send_datagram(Kind::Video, &p.encode());
-                }
-                continue;
-            }
-            let (chan, st) = (chan.clone(), st.clone());
-            rt.spawn(async move {
-                tokio::time::sleep(Duration::from_secs_f64(gap * i as f64)).await;
-                if st.lock().unwrap().running {
-                    for p in &batch {
-                        chan.send_datagram(Kind::Video, &p.encode());
-                    }
-                }
-            });
-        }
-    } else {
+    if whole {
         for p in &pieces {
             chan.send_datagram(Kind::Video, &p.encode());
         }
+    } else {
+        s.pacer.push(pieces.iter().map(VideoPacket::encode));
+        send(st, &mut s, chan, rt);
     }
     if let Some(cap) = sharpened {
         let (bitrate, pace) = (s.rate.bitrate, if s.cheap_rate { s.rate.probe() } else { s.rate.bitrate });
@@ -850,6 +874,7 @@ impl Parts {
             s.last_key_asked = now;
             s.refresh_pending = None;
             s.last_piece = None;
+            s.pacer.clear();
             s.sharpen.again();
             s.sent_total = s.received_total;
             s.restart.tries
@@ -1117,8 +1142,7 @@ mod tests {
         assert_eq!(r.crop.x, 0.5);
     }
 
-    /// A frame of more than `BURST` pieces on the go-between's direct path (relayed, with datagrams) goes in paced batches, the
-    /// first at once. That first batch took the frame's lock again on the same thread: the backend's thread hung for good, and the
+    /// A frame bigger than what may go at once is paced (pace.rs), its first part at once. That first part took the frame's lock again on the same thread: the backend's thread hung for good, and the
     /// server with it (seen on blurt-win2, a 1280×720 keyframe after the move).
     #[test]
     fn a_big_frame_on_the_direct_path_goes_out() {
@@ -1146,7 +1170,14 @@ mod tests {
         assert!(finished.recv_timeout(Duration::from_secs(5)).is_ok(), "the frame never went: its lock taken twice");
         let s = st.lock().unwrap();
         assert_eq!(s.encoded, 1);
-        // it went the paced way: the batches after the first are on their way
-        assert!(s.paced_until > s.now() - 1.0 && s.paced_until > 0.0);
+        // it went the paced way: the rest after the first part
+        assert!(s.paced_until > 0.0);
+        drop(s);
+        let gone = (0..200).any(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            let s = st.lock().unwrap();
+            s.pacer.is_empty() && !s.pacing
+        });
+        assert!(gone, "all of it goes, and the task that sends it ends");
     }
 }
