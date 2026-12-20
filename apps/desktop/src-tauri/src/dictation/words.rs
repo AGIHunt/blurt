@@ -8,7 +8,7 @@
 use serde_json::{json, Value};
 
 /// The file's format (dictation_vocab.py SCHEMA).
-pub const SCHEMA: i64 = 2;
+pub const SCHEMA: i64 = 3;
 
 fn terms_mut(doc: &mut Value) -> &mut Vec<Value> {
     if !doc.is_object() {
@@ -21,6 +21,15 @@ fn terms_mut(doc: &mut Value) -> &mut Vec<Value> {
         doc["terms"] = json!([]);
     }
     doc["terms"].as_array_mut().unwrap()
+}
+
+/// Schema 3 (2026-12-20): the suggestions made before go once. Nobody had judged them, and most were pieces of ordinary text;
+/// since then only a name the cloud model confirmed is suggested (the Mac's DictationVocabulary.seed does the same).
+pub fn migrate(doc: &mut Value) {
+    if doc["schema"].as_i64().is_some_and(|s| s < SCHEMA) {
+        terms_mut(doc).retain(|t| t["state"] != "suggested");
+        doc["schema"] = json!(SCHEMA);
+    }
 }
 
 fn same(a: &str, b: &str) -> bool {
@@ -222,6 +231,16 @@ mod tests {
         assert!(rename(&mut d, "blurt", "Blurt")); // its own, re-cased
         assert!(!rename(&mut d, "nope", "x"));
         assert!(!remove(&mut d, "nope"));
+    }
+
+    #[test]
+    fn old_suggestions_go_once() {
+        let mut d = json!({"schema": 2, "terms": [{"term": "派子", "state": "suggested"}, {"term": "豆包", "state": "active"}, {"term": "以便", "state": "rejected"}]});
+        migrate(&mut d);
+        assert_eq!((d["schema"].as_i64(), d["terms"].as_array().unwrap().len()), (Some(3), 2));
+        assert_eq!(learn(&mut d, "阿灵", "阿玲", "x"), Some(Learned::Suggested));
+        migrate(&mut d);
+        assert_eq!(d["terms"].as_array().unwrap().len(), 3); // the new ones stay
     }
 
     #[test]

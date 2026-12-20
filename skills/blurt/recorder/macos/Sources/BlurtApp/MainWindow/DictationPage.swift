@@ -369,43 +369,57 @@ final class DictationHistoryModel: ObservableObject {
 
     func cancelEdit() { editing = nil }
 
-    /// Saves the user's corrected text (history `correct`) and offers the words they fixed: a new word is a suggestion
-    /// the note adds with one click (DictationVocabulary.learnCorrection; never a fragment with punctuation in it).
-    /// ⌘Z (the window's undo) puts the text back and takes the words this correction made away. Returns the words.
-    @discardableResult
-    func saveCorrection(_ e: DictationEntry, _ text: String) -> [String] {
+    /// Saves the user's corrected text (history `correct`), then offers the names they put right, once the cloud model has
+    /// confirmed them (Dictation.confirmNames; with polish on this Mac nothing is offered): each a suggestion the note adds
+    /// with one click. ⌘Z (the window's undo) puts the text back and takes the words this correction made away.
+    func saveCorrection(_ e: DictationEntry, _ text: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         editing = nil
-        guard !t.isEmpty, t != e.finalText else { return [] }
+        guard !t.isEmpty, t != e.finalText else { return }
         let before = e.finalText, previous = e.corrected
         DictationHistory.shared.correct(e.id, text: t)
-        let results = DictationVocabulary.shared.learnCorrection(typed: before, corrected: t)
-        var note = SavedNote(id: e.id)
-        for r in results {
-            switch r.result {
-            case .suggested(let w)?, .learned(let w)?: if !note.offered.contains(w) { note.offered.append(w) }
-            case .known(let w)?: if !note.known.contains(w) { note.known.append(w) }
-            case nil: break
-            }
-        }
         reload()
-        savedNote = note
-        let made = note.offered
+        savedNote = SavedNote(id: e.id)
+        let saved = CorrectionWords()
         let undo = DictationHistoryWindow.shared.undoManager
         undo?.registerUndo(withTarget: self) { m in
             DictationHistory.shared.correct(e.id, text: previous)
-            for w in made { DictationVocabulary.shared.forget(w) }
+            for w in saved.made { DictationVocabulary.shared.forget(w) }
+            saved.undone = true
             m.savedNote = nil
             m.reload()
-            emit(["event": "dictation_history", "action": "correct_undo", "id": e.id, "forgot": made])
+            emit(["event": "dictation_history", "action": "correct_undo", "id": e.id, "forgot": saved.made])
         }
         undo?.setActionName(T("main.dictation.correct.undo_name"))
-        emit(["event": "dictation_history", "action": "correct", "id": e.id, "learned": note.offered + note.known,
-              "offered": note.offered, "known": note.known,
-              "fixes": results.map { ["heard": $0.fix.heard, "fixed": $0.fix.fixed, "kind": $0.fix.kind.rawValue,
-                                      "result": $0.result.map { "\($0)" } ?? "ignored"] }])
-        holdNote(e.id, seconds: note.offered.isEmpty ? 6 : 12)
-        return note.offered + note.known
+        holdNote(e.id, seconds: 10)
+        let fixes = DictationLearn.fixes(typed: before, edited: t, isCommonWord: DictationLearn.isCommonWord)
+        Dictation.confirmNames(fixes, in: t) { [weak self] names in
+            guard let self, !saved.undone else { return }
+            let results = DictationVocabulary.shared.learn(fixes, names: names)
+            var note = SavedNote(id: e.id)
+            for r in results {
+                switch r.result {
+                case .suggested(let w)?, .learned(let w)?: if !note.offered.contains(w) { note.offered.append(w) }
+                case .known(let w)?: if !note.known.contains(w) { note.known.append(w) }
+                case nil: break
+                }
+            }
+            saved.made = note.offered
+            emit(["event": "dictation_history", "action": "correct", "id": e.id, "learned": note.offered + note.known,
+                  "offered": note.offered, "known": note.known,
+                  "fixes": results.map { ["heard": $0.fix.heard, "fixed": $0.fix.fixed, "kind": $0.fix.kind.rawValue,
+                                          "result": $0.result.map { "\($0)" } ?? "plain"] }])
+            // the note may be another dictation's by now: the words still wait in the Words tab
+            guard self.savedNote?.id == e.id else { return }
+            self.savedNote = note
+            self.holdNote(e.id, seconds: note.offered.isEmpty ? 6 : 12)
+        }
+    }
+
+    /// What a saved correction added, known only once its names are confirmed: the undo made with it reads them here.
+    private final class CorrectionWords {
+        var made: [String] = []
+        var undone = false
     }
 
     /// The note's Add: the words found are in use from now on.
@@ -2009,7 +2023,7 @@ struct DictationDetailView: View {
                 .accessibilityLabel(T("main.dictation.correct.title"))
             // what saving will teach, on its own line under the field (only where it fits on one)
             ViewThatFits(in: .horizontal) {
-                learnLine(e)
+                learnLine
                 Color.clear.frame(width: 0, height: 0)
             }
             .padding(.top, 2)
@@ -2031,35 +2045,15 @@ struct DictationDetailView: View {
         }
     }
 
-    /// What saving this correction will teach Blurt, as it is typed: before any change, that it learns the names
-    /// fixed; after one, the words it found (what was heard struck through, the fix tinted, as in the Lab) — or that
-    /// it found none (a rewrite saves the text only).
-    @ViewBuilder func learnLine(_ e: DictationEntry) -> some View {
-        let typed = e.finalText
-        let draft = m.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        let changed = draft != typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        let fixes = changed ? DictationLearn.fixes(typed: typed, edited: draft, isCommonWord: DictationLearn.isCommonWord) : []
-        Group {
-            if !changed {
-                Text(T("main.dictation.correct.caption"))
-            } else if fixes.isEmpty {
-                Text(T("main.dictation.correct.caption.none"))
-            } else {
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(T("main.dictation.correct.caption.found"))
-                    ForEach(Array(fixes.prefix(3).enumerated()), id: \.offset) { _, f in
-                        Text(DictationChanges.mark(f.heard, removed: true) + AttributedString(" ")
-                             + DictationChanges.mark(f.fixed, removed: false))
-                            .foregroundStyle(.primary)
-                    }
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(T("main.dictation.correct.caption.found") + " "
-                                    + fixes.map(\.fixed).joined(separator: T("main.dictation.correct.sep")))
-            }
+    /// What saving offers: the names corrected, once the cloud model has confirmed them (the note after Save). Nothing is listed
+    /// while typing: what a program can cut out of an edit is mostly pieces of ordinary text. Not shown with polish on this
+    /// Mac, which offers none.
+    @ViewBuilder var learnLine: some View {
+        if DictationCloud.ready {
+            Text(T("main.dictation.correct.caption"))
+                .font(.system(size: 12)).foregroundStyle(.secondary)
+                .lineLimit(1).fixedSize()
         }
-        .font(.system(size: 12)).foregroundStyle(.secondary)
-        .lineLimit(1).fixedSize()
     }
 
     /// The missing speech model's banner holds the view's one primary while it shows; otherwise Turn into Item is it.

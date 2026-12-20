@@ -670,10 +670,11 @@ class LearnFromCorrection(unittest.TestCase):
     def test_suggest_rejected_and_dry_run(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "vocabulary.json"
-            r = V.learn("用Tipless听写", "用Typeless听写", explicit=False, path=path)
+            name = {"Typeless": {"heard": "Tipless", "fixed": "Typeless"}}
+            r = V.learn("用Tipless听写", "用Typeless听写", explicit=False, path=path, names=name)
             self.assertEqual(r["fixes"][0]["result"], "suggested")
             self.assertEqual(V.load(path), [])                                  # a suggestion isn't used yet
-            self.assertEqual(V.learn("用Tipless听写", "用Typeless听写", explicit=False, path=path)["fixes"][0]["result"],
+            self.assertEqual(V.learn("用Tipless听写", "用Typeless听写", explicit=False, path=path, names=name)["fixes"][0]["result"],
                              "learned")                                          # the second time it is
             doc = json.loads(path.read_text())
             doc["terms"][0]["state"] = "rejected"
@@ -683,31 +684,38 @@ class LearnFromCorrection(unittest.TestCase):
             self.assertFalse(V.learn("我用Kimmi", "我用Kimi", path=path, dry_run=True)["written"])
             self.assertEqual(path.read_text(), before)
 
-    def test_ordinary_words_the_model_named_stay_out(self):
-        # 2026-12-14: 125 of 150 learned words were fragments of ordinary text (可以签 → 可以迁, 一边 → 以便), and a long
-        # list of them pushed 风扇 to 封山. The watch asks the polish model about each fix that would add a word ("new")
-        # and passes the ordinary ones as `plain`: fixed in place, never learned.
+    def test_only_a_confirmed_name_is_suggested_and_whole(self):
+        # 2026-12-20: 但她, 派子, 模型和, 题我在 filled the founder's review list. A fix that would add a word adds only the name
+        # the cloud model confirmed (polish.py `names`), whole; without an answer nothing is learned.
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "vocabulary.json"
-            path.write_text(json.dumps({"schema": 1, "terms": [{"term": "Claude", "state": "active", "source": "default"}]}))
-            dry = V.learn("这个可以签过去，问 cloud", "这个可以迁过去，问 Claude", explicit=False, path=path, dry_run=True)
-            self.assertEqual({f["fixed"]: f["new"] for f in dry["fixes"]}, {"可以迁": True, "Claude": False})
-            r = V.learn("这个可以签过去，问 cloud", "这个可以迁过去，问 Claude", explicit=False, path=path, plain={"可以迁"})
-            self.assertEqual({f["fixed"]: f["result"] for f in r["fixes"]}, {"可以迁": "plain", "Claude": "known"})
+            path.write_text(json.dumps({"schema": 3, "terms": [{"term": "Claude", "state": "active", "source": "default"}]}))
+            raw, ok = "你派几个人接空中语汇，问 cloud", "你派子个人接空中云汇，问 Claude"
+            dry = V.learn(raw, ok, explicit=False, path=path, dry_run=True)
+            self.assertEqual({f["fixed"]: f["new"] for f in dry["fixes"]}, {"你派子": True, "空中云": True, "Claude": False})
+            r = V.learn(raw, ok, explicit=False, path=path)
+            self.assertEqual({f["fixed"]: f["result"] for f in r["fixes"]}, {"你派子": "plain", "空中云": "plain", "Claude": "known"})
             self.assertEqual([t["term"] for t in json.loads(path.read_text())["terms"]], ["Claude"])
-            before = path.read_text()
-            self.assertFalse(V.learn("可以签", "可以迁", explicit=False, path=path, plain={"可以迁"})["written"])
-            self.assertEqual(path.read_text(), before)
+            r = V.learn(raw, ok, explicit=False, path=path,
+                        names={"你派子": None, "空中云": {"heard": "空中语汇", "fixed": "空中云汇"}})
+            self.assertEqual([(f.get("term"), f["result"]) for f in r["fixes"]], [(None, "plain"), ("空中云汇", "suggested"), (None, "known")])
+            new = json.loads(path.read_text())["terms"][1]
+            self.assertEqual((new["term"], new["state"], new["sounds_like"]), ("空中云汇", "suggested", ["空中语汇"]))
 
     def test_cli(self):
         import subprocess
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "vocabulary.json"
             out = subprocess.run([sys.executable, str(SCRIPTS / "dictation_vocab.py"), "learn", "--raw", "这个可以签过去",
-                                  "--corrected", "这个可以迁过去", "--suggest", "--plain", "可以迁", "--file", str(path)],
+                                  "--corrected", "这个可以迁过去", "--suggest", "--file", str(path)],
                                  capture_output=True, text=True, check=True).stdout
             self.assertEqual(json.loads(out)["fixes"][0]["result"], "plain")
             self.assertFalse(path.exists())
+            names = json.dumps({"空中云": {"heard": "空中语汇", "fixed": "空中云汇"}})
+            out = subprocess.run([sys.executable, str(SCRIPTS / "dictation_vocab.py"), "learn", "--raw", "接入空中语汇",
+                                  "--corrected", "接入空中云汇", "--suggest", "--names", names, "--file", str(path)],
+                                 capture_output=True, text=True, check=True).stdout
+            self.assertEqual([(f["term"], f["result"]) for f in json.loads(out)["fixes"]], [("空中云汇", "suggested")])
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "vocabulary.json"
             out = subprocess.run([sys.executable, str(SCRIPTS / "dictation_vocab.py"), "learn", "--raw", "我用Typless听写",

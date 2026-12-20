@@ -689,11 +689,13 @@ fn vocab_path() -> std::path::PathBuf {
 }
 
 fn vocab_doc() -> Value {
-    std::fs::read_to_string(vocab_path())
+    let mut d = std::fs::read_to_string(vocab_path())
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .filter(Value::is_object)
-        .unwrap_or(json!({}))
+        .unwrap_or(json!({}));
+    super::words::migrate(&mut d);
+    d
 }
 
 /// The word list (Settings → Dictation → Words): every term but the removed ones, suggestions marked by `state`.

@@ -608,17 +608,15 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   To bring in a word list from another app, click ⋯ next to *Added* and choose *Import from File…*. Use a text file with
   one word per line, or a CSV. You can also paste a list into the field, or ask your coding agent to add the words through Blurt’s MCP
   server. *Export…* saves your words as a CSV.
-- **It learns from your fixes.** For a minute after a dictation, if you correct a word it typed (pool request →
-  pull request), Blurt notices — once you're done: it compares what it typed with how the field reads when the
-  minute is up, you move on, or you dictate again, never a half-typed word. The second time you make the same fix, or
-  at once for a capital letter or a space ("github" → "GitHub"), the word joins your list and the notch says
-  *Added “pull request” to Words* with **Undo**. It learns the word, never a replacement, and never two words run together
-  with a comma, and a fix to an ordinary word (your → you're) is grammar, not a word to learn. Suggestions it isn't
-  sure about wait in the Words tab for you to add or ignore.
+- **It learns from your corrections.** For a minute after a dictation, you can correct a name or a term right where it was
+  typed (Coder → Qoder). The correction is checked when the minute is up, you move on, or you dictate again. The notch then
+  shows the name with **Add to Words**. If you don't add it, it's listed under *To review* in the Words tab; the same
+  correction a second time adds it. Ordinary words are never suggested. This works with cloud polish, where a cloud model
+  reads the sentence to tell a name from an ordinary word.
 - **Correcting a dictation on the Dictation page.** Select it and press `E` or `Return` (or *Correct*): the text is
-  ready to edit with the cursor in it. `⌘Return` saves, `Esc` cancels. The note under it says which words it found
-  and offers **Add to Words** (then **Undo**); nothing is added by itself. `⌘Z` puts the old text back and takes away
-  the words that correction suggested.
+  ready to edit with the cursor in it. `⌘Return` saves, `Esc` cancels. With cloud polish, the names you corrected are listed
+  below the text, with **Add to Words** (then **Undo**). `⌘Z` puts the old text back and takes away the words that
+  correction suggested.
 - **The text around the cursor** helps too: when you start talking, Blurt reads about 500 characters before and after
   the cursor (and the window's title) so names are spelled the way the document spells them. With **Keep the audio**
   on (the default) it is kept with that dictation's history entry, for the Dictation Lab and feedback reports, and
@@ -1037,8 +1035,8 @@ Gemini CLI 或 Grok。装了 Blurt skill 的 Agent 也能在对话里整理，Wo
   - “听写 → 设置”风格下的“按 App 类型”可以按 App 类别（聊天、代码和终端、邮件、笔记和文档、其他 App）选：默认、轻度润色、原话、结构化或自动。如果你在某个 App 里总是同样地切换（三次以上），刘海上会问一次要不要把它设成这个 App 的风格；它从不自己改，学到的风格列在“单个 App”里，选“默认”就恢复。
 - **常用信息**（听写 → 设置）：给常用的内容起个名字，比如邮箱、公司地址。听写时在需要它的地方说出名称（“发到我的工作邮箱”），输入的就是内容；只是谈到它（“我的工作邮箱收不到信”）时，照你说的打。常用信息只保存在本机，不会发给云服务，也不在反馈报告里。
 - **词库**（听写页的“词库”标签；“已添加”旁的 ⋯ 里可以开关“参考光标附近的文字”和“从我的改正中学习”）：你常说的名字和术语，比如“Claude Code”“tmux”、项目名。识别和润色模型会参考这些词，“Claude”不会变成“cloud”，“option”也不会只剩“op”。它们只是提示，不是规则：你说的话不会被列表里的词替换（“视频 codec”还是 codec）。Blurt 内置了一小组你可能常提到的工具名（Claude Code、Codex、Cursor、Typeless、MCP、GitHub、OpenAI、DeepSeek、Qwen 等，收在一行里），再加上你的项目名和项目代号（单独列在“来自你的项目”下）；不想要的可以移除。推荐的**语音模型**（Apple 芯片上用 Qwen3-ASR）在识别时就会照顾这些词；用其他模型时，由润色参考它们。这些词只帮着把名字写对，不会决定一句话用哪种语言打出来：“这个 feature 下周上线”还是中文。要导入其他 App 的词库，点“已添加”旁的 ⋯，选择“从文件导入…”，然后选择每行一个词的文本文件或 CSV。也可以将多个词粘贴到输入框，或让编程 Agent 通过 Blurt 的 MCP 服务器添加。“导出…”会将你的词存储为 CSV。
-- **它会从你的修改中学习。** 听写后一分钟内，如果你改了它打错的词（pool request → pull request），Blurt 会注意到——等你改完再看：一分钟到了、你离开了那里、或者开始下一段听写时，拿输入的文字和输入框里最后的样子比，从不拿改到一半的词。同样的修改第二次出现时，或者只是改大小写、空格（“github”→“GitHub”）时，这个词就会加入词库，刘海上显示“已把‘pull request’加入词库”，可以**撤销**。它记下的是这个词，不是替换规则，也不会把两个词连着逗号记成一个；普通单词的改动（your → you're）属于语法，不会当成新词。拿不准的会作为建议留在“词库”里，由你决定添加还是忽略。
-- **在听写页里改正一条。** 选中它，按 `E` 或 `Return`（或点“改正”），光标就在文字里，可以直接改。`⌘Return` 保存，`Esc` 取消。下面会写出发现了哪些词，并给出**加入词库**（加入后可以**撤销**）；不会自己加进去。`⌘Z` 会把原来的文字放回去，并去掉这次改正建议的词。
+- **它会从你的改正中学习。** 听写后一分钟内，可以直接改正输入的名字或术语（Coder → Qoder）。一分钟后、离开输入框或开始下一次听写时，才会检查改正的内容。刘海上会显示这个名字和**加入词库**。如果没有加入，这个名字会列在“词库”标签的“待确认”中；再次做同样的改正时，会自动加入词库。不会建议加入普通的词。使用云端润色时才有这项功能：云端模型会读整句话，分辨名字和普通的词。
+- **在听写页里改正一条。** 选中它，按 `E` 或 `Return`（或点“改正”），光标就在文字里，可以直接改。`⌘Return` 保存，`Esc` 取消。使用云端润色时，下面会列出改正的名字，并提供**加入词库**（加入后可以**撤销**）。`⌘Z` 会恢复原来的文字，并去掉这次改正建议的词。
 - **光标附近的文字**也有帮助：开始说话时，Blurt 会读取光标前后各约 500 个字和窗口标题，让名字和文档里的写法一致。“保留录音”打开时（默认打开），它随这条听写记录一起保存，供听写实验室和反馈使用，到期一起删除；关掉后只用于这一次听写，不会保存。从不读密码框。这项和自动学习都可以在设置里关掉。
 - **权限**：“辅助功能”用来粘贴、读取光标附近的文字和听到 Fn；“输入监控”用来听到其他按键；还有麦克风。按键还听不到时，“听写 → 设置”最上面会提示；“权限”一栏列出每一项的状态（都开好时收成一行“都已开启”），以及上次在其他 App 里听到按键的时间。听不到的时候，菜单栏菜单第一行是“开启听写…”，刘海上大约每天提醒一次。这两处和“设置”标签里的“开启…”都会打开**权限向导**（见下）；开关打开后几秒内自动生效，不用重启。没有辅助功能权限、或者焦点不在输入框上时，文字会拷贝到剪贴板，刘海下方会提示“已拷贝，⌘V 粘贴”，按 `⌘V` 粘贴即可。粘贴之后，你原来的剪贴板内容会还原。光标在密码框里时既不输入也不拷贝：刘海上会说明，真要用的话点**拷贝**。
 - **权限向导。**“设置权限…”（设置助手、“设置 → 隐私”“听写 → 设置”）和每项权限的“允许…”会逐项引导你开启还没开的权限：Blurt 先把自己加进列表（第一次 macOS 可能弹出自己的提示），打开“系统设置”里正好那一页，再在“系统设置”窗口旁边放一个小面板告诉你怎么做，通常就是“在这里打开 Blurt 的开关”。列表里没有 Blurt 时，把面板上的 Blurt 图标拖进列表就行。面板跟着窗口走，显示每一步的状态，开关一打开就自动进入下一步；“跳过”可以留到以后。全部完成后 Blurt 回到最前面，打个勾：“好了，现在在任何 App 里都能听写。”屏幕录制权限在第一次截图或录屏需要时才问（截图失败的提示上有“允许…”），有时要重新打开 Blurt 才生效，面板和“设置 → 隐私”里有**重新打开 Blurt**按钮。Blurt 从不替你点击或修改“系统设置”里的任何东西。

@@ -1917,9 +1917,6 @@ tr.conflict td:first-child {
   field-sizing: content;
   min-height: calc(2 * 1.55em + 18px);
 }
-.dict-caption {
-  margin: 6px 0 0;
-}
 .dict-acts {
   display: flex;
   align-items: center;
