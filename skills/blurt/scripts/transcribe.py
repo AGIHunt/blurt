@@ -1550,7 +1550,7 @@ class FunAsrOnnx:
     vad_gate = True             # …but a piece with no speech in it isn't decoded (transcribe_track)
     max_terms = 24              # each term costs prompt tokens out of the 512
     app_hint = False            # its hotwords are fixed when the recognizer is built (bias)
-    sticky_vocab = True         # rebuilding on CPU takes ~3 s: keep hotwords across takes; clear lazily on voice notes
+    sticky_vocab = True         # …and kept from one request to the next (request_words): a rebuild is ~3 s on a CPU
 
     def __init__(self, args):
         d = _model_dir(args, "fun-asr-nano-int8")
@@ -3797,15 +3797,17 @@ class NoteEngine:
         self.backend = self.name = self.model_id = None
         self.last = time.time()
 
-    def load(self, language: str | None = None, model_id: str | None = None, vocab=None):
+    def load(self, language: str | None = None, model_id: str | None = None, vocab=None, prior: str | None = None,
+             hint: str | None = None):
+        """vocab, prior, hint: the request's, as note() has them — a backend whose words are built in (`sticky_vocab`) is
+        built once, with them, not without them first."""
         a = argparse.Namespace(backend=None, model=None, model_id=model_id, language=language, prompt=None)
         name = resolve_backend(a, "note")
         if self.backend is None or a.model_id != self.model_id or (language or None) != getattr(self, "language", None):
-            cls = BACKENDS.get(name)
-            if vocab is not None and getattr(cls, "sticky_vocab", False):
-                terms = dictation_vocab.load() if vocab is True else dictation_vocab.normalize(vocab) if vocab else []
-                cap = getattr(cls, "max_terms", dictation_vocab.QWEN_MAX_TERMS)
-                a.hotwords = dictation_vocab.hotwords(dictation_vocab.ranked(terms, "", "", cap)[:cap])
+            words = None
+            if getattr(BACKENDS.get(name), "sticky_vocab", False):
+                words = request_words(BACKENDS[name], vocab, prior, hint)
+                a.hotwords = dictation_vocab.hotwords(words)
             if self.backend is not None and a.model_id != self.model_id and hasattr(self.backend, "close"):
                 self.backend.close()     # its model goes before the next one loads (a language change keeps it)
             elif self.backend is not None and hasattr(self.backend, "_ex"):
@@ -3815,6 +3817,8 @@ class NoteEngine:
                 serve_loading(True)
             try:
                 self.backend = make_backend(name, a, "note")
+                if words:
+                    self.backend.words = words
             except BaseException:
                 if a.model_id != self.model_id:
                     self.backend = self.name = self.model_id = None     # the old model was closed above
@@ -3881,13 +3885,13 @@ class NoteEngine:
         was = self.backend
         t_load = time.perf_counter()
         try:
-            self.load(language, model_id, vocab=vocab)
+            self.load(language, model_id, vocab, prior, hint)
         except Fail as e:
             if e.code != "cpu_unsupported":
                 raise
             # its probe just came back empty (FunAsrOnnx._probe): the next model hears this very request
             model_id = dictation_models()["selected"] if purpose == "dictation" else None
-            self.load(language, model_id, vocab=vocab)
+            self.load(language, model_id, vocab, prior, hint)
         load_ms = int((time.perf_counter() - t_load) * 1000) if self.backend is not was else 0
         if stop is not None and not getattr(self.backend, "interruptible", False):
             if not getattr(self.backend, "quick_decode", False):
@@ -3960,6 +3964,33 @@ class NoteEngine:
         return out
 
 
+class Words(list):
+    """The terms given to a backend, and `known`: the names of every word there was to choose from."""
+    known: frozenset = frozenset()
+
+
+def word_limit(backend, prior: str | None = None) -> int:
+    cap = getattr(backend, "max_terms", dictation_vocab.QWEN_MAX_TERMS)
+    return min(PRIOR_TERMS, cap) if prior else cap
+
+
+def request_words(backend, vocab, prior: str | None = None, hint: str | None = None) -> Words:
+    """The request's words for this backend, the most relevant first to make the cut (dictation_vocab.ranked).
+    A backend whose words are built into it (`sticky_vocab`: another list is ~3 s of CPU) keeps the list it has until the
+    user's words change or a word on the screen (`hint`) isn't in it; then the list is chosen anew for this request. The
+    text so far (`prior`) doesn't start a change, so a take costs one at most, on its first piece.
+    docs/design/windows-models.md §The words."""
+    terms = dictation_vocab.load() if vocab is True else dictation_vocab.normalize(vocab) if vocab else []
+    use = Words(dictation_vocab.ranked(terms, prior or "", hint or "", word_limit(backend, prior)))
+    use.known = frozenset(t["term"] for t in terms)
+    have = getattr(backend, "words", None)
+    if getattr(backend, "sticky_vocab", False) and have and have.known == use.known:
+        on_screen = {t["term"] for t in dictation_vocab.relevant(terms, "", hint or "")}
+        if on_screen & {t["term"] for t in use} <= {t["term"] for t in have}:
+            return have
+    return use
+
+
 def bias(backend, vocab, prior: str | None = None, hint: str | None = None, app: str | None = None) -> bool:
     """The request's words (None: none; True: the file's; a list: these) given to a backend that takes them: the most
     relevant `max_terms` of them — ranked() cuts by relevance, then names them in a fixed order (a backend that took
@@ -3967,15 +3998,10 @@ def bias(backend, vocab, prior: str | None = None, hint: str | None = None, app:
     contextual-earnings22) — with the app's name first. True when the backend was biased."""
     if not hasattr(backend, "set_vocab"):
         return False
-    terms = dictation_vocab.load() if vocab is True else dictation_vocab.normalize(vocab) if vocab else []
-    cap = getattr(backend, "max_terms", dictation_vocab.QWEN_MAX_TERMS)
-    if getattr(backend, "sticky_vocab", False):
-        # hotwords are baked into the recognizer (~3 s rebuild on CPU): keep a stable list independent of transient
-        # prior/hint so streamed pieces and app switches never rebuild
-        use = dictation_vocab.ranked(terms, "", "", cap)
-    else:
-        limit = min(PRIOR_TERMS, cap) if prior else cap
-        use = dictation_vocab.ranked(terms, prior or "", hint or "", limit)
+    use = request_words(backend, vocab, prior, hint)
+    limit = word_limit(backend, prior)
+    if use and getattr(backend, "sticky_vocab", False):
+        backend.words = use
     # the app's name goes first — not to a model whose words are built into it (FunAsrOnnx: a new word list is a new
     # recognizer, ~3 s on a CPU; an app switch must not cost that)
     name = " ".join(str(app or "").split())[:40] if getattr(backend, "app_hint", True) else ""

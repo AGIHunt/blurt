@@ -89,6 +89,27 @@ SenseVoice (dictation.md §Defaults by Mac). It is the best CPU model for Chines
 | the same without AVX-512 VNNI (most Intel before Ice Lake, AMD before Zen 4), or any other language | Qwen3-ASR 0.6B int8 (940 MB) | as above |
 | < 8 GB or ≤ 2 cores | SenseVoice | as above |
 
+## The words (2026-12-20)
+
+Fun-ASR-Nano takes at most 24 words, and they are built into the recogniser: another list is another recogniser, ~3 s on a
+CPU. Every dictation piece used to build two, one with the words and one without (issue #157: 0.5 s became 7 s). PR #177
+kept one fixed list, which is fast but leaves out what the user is about to say once there are more than 24 words.
+
+So the list is kept, and chosen anew only when the user's words change or a word that is on the screen (the window's title,
+the text around the cursor) isn't in it (`transcribe.request_words`). The text said so far doesn't start a change, so a take
+costs one rebuild at most, on its first piece. The choice itself is `dictation_vocab.ranked`, as for every model.
+
+Replayed on the founder's history (3,288 takes, the 36 words in use; the Mac's takes, so a model of the choice, not of
+Windows): how many of the words that were said were in the list.
+
+| The list | Said words in it | Rebuilds |
+|---|---:|---:|
+| chosen for every piece (until 1.4.0) | 53 % | two a piece |
+| fixed (#177) | 16 % | 0 |
+| kept until a word on the screen is missing | **72 %** | 144 |
+
+It is the share in the list, not the share recognised. With 24 words or fewer all three are the same list.
+
 ## Processors: Fun-ASR-Nano needs VNNI (2026-11-26)
 
 A user's Windows PC (Intel i7-8700 class, 6 cores, 16 GB; phone mic through Blurt Remote) never got a word: every take
