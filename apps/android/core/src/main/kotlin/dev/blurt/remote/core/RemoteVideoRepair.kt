@@ -258,15 +258,21 @@ class RemoteVideoReceiver(
         private set
 
     /** How long frames wait behind a missing one before it's given up: a few round trips, within reason. Without nack, not at all. */
-    val patience: Double get() = if (nack) minOf(0.15, maxOf(0.04, rtt * 3 + 0.02)) else 0.0
+    val patience: Double get() = if (nack) minOf(PATIENCE, maxOf(0.04, rtt * 3 + 0.02)) else 0.0
+    /** While broken: the first frame that can end the wait, of which something has arrived. What follows it will be wanted. */
+    private val start: Long? get() {
+        val floor = next ?: 0
+        return partials.entries.filter { it.key >= floor && (it.value.key || (it.value.refresh && ltr && !needsKey)) }.minOfOrNull { it.key }
+    }
     private val retry: Double get() = maxOf(0.012, rtt * 1.5)
     /** pieces of a frame still arriving: the end of a frame is asked for only after this quiet (keyframes on a direct path come in paced batches) */
     private val tailWait: Double get() = maxOf(0.03, rtt * 2)
 
     fun add(p: RemoteVideoPacket, now: Double): List<Output> {
         next?.let { if (p.frame < it) return emptyList() }       // decoded already, or given up: a second copy, or late
-        // waiting to start over: only what can end the wait is worth keeping
-        if (broken && !p.keyframe && !(p.refresh && ltr && !needsKey)) return emptyList()
+        // waiting to start over: only what can end the wait is worth keeping, and what follows it. Thrown away, every frame that came
+        // while the recovery frame waited for a piece had to be asked for whole, all at once, and that is how the next one was lost
+        if (broken && !p.keyframe && !(p.refresh && ltr && !needsKey) && start.let { it == null || p.frame < it }) return emptyList()
         if (partials[p.frame] == null) {
             if (partials.size > 120) partials.keys.min().let { partials.remove(it) }
             partials[p.frame] = Partial(p.count, p.keyframe, p.refresh, p.ackRequested, p.captured, now, now)
@@ -384,8 +390,9 @@ class RemoteVideoReceiver(
                     brokenAt = now
                     askedAt = -1.0
                     lateSince = null
-                    // what's behind it is no use now, except what could end the wait
-                    partials.values.removeAll { !it.key && !it.refresh }
+                    // what's behind it is no use now, except what could end the wait and what follows that
+                    val s = start
+                    partials.entries.removeAll { !it.value.key && !it.value.refresh && (s == null || it.key < s) }
                     whole.clear()
                 }
             } else {
@@ -410,11 +417,12 @@ class RemoteVideoReceiver(
     private fun missing(now: Double): List<Output> {
         val want = ArrayList<RemoteVideoFeedback.Missing>()
         val floor = next ?: 0
+        val s = if (broken) start else null
         for (id in partials.keys.sorted()) {
             val f = partials[id]!!
             if (f.complete || id < floor) continue
-            // while broken only what could end it is worth having
-            if (broken && !(f.key || (f.refresh && ltr && !needsKey))) continue
+            // while broken only what could end it is worth having, and what follows that
+            if (broken && !(f.key || (f.refresh && ltr && !needsKey)) && (s == null || id < s)) continue
             val later = newest?.let { it > id } ?: false
             val ask = ArrayList<Int>()
             for (i in 0 until f.count) {
@@ -431,10 +439,10 @@ class RemoteVideoReceiver(
             want += RemoteVideoFeedback.Missing(id, ask)
             nacked += ask.size
         }
-        if (!broken) {
+        if (!broken || s != null) {
             for (id in whole.keys.sorted()) {
                 val a = whole[id]!!
-                if (id < floor || a.times >= 4 || now - a.at < retry) continue
+                if (id < (s ?: floor) || a.times >= 4 || now - a.at < retry) continue
                 whole[id] = Asked(now, a.times + 1)
                 want += RemoteVideoFeedback.Missing(id, emptyList())
                 nacked += 1
@@ -471,6 +479,9 @@ class RemoteVideoReceiver(
 
     private companion object {
         const val QUIET = 0.02
+        /** The longest a frame waits for a piece while others arrive: at a round trip of 80 ms the piece can be lost, asked for, lost again
+         *  and still come. At 0.15 a piece lost twice was never waited for past 60 ms, and giving up costs a round trip itself. */
+        const val PATIENCE = 0.25
         /** a stall this long is given up on regardless */
         const val LONGEST = 0.35
         /** ticks further apart than this: the phone was busy (a frame at 60 Hz without one) */

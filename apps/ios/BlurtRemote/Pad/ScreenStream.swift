@@ -30,6 +30,7 @@ final class ScreenStream {
     static let features: [String]? = ProcessInfo.processInfo.environment["BLURT_SCREEN_REPAIR"] == "0" ? nil : RemoteVideoFeature.all
     /// HEVC from a Mac, H.264 from most Windows and Linux computers
     private let decoder = ScreenDecoder()
+    private var stall = RemoteDecoderStall()
     private var lastPixels: CVPixelBuffer?
     private var debugPackets = 0, debugAt = 0.0
     private(set) var on = false
@@ -766,6 +767,7 @@ final class ScreenStream {
         receiver.rtt = Link.rttNow
         reportDropped = 0
         decoder.reset()
+        stall.clear()
     }
 
     func packet(_ d: Data) {
@@ -826,6 +828,7 @@ final class ScreenStream {
         t.schedule(deadline: .now() + 0.004, repeating: 0.004, leeway: .milliseconds(1))
         t.setEventHandler { [weak self] in
             guard let self, self.on else { return }
+            if self.stall.stuck(now: CACurrentMediaTime()) { self.startOver() }
             self.handle(self.receiver.tick(now: CACurrentMediaTime()))
         }
         t.resume()
@@ -865,20 +868,16 @@ final class ScreenStream {
 
     private func decode(_ f: RemoteVideoAssembler.Frame) {
         let t0 = CACurrentMediaTime()
-        decoder.decode(f) { [weak self] st, image, crop in
+        stall.went(now: t0)
+        let took = decoder.decode(f) { [weak self] st, image, crop in
             guard let self else { return }
             guard st == noErr, let image else {
-                // nothing after this can be decoded: start again from a keyframe
-                if st != noErr {
-                    self.q.async {
-                        self.decoder.reset()
-                        self.receiver.decoderFailed(now: CACurrentMediaTime())
-                    }
-                }
+                if st != noErr { self.q.async { self.startOver() } }
                 return
             }
             let now = CACurrentMediaTime()
             self.q.async {
+                self.stall.came()
                 self.reportFrames += 1
                 self.handle(self.receiver.decoded(f, now: now))
                 if self.decodeMs.count < 20000 {       // for the measured runs: a long session keeps none of it
@@ -896,6 +895,16 @@ final class ScreenStream {
             self.lastPixels = image
             self.show(image, crop: crop, captured: f.captured)
         }
+        // no decoder, or it wouldn't take the frame: the ones after it refer to it. Passed over in silence, the picture stayed as it was
+        // until the next connection
+        if !took { startOver() }
+    }
+
+    /// Nothing from here on can be decoded: again from a keyframe.
+    private func startOver() {
+        decoder.reset()
+        stall.clear()
+        receiver.decoderFailed(now: CACurrentMediaTime())
     }
 
     private func show(_ image: CVImageBuffer, crop: RemoteCrop, captured: Double) {

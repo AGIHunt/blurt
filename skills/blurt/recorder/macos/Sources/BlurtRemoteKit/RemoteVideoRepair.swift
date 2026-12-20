@@ -247,15 +247,24 @@ public struct RemoteVideoReceiver {
     }
 
     /// How long frames wait behind a missing one before it's given up: a few round trips, within reason. Without nack, not at all.
-    public var patience: Double { nack ? min(0.15, max(0.04, rtt * 3 + 0.02)) : 0 }
+    public var patience: Double { nack ? min(Self.longestPatience, max(0.04, rtt * 3 + 0.02)) : 0 }
+    /// The longest a frame waits for a piece while others arrive: at a round trip of 80 ms the piece can be lost, asked for, lost again and
+    /// still come. At 0.15 a piece lost twice was never waited for past 60 ms, and giving up costs a round trip itself.
+    private static let longestPatience = 0.25
+    /// While broken: the first frame that can end the wait, of which something has arrived. What follows it will be wanted.
+    private var start: UInt32? {
+        let floor = next ?? 0
+        return partials.filter { $0.key >= floor && ($0.value.key || ($0.value.refresh && ltr && !needsKey)) }.keys.min()
+    }
     private var retry: Double { max(0.012, rtt * 1.5) }
     /// pieces of a frame still arriving: the end of a frame is asked for only after this quiet (keyframes on a direct path come in paced batches)
     private var tailWait: Double { max(0.03, rtt * 2) }
 
     public mutating func add(_ p: RemoteVideoPacket, now: Double) -> [Output] {
         if let n = next, p.frame < n { return [] }         // decoded already, or given up: a second copy, or late
-        // waiting to start over: only what can end the wait is worth keeping
-        if broken, !p.keyframe, !(p.refresh && ltr && !needsKey) { return [] }
+        // waiting to start over: only what can end the wait is worth keeping, and what follows it. Thrown away, every frame that came
+        // while the recovery frame waited for a piece had to be asked for whole, all at once, and that is how the next one was lost
+        if broken, !p.keyframe, !(p.refresh && ltr && !needsKey), start.map({ p.frame < $0 }) ?? true { return [] }
         if partials[p.frame] == nil {
             if partials.count > 120, let oldest = partials.keys.min() { partials[oldest] = nil }
             partials[p.frame] = Partial(count: p.count, key: p.keyframe, refresh: p.refresh, ack: p.ackRequested, captured: p.captured, firstAt: now, lastAt: now)
@@ -368,8 +377,9 @@ public struct RemoteVideoReceiver {
                     brokenAt = now
                     askedAt = -1
                     lateSince = nil
-                    // what's behind it is no use now, except what could end the wait
-                    for (k, p) in partials where !p.key && !p.refresh { partials[k] = nil }
+                    // what's behind it is no use now, except what could end the wait and what follows that
+                    let s = start
+                    for (k, p) in partials where !p.key && !p.refresh && (s.map { k < $0 } ?? true) { partials[k] = nil }
                     whole = [:]
                 }
             } else {
@@ -393,9 +403,10 @@ public struct RemoteVideoReceiver {
     private mutating func missing(_ now: Double) -> [Output] {
         var want: [RemoteVideoFeedback.Missing] = []
         let floor = next ?? 0
+        let s = broken ? start : nil
         for (id, f) in partials.sorted(by: { $0.key < $1.key }) where !f.complete && id >= floor {
-            // while broken only what could end it is worth having
-            if broken, !(f.key || (f.refresh && ltr && !needsKey)) { continue }
+            // while broken only what could end it is worth having, and what follows that
+            if broken, !(f.key || (f.refresh && ltr && !needsKey)), s.map({ id < $0 }) ?? true { continue }
             let later = newest.map { $0 > id } ?? false
             var ask: [UInt16] = []
             var g = f
@@ -412,8 +423,8 @@ public struct RemoteVideoReceiver {
             want.append(.init(frame: id, pieces: ask))
             nacked += ask.count
         }
-        if !broken {
-            for (id, a) in whole.sorted(by: { $0.key < $1.key }) where id >= floor && a.times < 4 && now - a.at >= retry {
+        if !broken || s != nil {
+            for (id, a) in whole.sorted(by: { $0.key < $1.key }) where id >= s ?? floor && a.times < 4 && now - a.at >= retry {
                 whole[id] = (now, a.times + 1)
                 want.append(.init(frame: id, pieces: []))
                 nacked += 1
