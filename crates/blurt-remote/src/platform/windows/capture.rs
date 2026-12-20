@@ -34,7 +34,7 @@ use ::windows::Win32::Graphics::Gdi::HMONITOR;
 use ::windows::Win32::System::WinRT::Direct3D11::{CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess};
 use ::windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
 
-use super::geometry::{Rect, Turn};
+use super::geometry::{self, Rect, Turn};
 use super::turn::Turner;
 
 /// Wakes the screen's worker: a frame arrived, or a command did.
@@ -168,6 +168,20 @@ impl Wgc {
         Ok(Wgc { pool, session, device: d3d, size, dirty_regions, arrived })
     }
 
+    /// What changed in a frame since the one before it; None: it doesn't say.
+    fn dirty(&self, frame: &Direct3D11CaptureFrame) -> Option<Vec<Rect>> {
+        if !self.dirty_regions {
+            return None;
+        }
+        let v = frame.DirtyRegions().ok()?;
+        let rects: Vec<Rect> = (0..v.Size().ok()?)
+            .filter_map(|i| v.GetAt(i).ok())
+            .map(|r| Rect { left: r.X, top: r.Y, right: r.X + r.Width, bottom: r.Y + r.Height })
+            .collect();
+        // an empty list says nothing for sure: compare instead
+        (!rects.is_empty()).then_some(rects)
+    }
+
     fn next(&mut self, timeout: Duration, signal: &Signal) -> Option<Frame> {
         let mut frame = self.pool.TryGetNextFrame().ok();
         if frame.is_none() {
@@ -175,8 +189,10 @@ impl Wgc {
             frame = self.pool.TryGetNextFrame().ok();
         }
         let mut frame = frame?;
-        // only the newest: older ones are worth nothing now
+        // only the newest: older pictures are worth nothing now, but what changed in them did change, and the newest doesn't say it again
+        let mut dirty = self.dirty(&frame);
         while let Ok(newer) = self.pool.TryGetNextFrame() {
+            dirty = geometry::both(dirty, self.dirty(&newer));
             let _ = frame.Close();
             frame = newer;
         }
@@ -194,19 +210,6 @@ impl Wgc {
         let mut desc = D3D11_TEXTURE2D_DESC::default();
         unsafe { texture.GetDesc(&mut desc) };
         let time = frame.SystemRelativeTime().map(|t| t.Duration as f64 / 1e7).unwrap_or_else(|_| super::monitors::now());
-        let dirty = if self.dirty_regions {
-            frame.DirtyRegions().ok().and_then(|v| {
-                let n = v.Size().ok()?;
-                let rects: Vec<Rect> = (0..n)
-                    .filter_map(|i| v.GetAt(i).ok())
-                    .map(|r| Rect { left: r.X, top: r.Y, right: r.X + r.Width, bottom: r.Y + r.Height })
-                    .collect();
-                // an empty list says nothing for sure: compare instead
-                (!rects.is_empty()).then_some(rects)
-            })
-        } else {
-            None
-        };
         Some(Frame { texture, width: desc.Width, height: desc.Height, dirty, time, _wgc: Some(frame) })
     }
 }
@@ -286,7 +289,13 @@ impl Dup {
                 self.dup = None;
                 return None;
             }
-            Err(_) => return None,
+            Err(e) => {
+                // anything else (a duplication no longer valid) never mends itself: made again, as when it's lost
+                super::desktop::note(&format!("AcquireNextFrame: {e}"));
+                self.dup = None;
+                signal.wait(Duration::from_millis(50));
+                return None;
+            }
         }
         // only the pointer moved: nothing for us (it isn't in the picture)
         if info.LastPresentTime == 0 || info.AccumulatedFrames == 0 {

@@ -52,9 +52,10 @@ pub const PIPE: &str = r"\\.\pipe\blurt-remote-agent";
 pub const PIPE_OUT: &str = r"\\.\pipe\blurt-remote-agent-out";
 const STILL_ACTIVE: u32 = 259;
 
-/// Counted up when the service's part changes in a way its users see (2: a turned monitor upright, 2026-12). Blurt updates itself in the
+/// Counted up when the service's part changes in a way its users see (2: a turned monitor upright, 2026-12; 3: a picture that stopped is
+/// noticed and started again). Blurt updates itself in the
 /// user's folder; this copy, in Program Files, only with an administrator's yes, so Blurt asks for it only when this number is behind.
-const REVISION: i32 = 2;
+const REVISION: i32 = 3;
 /// `revision` answers with its exit code, above what an older one says to a role it doesn't know (2).
 const REVISION_CODE: i32 = 100;
 

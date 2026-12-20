@@ -235,9 +235,26 @@ pub fn touches(dirty: &[Rect], shown: &Rect) -> bool {
     dirty.iter().any(|d| d.intersects(shown))
 }
 
+/// What changed over two frames, one after the other; None: one of them doesn't say.
+pub fn both(a: Option<Vec<Rect>>, b: Option<Vec<Rect>>) -> Option<Vec<Rect>> {
+    let (mut a, b) = (a?, b?);
+    a.extend(b);
+    Some(a)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A window changed inside the part shown, then the taskbar outside it, before the worker looked: the picture did change.
+    #[test]
+    fn a_change_skipped_over_still_counts() {
+        let shown = Rect { left: 100, top: 100, right: 200, bottom: 200 };
+        let (window, taskbar) = (Rect { left: 120, top: 120, right: 180, bottom: 180 }, Rect { left: 0, top: 900, right: 999, bottom: 999 });
+        assert!(!touches(&[taskbar], &shown));
+        assert!(touches(&both(Some(vec![window]), Some(vec![taskbar])).unwrap(), &shown));
+        assert!(both(None, Some(vec![taskbar])).is_none() && both(Some(vec![window]), None).is_none());
+    }
 
     fn mon(left: i32, top: i32, w: i32, h: i32, scale: f64) -> Monitor {
         Monitor { rect: Rect { left, top, right: left + w, bottom: top + h }, scale, primary: left == 0 && top == 0, handle: 0 }

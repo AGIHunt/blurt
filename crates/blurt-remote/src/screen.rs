@@ -81,6 +81,11 @@ struct St {
     was_whole: bool,
     // keyframes
     broken: bool,
+    /// the backend was asked for a keyframe then and hasn't made one since
+    key_owed: Option<f64>,
+    restart: Restart,
+    /// the last datagram of the last frame, and whether it has gone a second time (`tail`)
+    last_piece: Option<(f64, Vec<u8>)>,
     last_key_at: f64,
     last_key_asked: f64,
     last_key_answered: f64,
@@ -133,6 +138,9 @@ impl St {
             paced_until: 0.0,
             was_whole: false,
             broken: false,
+            key_owed: None,
+            restart: Restart::default(),
+            last_piece: None,
             last_key_at: 0.0,
             last_key_asked: 0.0,
             last_key_answered: 0.0,
@@ -165,6 +173,40 @@ impl St {
         (if self.idle { self.rate.fps.min(5) } else { self.rate.fps }) as u32
     }
 }
+
+/// When a backend that has stopped giving pictures is started again. A stream can end with the phone still connected: a GPU reset, an
+/// encoder that stops answering. Input went on working and the picture stayed where it was until the phone connected again
+/// (docs/design/remote-realtime.md §10).
+#[derive(Debug, Default)]
+struct Restart {
+    /// in a row, without a picture between
+    tries: u32,
+    not_before: f64,
+}
+
+/// A keyframe asked of the backend and not made in this long: the backend is stuck. A keyframe always comes, still screen or not.
+const KEY_LATE: f64 = 5.0;
+/// Starts that fail in a row before the phone is told why.
+const RESTARTS: u32 = 5;
+
+impl Restart {
+    fn due(&self, now: f64, ended: bool, key_owed: Option<f64>) -> bool {
+        now >= self.not_before && (ended || key_owed.is_some_and(|at| now - at > KEY_LATE))
+    }
+
+    fn tried(&mut self, now: f64) {
+        self.not_before = now + (0.5 * 2f64.powi(self.tries.min(6) as i32)).min(30.0);
+        self.tries += 1;
+    }
+
+    fn picture(&mut self) {
+        *self = Restart::default();
+    }
+}
+
+/// A frame's last piece goes once more when nothing has followed it for this long. On a still screen nothing follows: lost on the way,
+/// the phone can't know there was a frame, so it can't ask for it, and shows the picture before it until something moves.
+const TAIL: f64 = 0.12;
 
 /// The backend stops still under way, per backend (its address): a start waits for them.
 struct Stopping {
@@ -411,6 +453,8 @@ impl ScreenSession {
     }
 
     pub fn set_crop(&self, c: Crop) {
+        // a stream started again (another display, a backend that ended) begins at the part in view now
+        self.view.config.lock().unwrap().crop = c.valid().to_host();
         if let Some(s) = self.backend.lock().unwrap().screen() {
             s.set_crop(c.valid().to_host());
         }
@@ -498,6 +542,7 @@ impl ScreenSession {
             }
             s.last_key_answered = now;
             s.last_key_asked = now;
+            s.key_owed.get_or_insert(now);
             s.sharpen.again();
         }
         if let Some(sc) = self.backend.lock().unwrap().screen() {
@@ -615,6 +660,10 @@ fn frame(st: &Arc<Mutex<St>>, chan: &Arc<Chan>, rt: &tokio::runtime::Handle, log
         return;
     }
     let now = s.now();
+    if f.keyframe {
+        s.key_owed = None;
+    }
+    s.restart.picture();
     // a resend's own frame says nothing new about the screen; anything else is the screen's own, and sharpening starts over
     // if it is the picture really changing, not a caret or a spinner (sharpen.rs `moved`)
     let sharpened = s.refresh_pending.take();
@@ -650,6 +699,8 @@ fn frame(st: &Arc<Mutex<St>>, chan: &Arc<Chan>, rt: &tokio::runtime::Handle, log
         VideoPacket::split_flagged(&body, id, f.keyframe, refresh && ltr, ltr && f.reference.is_some(), f.captured, size);
     // kept for sending again (before sealing: the same bytes go again), and parity right behind the frame's own pieces
     let encoded: Vec<Vec<u8>> = pieces.iter().map(VideoPacket::encode).collect();
+    // (the stream loses nothing, and a phone that can't ask for the rest gains nothing from it)
+    s.last_piece = if whole || !s.repair.nack { None } else { encoded.last().map(|p| (now, p.clone())) };
     let parity = s.repair.sent(id, f.reference, &pieces, &encoded, !whole, now);
     pieces.extend(parity);
     if s.relayed && !whole && pieces.len() > BURST {
@@ -760,6 +811,83 @@ impl Parts {
         });
     }
 
+    /// The backend's stream stopped and started with this config. None: the session was stopped meanwhile.
+    fn start_stream(&self, config: &ScreenConfig) -> Result<Option<crate::host::ScreenInfo>, String> {
+        // the old stream's threads are waited for without the lock, as in `stop`
+        let wait = self.backend.lock().unwrap().screen().and_then(|sc| sc.begin_stop());
+        if let Some(wait) = wait {
+            wait();
+        }
+        let mut b = self.backend.lock().unwrap();
+        // stopped meanwhile: its stop has already been and gone, and a stream started now would run for nobody
+        if self.stopped.load(SeqCst) {
+            return Ok(None);
+        }
+        let Some(sc) = b.screen() else { return Err(NO_SCREEN.into()) };
+        let info = sc.start(config, self.view.sink.clone())?;
+        // another encoder: its references and what it can do are its own
+        let (capped, cheap) = (sc.caps_quantiser(), sc.rate_change_is_cheap());
+        let mut s = self.st.lock().unwrap();
+        s.repair = HostRepair::negotiate(self.view.offered.as_deref(), sc.supports_recovery());
+        s.capped = capped;
+        s.cheap_rate = cheap;
+        Ok(Some(info))
+    }
+
+    /// The backend's stream ended by itself or is stuck (`Restart`): the same display again, at the part in view. Nothing is said to the
+    /// phone until it has failed a few times in a row; it keeps the last picture meanwhile.
+    fn restart(&self, why: &'static str) {
+        if self.view.switching.swap(true, SeqCst) {
+            return;
+        }
+        let tries = {
+            let mut s = self.st.lock().unwrap();
+            let now = s.now();
+            s.restart.tried(now);
+            // what comes next is a keyframe, and only that
+            s.broken = true;
+            s.key_owed = Some(now);
+            s.last_key_asked = now;
+            s.refresh_pending = None;
+            s.last_piece = None;
+            s.sharpen.again();
+            s.sent_total = s.received_total;
+            s.restart.tries
+        };
+        (self.log)(serde_json::json!({"event": "remote_screen", "state": "restart", "why": why, "try": tries}));
+        let p = self.clone();
+        self.view.rt.spawn_blocking(move || {
+            let r = p.restart_now();
+            p.view.switching.store(false, SeqCst);
+            let Err(why) = r else { return };
+            (p.log)(serde_json::json!({"event": "remote_screen", "state": "restart_failed", "why": why, "try": tries}));
+            let mut s = p.st.lock().unwrap();
+            if tries < RESTARTS {
+                // nothing runs now: again as soon as the wait is over
+                s.key_owed = Some(f64::NEG_INFINITY);
+                return;
+            }
+            s.running = false;
+            drop(s);
+            p.stopped.store(true, SeqCst);
+            p.chan.send(&ToPhone::ScreenFailed(why));
+        });
+    }
+
+    fn restart_now(&self) -> Result<(), String> {
+        let mut config = self.view.config.lock().unwrap().clone();
+        {
+            let s = self.st.lock().unwrap();
+            config.bitrate = s.rate.bitrate as u32;
+            config.fps = s.fps();
+        }
+        let Some(info) = self.start_stream(&config)? else { return Ok(()) };
+        *self.view.codec.lock().unwrap() = info.codec.clone();
+        let features = self.st.lock().unwrap().repair.names();
+        self.chan.send(&ToPhone::ScreenView { width: info.width, height: info.height, codec: Some(info.codec), display: config.display, features });
+        Ok(())
+    }
+
     fn switch_now(&self, id: &str, center: bool) -> Result<(), String> {
         if self.stopped.load(SeqCst) {
             return Ok(());
@@ -792,25 +920,8 @@ impl Parts {
                 sc.keyframe();
                 crate::host::ScreenInfo { width: d.width, height: d.height, codec: self.view.codec.lock().unwrap().clone() }
             } else {
-                // the old stream's threads are waited for without the lock, as in `stop`
-                let wait = sc.begin_stop();
                 drop(b);
-                if let Some(wait) = wait {
-                    wait();
-                }
-                b = self.backend.lock().unwrap();
-                // stopped meanwhile: its stop has already been and gone, and a stream started now would run for nobody
-                if self.stopped.load(SeqCst) {
-                    return Ok(());
-                }
-                let Some(sc) = b.screen() else { return Err(NO_SCREEN.into()) };
-                let info = sc.start(&config, self.view.sink.clone())?;
-                // another encoder: its references and what it can do are its own
-                let (capped, cheap) = (sc.caps_quantiser(), sc.rate_change_is_cheap());
-                let mut s = self.st.lock().unwrap();
-                s.repair = HostRepair::negotiate(self.view.offered.as_deref(), sc.supports_recovery());
-                s.capped = capped;
-                s.cheap_rate = cheap;
+                let Some(info) = self.start_stream(&config)? else { return Ok(()) };
                 info
             }
         };
@@ -849,11 +960,19 @@ fn tick(p: &Parts, hz: u64, last_shape: &mut Option<Vec<u8>>) -> Option<String> 
         }
         s.tick += 1;
         let now = s.now();
+        if s.last_piece.as_ref().is_some_and(|(at, _)| now - at.max(s.paced_until) > TAIL) {
+            if let Some((_, p)) = s.last_piece.take() {
+                if chan.has_datagrams() {
+                    chan.send_datagram(Kind::Video, &p);
+                }
+            }
+        }
         let in_one = s.relayed && !chan.has_datagrams();
         let held = chan.stream_busy() || holding_back(&mut s, chan);
         // a frame was dropped (or a path died): a keyframe, once the way is clear
         if s.broken && !held && now - s.last_key_asked > 0.7 && now >= s.paced_until {
             s.last_key_asked = now;
+            s.key_owed.get_or_insert(now);
             asks.keyframe = true;
         }
         // the picture has stopped: the same frame again, a step sharper each time (sharpen.rs)
@@ -876,9 +995,17 @@ fn tick(p: &Parts, hz: u64, last_shape: &mut Option<Vec<u8>>) -> Option<String> 
         (every, s.tick.is_multiple_of((hz / 4).max(1)))
     };
     asks.shape = shape_now;
+    let mut stuck = None;
     let (pointer, seq, shape) = {
         let mut b = backend.lock().unwrap();
         if let Some(sc) = b.screen() {
+            if !p.view.switching.load(SeqCst) && !p.stopped.load(SeqCst) {
+                let ended = sc.ended();
+                let s = st.lock().unwrap();
+                if s.restart.due(s.now(), ended, s.key_owed) {
+                    stuck = Some(if ended { "ended" } else { "no keyframe" });
+                }
+            }
             if let Some((bitrate, fps)) = asks.rate {
                 sc.set_rate(bitrate, fps);
             }
@@ -912,6 +1039,9 @@ fn tick(p: &Parts, hz: u64, last_shape: &mut Option<Vec<u8>>) -> Option<String> 
         (n.map(|n| (n, to)), seq, if asks.shape { i.cursor_shape() } else { None })
     };
     let to = pointer.as_ref().and_then(|(_, to)| to.clone());
+    if let Some(why) = stuck {
+        p.restart(why);
+    }
     let mut s = st.lock().unwrap();
     if let Some((p, _)) = pointer {
         // a move that didn't move it (against the screen's edge) is still said to be made: the phone is waiting for its number
@@ -946,6 +1076,27 @@ mod tests {
         assert_eq!(fit(1280, 400, 1.6), (640, 400));
         assert_eq!(fit(1281, 801, 1.6), (1280, 800));
         assert_eq!(fit(64, 64, f64::NAN).0 % 2, 0);
+    }
+
+    #[test]
+    fn a_stuck_backend_is_started_again_less_and_less_often() {
+        let mut r = Restart::default();
+        assert!(!r.due(10.0, false, None), "nothing asked, nothing ended");
+        assert!(!r.due(10.0, false, Some(8.0)), "a keyframe may take a moment");
+        assert!(r.due(10.0, false, Some(4.0)) && r.due(10.0, true, None));
+        let mut now = 10.0;
+        let mut waits = vec![];
+        for _ in 0..8 {
+            r.tried(now);
+            waits.push(r.not_before - now);
+            assert!(!r.due(now + 0.1, true, None));
+            now = r.not_before;
+            assert!(r.due(now, true, None));
+        }
+        assert_eq!(waits[..4], [0.5, 1.0, 2.0, 4.0]);
+        assert_eq!(waits[7], 30.0);
+        r.picture();
+        assert!(r.due(now, true, None), "a picture came: the next time is at once again");
     }
 
     #[test]

@@ -334,6 +334,33 @@ with the stop run inline.
 Not verified: the freeze itself on a real phone after the change (it showed after 12 minutes of use), and the Windows and Linux
 backends' `begin_stop` on their own machines (CI builds and tests them; this Mac can't cross-compile `ring` or the GTK crates).
 
+### 10. A picture that stopped with the session alive (2026-12-20)
+
+A user, an Android phone driving Windows, 1.4.0 at both ends and before: “lately the picture often sticks after I connect and tap; the tap
+did work, because closing and connecting again shows the window already switched”. Taps and keys go in the TCP stream, the picture only
+in datagrams (on a local session), so anything that ends the picture alone looks like this, and lasts until the next connection. Which of
+the causes below was theirs isn't known: no log, and no such PC here. Each was a way to a picture stopped for good.
+
+| Where | What ended it | Now |
+|---|---|---|
+| Phone (Android), `Channel.kt` | the thread reading UDP ended at its first error; a connected socket reports an old “port unreachable” as one | it goes on unless the socket is closed |
+| Phone (Android), `Channel.kt` | a local UDP path that goes dark (a firewall, VPN or router lets go of it): nothing looked. Over a relay `holdDirect` does | asked once quiet for 1.5 s (the host echoes a probe); after 4 s the pointer goes in the stream and a new socket knocks, 3 s to 30 s apart (`LocalPath`) |
+| Phone (Android), `ScreenStream.kt` | a decoder that wouldn't start: the frames after it were passed over in silence | a keyframe is asked for |
+| Phone (Android), `ScreenStream.kt` | a decoder that takes frames and gives none back, with no error | more than 6 in and nothing out for 1 s: started over (`DecoderStall`) |
+| Host (Rust), `platform/windows/screen.rs` | the worker ended after 30 failed frames (15 s of a stuck encoder), or never noticed a GPU reset on a still screen; nobody was told | 5 frames; the GPU asked every 0.5 s; `Screen::ended` tells the server, through the service's pipe too (`agent.rs` `ENDED`) |
+| Host (Rust), `screen.rs` | a backend that ended or is stuck stayed so | started again at the part in view (`Restart`): at once when it ended, after 5 s without a keyframe that was asked for; 0.5 s to 30 s apart; after 5 failures in a row the phone is told why |
+| Host (Windows), `encoder.rs` | a frame the encoder took over 100 ms for came out with the next change on screen | fetched as soon as it's done |
+| Host (Windows), `capture.rs` | zoomed in, a change in view followed at once by one outside it (the taskbar after a window) was skipped: only the newest capture's dirty regions counted | those of the captures skipped over count too |
+| Host (Rust), `screen.rs` | the last frame before a still screen, lost: the phone can't miss what it never heard of | its last piece goes once more after 0.12 s of nothing (`TAIL`); the phone then asks for the rest |
+
+Measured on the Android 16 emulator against the fake host (`--udp-dies-at 12 --scroll --fps 30`: the path goes dark both ways, a new socket
+gets through), 30 s from 3 s into the picture: 1.4.0 showed 9.4 frames a second on average, which is 9 s of picture and then none, the
+session still up; now 25.9, with one gap of 4.9 s. The host's part: `tests/ended.rs` (a stream that ends, one that gives nothing, one that won't
+start again, the last frame twice).
+
+Not seen: a real GPU reset or stuck encoder on Windows, a phone's own decoder stalling. The Windows code is type-checked here, and its tests
+run in CI. The iPhone's `RemoteChannel` has the first two holes too (a local path is never asked), and the Mac host the last one: not changed yet.
+
 ### Measured, before and after (same tests, `BLURT_SCREEN_REPAIR=0` on the phone for before)
 
 Scrolling at 60 Hz (`testwin2 scroll`), Auto at home, 12 s a stage, two stages (whole and 2×) each unless one number is given. "Longest

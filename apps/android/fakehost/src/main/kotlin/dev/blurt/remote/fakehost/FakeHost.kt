@@ -13,6 +13,8 @@
 //   --state <file>                 paired phones, kept across runs (default build/fakehost.json)
 //   --ask                          a new phone waits for "y" on stdin; without it the answer is yes after 2 s
 //   --port <n>                     TCP on n, UDP on n + 1 (default 47811)
+//   --udp-dies-at <s>              this long after a phone's first datagram, its UDP path goes dark both ways, as when a firewall, VPN or
+//                                  router lets go of it: the session on TCP lives on, and a datagram from a new socket gets through
 //   --two-displays                 say it has a second display, above and to the right of the first (the picture is the same)
 //   --files <dir>                  where files from the phone land (default build/fakehost-files); it takes files, resumes, and answers
 //                                  Get Copied Items (session features files, resume, clipboard)
@@ -122,6 +124,9 @@ private var tcpPort = 47811
 internal var goBetween: String? = null
 internal var ownRelay: String? = null
 private var direct = false
+private var udpDiesAt = 0.0
+/** the path that went dark (--udp-dies-at) */
+@Volatile private var dark: java.net.SocketAddress? = null
 internal var publicRelayTest: String? = null
 internal var meetWait = 8.0
 internal var askAgain = 30.0
@@ -173,6 +178,7 @@ fun main(args: Array<String>) {
             "--go-between" -> goBetween = dev.blurt.remote.core.RemoteRelay.address(args[++i])
             "--relay" -> ownRelay = dev.blurt.remote.core.RemoteRelay.address(args[++i])
             "--direct" -> direct = true
+            "--udp-dies-at" -> udpDiesAt = args[++i].toDouble()
             "--public-relay" -> publicRelayTest = dev.blurt.remote.core.RemoteRelay.address(args[++i])
             "--meet-wait" -> meetWait = args[++i].toDouble()
             "--ask-again" -> askAgain = args[++i].toDouble()
@@ -371,6 +377,7 @@ internal class Session(val pipe: Pipe, val way: Way = Way.TCP, val only: String?
         // the owner's relay: the direct path once the phone's packets came, else the stream (never a probe: it's the path's own)
         if (way == Way.RELAY && flow == null) return if (kind == RemoteFrameKind.PROBE) Unit else stream(kind, body)
         val to = flow ?: return
+        if (to == dark) return
         val s = sealer ?: return
         val p = synchronized(this) { s.sealPacket(byteArrayOf(kind.raw.toByte()) + body, number) }
         runCatching { udp.send(DatagramPacket(p, p.size, to)) }
@@ -831,13 +838,21 @@ private fun udpLoop() {
     while (true) {
         val p = DatagramPacket(buf, buf.size)
         udp.receive(p)
+        if (p.socketAddress == dark) continue
         val d = buf.copyOf(p.length)
         val s = current ?: continue
         if (RemoteSealer.sessionOfPacket(d) != s.number || !s.greeted) continue
         val plain = synchronized(s) { s.sealer?.openPacket(d) } ?: continue
+        if (s.udpSeen && s.flow != p.socketAddress) log("udp from a new socket: ${p.socketAddress}")
         s.flow = p.socketAddress
         if (!s.udpSeen) {
             s.udpSeen = true
+            val from = p.socketAddress
+            if (udpDiesAt > 0) thread {
+                Thread.sleep((udpDiesAt * 1000).toLong())
+                dark = from
+                log("udp from $from goes dark")
+            }
             log("udp ok from ${p.socketAddress}")
             s.send(ToPhone.UdpOK)
         }
