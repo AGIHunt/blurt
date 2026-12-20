@@ -1393,6 +1393,71 @@ struct ClosesOnOutsideClick: ViewModifier {
     }
 }
 
+/// The table of a sheet that is as tall as its rows. Rows added while it is open make the sheet grow; when it doesn't (seen once on a
+/// busy Mac; not reproduced), the whole sheet was cut at both ends, its title and Done with it (feedback on 1.4.0). Then the rows
+/// scroll in the height there is, and the rest stays in view.
+struct SheetList<Content: View>: View {
+    @ObservedObject var fit: SheetFit
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        if let room = fit.room {
+            ScrollView(.vertical) { rows }.frame(height: room)
+        } else {
+            rows
+        }
+    }
+
+    private var rows: some View {
+        content
+            .fixedSize(horizontal: false, vertical: true)
+            .background(GeometryReader { g in
+                Color.clear.onAppear { fit.rows = g.size.height }.onChange(of: g.size.height) { fit.rows = $0; fit.look() }
+            })
+    }
+}
+
+/// How tall a sheet and its table want to be, against the window they got (`SheetList`, `fitsSheet`).
+@MainActor final class SheetFit: ObservableObject {
+    /// the rows' height when the sheet is shorter than they need; nil: it fits
+    @Published private(set) var room: CGFloat?
+    var rows: CGFloat = 0
+    /// the whole sheet as it is laid out now, whatever its window's height
+    var whole: CGFloat = 0
+    weak var window: NSWindow?
+
+    /// Once the window has had time to follow.
+    func look() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.settle() }
+    }
+
+    private func settle() {
+        guard let w = window, w.isVisible, let view = w.contentView else { return }
+        if SettingsTestSheet.stuck { w.setContentSize(NSSize(width: view.frame.width, height: min(view.frame.height, 260))) }
+        // the sheet's height with every row showing
+        let needs = whole - (room ?? rows) + rows
+        let short = needs - view.frame.height
+        let fits = short < 1 ? nil : max(60, rows - short)
+        if fits != room { room = fits }
+    }
+}
+
+extension View {
+    /// On a sheet whose table is a `SheetList`, around everything in it.
+    func fitsSheet(_ fit: SheetFit) -> some View {
+        fixedSize(horizontal: false, vertical: true)
+            .background(GeometryReader { g in
+                Color.clear.onAppear { fit.whole = g.size.height }.onChange(of: g.size.height) { fit.whole = $0 }
+            })
+            .background(WindowReader { fit.window = $0 })
+    }
+}
+
+/// Tests: BLURT_TEST_SHEET_STUCK=1 keeps a sheet at its first height, as if it hadn't followed its rows.
+enum SettingsTestSheet {
+    static let stuck = ProcessInfo.processInfo.environment["BLURT_TEST_SHEET_STUCK"] != nil
+}
+
 /// The window a view is in, once it is in one.
 private struct WindowReader: NSViewRepresentable {
     let found: (NSWindow?) -> Void
