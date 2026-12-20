@@ -251,6 +251,19 @@ def test_a_failed_cloud_call_falls_back_to_the_local_model(api, monkeypatch):
     assert r["text"] == "本机的" and r["cloud_error"] == "cloud_server"
 
 
+def test_a_failed_cloud_call_without_local_model_preserves_cloud_error(api, monkeypatch):
+    api.status = 402
+    eng = polish.Engine()
+    monkeypatch.setattr(polish, "selected", lambda: None)
+    text = "我们明天下午开会讨论一下方案"
+    r = eng.polish(text, terms=[], cloud=cloud(api))
+    assert r["ok"] and r["fell_back"] and r["reason"] == "cloud_auth" and r["cloud_error"] == "cloud_auth"
+    assert r["text"] == text
+    s = eng.structure(text, terms=[], cloud=cloud(api), light=True, layout="auto")
+    assert s["ok"] and s["fell_back"] and s["reason"] == "cloud_auth" and s["cloud_error"] == "cloud_auth"
+    assert s["text"] == text
+
+
 def test_structure_uses_the_structuring_prompt(api):
     api.reply = "这周要做几件事：\n1. 把测试环境搭好\n2. 文档要更新一下\n3. 周五之前把演示准备好"
     r = polish.cloud_polish("这周要做几件事，第一个是把测试环境搭好，第二是文档要更新一下，再有就是周五之前把演示准备好",

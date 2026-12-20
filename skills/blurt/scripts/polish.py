@@ -1693,8 +1693,14 @@ class Engine:
                 res = ask()
                 if not res.get("fell_back"):
                     return res
-                return {**res, "cloud_error": res.get("cloud_error") or res.get("reason")} if not local_fallback \
-                    else after_cloud(res, local())
+                if not local_fallback:
+                    return {**res, "cloud_error": res.get("cloud_error") or res.get("reason")}
+                try:
+                    return after_cloud(res, local())
+                except Fail as e:
+                    if e.code != "model_missing":
+                        raise
+                    return {**res, "cloud_error": res.get("cloud_error") or res.get("reason")}
             return hedged(ask, local, *cloud_patience(text))
         if variant == "terminal" and (res := self._terminal(text, model_id, timeout, terms, context)):
             return res
@@ -1886,7 +1892,16 @@ class Engine:
                 return self.structure(src, model_id, timeout, terms, context)
             if not local_fallback or not (model_id or selected()):
                 res = ask()
-                return res if not res.get("fell_back") or not local_fallback else after_cloud(res, local())
+                if not res.get("fell_back"):
+                    return res
+                if not local_fallback:
+                    return {**res, "cloud_error": res.get("cloud_error") or res.get("reason")}
+                try:
+                    return after_cloud(res, local())
+                except Fail as e:
+                    if e.code != "model_missing":
+                        raise
+                    return {**res, "cloud_error": res.get("cloud_error") or res.get("reason")}
             return hedged(ask, local, *cloud_patience(text))
         res = self._structure(text, model_id, timeout, terms, context)
         return res if res.get("list") else self.cased(res, context, vocab.load() if terms is None else vocab.normalize(terms))
