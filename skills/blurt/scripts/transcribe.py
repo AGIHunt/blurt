@@ -3622,7 +3622,10 @@ class Voiceprint:
     def profile(cls) -> dict:
         """The profile when it was made with this model ({} without one; `stale` when another model made it: its
         embeddings can't be compared with this one's)."""
-        p = load_json(cls.PROFILE, None)
+        try:
+            p = load_json(cls.PROFILE, None)
+        except (ValueError, OSError):
+            return {}
         if not isinstance(p, dict) or not isinstance(p.get("embeddings"), list) or not p["embeddings"]:
             return {}
         if p.get("model") != VP_FILE:
