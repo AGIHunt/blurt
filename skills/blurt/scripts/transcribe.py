@@ -110,7 +110,7 @@ from _common import uv_bin  # noqa: E402
 from _common import (BLURT_HOME, CPU_SERVE_IDLE, IS_MAC, IS_WIN, MODELS_DIR, SERVE_IDLE, die, ffmpeg_bin, fmt_ts, global_config,  # noqa: E402
                      landed_in, load_json, probe_duration, progress_line, save_config_if_readable, save_json,
                      server_exit, memory_level, room_idle, serve_exit_reason, serve_said, use_system_certs, disk_full)
-from _common import (begin_download, download_lock, download_path, end_download, fetch, folder_complete,  # noqa: E402
+from _common import (begin_download, download_lock, download_path, end_download, fetch, fetch_resumable, folder_complete,  # noqa: E402
                      safetensors_complete, watch_parent, write_text_atomic)
 
 use_system_certs()
@@ -1210,18 +1210,12 @@ def _modelscope(repo: str, total_mb: float, *, dest: Path | None = None,
             if time.time() - t0[0] > 1:
                 serve_said(f"  {int(done + have / 2**20)}/{int(total_mb)} MB")
                 t0[0] = time.time()
-        got = 0
-        for attempt in range(3):
-            try:
-                got = fetch(url, tmp, size, progress)       # each try continues the last one's bytes
-            except Exception as e:  # noqa: BLE001
-                if attempt == 2:
-                    raise Fail(f"could not download {repo} from ModelScope: {e}", "network")
-                continue
-            if not size or got == size:          # a dropped connection can end the read quietly
-                break
-            if attempt == 2:
-                raise Fail(f"could not download {repo} from ModelScope: {remote} came short", "network")
+        try:
+            got = fetch_resumable(url, tmp, size, progress)
+        except Exception as e:  # noqa: BLE001
+            raise Fail(f"could not download {repo} from ModelScope: {e}", "network")
+        if size and got != size:
+            raise Fail(f"could not download {repo} from ModelScope: {remote} came short", "network")
         if expected is not None and _sha256(tmp) != expected:
             tmp.unlink(missing_ok=True)
             raise Fail(f"could not download {repo} from ModelScope: SHA-256 mismatch for {local}", "network")
