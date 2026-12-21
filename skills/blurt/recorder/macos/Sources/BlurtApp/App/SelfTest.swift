@@ -70,6 +70,16 @@ func runSelfTest(_ args: [String]) -> Never {
     check("permission_flow", PermissionPlan.steps(.dictation, satisfied: [.inputMonitoring]) == [.accessibility, .microphone, .fnKey]
           && FnUsage.from(NSNumber(value: 3)) == .startDictation && FnUsage.clashes(nil) && !FnUsage.clashes(.doNothing)
           && dock.side == .right && dock.origin.x == 1112)
+    // terminal paste policy (#184): custom-rendered terminals (e.g. Herdr) expose AXWindow yet accept ⌘V, never noField
+    let termSit = DictationPastePolicy.Situation(hasFrontApp: true, frontIsBlurt: false, secureInput: false, accessibility: true,
+                                                 focusIsText: false, frontIsTerminal: true)
+    let desktopSit = DictationPastePolicy.Situation(hasFrontApp: true, frontIsBlurt: false, secureInput: false, accessibility: true,
+                                                    focusIsText: false, frontIsTerminal: false)
+    check("dictation_terminal_paste", DictationAppCategory.isTerminal(bundle: "dev.herdr.app")
+          && DictationAppCategory.of(bundle: "dev.herdr.app") == .code
+          && !DictationPastePolicy.isNoField(termSit) && DictationPastePolicy.isNoField(desktopSit)
+          && ScreenTextPaste.decide(termSit) == .paste && ScreenTextPaste.decide(desktopSit) == .copy(reason: "no_field"))
+
     // custom words: learning a fix, the second sighting accepts it
     let vocab = DictationVocabulary(url: FileManager.default.temporaryDirectory.appendingPathComponent("blurt-selftest-\(getpid())/vocabulary.json"))
     let fx = DictationLearn.fixes(typed: "open cloud code now", edited: "open Claude Code now")
