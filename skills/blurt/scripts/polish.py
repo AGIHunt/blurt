@@ -964,6 +964,17 @@ def context_all(context: dict | str | None) -> str:
     return " ".join(str(context.get(k) or "") for k in ("before", "dictated", "selection", "after", "title", "app"))
 
 
+def context_for_vocab(context: dict | str | None) -> str:
+    """Context used to pick Words: hints (field text, window title, and second transcript) — excludes `app` so
+    the frontmost app's name (already shown on its own `App:` line) isn't injected into `Words:` on every
+    unrelated dictation."""
+    if not context:
+        return ""
+    if isinstance(context, str):
+        return context
+    return " ".join(str(context.get(k) or "") for k in ("before", "dictated", "selection", "after", "title", "second"))
+
+
 def context_before(context: dict | str | None) -> str:
     """The text right before the cursor: the field's, then what this dictation has typed so far."""
     if not isinstance(context, dict):
@@ -1692,8 +1703,9 @@ class Engine:
         if not raw or len(raw) > 400:       # nobody says a command that long: it is for the program in the window
             return None
         t0 = time.perf_counter()
-        use = vocab.ranked(vocab.relevant(vocab.load() if terms is None else vocab.normalize(terms), raw, context_all(context)),
-                           raw, context_all(context))
+        vctx = context_for_vocab(context)
+        use = vocab.ranked(vocab.relevant(vocab.load() if terms is None else vocab.normalize(terms), raw, vctx),
+                           raw, vctx)
         res = {"ok": True, "raw": raw, "text": raw, "polished": None, "fell_back": False, "reason": None, "model": None,
                "terms": [], "context": bool(context_text(context)), "terminal": True}
         try:
@@ -1734,7 +1746,8 @@ class Engine:
             return {**res, "ms": 0}
         # only the words this dictation may need (heard, spelled alike, or in the field): the speech model was already
         # biased toward all of them
-        use = vocab.ranked(vocab.relevant(all_terms, raw, context_all(context)), raw, context_all(context))
+        vctx = context_for_vocab(context)
+        use = vocab.ranked(vocab.relevant(all_terms, raw, vctx), raw, vctx)
         try:
             self._ready(res, model_id)
             # the deadline starts once the model is loaded: a load never counts against the polish timeout
@@ -1878,7 +1891,7 @@ class Engine:
         if len(units(src)) <= 2:
             res["reason"] = "short"
             return {**res, "ms": 0}
-        use = vocab.relevant(all_terms, src, context_all(context))
+        use = vocab.relevant(all_terms, src, context_for_vocab(context))
         try:
             self._ready(res, model_id)
             reply, cut = self.generate(src, time.time() + timeout, mode="structure")
@@ -2104,7 +2117,8 @@ def cloud_polish(text: str, terms: list | None, context: dict | str | None, vari
         return {**res, "ms": 0}
     all_terms = vocab.load() if terms is None else vocab.normalize(terms)
     ctx = context if isinstance(context, dict) else ({"title": context} if context else None)
-    use = vocab.ranked(vocab.relevant(all_terms, raw, context_all(ctx)), raw, context_all(ctx))
+    vctx = context_for_vocab(ctx)
+    use = vocab.ranked(vocab.relevant(all_terms, raw, vctx), raw, vctx)
     try:
         cfg = polish_cloud.settings(cloud)
         res["model"] = cfg["provider"] + ":" + cfg["model"]
