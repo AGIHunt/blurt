@@ -916,10 +916,15 @@ final class Dictation {
         }
         if case let .keyDown(code, _) = event, code != DictationTrigger.escape {
             keyAfterCopy = true
-            if code == kVK_ANSI_Z, NSEvent.modifierFlags.intersection([.command, .shift]) == .command { undoneByApp() }
+            let mods = NSEvent.modifierFlags
+            if code == kVK_ANSI_Z, mods.intersection([.command, .shift]) == .command { undoneByApp() }
             // ↩ over a rewrite's preview is Blurt's (holdPreviewKeys): nothing reached the field
             let ours = code == kVK_Return && (previewKeys != nil || CACurrentMediaTime() - previewReturnAt < 0.3)
-            if !ours, HotkeyCenter.shared.binding(.edit)?.code != code || NSEvent.modifierFlags.intersection([.option, .control, .command]).isEmpty { touched() }
+            if !ours, DictationWatch.shared.watching {
+                DictationWatch.shared.keyDown(keyCode: code, command: mods.contains(.command), shift: mods.contains(.shift),
+                                              option: mods.contains(.option), control: mods.contains(.control))
+            }
+            if !ours, HotkeyCenter.shared.binding(.edit)?.code != code || mods.intersection([.option, .control, .command]).isEmpty { touched() }
         }
         if case .mouseDown = event, !island.frameOnScreen.contains(NSEvent.mouseLocation), !LiveTranscript.shared.overButtons { touched() }
         var e = event
