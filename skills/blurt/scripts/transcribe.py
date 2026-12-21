@@ -4332,7 +4332,8 @@ def cmd_serve(a):
             if streams_open():
                 last = now          # a take is streaming: never idle
             keep = room_idle(idle, tier, a.parent, memory_level()) if now - eng.last > idle else idle
-            why = serve_exit_reason(eng.backend is not None, now - eng.last, now - last, uses, tier, keep,
+            local_loaded = eng.backend is not None and eng.name in LOCAL and eng.name != "apple"
+            why = serve_exit_reason(local_loaded, now - eng.last, now - last, uses, tier, keep,
                                     a.exit_after, a.parent)
             if why:
                 break
@@ -4397,8 +4398,12 @@ def cmd_serve(a):
                         eng.last = time.time()
                         resp = {"ok": True, "model": eng.model_id, "woke_ms": woke}
                     elif req.get("cmd") == "exit":       # the app is quitting (or someone wants the memory back now)
-                        resp = {"ok": True, "pid": os.getpid()}
-                        why = "asked"
+                        has_local = eng.backend is not None and eng.name in LOCAL and eng.name != "apple"
+                        if req.get("reason") == "memory_pressure" and not has_local:
+                            resp = {"ok": True, "pid": os.getpid(), "ended": False}
+                        else:
+                            resp = {"ok": True, "pid": os.getpid(), "ended": True}
+                            why = "asked"
                     else:
                         resp = {"ok": False, "error": "unknown cmd", "code": "usage"}
                 except Fail as e:

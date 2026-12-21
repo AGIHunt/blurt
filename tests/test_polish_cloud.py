@@ -467,3 +467,36 @@ def test_a_server_without_a_model_waits_for_the_service_beside_its_loop(api, tmp
     assert answer(send({"cmd": "exit"}))["ok"]
     server.join(5)
     assert not server.is_alive()
+
+
+def test_memory_pressure_exit_keeps_a_cloud_only_polish_server(tmp_path, monkeypatch):
+    """MemoryPressure asks idle servers to give back 1–4 GB of MLX weights; a server holding no local model stays up."""
+    import socket
+    import threading
+    import time
+
+    monkeypatch.setattr(polish, "RUN_DIR", tmp_path / "run")
+    monkeypatch.setattr(polish, "SERVE_FILE", tmp_path / "run" / "polish-serve.json")
+    monkeypatch.setattr(polish, "supported", lambda: False)
+    a = polish.argparse.Namespace(model_id=None, priority="normal", parent=None, preload=False, idle=600.0, exit_after=600.0)
+    server = threading.Thread(target=polish.cmd_serve, args=(a,), daemon=True)
+    server.start()
+    until = time.time() + 10
+    while not polish.SERVE_FILE.exists() and time.time() < until:
+        time.sleep(0.02)
+    info = json.loads(polish.SERVE_FILE.read_text())
+
+    def call(req):
+        with socket.create_connection(("127.0.0.1", info["port"]), timeout=5) as c:
+            c.sendall((json.dumps({"token": info["token"], **req}) + "\n").encode())
+            with c.makefile() as f:
+                return json.loads(f.readline())
+
+    kept = call({"cmd": "exit", "reason": "memory_pressure"})
+    assert (kept["ok"], kept.get("ended")) == (True, False)
+    assert call({"cmd": "ping"})["ok"] is True
+
+    ended = call({"cmd": "exit"})
+    assert (ended["ok"], ended.get("ended")) == (True, True)
+    server.join(5)
+    assert not server.is_alive()

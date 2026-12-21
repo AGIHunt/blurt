@@ -182,4 +182,12 @@ final class WarmServerTests: XCTestCase {
         XCTAssertFalse(WarmServerRoom.keeps(critical: false, gigabytes: 24, level: 60))
         XCTAssertFalse(WarmServerRoom.keeps(critical: false, gigabytes: 128, level: nil))
     }
+
+    func testMemoryPressureCountsOnlyServersThatEnded() {
+        XCTAssertFalse(WarmServerRoom.ended(nil))
+        XCTAssertFalse(WarmServerRoom.ended(["ok": false]))
+        XCTAssertFalse(WarmServerRoom.ended(["ok": true, "ended": false]))
+        XCTAssertTrue(WarmServerRoom.ended(["ok": true, "ended": true]))
+        XCTAssertTrue(WarmServerRoom.ended(["ok": true]))
+    }
 }
