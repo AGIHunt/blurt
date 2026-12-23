@@ -293,6 +293,12 @@ class Enrollment(unittest.TestCase):
     def test_a_missing_wav_is_a_clean_error(self):
         self.assertEqual(T.Voiceprint.enroll(A.Path("/no/such.wav"))["code"], "not_found")
 
+    def test_a_corrupt_profile_is_treated_as_empty_instead_of_crashing(self):
+        self.path.write_text('{"model": "' + T.VP_FILE + '", "embeddings": [[1.0]]}}', encoding="utf-8")
+        self.assertEqual(T.Voiceprint.profile(), {})
+        self.assertIsNone(T.Voiceprint.target())
+        self.assertEqual(T.Voiceprint.status()["enrolled"], False)
+
 
 if __name__ == "__main__":
     unittest.main()

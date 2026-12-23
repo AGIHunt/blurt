@@ -156,6 +156,27 @@ class ConfigAndPrivacy(unittest.TestCase):
         _common.save_json(other, {"export": {}})
         self.assertNotEqual(other.stat().st_mode & 0o777, 0o600, "a project's files stay readable like the repo")
 
+    def test_concurrent_save_json_from_threads_never_corrupts(self):
+        target = self.home / "voiceprint.json"
+        errors: list[Exception] = []
+
+        def writer(worker: int):
+            for n in range(40):
+                payload = {"worker": worker, "n": n, "pad": "x" * (1000 if (worker + n) % 2 == 0 else 500)}
+                try:
+                    _common.save_json(target, payload)
+                    json.loads(target.read_text(encoding="utf-8"))
+                except Exception as e:
+                    errors.append(e)
+
+        threads = [threading.Thread(target=writer, args=(i,)) for i in range(6)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual(errors, [])
+        self.assertEqual(list(self.home.glob("*.tmp")), [])
+
 
 class Contract(unittest.TestCase):
     def test_contract_is_the_apps(self):
