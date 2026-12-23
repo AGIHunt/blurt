@@ -325,6 +325,21 @@ final class DictationLearnTests: XCTestCase {
         XCTAssertNil(DictationLearn.EditWatch(typed: "same").end())     // untouched: nothing
     }
 
+    /// Issue #183: plain / ⌘ Return flushes a read before a chat or AI box clears; ⇧ / ⌥ / ⌃ Return (newlines) and
+    /// normal typing only schedule a debounced sample.
+    func testWatchActionFlushesOnSubmitKeys() {
+        XCTAssertEqual(DictationLearn.watchAction(keyCode: 36), .flushSubmit)
+        XCTAssertEqual(DictationLearn.watchAction(keyCode: 76), .flushSubmit)
+        XCTAssertEqual(DictationLearn.watchAction(keyCode: 36, command: true), .flushSubmit)
+        XCTAssertEqual(DictationLearn.watchAction(keyCode: 76, command: true), .flushSubmit)
+        XCTAssertEqual(DictationLearn.watchAction(keyCode: 36, shift: true), .sampleSoon)
+        XCTAssertEqual(DictationLearn.watchAction(keyCode: 36, option: true), .sampleSoon)
+        XCTAssertEqual(DictationLearn.watchAction(keyCode: 36, control: true), .sampleSoon)
+        XCTAssertEqual(DictationLearn.watchAction(keyCode: 36, command: true, shift: true), .sampleSoon)
+        XCTAssertEqual(DictationLearn.watchAction(keyCode: 0), .sampleSoon)
+        XCTAssertEqual(DictationLearn.watchAction(keyCode: 51), .sampleSoon)
+    }
+
     func testARunIsCutAtPunctuationAndScript() {
         // two fixes side by side: each part pairs with what sounds like it, the comma never inside a term
         XCTAssertEqual(fixes("先看绘画 BA 三的进度", "先看会话，BA-3的进度"), [.init(heard: "绘画", fixed: "会话", kind: .sound)])
