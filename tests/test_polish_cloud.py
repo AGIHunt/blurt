@@ -391,6 +391,9 @@ def test_thinking_is_turned_off_for_presets_on_custom_relay_urls(provider, field
     # host match still takes precedence when a custom host isn't used
     _, host_body, _ = C.request({**cfg, "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1"}, [], 50)
     assert host_body["enable_thinking"] is False and ("thinking" not in host_body)
+    # a preset pointed at this computer gets the local servers' fields, not the preset's as well
+    _, local_body, _ = C.request({**cfg, "base_url": "http://localhost:8080/v1"}, [], 50)
+    assert local_body["reasoning_effort"] == "none" and "thinking" not in local_body and "enable_thinking" not in local_body
 
 
 def test_openai_and_fixed_temperature_services_get_no_temperature():
