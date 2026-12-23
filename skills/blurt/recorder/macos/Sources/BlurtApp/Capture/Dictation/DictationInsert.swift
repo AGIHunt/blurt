@@ -121,9 +121,9 @@ enum DictationInsert {
         // front, yet the typing goes to the bubble), a sheet's, the command palette's: the take goes there too
         if let (w, tv) = ownField() { return paste(text, into: tv, window: w, done: done) }
         let now = situation()
-        let front = now.front, focus = now.focus, isText = now.situation.focusIsText
+        let front = now.front, focus = now.focus
         let decision = DictationPastePolicy.decide(now.situation)
-        lastNoField = isText == false
+        lastNoField = DictationPastePolicy.isNoField(now.situation)
         switch decision {
         case .own:
             return insertHere(text, done: done)
@@ -162,8 +162,9 @@ enum DictationInsert {
         // decides: WeChat's input box and many Electron / web editors aren't an Accessibility text role
         let focus = trusted && front != nil && front?.processIdentifier != me ? focusedElement() : Focus()
         let isText: Bool? = focus.role == nil && focus.pid == nil ? nil : focus.editable && (focus.pid == nil || focus.pid == front?.processIdentifier)
+        let isTerminal = DictationAppCategory.isTerminal(bundle: front?.bundleIdentifier)
         return (.init(hasFrontApp: front != nil, frontIsBlurt: front?.processIdentifier == me, secureInput: IsSecureEventInputEnabled(),
-                      accessibility: trusted, focusSecure: focus.secure, focusIsText: isText), focus, front)
+                      accessibility: trusted, focusSecure: focus.secure, focusIsText: isText, frontIsTerminal: isTerminal), focus, front)
     }
 
     /// Reads `field` every 30 ms (another app's off the main thread) until it shows `text` where `before` had the

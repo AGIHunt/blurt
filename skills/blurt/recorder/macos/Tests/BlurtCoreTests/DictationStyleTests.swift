@@ -13,6 +13,7 @@ final class DictationStyleTests: XCTestCase {
         XCTAssertEqual(DictationAppCategory.polishVariant(bundle: "com.apple.Terminal"), "terminal")
         XCTAssertEqual(DictationAppCategory.polishVariant(bundle: "com.googlecode.iterm2"), "terminal")
         XCTAssertEqual(DictationAppCategory.polishVariant(bundle: "com.mitchellh.ghostty"), "terminal")
+        XCTAssertEqual(DictationAppCategory.polishVariant(bundle: "dev.herdr.app"), "terminal")
         XCTAssertEqual(DictationAppCategory.polishVariant(bundle: "com.microsoft.VSCode"), nil)      // an editor: sentences
         XCTAssertEqual(DictationAppCategory.polishVariant(bundle: "com.tencent.xinWeChat"), "chat")
         XCTAssertNil(DictationAppCategory.polishVariant(bundle: nil))
@@ -95,7 +96,7 @@ final class DictationStyleTests: XCTestCase {
         var c = DictationStyleConfig(json: nil)
         for cat in DictationAppCategory.allCases { XCTAssertEqual(c.style(for: cat), .auto) }
         XCTAssertNil(c.json)
-        for b in ["com.apple.Terminal", "com.mitchellh.ghostty"] { XCTAssertEqual(DictationStyleRouter.decide(config: c, bundle: b).style, .light, b) }
+        for b in ["com.apple.Terminal", "com.mitchellh.ghostty", "dev.herdr.app"] { XCTAssertEqual(DictationStyleRouter.decide(config: c, bundle: b).style, .light, b) }
         XCTAssertEqual(DictationStyleRouter.decide(config: c, bundle: "com.microsoft.VSCode").style, .auto)
         // set by hand, a terminal has it
         c.apps["com.apple.Terminal"] = .auto
@@ -122,6 +123,8 @@ final class DictationStyleTests: XCTestCase {
         XCTAssertEqual(DictationAppCategory.of(bundle: "com.bytedance.macos.feishu"), .chat)
         XCTAssertEqual(DictationAppCategory.of(bundle: "com.tinyspeck.slackmacgap"), .chat)
         XCTAssertEqual(DictationAppCategory.of(bundle: "com.googlecode.iterm2"), .code)
+        XCTAssertEqual(DictationAppCategory.of(bundle: "dev.herdr.app"), .code)
+        XCTAssertTrue(DictationAppCategory.isTerminal(bundle: "dev.herdr.app"))
         XCTAssertEqual(DictationAppCategory.of(bundle: "com.jetbrains.pycharm"), .code)
         XCTAssertEqual(DictationAppCategory.of(bundle: "com.todesktop.230313mzl4w4u92"), .code)     // Cursor
         XCTAssertEqual(DictationAppCategory.of(bundle: "com.apple.mail"), .mail)
