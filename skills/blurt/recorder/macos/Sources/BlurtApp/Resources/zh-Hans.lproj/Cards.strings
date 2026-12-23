@@ -17,8 +17,6 @@
 
 "cards.section.current" = "当前";
 "cards.section.history" = "历史";
-"cards.history.kept" = "保留 %d 天";
-"cards.history.kept_forever" = "永久保留";
 "cards.current.none" = "刘海下方暂无卡片。";
 "cards.history.none" = "拖入或粘贴到其他 App 的卡片会在此保留 %d 天。";
 "cards.history.none_forever" = "拖入或粘贴到其他 App 的卡片会一直保留在这里，直到你删除。";

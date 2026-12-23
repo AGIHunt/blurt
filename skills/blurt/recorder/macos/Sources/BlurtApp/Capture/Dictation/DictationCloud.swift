@@ -24,6 +24,15 @@ enum DictationCloud {
     /// The request's `cloud` for polish.py — nil while Polish runs on this Mac (or its service has no key).
     static func payload() -> [String: Any]? { CloudStore.payload(.polish) }
 
+    /// A voice edit's service: polish's, else translate's, else the best one connected. No model on this Mac was measured for it, so "polish on
+    /// this Mac" doesn't mean "no edits": the edit key is its own ask (docs/design/voice-edit.md).
+    static func editPayload() -> [String: Any]? {
+        if let c = CloudStore.payload(.polish) ?? CloudStore.payload(.translate) { return c }
+        guard case .cloud(let id, let model) = CuratedRouting.resolve(.polish, choice: .auto, connected: CloudStore.connected, list: CuratedModels.list),
+              let s = CloudStore.setup.service(id), let k = CloudStore.key(s), !model.isEmpty else { return nil }
+        return CloudStore.payload(s, model: model, key: k)
+    }
+
     /// polish runs in the cloud: what the reminder and the rows ask
     static var ready: Bool { payload() != nil }
 
@@ -49,7 +58,8 @@ enum DictationCloud {
         guard let b = bundle, !b.isEmpty else { return [] }
         let since = before.addingTimeInterval(-recentWindow)
         let mine = DictationHistory.shared.load().filter { $0.bundle == b && $0.time >= since && $0.time < before }
-        return mine.sorted { $0.time < $1.time }.suffix(recentCount).map { $0.finalText }.filter { !$0.isEmpty }
+        return mine.sorted { $0.time < $1.time }.suffix(recentCount)
+            .map { DictationSavedInfo.mask($0.finalText, DictationSavedInfoStore.shared.load()) }.filter { !$0.isEmpty }
     }
 
     // MARK: days

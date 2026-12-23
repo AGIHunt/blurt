@@ -166,7 +166,7 @@
 "speech.cloud.options.speed.15" = "音频按 1.5 倍速发送";
 "speech.cloud.options.speed.2" = "音频按 2 倍速发送";
 "speech.cloud.options.button" = "选项…";
-"speech.cloud.options.note" = "云端识别的模型和音频速度。API Key 在“云端服务”中设置。";
+"speech.cloud.options.note" = "云端识别的模型和音频速度。API Key 在“云端模型 API”中设置。";
 "speech.section.mac" = "本机";
 "speech.section.jobs" = "各功能使用的模型";
 "speech.machine.short" = "%1$@，%2$@";

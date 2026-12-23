@@ -48,7 +48,7 @@ If a stale global API key overrides Wrangler OAuth, run the deployment command w
 **When `style.css`, a font or an asset changes, bump `?v=`** (`V` in the generator: both pages' `<link>`, font and
 image preloads, `<video>`/`poster`, og images; by hand: the `url()`s in `style.css`). `_headers` lets browsers keep
 `style.css`, `fonts/` and `assets/` for a year without asking (immutable), so a file changed under the same `?v=`
-never reaches a returning visitor. The pages themselves always revalidate. Current: `?v=1.2.3-1` (every font and `n-still.webp` url in `style.css` now uses it too, so each preload in the pages matches the file the CSS asks for).
+never reaches a returning visitor. The pages themselves always revalidate. Current: `?v=1.2.3-4` (every font and `n-still.webp` url in `style.css` now uses it too, so each preload in the pages matches the file the CSS asks for).
 
 **The first paint.** `peep.js` and `main.js` are inlined at the end of each page (the generator reads them from this
 folder), and the `<head>` script sets `motion` before anything renders. The scripts then run before the first paint
@@ -97,9 +97,10 @@ on hover; no other gradient on the page. Text set straight on the wallpaper uses
   each one line, each opening its part of the page. The hero's fine line links the film. They make the hero taller;
   `fit()` already starts the first window below the hero, however tall.
 - **Blurt on the phone** (`#phone`, `.rp`): not a scene. A wallpaper band (not sticky) with the headline and lede, then
-  an iPad (on a Mac, with the picture) and an iPhone (on a Windows PC, its keys) in CSS bezels; under it, six facts on
-  paper (phones and computers, keys, clipboard and files, lock and login screens, from another network with the public
-  relay, pairing and the apps). Its headline and lede are
+  an iPad (on a Mac, with the picture) and an iPhone (on a Windows PC, its keys) in CSS bezels; under it on
+  paper, the phone apps (`#phone-app`: a QR code and a link each for the App Store and the APK; on phones only the links)
+  and six facts (phones and computers, keys, clipboard and files, lock and login screens, from another network with the
+  public relay, pairing). Its headline and lede are
   `h_phone` and `lede_phone` in `LOCKED_COPY`.
 - **Desk units**: inside `.lay`, 1em = 1% of the desk width (container query units), so a scene scales as one picture.
   On phones `.view` is a camera over the same coordinates (`--cx`, `--cy` per scene and step) and the copy sits on a
@@ -108,7 +109,7 @@ on hover; no other gradient on the page. Text set straight on the wallpaper uses
   `https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg`. `scripts/release-mac.sh` writes the disk image
   twice, `Blurt-$VERSION.dmg` and `Blurt.dmg`: attach both to every release. **The link works only once the v1.0.0
   release is published.**
-- **Film**: the v1 film (1:42) with its poster (`assets/poster-v1.jpg`, the title card: Peep in the notch) and chapter
+- **Film**: the v1.2 film (2:02) with its poster (`assets/poster-v1.jpg`, the title card: Peep in the notch) and chapter
   links that open the film at that time. Chapter times are the beat starts in `blurt-media/film/v3/src/timeline.json`,
   rounded up to 0.1 s; `python3 build_pages9.py film` re-encodes the web copy and rewrites them.
 - **Speed**: talk for a minute, stop, until it's done: Blurt 0.39 s (own test on an Apple M5 Max with the local model, median of 3 takes, both said under the chart) next to Wispr Flow about 1.5 s and Typeless about 3.0 s (VoiceDash, a competing
@@ -117,8 +118,8 @@ on hover; no other gradient on the page. Text set straight on the wallpaper uses
   button; `install.sh` is served from this folder), six keys as keycaps,
   and a link to the user guide for every other key; then the specs (system, phone, models, languages, words, history,
   permissions, other dictation apps, source). Windows, Linux and Android link to the GitHub releases page (they
-  ship in every release and update themselves, but aren't behind the `Blurt.dmg` link); iPhone and iPad to the build
-  instructions.
+  ship in every release and update themselves, but aren't behind the `Blurt.dmg` link); the phone apps link to
+  `#phone-app`.
 - Headlines: phrases are no-break spans (`|` in the generator) on desktop; on phones they wrap normally.
 
 ## Scroll performance
@@ -141,7 +142,7 @@ desktop and phone, differ by under one level of mean brightness. Other browsers 
 
 ## Assets
 
-- `assets/promo.mp4`: the v1 film, one file for both pages (English voice-over, Chinese and English subtitles), H.264
+- `assets/promo.mp4`: the v1.2 film, one file for both pages (English voice-over, Chinese and English subtitles), H.264
   1080p with faststart, about 9 MB, loaded on click; `assets/film.json` records its length and poster. The v0.9
   poster `assets/poster-6.jpg` is no longer on the page.
 - `assets/wall/light.webp`, `dark.webp` (+ `-m` crops for phones; WebP q80 of the `.jpg` masters, about 45 KB): the desktop wallpaper, morning fog and dusk, made with
@@ -150,6 +151,10 @@ desktop and phone, differ by under one level of mean brightness. Other browsers 
   build): `ipad-mac-{en,zh}.webp` is `RenderTests`' `ipad13-landscape-screen` (the pretend desktop) at 1376 px,
   rendered with `-testLanguage en` / `zh-Hans`; `iphone-windows-{en,zh}.webp` is the app on an iPhone 17 Pro simulator with
   `SIMCTL_CHILD_BLURT_REMOTE_TEST_HOST=windows` and `-AppleLanguages`, at 603 px. Regenerate them there, don't retouch.
+- `assets/qr/{ios,android}.svg`: the download codes, also used by the repo's READMEs, drawn by `python3 tools/site-qr.py`.
+  They hold `blurt.work/ios` and `blurt.work/android`; `_redirects` sends those to the App Store (a link without a
+  country, so it opens in the reader's own store) and to one release's APK. **With each release, move `/android` to the
+  new APK and deploy**; until then the code gets the older APK, which updates itself.
 - `assets/rec-frame.jpg`: the frame on the OR-21 item, also used for the recording's film strip and the attachment
   thumbnail.
 - `assets/og.png`, `assets/og-en.png`: social cards, 1200×630, from `build_pages9.py import` (`og_cards()`): the

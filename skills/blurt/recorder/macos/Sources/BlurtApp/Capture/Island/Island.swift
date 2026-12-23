@@ -29,7 +29,7 @@
 //   voice input           Peep listening + the live     duration
 //                         wave (open: the mic glyph —
 //                         the row has Peep and the wave)
-//   dictation             Peep talking (its beak with   clock or style chip (from 4:30 the time left, in attention
+//   dictation             Peep talking (its beak with   clock or style chip (in the last minute the time left, in attention
 //                         your voice) + the level;      amber), dots while working or sending, then "Sent" with the
 //                         Peep thinking while it works  ok check for 1.6 s after a double tap (dictationSent)
 //   a done moment         Peep's peep and hop           the ok check and the words ("Sent", "Saved 0:42")
@@ -284,6 +284,8 @@ final class Island: NSObject, IslandHosting {
         var third: (() -> Void)?
         /// A question's quoted text, under it in the quiet colour (the dictated text the island keeps)
         var quote: String?
+        /// how many lines of it show
+        var quoteLines = 3
         /// Called each time it goes up on the island (a line explained "the first couple of times" counts a showing,
         /// not a post that waited and went stale unseen).
         var onShown: (() -> Void)?
@@ -985,9 +987,9 @@ final class Island: NSObject, IslandHosting {
                 left.set(.peepLevel(.talking, Dictation.shared.levels))
                 // the style chip: a list glyph while Structured, quotes while Verbatim, nothing for light (the default);
                 // the translate glyph after it while the take is translated (docs/design/dictation-translate.md)
-                // from 4:30 the time left before the 5-minute limit, in attention amber (not only a minus sign)
+                // in the last minute the time left before the limit, in attention amber (not only a minus sign)
                 let clock = Dictation.shared.earClock, ending = Dictation.shared.earCountdown
-                let mark: BlurtIcon? = Dictation.shared.listeningStyle == .structured ? .list
+                let mark: BlurtIcon? = Dictation.shared.editListening ? .pencil : Dictation.shared.listeningStyle == .structured ? .list
                     : Dictation.shared.listeningStyle == .verbatim ? .quote : nil
                 switch (mark, Dictation.shared.listeningTranslate) {
                 case let (m?, true): right.set(.iconsText(m, .languages, clock, attn: ending))

@@ -42,12 +42,13 @@ enum Ev {
 
 /// What was said: the 16 kHz mono audio and its words.
 pub struct Take {
-    pub audio: Vec<f32>,
+    pub audio: mic::NoteAudio,
     pub said: Option<String>,
 }
 
 pub struct NoteMic {
     tx: Sender<Ev>,
+    started: Instant,
     done: Mutex<Option<Receiver<Option<Take>>>>,
 }
 
@@ -73,7 +74,7 @@ pub fn start(app: &AppHandle, emit: impl Fn(Value) + Send + 'static) -> NoteMic 
         let take = listen(&app, tx2, rx, &emit);
         let _ = dtx.send(take);
     });
-    NoteMic { tx, done: Mutex::new(Some(drx)) }
+    NoteMic { tx, started: Instant::now(), done: Mutex::new(Some(drx)) }
 }
 
 impl NoteMic {
@@ -96,7 +97,8 @@ impl NoteMic {
         if !keep {
             return None;
         }
-        rx.recv_timeout(Duration::from_secs(150)).ok().flatten()
+        // (a long note's pieces may still be behind on a slow computer: `listen` ends by itself well within this)
+        rx.recv_timeout(Duration::from_secs_f64(150.0 + 3.0 * self.started.elapsed().as_secs_f64())).ok().flatten()
     }
 }
 
@@ -144,7 +146,7 @@ fn listen(app: &AppHandle, tx: Sender<Ev>, rx: Receiver<Ev>, emit: &dyn Fn(Value
         let (tx, runner) = (tx.clone(), runner.clone());
         std::thread::spawn(move || {
             while let Ok((i, wav, prior)) = prx.recv() {
-                let r = super::engine::recognise(&runner, &wav, &prior, None);
+                let r = super::engine::recognise_piece(&runner, &wav, &prior);
                 let _ = std::fs::remove_file(&wav);
                 if tx.send(Ev::Piece(i, r)).is_err() {
                     break;
@@ -156,7 +158,7 @@ fn listen(app: &AppHandle, tx: Sender<Ev>, rx: Receiver<Ev>, emit: &dyn Fn(Value
     let _ = std::fs::create_dir_all(&tmp);
     let started = Instant::now();
     let tag = format!("n{}-{}", std::process::id(), started.elapsed().as_nanos() ^ 0x5eed);
-    let mut audio: Vec<f32> = vec![];
+    let mut audio = mic::NoteAudio::start(&super::voice::live_dir(), &tag, &json!({"kind": "snap"}));
     let mut seg = DictationSegmenter::new(SR as f64);
     // the first piece is cut early, so the first grey words show within ~3 s of talking without a pause (the Mac's
     // come within ~1 s); after it, pieces run to 8 s or the next pause (fewer CPU calls; snap-and-note.md §2.4)
@@ -172,9 +174,9 @@ fn listen(app: &AppHandle, tx: Sender<Ev>, rx: Receiver<Ev>, emit: &dyn Fn(Value
     let mut last_audio = Instant::now();
     let mut level_at = Instant::now();
     let mut grace_until = started;
-    let queue = |audio: &[f32], texts: &[Option<String>], i: usize, s: usize, e: usize| {
+    let queue = |audio: &mic::NoteAudio, texts: &[Option<String>], i: usize, s: usize, e: usize| {
         let wav = tmp.join(format!("{tag}-{i}.wav"));
-        if mic::write_wav(&wav, &audio[s.min(audio.len())..e.min(audio.len())]).is_ok() {
+        if mic::write_wav(&wav, audio.part(s, e)).is_ok() {
             let prior: String = texts.iter().flatten().cloned().collect::<Vec<_>>().join("");
             let _ = ptx.send((i, wav, prior));
         }
@@ -190,7 +192,7 @@ fn listen(app: &AppHandle, tx: Sender<Ev>, rx: Receiver<Ev>, emit: &dyn Fn(Value
                 last_audio = Instant::now();
                 first_audio.get_or_insert(last_audio);
                 let lvl = mic::level(&f);
-                audio.extend_from_slice(&f);
+                audio.add(&f);
                 for cut in seg.feed(&f) {
                     seg.max_segment = PIECE;
                     let start = next_start.min(cut.end);
@@ -257,7 +259,7 @@ fn listen(app: &AppHandle, tx: Sender<Ev>, rx: Receiver<Ev>, emit: &dyn Fn(Value
         texts.push(None);
         queue(&audio, &texts, pieces.len() - 1, start, end);
     }
-    let deadline = Instant::now() + Duration::from_secs(90);
+    let deadline = Instant::now() + Duration::from_secs_f64(90.0 + 0.5 * audio.len() as f64 / SR as f64);
     while texts.iter().any(Option::is_none) && Instant::now() < deadline {
         match rx.recv_timeout(Duration::from_millis(250)) {
             Ok(Ev::Piece(i, r)) => match r {
@@ -276,14 +278,10 @@ fn listen(app: &AppHandle, tx: Sender<Ev>, rx: Receiver<Ev>, emit: &dyn Fn(Value
     let mut said = joined(&texts, seg.pauses(), false).trim().to_string();
     if said.is_empty() || failed || texts.iter().any(Option::is_none) {
         // the whole take once more (Fun-ASR cuts a long one into its own windows)
-        let wav = tmp.join(format!("{tag}-all.wav"));
-        if mic::write_wav(&wav, &audio).is_ok() {
-            if let Ok(t) = super::engine::recognise(&runner, &wav, "", None) {
-                if !t.trim().is_empty() {
-                    said = t.trim().to_string();
-                }
+        if let Some(t) = audio.whole().ok().and_then(|w| super::engine::recognise(&runner, w, "", None).ok()) {
+            if !t.trim().is_empty() {
+                said = t.trim().to_string();
             }
-            let _ = std::fs::remove_file(&wav);
         }
     }
     let said = Some(said).filter(|s| !s.is_empty());
@@ -292,9 +290,7 @@ fn listen(app: &AppHandle, tx: Sender<Ev>, rx: Receiver<Ev>, emit: &dyn Fn(Value
 }
 
 /// shots/NNN.wav (16 kHz mono, 16-bit).
-pub fn write(take: &Take, path: &std::path::Path) -> std::io::Result<()> {
-    if let Some(d) = path.parent() {
-        std::fs::create_dir_all(d)?;
-    }
-    mic::write_wav(path, &take.audio)
+pub fn write(take: Take, path: &std::path::Path) -> std::io::Result<Option<String>> {
+    take.audio.keep(path)?;
+    Ok(take.said)
 }

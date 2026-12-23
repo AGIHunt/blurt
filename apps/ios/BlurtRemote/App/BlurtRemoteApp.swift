@@ -15,6 +15,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let s = scene as? UIWindowScene else { return }
         let w = PadWindow(windowScene: s)
+        #if DEBUG
+        if let size = Pretend.size {
+            w.frame = CGRect(origin: .zero, size: size)
+            Pretend.safe = UIEdgeInsets(top: 20, left: 0, bottom: 0, right: 0)
+        }
+        #endif
         w.rootViewController = PadViewController()
         w.backgroundColor = .black
         w.overrideUserInterfaceStyle = .dark

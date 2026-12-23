@@ -51,7 +51,7 @@ final class DictationStyleTests: XCTestCase {
     func testPrecedenceExplicitThenAppThenCategoryThenDefault() {
         var c = DictationStyleConfig()
         let notes = "com.apple.Notes"
-        XCTAssertEqual(DictationStyleRouter.decide(config: c, bundle: notes).style, .light)
+        XCTAssertEqual(DictationStyleRouter.decide(config: c, bundle: notes).style, .auto)
         XCTAssertEqual(DictationStyleRouter.decide(config: c, bundle: notes).source, .default)
         c.categories[.notes] = .auto
         XCTAssertEqual(DictationStyleRouter.decide(config: c, bundle: notes), .init(style: .auto, source: .category, category: .notes, base: .auto))
@@ -62,7 +62,7 @@ final class DictationStyleTests: XCTestCase {
         XCTAssertEqual(shift.style, .light)
         XCTAssertEqual(shift.source, .shift)
         // another app falls through to its own category, then the default
-        XCTAssertEqual(DictationStyleRouter.decide(config: c, bundle: "com.tencent.xinWeChat").style, .light)
+        XCTAssertEqual(DictationStyleRouter.decide(config: c, bundle: "com.tencent.xinWeChat").style, .auto)
         XCTAssertEqual(DictationStyleRouter.decide(config: c, bundle: "com.tencent.xinWeChat").category, .chat)
         c.fallback = .verbatim
         XCTAssertEqual(DictationStyleRouter.decide(config: c, bundle: "com.example.thing").style, .verbatim)
@@ -75,14 +75,34 @@ final class DictationStyleTests: XCTestCase {
         XCTAssertEqual(DictationStyleRouter.toggled(.verbatim, base: .verbatim), .structured)
         XCTAssertEqual(DictationStyleRouter.toggled(.structured, base: .verbatim), .verbatim)
         XCTAssertEqual(DictationStyleRouter.toggled(.auto, base: .auto), .structured)
-        XCTAssertEqual(DictationStyleRouter.toggled(.structured, base: .auto), .light)
+        XCTAssertEqual(DictationStyleRouter.toggled(.structured, base: .auto), .auto)
         XCTAssertEqual(DictationStyleRouter.toggled(.structured, base: .structured), .light)
     }
 
-    func testDefaultsAreLightEverywhere() {
-        let c = DictationStyleConfig(json: nil)
-        for cat in DictationAppCategory.allCases { XCTAssertEqual(c.style(for: cat), .light) }
+    /// tests/fixtures/dictation_layout.json: the desktop app's too
+    func testTheSharedCases() throws {
+        for c in try SharedCases.rows("dictation_layout", "pick") {
+            let p = DictationStyle(rawValue: c["style"] as! String)!.pick(light: c["light"] as! String, structured: c["structured"] as? String)
+            XCTAssertEqual(p.text, c["want"] as? String, c["case"] as! String)
+            XCTAssertEqual(p.list, c["list"] as? Bool, c["case"] as! String)
+        }
+        for c in try SharedCases.rows("dictation_layout", "one_line") {
+            XCTAssertEqual(DictationStyleVariant.oneLine(c["text"] as! String), c["want"] as? String)
+        }
+    }
+
+    func testTheDefaultIsAutoEverywhereButInATerminal() {
+        var c = DictationStyleConfig(json: nil)
+        for cat in DictationAppCategory.allCases { XCTAssertEqual(c.style(for: cat), .auto) }
         XCTAssertNil(c.json)
+        for b in ["com.apple.Terminal", "com.mitchellh.ghostty"] { XCTAssertEqual(DictationStyleRouter.decide(config: c, bundle: b).style, .light, b) }
+        XCTAssertEqual(DictationStyleRouter.decide(config: c, bundle: "com.microsoft.VSCode").style, .auto)
+        // set by hand, a terminal has it
+        c.apps["com.apple.Terminal"] = .auto
+        XCTAssertEqual(DictationStyleRouter.decide(config: c, bundle: "com.apple.Terminal").style, .auto)
+        // paragraphs stay in an editor, a terminal's text is one line
+        XCTAssertEqual(DictationStyleVariant.apply("一。\n\n二。", category: .code, structured: false, terminal: false).text, "一。\n\n二。")
+        XCTAssertEqual(DictationStyleVariant.apply("一。\n\n二。", category: .code, structured: false, terminal: true).text, "一。二。")
     }
 
     func testConfigRoundTrip() {

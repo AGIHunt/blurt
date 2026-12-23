@@ -199,7 +199,7 @@ desktop vitest 80、overlays 92、review 105，三处 `tsc --noEmit` 干净。**
 agent 重度用户、非技术 PM、macOS 交互设计、AppKit 工程风险。采纳的都已写进上面；没采纳的：
 
 - VS Code / JetBrains 内置终端用 Accessibility 认出来给终端格式——要逐个 IDE 验证，先不做（AI IDE 已经给一行）。
-- 拖到 Dock 图标打开主窗口、服务菜单「挂到口喷鸡」、⌘Z 撤销主窗口的「加到条目」（先只有提示里的撤销）——下一轮。
+- 拖到 Dock 图标打开主窗口、服务菜单「挂到 Blurt」、⌘Z 撤销主窗口的「加到条目」（先只有提示里的撤销）——下一轮。
 - 飞书云文档当富文本——没测过它的拖放，先不改。
 
 ## 8. 不做

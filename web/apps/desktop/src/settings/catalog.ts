@@ -1,29 +1,35 @@
-// Every setting the Settings page shows, as data — the Mac's BlurtCore/SettingsCatalog.swift for the rows that exist
-// on Windows (docs/design/windows-parity/settings.md says which don't and why): the panes in the sidebar's groups,
-// each pane's sections, one entry per row (its id, title and one-line description as string keys, a longer
-// explanation, search keywords st.settings.kw.<id>). The panes render their rows from these entries, and the search
-// runs over the same entries, so what search finds is what the page shows.
+// Every setting, as data — the Mac's BlurtCore/SettingsCatalog.swift for the rows that exist on Windows
+// (docs/design/windows-parity/settings.md says which don't and why): the panes and the page each is on (PANES), each
+// pane's sections, one entry per row (its id, title and one-line description as string keys, a longer explanation,
+// search keywords st.settings.kw.<id>). The panes render their rows from these entries, the search runs over the same
+// entries and every link goes by the same list (`target`), so what search finds is where the page shows it.
+//
+// Where a setting is (2026-12-11): what is global is on the Settings page, in its navigation column; a feature's own
+// settings are on that feature's page, in its Settings tab (`page`; id `options`). A row on another of its page's tabs: ROW_TAB.
 //
 // Search (the Mac's rule, unchanged): every word of the query has to appear in an entry's title, description,
 // keywords or section — in the UI language or the other one — scored title first; plain substring matching. Results
-// come in groups, one per pane, best group first (ties: the sidebar's order), each by section. A query that is (the
+// come in groups, one per pane, best group first (ties: the order of PANES), each by section. A query that is (the
 // start of) a pane's name finds the pane as a whole; when no row matches by its own words, a pane whose keywords hold
 // every word ("hotkey") does. Actions (Restore Defaults) are found by their own words only.
 import { CATALOGS } from '../i18n';
 import type { IconName } from '@blurt/icons';
-import { CAPS } from '../capabilities';
+import { CAPS, landing, type Off } from '../capabilities';
 
 export type Lang = 'en' | 'zh-Hans';
 /** a string key in the settings catalogs (without the "st." prefix) */
 export type Key = string;
 
+/** The features with a page of their own in the main window (places.ts): each keeps its options there. */
+export type FeaturePage = 'dictation' | 'cards' | 'screen_text' | 'phone';
 export interface PaneInfo {
   id: PaneId;
   title: Key;
   icon: IconName;
-  group: 'features' | 'app' | 'mac';
+  /** the feature's page whose Options tab this is; none: a pane of the Settings page */
+  page?: FeaturePage;
 }
-export type PaneId = 'general' | 'dictation' | 'cards' | 'screentext' | 'recording' | 'speech' | 'shortcuts' | 'phone' | 'projects' | 'agents' | 'privacy' | 'storage';
+export type PaneId = 'general' | 'dictation' | 'cards' | 'screentext' | 'recording' | 'speech' | 'shortcuts' | 'phone' | 'agents' | 'privacy' | 'storage';
 
 export interface Entry {
   id: string;
@@ -34,37 +40,50 @@ export interface Entry {
   more?: Key;
 }
 
-/** The sidebar's groups (v1.0.23, the Mac's SettingsCatalog.groups): Features — one pane per capability, named as the
- *  capability is everywhere, each there only while it is on (capabilities.ts `paneShown`) · App — what every feature
- *  shares · This PC. Before: Preferences / Work / This PC, with the recording, voice-note and card settings in General. */
-export const GROUPS: { id: PaneInfo['group']; title: Key }[] = [
-  { id: 'features', title: 'settings.group.features' },
-  { id: 'app', title: 'settings.group.app' },
-  { id: 'mac', title: 'settings.group.mac' },
-];
-
+/** Every pane: the features' options, each on its feature's page and named as the feature is everywhere, then the
+ *  Settings page's, in its navigation's order. A feature's is there only while it is on (capabilities.ts `paneShown`). */
 export const PANES: PaneInfo[] = [
-  { id: 'dictation', title: 'feature.dictation', icon: 'character-cursor', group: 'features' },
-  // snaps, voice notes and what a dragged card carries (v1.0.23: before, two boxes in General)
-  { id: 'cards', title: 'feature.cards', icon: 'cards', group: 'features' },
-  { id: 'screentext', title: 'feature.screen_text', icon: 'text-viewfinder', group: 'features' },
-  // a recording and what becomes of it (v1.0.23: before, a box in General); its projects follow
-  { id: 'recording', title: 'feature.recording', icon: 'record', group: 'features' },
-  { id: 'projects', title: 'main.sidebar.projects', icon: 'folder', group: 'features' },
-  // the Mac's iPhone pane ("remote"): the feature's options (PhonePane.tsx); its name is the feature's, feature.phone, as the
-  // page's, Home's row and the sidebar's: renaming the feature is that one string
-  { id: 'phone', title: 'feature.phone', icon: 'devices', group: 'features' },
-  { id: 'general', title: 'settings.kit.general', icon: 'settings', group: 'app' },
-  { id: 'speech', title: 'settings.kit.speech', icon: 'cube', group: 'app' },
-  { id: 'shortcuts', title: 'settings.kit.shortcuts', icon: 'keyboard', group: 'app' },
-  { id: 'agents', title: 'settings.kit.agents', icon: 'terminal', group: 'app' },
-  { id: 'privacy', title: 'settings.kit.privacy', icon: 'hand', group: 'mac' },
-  { id: 'storage', title: 'settings.kit.storage', icon: 'drive', group: 'mac' },
+  { id: 'dictation', title: 'feature.dictation', icon: 'character-cursor', page: 'dictation' },
+  // snaps, voice notes and what a dragged card carries
+  { id: 'cards', title: 'feature.cards', icon: 'cards', page: 'cards' },
+  { id: 'screentext', title: 'feature.screen_text', icon: 'text-viewfinder', page: 'screen_text' },
+  { id: 'phone', title: 'feature.phone', icon: 'devices', page: 'phone' },
+  { id: 'general', title: 'settings.kit.general', icon: 'settings' },
+  { id: 'speech', title: 'settings.kit.speech', icon: 'cube' },
+  { id: 'shortcuts', title: 'settings.kit.shortcuts', icon: 'keyboard' },
+  // a recording, what becomes of it, and the projects it goes to: that feature has no page of its own
+  { id: 'recording', title: 'settings.kit.recording', icon: 'record' },
+  { id: 'agents', title: 'settings.kit.agents', icon: 'terminal' },
+  { id: 'privacy', title: 'settings.kit.privacy', icon: 'hand' },
+  { id: 'storage', title: 'settings.kit.storage', icon: 'drive' },
 ];
 export const pane = (id: string) => PANES.find((p) => p.id === id);
+/** The Settings page's own panes: its navigation column. */
+export const SETTINGS_PANES = PANES.filter((p) => !p.page);
+/** A row's pane is its id's first word, but for the panes that became part of another. */
+const PANE_OF: Record<string, PaneId> = { projects: 'recording' };
+
+/** Each feature page's tabs, in order: the first is what the page is for, the last its settings. */
+export const TABS: Record<FeaturePage, { id: string; title: Key }[]> = {
+  dictation: [{ id: 'history', title: 'page.tab.history' }, { id: 'words', title: 'page.tab.words' }, { id: 'options', title: 'page.tab.options' }],
+  cards: [{ id: 'all', title: 'page.tab.all' }, { id: 'options', title: 'page.tab.options' }],
+  screen_text: [{ id: 'history', title: 'page.tab.history' }, { id: 'options', title: 'page.tab.options' }],
+  phone: [{ id: 'devices', title: 'page.tab.devices' }, { id: 'options', title: 'page.tab.options' }],
+};
+/** A feature's rows that aren't in its Settings tab, and the tab that has them: how long a history is kept is said over
+ *  the history, the words' two switches are in the Words tab's menu. */
+export const ROW_TAB: Record<string, string> = {
+  'dictation.history_saved': 'history', 'screentext.history_keep': 'history',
+  'dictation.word_list': 'words', 'dictation.context': 'words', 'dictation.learn': 'words',
+  'phone.devices': 'devices', 'phone.computers': 'devices',
+};
 
 /** Old links (blurt://settings/<pane>, a remembered last pane) and where they land now. */
-export const MOVED: Record<string, string> = { export: 'agents', cloud: 'speech', 'speech.cloud': 'speech', remote: 'phone' };
+export const MOVED: Record<string, string> = {
+  export: 'agents', cloud: 'speech', 'speech.cloud': 'speech', remote: 'phone',
+  // Recording & Items and Projects are one pane (2026-12-11)
+  projects: 'recording/projects.list',
+};
 /** Rows that moved (old row → new row): Export's old place lands at Ask your agent; v1.0.23 moved General's Voice notes
  *  and Cards boxes to the Cards pane and its Recording box to Recording & Items (the Mac's SettingsCatalog.movedRows). */
 export const MOVED_ROW: Record<string, string> = {
@@ -74,8 +93,12 @@ export const MOVED_ROW: Record<string, string> = {
   'general.cards': 'cards.snaps', 'general.voice': 'cards.voice',
   'general.after_recording': 'recording.after_recording', 'general.countdown': 'recording.countdown',
   'general.system_audio': 'recording.system_audio', 'general.recording': 'recording.capture',
-  // the device lists moved to the Remote Control page; their old rows land on the row that goes there
-  'phone.add': 'phone.devices', 'phone.computers.add': 'phone.devices',
+  // the device lists are the Remote Control page's first tab
+  'phone.add': 'phone.devices', 'phone.computers.add': 'phone.computers',
+  // Open History… is the page's first tab (2026-12-11)
+  'screentext.history': 'screentext.history_keep',
+  // dictation's own switch is the feature's, in General (2026-12-11)
+  'dictation.enable': 'general.feature.dictation',
 };
 /** "general/general.collect" (or "general/collect") → "cards/cards.collect"; a moved pane → its new place; else as it is. */
 export function redirect(link: string): string {
@@ -85,6 +108,23 @@ export function redirect(link: string): string {
   const row = rest.includes('.') ? rest : `${p}.${rest}`;
   const to = MOVED_ROW[row];
   return to ? `${to.split('.')[0]}/${to}` : link;
+}
+
+/** Where a pane or a row is: the Settings page at a pane (null: the one last shown), or a feature's page at a tab.
+ *  `row`: what to point at there. */
+export type Target = { page: 'settings'; pane: PaneId | null; row: string | null } | { page: FeaturePage; tab: string; row: string | null };
+export function placeOf(id: PaneId, row: string | null): Target {
+  const page = pane(id)?.page;
+  return page ? { page, tab: (row && ROW_TAB[row]) || 'options', row } : { page: 'settings', pane: id, row };
+}
+/** A link ("speech", "speech/speech.dictation", an old one) → where it lands with these capabilities off: one into an
+ *  off capability on its switch in General, a name that isn't a pane in General, no link on the pane last shown. */
+export function target(link: string | undefined | null, off: Off): Target {
+  if (!link) return { page: 'settings', pane: null, row: null };
+  const [p, rest] = landing(redirect(link), off).split('/');
+  const id = PANE_OF[p] ?? p;
+  if (!pane(id)) return { page: 'settings', pane: 'general', row: null };
+  return placeOf(id as PaneId, rest ? (rest.includes('.') ? rest : `${p}.${rest}`) : null);
 }
 
 export const SECTIONS: Record<string, Key> = {
@@ -102,12 +142,13 @@ export const SECTIONS: Record<string, Key> = {
   'projects.list': 'main.sidebar.projects',
   'projects.capture': 'settings.projects.capture_heading',
   'dictation.main': 'dictation.settings.section',
+  'dictation.voice': 'dictation.voice.section',
   'dictation.text': 'dictation.text.section',
+  'dictation.saved': 'dictation.saved.section',
   'dictation.translation': 'dictation.translate.section',
   'dictation.data': 'dictation.data.section',
   'screentext.copy': 'settings.screen_text.section.copy',
   'screentext.translation': 'settings.screen_text.section.translate',
-  'screentext.history_section': 'settings.screen_text.section.history',
   'speech.services': 'models.section.services',
   'speech.jobs': 'speech.section.jobs',
   'speech.models': 'speech.section.models',
@@ -130,17 +171,17 @@ export const SECTIONS: Record<string, Key> = {
 };
 
 /** The Shortcuts page's sections and their actions (hotkeys.rs ACTIONS), in the page's order. The dictation key (set
- * in Settings → Dictation) leads its section. The pen only latches on / off (no hold-to-draw key: recording.md §4.6),
+ * in Dictation → Options) leads its section. The pen only latches on / off (no hold-to-draw key: recording.md §4.6),
  * and the tray menu can't be opened from a key: "menu" opens the window (the Mac's "main"). */
 export const SHORTCUT_SECTIONS: { section: string; actions: string[] }[] = [
   { section: 'shortcuts.capture', actions: ['record', 'snap', 'text', 'translate', 'voice'] },
   { section: 'shortcuts.recording', actions: ['pause', 'pen', 'stop'] },
-  { section: 'shortcuts.dictation', actions: ['reformat'] },
+  { section: 'shortcuts.dictation', actions: ['edit', 'reformat'] },
   { section: 'shortcuts.open', actions: ['project', 'cards', 'menu'] },
 ];
 /** The action's name on the page (the Mac's capture.action.<name>): Windows' "menu" is the Mac's "main". */
 export const shortcutTitle = (a: string): Key => `capture.action.${a === 'menu' ? 'main' : a}`;
-export const DESCRIBED_SHORTCUTS = new Set(['cards', 'reformat', 'text', 'translate']);
+export const DESCRIBED_SHORTCUTS = new Set(['cards', 'edit', 'reformat', 'text', 'translate']);
 
 const row = (id: string, section: string | null, title: Key, o: { detail?: Key; more?: Key } = {}): Entry => ({ id, kind: 'row', section, title, ...o });
 const whole = (id: string, detail?: Key): Entry => ({ id, kind: 'section', section: id, title: SECTIONS[id] ?? id, detail });
@@ -161,13 +202,13 @@ export const ENTRIES: Entry[] = (() => {
     row('general.language', 'general.app', 'settings.general.language'),
     whole('general.about'),
     // Cards (the strings keep their settings.general.* keys from when these rows were in General)
-    row('cards.collect', 'cards.snaps', 'settings.general.collect', { more: 'settings.general.collect.hint' }),
+    row('cards.collect', 'cards.snaps', 'settings.general.collect', { detail: 'settings.general.collect.hint' }),
     row('cards.snap_sound', 'cards.snaps', 'settings.general.snap_sound'),
-    row('cards.voice_end_on_pause', 'cards.voice', 'settings.general.voice_end_on_pause', { more: 'settings.general.voice_end_on_pause.hint' }),
-    row('cards.card_drag', 'cards.drag', 'settings.general.card_drag', { more: 'settings.general.card_drag.hint' }),
+    row('cards.voice_end_on_pause', 'cards.voice', 'settings.general.voice_end_on_pause', { detail: 'settings.general.voice_end_on_pause.hint' }),
+    row('cards.card_drag', 'cards.drag', 'settings.general.card_drag', { detail: 'settings.general.card_drag.hint' }),
     // what an agent app gets (card_drop.rs AGENTS + the user's list): the picture's path and the note, as a terminal
-    row('cards.agent_drag', 'cards.drag', 'settings.general.agent_drag', { more: 'settings.general.agent_drag.hint' }),
-    row('cards.drag_note_file', 'cards.drag', 'settings.general.drag_note_file', { more: 'settings.general.drag_note_file.hint' }),
+    row('cards.agent_drag', 'cards.drag', 'settings.general.agent_drag', { detail: 'settings.general.agent_drag.hint' }),
+    row('cards.drag_note_file', 'cards.drag', 'settings.general.drag_note_file', { detail: 'settings.general.drag_note_file.hint' }),
     // Recording & Items
     row('recording.countdown', 'recording.capture', 'app.menu.countdown'),
     row('recording.system_audio', 'recording.capture', 'settings.general.system_audio'),
@@ -176,39 +217,41 @@ export const ENTRIES: Entry[] = (() => {
     row('projects.capture_into', 'projects.capture', 'settings.projects.capture_row'),
     whole('projects.list', 'settings.general.projects.hint'),
     // Dictation
-    row('dictation.enable', 'dictation.main', 'dictation.settings.enable', { detail: 'dictation.settings.enable.detail' }),
     row('dictation.key', 'dictation.main', 'dictation.settings.key'),
     row('dictation.mode', 'dictation.main', 'dictation.settings.mode'),
     row('dictation.cancel_key', 'dictation.main', 'dictation.settings.cancel_key', { detail: 'dictation.settings.cancel_key.detail' }),
     row('dictation.double_tap', 'dictation.main', 'dictation.settings.double_tap', { detail: 'dictation.settings.double_tap.detail' }),
     row('dictation.modifier_tap', 'dictation.main', 'dictation.settings.modifier_tap', { detail: 'dictation.settings.modifier_tap.detail' }),
-    row('dictation.mic', 'dictation.main', 'dictation.mic.section'),
-    row('dictation.only_my_voice', 'dictation.main', 'dictation.only_my_voice', { detail: 'dictation.only_my_voice.detail' }),
-    row('dictation.sounds', 'dictation.main', 'dictation.sounds'),
-    row('dictation.stop_sound', 'dictation.main', 'dictation.stop_sound'),
+    row('dictation.mic', 'dictation.voice', 'dictation.mic.section'),
+    row('dictation.only_my_voice', 'dictation.voice', 'dictation.only_my_voice', { detail: 'dictation.only_my_voice.detail' }),
+    row('dictation.sounds', 'dictation.voice', 'dictation.sounds'),
+    row('dictation.stop_sound', 'dictation.voice', 'dictation.stop_sound'),
     row('dictation.default_style', 'dictation.text', 'dictation.style.default'),
     row('dictation.by_app', 'dictation.text', 'dictation.style.by_app', { detail: 'dictation.style.by_app.detail' }),
     ...['chat', 'code', 'mail', 'notes', 'other'].map((c) => row(`dictation.cat.${c}`, 'dictation.text', `dictation.style.cat.${c}`, { detail: `dictation.style.cat.${c}.detail` })),
     row('dictation.suggest_lists', 'dictation.text', 'dictation.style.suggest'),
     row('dictation.learn_styles', 'dictation.text', 'dictation.style.learn_toggle', { detail: 'dictation.style.learn_toggle.detail' }),
     row('dictation.polish_timeout', 'dictation.text', 'dictation.polish.timeout'),
-    row('dictation.word_list', 'dictation.text', 'dictation.vocab.summary.title', { detail: 'dictation.vocab.summary.detail' }),
-    row('dictation.context', 'dictation.text', 'dictation.vocab.context', { detail: 'dictation.vocab.context.detail' }),
-    row('dictation.learn', 'dictation.text', 'dictation.vocab.learn', { detail: 'dictation.vocab.learn.detail' }),
+    // the Words tab: reading the context and learning are in the ⋯ beside the user's own words
+    row('dictation.word_list', null, 'dictation.vocab.summary.title', { detail: 'dictation.vocab.summary.detail' }),
+    row('dictation.context', null, 'dictation.vocab.context', { detail: 'dictation.vocab.context.detail' }),
+    row('dictation.learn', null, 'dictation.vocab.learn', { detail: 'dictation.vocab.learn.detail' }),
+    // the apps dictated into, each with its style, under this row; an address, a mailbox … under a name: the user's own rows
+    row('dictation.apps', 'dictation.text', 'dictation.style.apps.section', { detail: 'dictation.style.apps.detail' }),
+    whole('dictation.saved'),
     row('dictation.translate', 'dictation.translation', 'dictation.translate.settings.title', { detail: 'dictation.translate.settings.detail' }),
     row('dictation.translate_model', 'dictation.translation', 'models.uses.translate'),
-    row('dictation.history_saved', 'dictation.data', 'dictation.history.saved', { detail: 'dictation.history.saved.detail' }),
+    // at the top right of the page's history
+    row('dictation.history_saved', null, 'dictation.history.keep'),
     row('dictation.keep_audio', 'dictation.data', 'dictation.history.keep_audio', { detail: 'dictation.history.keep_audio.detail' }),
     row('dictation.models', 'dictation.data', 'dictation.models.section', { detail: 'dictation.models.detail' }),
     // Text & Translation
     row('screentext.allow', 'screentext.copy', 'screentext.allow', { detail: 'screentext.allow.detail' }),
-    row('screentext.precise', 'screentext.copy', 'screentext.precise', { detail: 'screentext.precise.detail' }),
+    row('screentext.refine', 'screentext.copy', 'settings.general.screen_text', { detail: 'settings.general.screen_text.detail.off', more: 'settings.general.screen_text.hint' }),
     row('screentext.translate', 'screentext.translation', 'settings.screen_text.translate'),
     row('screentext.translate_model', 'screentext.translation', 'models.uses.translate'),
-    // how long the history keeps what was read (record.screen_text.history_days) in a popup in sight; then what is
-    // kept, Open History…, Clear History…
-    row('screentext.history_keep', 'screentext.history_section', 'settings.screen_text.history.keep'),
-    row('screentext.history', 'screentext.history_section', 'settings.screen_text.history', { detail: 'settings.screen_text.history.detail' }),
+    // over the page's history: how long it keeps what was read (record.screen_text.history_days), Clear History…
+    row('screentext.history_keep', null, 'settings.screen_text.history.keep'),
     // Models
     whole('speech.services', 'models.services.detail'),
     row('speech.batch', 'speech.jobs', 'speech.purpose.batch', { detail: 'speech.purpose.batch.detail' }),
@@ -231,8 +274,7 @@ export const ENTRIES: Entry[] = (() => {
   }
   e.push(
     row('shortcuts.restore', null, 'capture.keys.restore'),
-    // Phone
-    // the devices are on the Remote Control page: this row goes there
+    // Remote Control: the devices are the page's first tab
     row('phone.devices', null, 'phone.devices.show'),
     row('phone.service', 'phone.options', 'phone.service', { detail: 'phone.service.detail' }),
     row('phone.stay_awake', 'phone.options', 'phone.stay_awake', { detail: 'phone.stay_awake.desktop' }),
@@ -262,7 +304,7 @@ export const ENTRIES: Entry[] = (() => {
 /** Rows that are a button rather than a setting: found by their own words only, never listed with their pane. */
 export const ACTIONS = new Set(['shortcuts.restore']);
 export const entry = (id: string) => ENTRIES.find((e) => e.id === id);
-export const paneOf = (id: string) => id.split('.')[0] as PaneId;
+export const paneOf = (id: string): PaneId => PANE_OF[id.split('.')[0]] ?? (id.split('.')[0] as PaneId);
 
 // ------------------------------------------------------------------ text
 
@@ -372,7 +414,7 @@ function bySection(hits: Hit[]): Hit[] {
   });
 }
 
-/** The results by pane, best group first; ties keep the sidebar's order. */
+/** The results by pane, best group first; ties keep the order of PANES. */
 export function results(query: string, here: Lang, shown: (e: Entry) => boolean = () => true): ResultGroup[] {
   const terms = words(query);
   if (!terms.length) return [];
@@ -450,7 +492,8 @@ const keywordList = (k: Key, lang: Lang) => (textIn(k, lang) ?? '').split(/[,，
 export function reason(e: Entry, query: string, here: Lang): string | undefined {
   const missing = words(query).filter((w) => !fold(textIn(e.title, here) ?? '').includes(w));
   if (!missing.length) return undefined;
-  const texts = [textIn(e.detail, here), ...keywordList(kwKey(e), here), textIn(e.more, here)].filter((s): s is string => !!s);
+  // (never the keyword it was found by: that is on no page)
+  const texts = [textIn(e.detail, here), textIn(e.more, here)].filter((s): s is string => !!s);
   return excerpt(texts, missing) ?? textIn(e.detail, here);
 }
 

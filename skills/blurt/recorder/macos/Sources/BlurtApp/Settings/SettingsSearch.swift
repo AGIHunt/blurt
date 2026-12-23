@@ -1,15 +1,15 @@
-// Where the Settings window is and the search across all of it.
-//   SettingsNavigator   the pane showing, the query and its results (SettingsCatalog.results: titles, descriptions and
-//                       keywords, English and Chinese, grouped by pane — without the panes and rows of capabilities
-//                       that are off), the stop chosen with ↑ / ↓ or the pointer.
+// Where Settings is and the search across every setting, the ones on the features' pages too.
+//   SettingsNavigator   the page showing, the query and its results (SettingsCatalog.results: titles, descriptions and
+//                       keywords, English and Chinese, grouped by where they are — without the pages and rows of
+//                       capabilities that are off), the stop chosen with ↑ / ↓ or the pointer.
 //   SettingsFlash       the row to scroll to — a hit opened, a link (show(pane: "speech/dictation")), a test hook — and
 //                       the row flashing there in the brand tint; a row folded away (Dictation's By kind of app) is
 //                       unfolded by its pane first. Apart from the navigator so that the rows of every kept page, which
 //                       watch it, don't redraw with each key typed in the search.
 //   SettingsSearchResults  the page while searching, on the panes' own grid and in their own components: the query is
-//                       the window's title; a quiet lead with the count (and ↑↓ / ↩ on its right), then one group per
-//                       pane in the sidebar's counts — the pane's heading (its symbol, name, count) over one rounded box
-//                       of one-line rows. A row is its title with the matched words in semibold, why it matched when
+//                       the page's title; a quiet lead with the count (and ↑↓ / ↩ on its right), then one group per
+//                       place — its heading (symbol, where it is: "Shortcuts", "Dictation > Settings", count) over its
+//                       one-line rows. Opening one goes there: to the feature's page for a feature's option. A row is its title with the matched words in semibold, why it matched when
 //                       the title doesn't say (a sentence of its description, a keyword — always in the UI's language)
 //                       and, on its right, one thing: a shortcut's keycaps, or the section it is in. A pane found by
 //                       its name ("short") leads with "Open Shortcuts settings", then its first rows and "Show 9 more".
@@ -30,7 +30,7 @@ final class SettingsNavigator: ObservableObject {
     enum Item: Hashable {
         /// a pane found as a whole ("short" → Shortcuts): opens it
         case pane(String)
-        /// a setting: opens its pane at it
+        /// a setting: opens its page at it
         case hit(SettingsHit)
         /// "Show 9 more" / "Show fewer" under a pane found as a whole
         case more(String)
@@ -55,7 +55,7 @@ final class SettingsNavigator: ObservableObject {
 
         var id: String {
             switch self {
-            case .group(let g): return "g:\(g.pane)"
+            case .group(let g): return "g:\(g.place.key)"
             case .section(let s, _): return "s:\(s)"
             case .item(_, let key, _): return "i:\(key)"
             }
@@ -65,7 +65,9 @@ final class SettingsNavigator: ObservableObject {
     /// Rows a pane found as a whole shows before "Show N more".
     static let preview = 5
 
-    @Published var pane: SettingsPane = .general
+    /// the page of Settings showing; at first the last one picked (app.settings_pane)
+    @Published var pane: SettingsPane = SettingsCatalog.destination(Config.shared["app.settings_pane"] as? String)
+        .flatMap { SettingsPane(rawValue: $0.place.pane) }.flatMap { $0.scope == .settings ? $0 : nil } ?? .general
     @Published var query = "" { didSet { if query != oldValue { refresh() } } }
     @Published private(set) var groups: [SettingsResultGroup] = []
     /// Every setting found, in the page's order (the sidebar's counts; tests).
@@ -133,7 +135,8 @@ final class SettingsNavigator: ObservableObject {
             for r in runs {
                 let first = r[0].entry
                 let title = first.kind == .section ? nil : first.section.flatMap(SettingsCatalog.section).flatMap { SettingsCatalog.text($0.title) }
-                let named = title.flatMap { $0 == SettingsPane(rawValue: g.pane)?.title ? nil : $0 }
+                // (not the section that is named like the tab: "Dictation > History" says it in the heading)
+                let named = title.flatMap { $0 == SettingsPane(rawValue: g.pane)?.title || g.place.tab != .options ? nil : $0 }
                 for h in r { add(.hit(h), section: named) }
             }
             if folds { add(.more(g.pane)) }
@@ -147,18 +150,18 @@ final class SettingsNavigator: ObservableObject {
     /// would only say the whole sidebar is off, so the panes stay at rest and the page says there is no match.
     func sidebarCount(_ p: SettingsPane) -> Int? { searching && !hits.isEmpty ? count(p) : nil }
 
-    /// The no-match page's Clear Search (Esc in the field does the same): the search ends, the last pane comes back
+    /// The no-match page's Clear Search (Esc in the field does the same): the search ends, the last page comes back
     /// and the field takes the focus again, ready for another word.
     func clearSearch() {
         query = ""
-        (NSApp.windows.first { $0 is SettingsWindow } as? SettingsWindow)?.mFind()
+        SettingsController.shared.page.focusSearch()
         emit(["event": "settings_search_clear"])
     }
 
     /// A capability was turned on or off (SettingsFeatures): the results are searched again — what is off is not
-    /// found —, and when the pane showing is one that just went away the window goes to General: at that capability's
-    /// switch, flashed, so the click that made the pane go is seen to have landed (`visible` false, the window closed:
-    /// General, without a row waiting to flash at the next open). A search in progress stays.
+    /// found —, and when the page showing is one that just went away Settings goes to General: at that capability's
+    /// switch, flashed, so the click that made the page go is seen to have landed (`visible` false, Settings not on
+    /// show: General, without a row waiting to flash at the next open). A search in progress stays.
     func capabilitiesChanged(visible: Bool) {
         if !pane.shown {
             let gone = SettingsCatalog.capability(ofPane: pane.rawValue)
@@ -169,18 +172,22 @@ final class SettingsNavigator: ObservableObject {
         if searching { refresh() }
     }
 
-    /// Show a pane (the sidebar, a link): the search ends.
+    /// Called before the page changes: the window notes where it was (Back).
+    var leaving: (() -> Void)?
+
+    /// Show a page of Settings (the navigation, a link): the search ends.
     func go(_ p: SettingsPane) {
+        guard p.scope == .settings else { return }
+        if pane != p { leaving?() }
         if !query.isEmpty { query = "" }
         if pane != p { pane = p }
     }
 
-    /// Bring a row or section into view in its pane.
+    /// Bring a row or section into view on its page: here, or a feature's.
     func reveal(_ id: String) {
-        let req = SettingsFlash.Request(id: id)
-        guard let p = SettingsPane(rawValue: req.pane) else { return }
-        go(p)
-        SettingsFlash.shared.ask(req)
+        guard let place = SettingsCatalog.place(of: id) else { return }
+        if !query.isEmpty { query = "" }
+        SettingsController.shared.open(SettingsDestination(place, row: id))
         emit(["event": "settings_reveal", "id": id])
     }
 
@@ -191,7 +198,8 @@ final class SettingsNavigator: ObservableObject {
         case .pane(let p):
             guard let sp = SettingsPane(rawValue: p) else { return false }
             emit(["event": "settings_open_pane", "pane": p])
-            go(sp)
+            query = ""
+            SettingsController.shared.open(SettingsDestination(SettingsPlace(sp.rawValue)))
             return true
         case .hit(let h):
             reveal(h.entry.id)
@@ -243,11 +251,11 @@ final class SettingsNavigator: ObservableObject {
 final class SettingsFlash: ObservableObject {
     static let shared = SettingsFlash()
 
-    /// A row or a section to bring into view in its pane, once that page is up.
+    /// A row or a section to bring into view on its page, once that page is up.
     struct Request: Equatable {
         let id: String
+        let place: SettingsPlace
         let token = UUID()
-        var pane: String { String(id.prefix { $0 != "." }) }
     }
 
     @Published var request: Request?
@@ -261,6 +269,13 @@ final class SettingsFlash: ObservableObject {
     func ask(_ r: Request) {
         request = r
         DispatchQueue.main.async { [self] in if request == r { request = r } }
+    }
+
+    /// The page at `place` is up and has the row in view: its wash, and the request is done.
+    func landed(_ place: SettingsPlace) {
+        guard let r = request, r.place == place else { return }
+        request = nil
+        flash(r.id)
     }
 
     /// The landing row's wash, briefly.
@@ -280,6 +295,7 @@ struct SettingsSearchResults: View {
     @ObservedObject var nav = SettingsNavigator.shared
     /// the pen's hold key, shown on its row
     @ObservedObject private var keys = HotkeySettings.shared
+    @State private var edges = ScrollerEdges()
 
     /// The page's lines as boxes: each pane's heading, then its rows — the lines themselves, keyed by their item, never
     /// indices into nav.lines: SwiftUI can run a row of the last query against a shorter list of the next one (typing
@@ -297,16 +313,25 @@ struct SettingsSearchResults: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            // the query is the page's title (“short”): the results don't say it twice
+            SettingsPageTitle(title: query.isEmpty ? T("settings.search.title") : T("settings.search.title_query", NoMatch.clipped(query)))
+            results
+        }
+        .background(SettingsMetrics.ground)
+    }
+
+    private var results: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
-                // one frame for hits and no hits, on the panes' grid: the same column, insets and boxes
+                // one frame for hits and no hits, on the pages' grid: the same column, insets and boxes
                 VStack(alignment: .leading, spacing: 0) {
                     if nav.items.isEmpty {
                         NoMatch(query: query)
                             .padding(.horizontal, SettingsMetrics.boxInset).padding(.top, SettingsMetrics.groupGap)
                     } else {
                         header
-                        ForEach(blocks, id: \.group.pane) { b in
+                        ForEach(blocks, id: \.group.place) { b in
                             groupHeading(b.group)
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(b.lines) { l in
@@ -322,8 +347,11 @@ struct SettingsSearchResults: View {
                 }
                 .padding(.horizontal, SettingsMetrics.gutter).padding(.top, SettingsMetrics.pageTop).padding(.bottom, 40)
                 .frame(maxWidth: SettingsMetrics.pageWidth, alignment: .leading)
+                .padding(.trailing, edges.spare)
                 .frame(maxWidth: .infinity)
+                .scrollerInnerEdge($edges)
             }
+            .scrollerOuterEdge($edges)
             // the bottom edge as the top: rows go under a short fade instead of being cut by the window
             .overlay(alignment: .bottom) {
                 LinearGradient(colors: [SettingsMetrics.ground.opacity(0), SettingsMetrics.ground], startPoint: .top, endPoint: .bottom)
@@ -339,7 +367,7 @@ struct SettingsSearchResults: View {
     var query: String { nav.query.trimmingCharacters(in: .whitespaces) }
     var terms: [String] { nav.query.split(whereSeparator: { $0.isWhitespace }).map(String.init) }
 
-    /// "16 results" (the query is the window's title), and how to walk them — the page's lead, where every page's
+    /// "16 results" (the query is the page's title), and how to walk them — the page's lead, where every page's
     /// first line is.
     var header: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -371,14 +399,14 @@ struct SettingsSearchResults: View {
         }
     }
 
-    /// A pane's heading, as a section's on its page: its symbol and name, how many of its settings were found on the
-    /// right (as in the sidebar).
+    /// Where the group's settings are, as a section's heading: the page's symbol and name — with the tab for a feature's
+    /// page ("Dictation > Settings") —, how many were found on the right (as in the navigation).
     func groupHeading(_ g: SettingsResultGroup) -> some View {
         let p = SettingsPane(rawValue: g.pane)
         return HStack(spacing: 6) {
             Image(systemName: p?.symbol ?? "gearshape").font(.system(size: 11, weight: .semibold)).frame(width: 14)
                 .accessibilityHidden(true)
-            Text(p?.title ?? g.pane).font(.system(size: SettingsMetrics.headerSize, weight: .semibold))
+            Text(g.place.title).font(.system(size: SettingsMetrics.headerSize, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             Text(Loc.number(g.hits.count)).font(.system(size: SettingsMetrics.detailSize).monospacedDigit())
@@ -396,9 +424,10 @@ struct SettingsSearchResults: View {
         let open = { _ = nav.open(item) }
         switch item {
         case .pane(let p):
-            let name = SettingsPane(rawValue: p)?.title ?? p
-            ResultRow(title: T("settings.search.open_pane", name), reason: SettingsCatalog.reason(pane: p, query: nav.query),
-                      terms: terms, selected: on, hairline: hairline, axLabel: T("settings.search.open_pane", name),
+            let sp = SettingsPane(rawValue: p)
+            let label = T(sp?.scope == .settings ? "settings.search.open_pane" : "settings.search.open_options", sp?.title ?? p)
+            ResultRow(title: label, reason: SettingsCatalog.reason(pane: p, query: nav.query),
+                      terms: terms, selected: on, hairline: hairline, axLabel: label,
                       hover: hover, open: open) {
                 Image(systemName: "arrow.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                     .accessibilityHidden(true)
@@ -408,11 +437,11 @@ struct SettingsSearchResults: View {
             let e = h.entry
             let title = SettingsCatalog.title(e)
             let action = SettingsCatalog.actions.contains(e.id)
-            // a pane found as a whole: its rows are there because of it, not because of their own words
+            // a page found as a whole: its rows are there because of it, not because of their own words
             let byPane = nav.groups.first { $0.pane == e.pane }?.paneHit == true
             ResultRow(title: title, reason: byPane ? nil : SettingsCatalog.reason(e, query: nav.query), terms: terms,
                       selected: on, hairline: hairline, ink: action, help: SettingsCatalog.detail(e),
-                      axLabel: T("settings.search.result.ax", title, SettingsPane(rawValue: e.pane)?.title ?? ""),
+                      axLabel: T("settings.search.result.ax", title, e.place.title),
                       axValue: Self.keys(e)?.joined(), hover: hover, open: open) {
                 accessory(e, section: section)
             }
@@ -454,7 +483,7 @@ struct SettingsSearchResults: View {
     static func keys(_ e: SettingsEntry) -> [String]? {
         switch e.id {
         case "shortcuts.dictation", "shortcuts.dictation_key", "dictation.key":
-            return Dictation.enabled ? [Dictation.keyName] : []
+            return Dictation.enabled ? Dictation.keyCaps : []
         case "shortcuts.draw_key":
             switch HotkeySettings.shared.drawKey {
             case "control": return ["⌃"]
@@ -495,7 +524,7 @@ private struct NoMatch: View {
                 .frame(width: SettingsMetrics.iconSlot)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
-                // the query is the window's title already
+                // the query is the page's title already
                 Text(T("settings.search.none.title_short"))
                     .font(.system(size: 14, weight: .semibold)).lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
@@ -609,6 +638,6 @@ private struct ResultWash: View {
     var on: Bool
     @Environment(\.controlActiveState) private var active
     var body: some View {
-        Rectangle().fill(on ? (active == .key || SettingsTestKeyLook.on ? Color.brandTint : Color.primary.opacity(0.06)) : Color.clear)
+        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(on ? (active == .key || SettingsTestKeyLook.on ? Color.brandTint : Color.primary.opacity(0.06)) : Color.clear)
     }
 }

@@ -47,6 +47,9 @@ const SOFTWARE_LONGEST: u32 = 1280;
 /// The CPU picture's highest frame rate: the scaler and Microsoft's encoder share the CPU with everything else on the PC.
 const CPU_PICTURE_FPS: u32 = 30;
 
+/// Frames that fail in a row before the stream gives up and the server starts it again (a stuck encoder takes 0.5 s to fail one).
+const FAILS: u32 = 5;
+
 /// Where pictures come from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
@@ -237,6 +240,10 @@ impl Screen for WinScreen {
 
     fn acknowledged(&mut self, references: &[u64]) {
         self.send(Cmd::Acked(references.to_vec()));
+    }
+
+    fn ended(&self) -> bool {
+        self.running.as_ref().is_some_and(|r| r.thread.as_ref().is_some_and(|t| t.is_finished()))
     }
 
     fn stop(&mut self) {
@@ -564,6 +571,7 @@ impl Worker {
         let started_at = Instant::now();
         let mut have_picture = false;
         let mut last_log = Instant::now();
+        let mut looked = Instant::now();
         loop {
             if last_log.elapsed() > Duration::from_secs(5) {
                 last_log = Instant::now();
@@ -580,6 +588,21 @@ impl Worker {
                     s.convert_ms_avg(),
                     g.1.elapsed().as_secs_f64()
                 ));
+            }
+            // the GPU was reset or its driver replaced: no capture, no encoder, and neither says so on a still screen
+            if looked.elapsed() > Duration::from_millis(500) {
+                looked = Instant::now();
+                if let Err(e) = unsafe { device.GetDeviceRemovedReason() } {
+                    return Err(format!("the GPU went away: {e}"));
+                }
+            }
+            // a frame the encoder took longer than its moment over: out as soon as it's done, not with the next change of the screen
+            let mut late = false;
+            if enc.get().owes() {
+                for o in enc.get().late()? {
+                    self.emit(codec, o, &mut sets, 0.0);
+                }
+                late = enc.get().owes();
             }
             // nothing from the capture yet (a still screen gives no frame): the picture as it is now, once
             if !have_picture && matches!(self.options.source, Source::Monitor) && started_at.elapsed() > Duration::from_millis(150) {
@@ -650,6 +673,13 @@ impl Worker {
                         Err(e) => {
                             log(&e);
                             pacer.done(now, false);
+                            // the change it would have shown is still owed
+                            pacer.retry_keyframe();
+                            want_key = true;
+                            fails += 1;
+                            if fails >= FAILS {
+                                return Err(e);
+                            }
                             continue;
                         }
                     };
@@ -707,7 +737,7 @@ impl Worker {
                             pacer.retry_keyframe();
                             want_key = true;
                             fails += 1;
-                            if fails > 30 {
+                            if fails >= FAILS {
                                 return Err(e);
                             }
                         }
@@ -717,6 +747,7 @@ impl Worker {
                 Next::Wait(s) => Duration::from_secs_f64(s.clamp(0.0, 0.1)),
                 Next::Idle => Duration::from_millis(100),
             };
+            let wait = if late { wait.min(Duration::from_millis(5)) } else { wait };
             if let Some(f) = capture.next(wait, &self.signal) {
                 if (f.width, f.height) != conv.size() {
                     // the monitor changed size: a new converter at the same output size
@@ -782,7 +813,7 @@ impl Worker {
     }
 }
 
-fn log(s: &str) {
+pub(super) fn log(s: &str) {
     if std::env::var_os("BLURT_REMOTE_LOG").is_some() {
         eprintln!("remote screen (windows): {s}");
     }

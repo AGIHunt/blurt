@@ -40,10 +40,11 @@ const CHAT: &[&str] = &[
 const TERMINALS: &[&str] = &[
     "windowsterminal", "wt", "openconsole", "conhost", "cmd", "powershell", "pwsh", "powershell_ise", "wezterm-gui",
     "wezterm", "alacritty", "hyper", "mintty", "tabby", "warp", "conemu", "conemu64", "kitty", "ghostty", "putty",
-    "mobaxterm", "termius", "fluent terminal",
+    "mobaxterm", "termius", "fluent terminal", "fluentterminal.app", "git-bash", "contour", "waveterm", "extraterm",
     // Linux (the executable's name: /proc/<pid>/exe)
     "ptyxis", "gnome-terminal-server", "kgx", "konsole", "xterm", "uxterm", "foot", "footclient", "tilix", "terminator",
     "xfce4-terminal", "lxterminal", "mate-terminal", "qterminal", "urxvt", "st", "blackbox", "terminology", "rio",
+    "cosmic-term", "deepin-terminal", "guake", "yakuake", "tilda", "warp-terminal", "x-terminal-emulator",
 ];
 const CODE: &[&str] = &[
     "code", "code - insiders", "cursor", "windsurf", "zed", "devenv", "idea64", "pycharm64", "webstorm64", "clion64",
@@ -133,7 +134,8 @@ mod tests {
         assert_eq!(polish_variant(Some("WeChat.exe")), Some("chat"));
         assert_eq!(polish_variant(Some("notepad.exe")), None);
         assert_eq!(polish_variant(None), None);
-        for t in ["ptyxis", "gnome-terminal-server", "/usr/bin/kitty", "konsole"] {
+        assert!(is_terminal(Some("mintty.exe"))); // Git Bash's window
+        for t in ["ptyxis", "gnome-terminal-server", "/usr/bin/kitty", "konsole", "ghostty", "foot", "footclient", "alacritty", "wezterm-gui"] {
             assert!(is_terminal(Some(t)), "{t}"); // Linux names
         }
         assert!(!is_terminal(Some("gnome-text-editor")));

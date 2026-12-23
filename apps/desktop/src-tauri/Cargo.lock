@@ -446,7 +446,7 @@ dependencies = [
 
 [[package]]
 name = "blurt-desktop"
-version = "1.2.3"
+version = "1.4.1"
 dependencies = [
  "arboard",
  "ashpd",
@@ -481,6 +481,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tempfile",
  "tokio",
+ "unicode-segmentation",
  "wayland-client",
  "webview2-com",
  "whatlang",

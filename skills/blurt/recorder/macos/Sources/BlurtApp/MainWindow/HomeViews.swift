@@ -1,7 +1,6 @@
-// Home's views (HomePage.swift has the page, its model and the keyboard). One grid for the whole column
-// (SettingsMetrics): the box's edge at the column's, a glyph in an 18 pt slot 12 pt in, every text 10 pt after it —
-// the capabilities' names, the lines under the box and the timeline's rows start on one vertical —, and everything
-// trailing (the switches, the times) ends 12 pt before the column's edge.
+// Home's views (HomePage.swift has the page, its model and the keyboard). One grid for the whole column: the cards' outer
+// edges, the line under them and the day headings on the title's edge; a timeline row's glyph there too, its text 10 pt
+// after the 18 pt slot, its time on the column's right edge.
 import AppKit
 import SwiftUI
 import BlurtCore
@@ -10,8 +9,14 @@ enum HomeMetrics {
     static let inset = SettingsMetrics.boxInset
     static let slot = SettingsMetrics.iconSlot
     static let gap = SettingsMetrics.iconGap
-    /// every capability's row, on or off, with a fix or without: rows never jump
-    static let rowHeight: CGFloat = 56
+    static let cardGap: CGFloat = 10
+    static let cardInset: CGFloat = 12
+    /// The least a card is wide: the widest of the features' names whole, in this language.
+    static let cardLeast: CGFloat = {
+        let font = NSFont.systemFont(ofSize: SettingsMetrics.titleSize - 0.5, weight: .semibold)
+        let names = Capability.allCases.map { (T("feature.\($0.rawValue)") as NSString).size(withAttributes: [.font: font]).width }
+        return ceil(max(names.max() ?? 0, 104)) + 2 * cardInset
+    }()
     /// the timeline's trailing column: a time, or the row's button under the pointer
     static let timeWidth: CGFloat = 56
     static let thumb = CGSize(width: 56, height: 40)
@@ -24,8 +29,8 @@ struct HomeView: View {
         FullPageFrame(title: T("home.title")) {
             ScrollViewReader { proxy in
                 VStack(alignment: .leading, spacing: 0) {
-                    HomeBox(m: m)
-                    if !m.waiting.isEmpty { HomeWaitingLines(m: m) }
+                    if !m.cards.isEmpty { HomeCards(m: m) }
+                    if !m.off.isEmpty { HomeOff(m: m) }
                     if m.feed.isEmpty { HomeEmpty(m: m) } else { HomeRecent(m: m) }
                 }
                 // the keyboard moved somewhere out of sight: just far enough to show it
@@ -39,7 +44,7 @@ struct HomeView: View {
 
 // MARK: - small pieces
 
-/// A text button in brand ink (system.md §3.3 "links"): the fix in a row, the links under the box and the timeline.
+/// A text button in brand ink (system.md §3.3 "links"): the fix on a card, the links under the cards and the timeline.
 struct HomeLinkStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { Label(configuration: configuration) }
 
@@ -77,159 +82,143 @@ private struct NewPill: View {
     }
 }
 
-// MARK: - the five capabilities
+// MARK: - the features
 
-struct HomeBox: View {
+/// The cards, as many in a row as fit with every name whole, all as tall as the tallest of their row.
+struct HomeCards: View {
     @ObservedObject var m: HomeModel
-    @Environment(\.displayScale) private var scale
-    @Environment(\.colorScheme) private var scheme
+    @State private var width = PageHeaderMetrics.column
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: SettingsMetrics.boxRadius, style: .continuous)
-        VStack(spacing: 0) {
-            ForEach(Array(m.rows.enumerated()), id: \.element.id) { n, row in
-                if n > 0 {
-                    // between rows, from the text's edge to the box's inset
-                    Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1 / max(scale, 1))
-                        .padding(.leading, HomeMetrics.inset + HomeMetrics.slot + HomeMetrics.gap).padding(.trailing, HomeMetrics.inset)
+        let n = HomeFeed.columns(cards: m.cards.count, width: width, least: HomeMetrics.cardLeast, gap: HomeMetrics.cardGap)
+        let rows = stride(from: 0, to: m.cards.count, by: n).map { Array(m.cards[$0..<min($0 + n, m.cards.count)]) }
+        VStack(spacing: HomeMetrics.cardGap) {
+            ForEach(rows, id: \.first?.id) { row in
+                HStack(alignment: .top, spacing: HomeMetrics.cardGap) {
+                    ForEach(row) { c in HomeCardView(m: m, card: c).id(HomeFeed.Stop.card(c.capability)) }
+                    // a row with room left keeps the columns
+                    ForEach(row.count..<n, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity).frame(height: 1) }
                 }
-                HomeCapabilityRow(m: m, row: row)
-                    .id(HomeFeed.Stop.row(row.capability))
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .clipShape(shape)            // a pointed-at row's wash keeps the box's corners
-        .background(shape.fill(Color.primary.opacity(scheme == .dark ? 0.045 : 0.028)))
-        .overlay(shape.strokeBorder(Color.primary.opacity(scheme == .dark ? 0.1 : 0.07), lineWidth: 1 / max(scale, 1)).allowsHitTesting(false))
+        .frame(maxWidth: .infinity)
+        .background(GeometryReader { g in
+            Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { w in width = w }
+        })
+        .onAppear { m.columns = n }
+        .onChange(of: n) { v in m.columns = v }
         .accessibilityElement(children: .contain)
     }
 }
 
-struct HomeCapabilityRow: View {
+/// One feature: its glyph and name, its keys, then the one thing there is to say — what it does until it was used, who is
+/// connected, what waits, or what stands in its way with the button that fixes it.
+struct HomeCardView: View {
     @ObservedObject var m: HomeModel
-    let row: HomeRow
+    let card: HomeCard
+    @Environment(\.displayScale) private var scale
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let c = row.capability
-        let ring = m.keyboard && m.focused
-        let pointed = m.pointed == .row(c) && row.on
-        let onRow = ring && m.cursor == .row(c)
-        HStack(spacing: 0) {
-            // the row's own target: where the capability lives
-            HStack(spacing: HomeMetrics.gap) {
-                Image(systemName: row.glyph).font(.system(size: 15)).foregroundStyle(row.on ? .secondary : .tertiary)
-                    .frame(width: HomeMetrics.slot)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 5) {
-                        Text(row.name).font(.system(size: SettingsMetrics.titleSize, weight: .medium))
-                            .foregroundStyle(row.on ? .primary : .secondary)
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(.tertiary)
-                            .opacity(pointed || onRow ? 1 : 0)
-                            .accessibilityHidden(true)
-                    }
-                    line
+        let c = card.capability, stop = HomeFeed.Stop.card(c)
+        let ring = m.keyboard && m.focused, pointed = m.pointed == stop
+        let shape = RoundedRectangle(cornerRadius: SettingsMetrics.boxRadius, style: .continuous)
+        VStack(alignment: .leading, spacing: 0) {
+            Image(systemName: card.glyph).font(.system(size: 16)).foregroundStyle(Color.brandInk)
+                .frame(height: 18)
+                .accessibilityHidden(true)
+            Text(card.name).font(.system(size: SettingsMetrics.titleSize - 0.5, weight: .semibold)).lineLimit(1)
+                .padding(.top, 9)
+            // (a key that doesn't work is named in the words under it, not shown as if it did)
+            if !card.keys.isEmpty, card.tone != .trouble {
+                // two keys side by side; longer ones (⌥⇧A, the keys before 1.0.5, or the user's own) one under the other
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { keycaps }
+                    VStack(alignment: .leading, spacing: 5) { keycaps }
                 }
-                Spacer(minLength: 12)
+                .padding(.top, 7)
             }
-            .frame(maxHeight: .infinity)
-            .contentShape(Rectangle())
-            .onTapGesture { m.open(c) }
-            .help(row.on ? (c == .screenText ? T("home.row.settings", row.name) : T("home.row.open", row.name)) : "")
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(row.on ? .isButton : [])
-            .accessibilityAction { m.open(c) }
-
-            if row.on, !row.keys.isEmpty {
-                HStack(spacing: 8) {
-                    ForEach(Array(row.keys.enumerated()), id: \.offset) { _, k in
-                        KeyCaps(k.caps, size: 11).opacity(k.dim ? 0.4 : 1)
-                            .help(k.tip)
-                            .accessibilityLabel(k.caps.joined(separator: " ") + ", " + k.tip)
+            if !card.text.isEmpty || card.pill != nil { words.padding(.top, 7) }
+            if let f = card.fix {
+                Button { m.fix(c) } label: {
+                    // where it doesn't fit on one line, its size goes under it, without the dot between them
+                    ViewThatFits(in: .horizontal) {
+                        Text(f).fixedSize()
+                        Text(f.replacingOccurrences(of: " · ", with: "\n"))
                     }
                 }
-                .padding(.trailing, 14)
+                    .buttonStyle(HomeLinkStyle())
+                    .multilineTextAlignment(.leading)
+                    .font(.system(size: SettingsMetrics.detailSize))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .help(card.text.isEmpty ? card.tip ?? "" : "")
+                    .homeRing(ring && m.cursor == .fix(c), RoundedRectangle(cornerRadius: 4, style: .continuous), outset: 3)
+                    .padding(.top, card.text.isEmpty ? 7 : 3)
+                    .id(HomeFeed.Stop.fix(c))
             }
-            Toggle(isOn: Binding(get: { row.on }, set: { m.set(c, on: $0) })) { EmptyView() }
-                .toggleStyle(BrandSwitchStyle(label: row.name))
-                .labelsHidden()
-                .help(T(row.on ? "home.switch.tip.on" : "home.switch.tip.off", row.name))
-                .homeRing(ring && m.cursor == .toggle(c), Capsule(style: .continuous))
-                .id(HomeFeed.Stop.toggle(c))
         }
-        .padding(.horizontal, HomeMetrics.inset)
-        .frame(height: HomeMetrics.rowHeight)
-        .background(Color.primary.opacity(pointed ? 0.03 : 0))
-        .homeRing(onRow, RoundedRectangle(cornerRadius: 8, style: .continuous), outset: -3)
+        .padding(HomeMetrics.cardInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(shape.fill(Color.primary.opacity((scheme == .dark ? 0.045 : 0.028) + (pointed ? 0.03 : 0))))
+        .overlay(shape.strokeBorder(Color.primary.opacity(scheme == .dark ? 0.1 : 0.07), lineWidth: 1 / max(scale, 1)).allowsHitTesting(false))
+        .homeRing(ring && m.cursor == stop, shape, outset: 1)
+        .contentShape(shape)
+        .onTapGesture { m.open(c) }
         .onHover { inside in
-            if inside { m.pointed = .row(c) } else if m.pointed == .row(c) { m.pointed = nil }
+            if inside { m.pointed = stop } else if m.pointed == stop { m.pointed = nil }
         }
-        .contextMenu {
-            Button(T("home.row.settings", row.name)) { m.settings(row) }
+        .contextMenu { Button(c == .recording ? T("home.card.settings", T("settings.kit.recording")) : T("home.card.options", card.name)) { m.settings(card) } }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(card.name)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { m.open(c) }
+    }
+
+    private var keycaps: some View {
+        ForEach(Array(card.keys.enumerated()), id: \.offset) { _, k in
+            KeyCaps(k.caps, size: 11).fixedSize().opacity(k.dim ? 0.4 : 1)
+                .help(k.tip)
+                .accessibilityLabel(k.caps.joined(separator: " ") + ", " + k.tip)
         }
     }
 
-    /// Under the name, a line: what it does (an off row too, dimmed), a quiet fact, or what stands in its way in
-    /// attention ink — and after it the one button that fixes that. A sentence too long for the column takes a second
-    /// line (the row's 56 pt hold the name and two) instead of ending in "…", the button on its last line.
-    @ViewBuilder private var line: some View {
-        let c = row.capability
-        HStack(alignment: .lastTextBaseline, spacing: 0) {
-            // (no text: the line is its button alone — an offer, "Download more accurate speech models · 5.9 GB")
-            if !row.text.isEmpty {
-                Text(row.text)
-                    .foregroundStyle(row.tone == .trouble ? AnyShapeStyle(Color.brandAttnInk) : AnyShapeStyle(.secondary))
-                    .lineLimit(2).truncationMode(.tail)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .help(row.tip ?? "")
+    @ViewBuilder private var words: some View {
+        if let more = card.more {
+            ViewThatFits(in: .horizontal) {
+                fact(card.text + " · " + more, pill: card.pill).fixedSize()
+                VStack(alignment: .leading, spacing: 3) { fact(card.text, pill: card.pill); fact(more, pill: nil) }
             }
-            if let f = row.fix {
-                // after a fact a dot; after a whole sentence (the what-line ends with its full stop) just a space
-                if row.text.isEmpty {
-                    EmptyView()
-                } else if let last = row.text.last, "。.".contains(last) {
-                    Color.clear.frame(width: last == "。" ? 2 : 5, height: 1)
-                } else {
-                    Text(" · ").foregroundStyle(.tertiary).accessibilityHidden(true)
-                }
-                Button(f) { m.fix(c) }
-                    .buttonStyle(HomeLinkStyle())
-                    .fixedSize()
-                    .homeRing(m.keyboard && m.focused && m.cursor == .fix(c), RoundedRectangle(cornerRadius: 4, style: .continuous), outset: 3)
-            }
+        } else { fact(card.text, pill: card.pill) }
+    }
+
+    private func fact(_ text: String, pill: Int?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            if let n = pill { NewPill(count: n) }
+            Text(text).font(.system(size: SettingsMetrics.detailSize))
+                .foregroundStyle(card.tone == .trouble ? AnyShapeStyle(Color.brandAttnInk) : AnyShapeStyle(.secondary))
+                .fixedSize(horizontal: false, vertical: true)
+                .help(card.tip ?? "")
         }
-        .font(.system(size: SettingsMetrics.detailSize))
     }
 }
 
-// MARK: - waiting for you
-
-struct HomeWaitingLines: View {
+/// "Off: Recording & Items  Manage…": what was turned off, said once, and the way to its switch.
+struct HomeOff: View {
     @ObservedObject var m: HomeModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            ForEach(m.waiting) { w in
-                HStack(spacing: HomeMetrics.gap) {
-                    Image(systemName: w.glyph).font(.system(size: 12)).foregroundStyle(.secondary)
-                        .frame(width: HomeMetrics.slot)
-                        .accessibilityHidden(true)
-                    HStack(spacing: 0) {
-                        if let n = w.pill { NewPill(count: n).padding(.trailing, 5) }
-                        Text(w.text).foregroundStyle(.secondary)
-                        Text(" · ").foregroundStyle(.tertiary).accessibilityHidden(true)
-                        Button(w.link) { m.link(w.id) }
-                            .buttonStyle(HomeLinkStyle())
-                            .homeRing(m.keyboard && m.focused && m.cursor == .link(w.id), RoundedRectangle(cornerRadius: 4, style: .continuous), outset: 3)
-                    }
-                    .font(.system(size: SettingsMetrics.detailSize))
-                    .accessibilityElement(children: .combine)
-                }
-                .frame(minHeight: 16)
-                .id(HomeFeed.Stop.link(w.id))
-            }
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(T("home.off", m.off.map { T("feature.\($0.rawValue)") }.joined(separator: T("home.off.sep")))).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(T("home.off.manage")) { m.link("manage") }
+                .buttonStyle(HomeLinkStyle())
+                .fixedSize()
+                .homeRing(m.keyboard && m.focused && m.cursor == .link("manage"), RoundedRectangle(cornerRadius: 4, style: .continuous), outset: 3)
+                .id(HomeFeed.Stop.link("manage"))
         }
-        .padding(.leading, HomeMetrics.inset)
-        .padding(.top, 12)
+        .font(.system(size: SettingsMetrics.detailSize))
+        .padding(.top, m.cards.isEmpty ? 0 : 12)
     }
 }
 
@@ -240,16 +229,12 @@ struct HomeRecent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(T("home.recent")).font(.system(size: SettingsMetrics.headerSize, weight: .semibold))
-                .accessibilityAddTraits(.isHeader)
-                .padding(.leading, HomeMetrics.inset)
-                .padding(.top, 30)
-            ForEach(Array(m.days.enumerated()), id: \.element.id) { n, day in
-                // a day over its rows: secondary semibold, no rule, no count (the Dictation page's day headings)
-                Text(DictationHistoryModel.dayTitle(day.day)).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
+            ForEach(m.days) { day in
+                // a day over its rows is the page's section heading: what is under it says it is recent
+                Text(DictationHistoryModel.dayTitle(day.day)).font(.system(size: SettingsMetrics.headerSize, weight: .semibold))
                     .accessibilityAddTraits(.isHeader)
                     .padding(.leading, HomeMetrics.inset)
-                    .padding(.top, n == 0 ? 10 : 18).padding(.bottom, 4)
+                    .padding(.top, 26).padding(.bottom, 4)
                 ForEach(day.rows) { e in
                     HomeEntryRow(m: m, e: e).id(HomeFeed.Stop.entry(e.id))
                 }
@@ -266,6 +251,8 @@ struct HomeRecent: View {
             .padding(.leading, HomeMetrics.inset + HomeMetrics.slot + HomeMetrics.gap)
             .padding(.top, 14)
         }
+        // the rows' hover wash reaches out past the column, their glyphs stay on the title's edge (as on Text & Translation)
+        .padding(.horizontal, -HomeMetrics.inset)
     }
 }
 
@@ -409,43 +396,18 @@ struct HomeEntryRow: View {
 
 // MARK: - nothing made yet
 
-/// Peep, and per capability that is on the one thing to try, its key in the sentence. Dictation that can't run yet
-/// says its fix instead of a promise.
+/// Peep and one line: the cards above say what each feature does and its key.
 struct HomeEmpty: View {
     @ObservedObject var m: HomeModel
 
     var body: some View {
-        let tries = m.tries
         VStack(spacing: 0) {
             MascotImage(clip: .idle, size: 64).frame(width: 64, height: 64).accessibilityHidden(true)
-            Text(T(tries.isEmpty && !m.rows.contains(where: \.on) ? "home.empty.all_off" : "home.empty.title"))
+            Text(T(m.cards.isEmpty ? "home.empty.all_off" : "home.empty.title"))
                 .font(.system(size: EmptyState.titleSize, weight: .semibold))
                 .padding(.top, EmptyState.markToTitle)
-            if !tries.isEmpty {
-                VStack(alignment: .leading, spacing: 9) {
-                    ForEach(tries) { t in
-                        HStack(spacing: 4) {
-                            if let trouble = t.trouble {
-                                Text(trouble).foregroundStyle(Color.brandAttnInk)
-                                if let f = t.fix {
-                                    Text("·").foregroundStyle(.tertiary).accessibilityHidden(true)
-                                    Button(f) { m.fix(t.capability) }.buttonStyle(HomeLinkStyle())
-                                }
-                            } else {
-                                if !t.before.isEmpty { Text(t.before) }
-                                if !t.caps.isEmpty { KeyCaps(t.caps, size: 11) }
-                                if !t.after.isEmpty { Text(t.after) }
-                            }
-                        }
-                        .font(.system(size: 12.5)).foregroundStyle(.secondary)
-                        .frame(minHeight: 19)
-                        .accessibilityElement(children: .combine)
-                    }
-                }
-                .padding(.top, 14)
-            }
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 44)
+        .padding(.top, 72)
     }
 }

@@ -10,7 +10,8 @@
 // from, how often dictation used it, what it was heard as (Edit Spelling and Remove in its ⋯); a word waiting for
 // review is chosen first, so the column opens on the one thing that needs the user.
 // The words are hints to the models, never replacements (BlurtCore/DictationVocabulary.swift).
-// Settings → Dictation shows a one-line summary with "Manage…", which opens this tab.
+// The ⋯ beside the user's own words: import and export a list, and the two switches (reading the text near the cursor,
+// learning from corrections), which the settings search lands on here.
 import AppKit
 import SwiftUI
 import BlurtCore
@@ -26,16 +27,28 @@ final class DictationWordsModel: ObservableObject {
     /// the one field: what it finds as it is typed, and what Return adds
     @Published var newWord = ""
     @Published var showBuiltIn = false
+    /// the two switches in the ⋯ beside the user's own words
+    @Published private(set) var contextOn = Dictation.contextOn
+    @Published private(set) var learnOn = Dictation.learnOn
+    func setContext(_ v: Bool) { contextOn = v; save("context", v) }
+    func setLearn(_ v: Bool) { learnOn = v; save("learn", v) }
+    private func save(_ key: String, _ on: Bool) {
+        Dictation.set(key, on ? nil : false)
+        Dictation.shared.apply()
+        emit(["event": "dictation_setting", "key": key, "value": on ? "default" : "false"])
+    }
     /// the chosen word (its id = the term)
     @Published var selected: String?
 
     /// One order in every language: by name, the way the words are spelled (not the reader's locale's collation, so
-    /// "口喷鸡" doesn't move between first and last when the app's language changes).
+    /// "云端润色" doesn't move between first and last when the app's language changes).
     static func byName(_ a: VocabTerm, _ b: VocabTerm) -> Bool {
         a.term.compare(b.term, options: [.caseInsensitive, .numeric], range: nil, locale: Locale(identifier: "en_US_POSIX")) == .orderedAscending
     }
 
     func reload() {
+        if contextOn != Dictation.contextOn { contextOn = Dictation.contextOn }
+        if learnOn != Dictation.learnOn { learnOn = Dictation.learnOn }
         let all = DictationVocabulary.shared.load()
         let g = DictationVocabulary.groups(all)
         let m = g.own.sorted(by: Self.byName), p = g.projects.sorted(by: Self.byName), b = g.builtIn.sorted(by: Self.byName)
@@ -91,6 +104,60 @@ final class DictationWordsModel: ObservableObject {
         reload()
         selected = ts.last
         emit(["event": "dictation_vocab", "op": "add", "term": ts.count == 1 ? ts[0] : ts.joined(separator: ", "), "terms": ts])
+    }
+
+    // MARK: a list from a file, a file from the list
+
+    /// Import from File…: a word a line, or a CSV from a spreadsheet or another dictation app (dictation_vocab.py
+    /// `read-list` reads them for every desktop). One Undo takes all of them out again.
+    func importList() {
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [.commaSeparatedText, .tabSeparatedText, .plainText]
+        p.allowsMultipleSelection = false
+        guard p.runModal() == .OK, let u = p.url else { return }
+        importList(from: u)
+    }
+
+    func importList(from u: URL) {
+        Scripts.call("dictation_vocab.py", ["read-list", u.path], timeout: 30) { [weak self] r in
+            guard let self else { return }
+            var words: [(term: String, soundsLike: [String])] = []
+            var read = false
+            if case .success(let o) = r {
+                read = true
+                words = (o["words"] as? [[String: Any]] ?? []).compactMap { w in
+                    (w["term"] as? String).map { ($0, w["sounds_like"] as? [String] ?? []) }
+                }
+            }
+            let before = DictationVocabulary.shared.load()
+            let added = DictationVocabulary.shared.add(words)
+            emit(["event": "dictation_vocab", "op": "import", "read": words.count, "added": added.count])
+            guard !added.isEmpty else {
+                var t = Island.Toast(text: T(!read ? "dictation.words.import.unreadable" : words.isEmpty ? "dictation.words.import.none" : "dictation.words.import.known"), actionTitle: nil, action: nil)
+                t.overOpen = true
+                t.key = "dictation.words"
+                island.toast(t)
+                return
+            }
+            self.newWord = ""
+            self.reload()
+            self.selected = added.count == 1 ? added[0] : nil
+            self.offerUndo(added.count == 1 ? T("dictation.words.accepted", added[0]) : T("dictation.words.import.added", added.count)) { [weak self] in
+                for t in added {
+                    if let b = before.first(where: { $0.term == t }) { DictationVocabulary.shared.restore(b) } else { DictationVocabulary.shared.remove(t) }
+                }
+                self?.reload()
+            }
+        }
+    }
+
+    /// Export…: the user's own words, a word a line.
+    func exportList() {
+        let p = NSSavePanel()
+        p.allowedContentTypes = [.commaSeparatedText]
+        p.nameFieldStringValue = T("dictation.words.export.name") + ".csv"
+        guard p.runModal() == .OK, let u = p.url else { return }
+        do { try DictationVocabulary.csv(mine).write(to: u, atomically: true, encoding: .utf8) } catch { NSApp.presentError(error) }
     }
 
     /// A change to one word, with Undo: the island's line (its button) and ⌘Z both put the word back as it was.
@@ -268,6 +335,7 @@ struct DictationWordsList: View {
         }
         .frame(minWidth: 320, minHeight: 300)
         .onAppear { w.reload(); w.selectFirstIfNone() }
+        .modifier(FlashLanding(place: SettingsPlace("dictation", .words)) { _ in w.newWord = "" })
     }
 
     /// The one field: it finds as it is typed (the groups below narrow down) and Return adds what isn't there yet;
@@ -302,7 +370,11 @@ struct DictationWordsList: View {
     @ViewBuilder var hint: some View {
         let sep = T("dictation.vocab.list_sep")
         if w.newWord.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            Text(T("dictation.words.about"))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(T("dictation.words.about"))
+                // an address to type by its name is looked for here first (two simulated beginners of two, 2026-12-11)
+                TextLinkButton(T("dictation.words.saved_link")) { AppEnvironment.settings?.show(pane: "dictation/dictation.saved") }
+            }
         } else if !w.duplicates.isEmpty && w.addable.isEmpty {
             Text(T("dictation.words.duplicate", w.duplicates.joined(separator: sep)))
         } else if w.addable.count > 1 {
@@ -330,7 +402,25 @@ struct DictationWordsList: View {
         let shown = w.matching(w.mine)
         if !w.filtering || !shown.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                WordsHeading(title: T("dictation.words.mine"), count: w.mine.count)
+                HStack(spacing: 6) {
+                    WordsHeading(title: T("dictation.words.mine"), count: w.mine.count)
+                    Spacer(minLength: 8)
+                    Menu {
+                        Button(T("dictation.words.import")) { w.importList() }
+                        Button(T("dictation.words.export")) { w.exportList() }.disabled(w.mine.isEmpty)
+                        Divider()
+                        SettingMenuToggle("dictation.context", isOn: Binding(get: { w.contextOn }, set: { w.setContext($0) }))
+                        SettingMenuToggle("dictation.learn", isOn: Binding(get: { w.learnOn }, set: { w.setLearn($0) }))
+                    } label: {
+                        Image(nsImage: BlurtIcon.more.symbolImage(pointSize: 13)).renderingMode(.template)
+                            .accessibilityLabel(T("dictation.history.more"))
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .foregroundStyle(.secondary)
+                    .help(T("dictation.history.more"))
+                    .accessibilityLabel(T("dictation.history.more"))
+                    .settingAnchor("dictation.word_list", "dictation.words")
+                }
                 if w.mine.isEmpty {
                     Text(T("dictation.words.mine.empty")).font(.system(size: 12)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -546,7 +636,7 @@ struct WordChip: View {
 
 /// The projects' words, one chip per project, as one keyboard stop like the other chips (← → move, ⌫ removes the
 /// project's words). Each chip has one grammar: the project's name first (truncated at its end), then its key always,
-/// small, monospaced and secondary, as stored (keys are capitals: "IOS" is the key of "口喷鸡 iOS 客户端", made from
+/// small, monospaced and secondary, as stored (keys are capitals: "IOS" is the key of "示例项目 iOS 客户端", made from
 /// its name). A part dictation isn't told about (a long name, a word removed) is struck through, with the tooltip
 /// saying so — the emphasis never swaps. The context menu edits or removes one word of it.
 struct ProjectChips: View {
@@ -742,8 +832,7 @@ struct DictationWordsDetail: View {
                         .accessibilityLabel(T("dictation.history.more"))
                     }
                 }
-                .frame(height: DictationPageHeader.height, alignment: .leading)
-                .padding(.bottom, 14)
+                .modifier(DictationDetailHeader())
                 if review {
                     Text(T("dictation.words.review.detail")).font(.system(size: 13)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

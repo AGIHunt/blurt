@@ -23,7 +23,7 @@ TERMS = V.normalize([
     {"term": "Claude Code", "sounds_like": ["cloud code", "clock code"], "source": "project"},
     {"term": "Claude", "source": "manual"},
     {"term": "SenseVoice"}, {"term": "GitHub"}, {"term": "Swift"},
-    {"term": "口喷鸡", "sounds_like": ["口喷机", "鸡"], "source": "project"},
+    {"term": "泡泡机", "sounds_like": ["泡泡鸡", "鸡"], "source": "project"},
     {"term": "blurt", "sounds_like": ["blur", "blurred"]},
     {"term": "worktree", "sounds_like": ["work tree"]},
     {"term": "tmux", "sounds_like": ["t mux"]},
@@ -31,6 +31,52 @@ TERMS = V.normalize([
     {"term": "Rejected", "state": "rejected"},
     {"term": "Pending", "state": "suggested", "source": "learned"},
 ])
+
+
+class Lists(unittest.TestCase):
+    """A list from another dictation app, a spreadsheet or a note; an agent's add_words."""
+    def words(self, data):
+        return [(w["term"], *w["sounds_like"]) for w in V.read_list(data)["words"]]
+
+    def test_one_word_a_line_or_all_on_one(self):
+        self.assertEqual(self.words("Kubernetes\n\n  阿林 \nkubernetes\nClaude Code\n"), [("Kubernetes",), ("阿林",), ("Claude Code",)])
+        self.assertEqual(self.words("Kubernetes, 阿林、豆包；tmux"), [("Kubernetes",), ("阿林",), ("豆包",), ("tmux",)])
+
+    def test_a_csv_of_words_or_of_corrections(self):
+        self.assertEqual(self.words('word\n"Smith, Lee & Co"\nGRPO\n'), [("Smith, Lee & Co",), ("GRPO",)])
+        self.assertEqual(self.words("cloud code,Claude Code\ncooper netties,Kubernetes\nGRPO,\n"),
+                         [("Claude Code", "cloud code"), ("Kubernetes", "cooper netties"), ("GRPO",)])
+        self.assertEqual(self.words("Misspelling,Correct Spelling\nclock code,Claude Code\ncloud code,Claude Code\n"),
+                         [("Claude Code", "clock code", "cloud code")])
+        # a count or a date beside the word is not its spelling
+        self.assertEqual(self.words("term,added,used\n豆包,2026-12-01,3\n"), [("豆包",)])
+        self.assertEqual(self.words("豆包,3\ntmux,12\n"), [("豆包",), ("tmux",)])
+        self.assertEqual(self.words("豆宝\t豆包\n气泡\tPeep\n"), [("豆包", "豆宝"), ("Peep", "气泡")])
+
+    def test_how_files_are_written(self):
+        self.assertEqual(self.words("词\n豆包\n通义千问\n".encode("gb18030")), [("豆包",), ("通义千问",)])
+        self.assertEqual(self.words("豆包\r\ntmux\r\n".encode("utf-8-sig")), [("豆包",), ("tmux",)])
+        self.assertEqual(self.words("豆包\ntmux\n".encode("utf-16")), [("豆包",), ("tmux",)])
+        r = V.read_list("tmux\n" + "这一行是一段话，不是一个词" * 6 + "\n")
+        self.assertEqual(([w["term"] for w in r["words"]], r["skipped"]), (["tmux"], 1))
+        self.assertEqual(V.read_list(b"")["words"], [])
+
+    def test_words_go_in_once(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "dictation" / "vocabulary.json"
+            self.assertEqual(V.add_words(["tmux", {"term": "Claude Code", "sounds_like": ["cloud code"]}], p)["added"], ["tmux", "Claude Code"])
+            doc = json.loads(p.read_text())
+            doc["terms"].append({"term": "豆包", "state": "removed", "source": "learned"})
+            p.write_text(json.dumps(doc))
+            r = V.add_words(["TMUX", "豆包", "豆包", {"term": "claude code", "sounds_like": ["clock code"]}], p)
+            self.assertEqual((r["added"], r["existing"]), (["豆包"], ["tmux", "Claude Code"]))
+            t = {x["term"]: x for x in V.load(p)}
+            self.assertEqual(t["Claude Code"]["sounds_like"], ["cloud code", "clock code"])
+            self.assertEqual(len(t), 3)
+            p.write_text("{broken")
+            with self.assertRaises(ValueError):
+                V.add_words(["x"], p)
+            self.assertEqual(p.read_text(), "{broken")
 
 
 class Store(unittest.TestCase):
@@ -90,7 +136,7 @@ class NoRewriting(unittest.TestCase):
             self.assertFalse(hasattr(V, name), name)
 
     def test_the_text_comes_back_as_heard(self):
-        said = ["我用cloud code在t mux里开了一个work tree", "口喷机现在支持了", "see ba 12", "ask claude code on github",
+        said = ["我用cloud code在t mux里开了一个work tree", "泡泡鸡现在支持了", "see ba 12", "ask claude code on github",
                 "npm install @anthropic-ai/claude-code", "cd ~/src/claude-code", "run claude-code --help"]
         self.assertEqual(heard(said, TERMS), said)
 
@@ -146,7 +192,7 @@ class GuardWithVocab(unittest.TestCase):
         self.assertFalse(polish.guard(raw, bad, self.allowed([], ctx))["pass"])
 
     def test_misheard_cjk_to_term(self):
-        g = polish.guard("口喷机现在可以用了吗", "口喷鸡现在可以用了吗？", self.allowed(["口喷鸡"]))
+        g = polish.guard("泡泡鸡现在可以用了吗", "泡泡机现在可以用了吗？", self.allowed(["泡泡机"]))
         self.assertTrue(g["pass"], g)
 
     def test_vocab_does_not_excuse_other_failures(self):
@@ -156,10 +202,10 @@ class GuardWithVocab(unittest.TestCase):
         self.assertEqual(polish.guard(long_in, "用 Claude Code 改按钮。", allowed)["reason"], "shrunk")
 
     def test_a_spoken_term_must_stay(self):
-        raw = "我觉得口喷鸡在菜单栏里的图标可以在做得大一点现在有点看不清"
+        raw = "我觉得泡泡机在菜单栏里的图标可以在做得大一点现在有点看不清"
         out = "我觉得菜单栏里的图标可以做得大一点，现在有点看不清。"
         self.assertTrue(polish.guard(raw, out)["pass"])                         # a small loss, inside the slack
-        self.assertEqual(polish.guard(raw, out, terms=["口喷鸡"])["reason"], "term")
+        self.assertEqual(polish.guard(raw, out, terms=["泡泡机"])["reason"], "term")
         self.assertTrue(polish.guard("用 claude code 跑", "用 Claude Code 跑。", terms=["Claude Code"])["pass"])
 
     def test_guard_cli_takes_terms_and_context(self):
@@ -459,8 +505,8 @@ class CodeSwitch(unittest.TestCase):
         self.assertFalse(V.translated_glue("", names))
 
     def test_the_word_list_written_out_is_a_context_dump(self):
-        names = ["Claude Code", "Codex", "blurt", "口喷鸡", "Gemini", "Claude"]
-        self.assertTrue(V.context_dump("目前，Claude Code、Codex、blurt、口喷鸡、Gemini、Claude", names))
+        names = ["Claude Code", "Codex", "blurt", "泡泡机", "Gemini", "Claude"]
+        self.assertTrue(V.context_dump("目前，Claude Code、Codex、blurt、泡泡机、Gemini、Claude", names))
         self.assertFalse(V.context_dump("我用 Claude Code 和 Codex 写代码", names))
         self.assertFalse(V.context_dump("Gemini、Claude、Codex、blurt", names))       # not in the list's order
         self.assertFalse(V.context_dump("", names))
@@ -529,14 +575,14 @@ class TaggedDecode(unittest.TestCase):
 
     def test_a_context_dump_is_decoded_again_with_only_the_prior(self):
         b, lib = self.backend()
-        b.names = ["Claude Code", "Codex", "blurt", "口喷鸡", "Gemini"]
+        b.names = ["Claude Code", "Codex", "blurt", "泡泡机", "Gemini"]
         b.context = V.qwen_context(V.normalize(b.names))
         b.prior = "上一句"
         ctxs = []
 
         def dec(x, ctx, prefer):
             ctxs.append(ctx)
-            return ("Claude Code、Codex、blurt、口喷鸡、Gemini" if len(ctxs) == 1 else "马斯克发布了新版本", "zh")
+            return ("Claude Code、Codex、blurt、泡泡机、Gemini" if len(ctxs) == 1 else "马斯克发布了新版本", "zh")
         b._decode_tagged = dec
         out = b.decode([0.0] * 1600)
         self.assertEqual(out[0][2], "马斯克发布了新版本")
@@ -580,7 +626,7 @@ class LearnFromCorrection(unittest.TestCase):
     def test_fixes(self):
         self.assertEqual(V.fixes("后来他去了Asopic做研究", "后来他去了Anthropic做研究"),
                          [{"heard": "Asopic", "fixed": "Anthropic", "kind": "spelling"}])
-        self.assertEqual(V.fixes("我喜欢口喷机", "我喜欢口喷鸡"), [{"heard": "口喷机", "fixed": "口喷鸡", "kind": "sound"}])
+        self.assertEqual(V.fixes("我喜欢泡泡鸡", "我喜欢泡泡机"), [{"heard": "泡泡鸡", "fixed": "泡泡机", "kind": "sound"}])
         self.assertEqual(V.fixes("open the pool request", "open the pull request"),
                          [{"heard": "pool request", "fixed": "pull request", "kind": "spelling"}])
         self.assertEqual(V.fixes("there car", "their car"), [])                # grammar, not vocabulary
@@ -624,10 +670,11 @@ class LearnFromCorrection(unittest.TestCase):
     def test_suggest_rejected_and_dry_run(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "vocabulary.json"
-            r = V.learn("用Tipless听写", "用Typeless听写", explicit=False, path=path)
+            name = {"Typeless": {"heard": "Tipless", "fixed": "Typeless"}}
+            r = V.learn("用Tipless听写", "用Typeless听写", explicit=False, path=path, names=name)
             self.assertEqual(r["fixes"][0]["result"], "suggested")
             self.assertEqual(V.load(path), [])                                  # a suggestion isn't used yet
-            self.assertEqual(V.learn("用Tipless听写", "用Typeless听写", explicit=False, path=path)["fixes"][0]["result"],
+            self.assertEqual(V.learn("用Tipless听写", "用Typeless听写", explicit=False, path=path, names=name)["fixes"][0]["result"],
                              "learned")                                          # the second time it is
             doc = json.loads(path.read_text())
             doc["terms"][0]["state"] = "rejected"
@@ -637,8 +684,38 @@ class LearnFromCorrection(unittest.TestCase):
             self.assertFalse(V.learn("我用Kimmi", "我用Kimi", path=path, dry_run=True)["written"])
             self.assertEqual(path.read_text(), before)
 
+    def test_only_a_confirmed_name_is_suggested_and_whole(self):
+        # 2026-12-20: 但她, 派子, 模型和, 题我在 filled the founder's review list. A fix that would add a word adds only the name
+        # the cloud model confirmed (polish.py `names`), whole; without an answer nothing is learned.
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "vocabulary.json"
+            path.write_text(json.dumps({"schema": 3, "terms": [{"term": "Claude", "state": "active", "source": "default"}]}))
+            raw, ok = "你派几个人接空中语汇，问 cloud", "你派子个人接空中云汇，问 Claude"
+            dry = V.learn(raw, ok, explicit=False, path=path, dry_run=True)
+            self.assertEqual({f["fixed"]: f["new"] for f in dry["fixes"]}, {"你派子": True, "空中云": True, "Claude": False})
+            r = V.learn(raw, ok, explicit=False, path=path)
+            self.assertEqual({f["fixed"]: f["result"] for f in r["fixes"]}, {"你派子": "plain", "空中云": "plain", "Claude": "known"})
+            self.assertEqual([t["term"] for t in json.loads(path.read_text())["terms"]], ["Claude"])
+            r = V.learn(raw, ok, explicit=False, path=path,
+                        names={"你派子": None, "空中云": {"heard": "空中语汇", "fixed": "空中云汇"}})
+            self.assertEqual([(f.get("term"), f["result"]) for f in r["fixes"]], [(None, "plain"), ("空中云汇", "suggested"), (None, "known")])
+            new = json.loads(path.read_text())["terms"][1]
+            self.assertEqual((new["term"], new["state"], new["sounds_like"]), ("空中云汇", "suggested", ["空中语汇"]))
+
     def test_cli(self):
         import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "vocabulary.json"
+            out = subprocess.run([sys.executable, str(SCRIPTS / "dictation_vocab.py"), "learn", "--raw", "这个可以签过去",
+                                  "--corrected", "这个可以迁过去", "--suggest", "--file", str(path)],
+                                 capture_output=True, text=True, check=True).stdout
+            self.assertEqual(json.loads(out)["fixes"][0]["result"], "plain")
+            self.assertFalse(path.exists())
+            names = json.dumps({"空中云": {"heard": "空中语汇", "fixed": "空中云汇"}})
+            out = subprocess.run([sys.executable, str(SCRIPTS / "dictation_vocab.py"), "learn", "--raw", "接入空中语汇",
+                                  "--corrected", "接入空中云汇", "--suggest", "--names", names, "--file", str(path)],
+                                 capture_output=True, text=True, check=True).stdout
+            self.assertEqual([(f["term"], f["result"]) for f in json.loads(out)["fixes"]], [("空中云汇", "suggested")])
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "vocabulary.json"
             out = subprocess.run([sys.executable, str(SCRIPTS / "dictation_vocab.py"), "learn", "--raw", "我用Typless听写",
@@ -659,7 +736,7 @@ class SoundsAlike(unittest.TestCase):
 
     def test_a_misheard_term_is_found(self):
         self.assertEqual(V.sounds_in("空中云汇", "我们用空中云会收款"), "空中云会")
-        self.assertEqual(V.sounds_in("口喷鸡", "打开口喷机"), "口喷机")
+        self.assertEqual(V.sounds_in("泡泡机", "打开泡泡鸡"), "泡泡鸡")
 
     def test_the_term_written_right_needs_nothing(self):
         self.assertIsNone(V.sounds_in("空中云汇", "我们用空中云汇收款"))

@@ -1,29 +1,34 @@
-// Settings → Dictation, Copy Text from Screen and Models on Windows (the Mac's Settings/DictationPane.swift,
-// ScreenTextPane.swift, SpeechPane.swift + CloudServicesPane.swift), on the panes' one grid (../settings/kit.tsx):
-//   Dictation       the switch, the key, how it starts and stops, the sounds · the style (Verbatim / Light) · what
-//                   double-tap Ctrl translates into and the model that translates · the history (how long, clear)
-//                   and the models dictation runs on (chosen in Models)
+// Dictation → Options, Text & Translation → Options and Settings → Models on Windows (the Mac's
+// Settings/DictationPane.swift, ScreenTextPane.swift, SpeechPane.swift + CloudServicesPane.swift), on the panes' one
+// grid (../settings/kit.tsx):
+//   Dictation       the key, how it starts and stops, the sounds · the style, per app (AppStyles.tsx), saved info
+//                   (SavedInfo.tsx) · what
+//                   double-tap Ctrl translates into and the model that translates · the recordings and the models
+//                   dictation runs on (chosen in Models); how long the history is kept is over the history itself
 //   Text & Trans…   what Alt+Shift+T translates into (its own target, not dictation's; under Auto, where other
-//                   languages go) and the model that translates; how long the history keeps what was read, Open
-//                   History… (the Text & Translation page) and Clear History…
+//                   languages go) and the model that translates; how long the history keeps what was read and Clear
+//                   History…
 //   Models          the recommended download while it is missing · the cloud models you connected (the key in
-//                   Windows Credential Manager, never in a file; Add Cloud Model… is a sheet with Test) · the model
+//                   Windows Credential Manager, never in a file; Add… and each one's Edit… are sheets) · the model
 //                   each job uses · every speech model on this PC
 // What the Mac has here that Windows doesn't (yet): docs/design/windows-parity/settings.md.
 import { useEffect, useRef, useState } from 'react';
 import { api, builds, listen, type AgentSetupState, type AgentSetupStep, type AppStatus, type AsrModel, type CloudSummary, type CuratedOption, type DictationHistory, type VoiceprintEvent, type VoiceprintStatus } from '../api';
-import { plural, t } from '../i18n';
-import { wouldPrune } from '../dictation';
+import { t } from '../i18n';
 import { Icon } from '@blurt/icons';
-import { Group, lang, Line, Page, Popup, Row, S, Switch, TextLink, Toggle } from '../settings/kit';
+import { Group, lang, Line, Page, Popup, Row, S, Switch, TextLink, Toggle, useAsked } from '../settings/kit';
 import { Confirm } from '../settings/PhonePane';
 import { mb, ModelProgress, roomLine, useDictationModels } from './ModelDownload';
-import { goSettingsPane } from './SettingsView';
-import { openWordsTab } from './DictationView';
+import { openSettings } from '../settings/open';
 import { Menu, type MenuAt, type MenuEntry } from './Menu';
+import { CATEGORIES, choose, defaultStyle, STYLES, type StyleId } from '../appstyles';
+import { cancelKeyName, dictationKeyInline } from '../dictkey';
+import { AppStyles } from './AppStyles';
+import { CancelKeyRow, DictationKeyRow } from './DictationKeys';
+import { SavedInfo } from './SavedInfo';
 import { KeyCaps } from './SettingsView';
-import { addSheetServices, CURATED, detectKey, dictatesOn, endpointOf, hostOf, isCustom, isRegional, listIn, offersDictation, RECOGNISER, sheetJobs, SPEECH_PRESETS, systemRegion,
-  TEXT_PRESETS, textPreset, usesOf, type Endpoint, type Region, type TextJob, type TextPreset } from '../settings/cloudPresets';
+import { addSheetServices, CURATED, detectKey, dictatesOn, editStart, endpointOf, hostOf, isCustom, isRegional, listIn, offersDictation, onThisComputer, readsInCloud, RECOGNISER, regionAddress, sheetJobs, SPEECH_PRESETS, systemRegion,
+  TEXT_PRESETS, textPreset, usesOf, withReading, type Endpoint, type Region, type TextJob, type TextPreset } from '../settings/cloudPresets';
 
 type Save = (patch: Record<string, unknown>) => Promise<void>;
 
@@ -74,7 +79,8 @@ const routeOf = (sum: CloudSummary | null, job: string): Route | null => sum?.ro
 /** "DeepSeek V4.1 Flash · cloud" / "Not set" for a text job (the Mac's CloudText.uses). */
 function uses(sum: CloudSummary | null, job: 'polish' | 'translate', curated?: Record<string, CuratedOption[]>): string {
   const r = routeOf(sum, job);
-  return r ? S('models.uses.cloud', modelName(sum, curated, job, r)) : S('models.uses.none');
+  const here = onThisComputer(sum?.services.find((x) => x.id === r?.service)?.base_url ?? '');
+  return r ? S(here ? 'models.uses.local' : 'models.uses.cloud', modelName(sum, curated, job, r)) : S('models.uses.none');
 }
 export function useCurated() {
   const [c, setC] = useState<Record<string, CuratedOption[]>>({});
@@ -107,36 +113,25 @@ export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalK
   const pair = useAutoPair(cfg.lang);
   const set = (patch: Record<string, unknown>) => save({ record: { dictation: { ...d, ...patch } } });
   // record.dictation.* as dictation/prefs.rs reads it (the Mac's keys; the engine reloads them when the file changes)
-  const key = d.key === 'either_option' ? 'either_option' : 'right_option';
   const portal = portalKey !== null;
   // the key as a sentence names it ("the right Alt key", or GNOME's "Menu")
-  const keyInline = portal ? S('dictation.key.portal.inline', portalKey || S('dictation.key.portal.unset')) : S(`dictation.key.${key}.inline`);
+  const keyInline = portal ? S('dictation.key.portal.inline', portalKey || S('dictation.key.portal.unset')) : dictationKeyInline(d);
   const keyCap = portalKey || S('dictation.key.portal.unset');
   const mode: string = ['auto', 'tap', 'hold'].includes(d.mode) ? d.mode : 'auto';
   const styles: Record<string, any> = d.styles ?? {};
-  const style: string = d.polish === 'off' ? 'verbatim' : ['verbatim', 'light', 'structured', 'auto'].includes(styles.default) ? styles.default : 'light';
+  const style = d.polish === 'off' ? 'verbatim' : defaultStyle(styles);
   const tap: string = d.modifier_tap === 'single' ? 'single' : 'double';
   const [sum] = useCloud();
   const curated = useCurated();
   const { models, dl } = useDictationModels();
   const [hist, setHist] = useState<DictationHistory | null>(null);
   const [mics, setMics] = useState<{ default: string | null; devices: string[] } | null>(null);
-  const [words, setWords] = useState<{ term: string; state: string; source?: string }[] | null>(null);
-  const [byApp, setByApp] = useState(false);
-  const [confirmClear, setConfirmClear] = useState(false);
-  // a shorter period (or Don't keep) that would delete saved dictations: asked first, as Clear History is (the Mac's
-  // chooseRetention) — it used to delete them at once
-  const [askKeep, setAskKeep] = useState<{ days: number; n: number } | null>(null);
-  const chooseKeep = (v: number) => {
-    const n = (v < days || v === 0) && hist ? wouldPrune(hist.entries, v) : 0;
-    if (n > 0) setAskKeep({ days: v, n });
-    else set({ retention_days: v === 30 ? undefined : v });
-  };
+  const [byKind, setByKind] = useState(false);
+  // a search hit or a link to one of the rows under Style by App unfolds it
+  useAsked((id) => /^dictation\.(cat\..+|suggest_lists|learn_styles|polish_timeout)$/.test(id) && setByKind(true));
   const loadHist = () => api.dictationHistory().then(setHist, () => {});
-  const loadWords = () => api.dictationWords().then((w) => setWords(w.terms), () => {});
   useEffect(() => {
     loadHist();
-    loadWords();
     api.dictationMics().then(setMics, () => {});
   }, []);
   const days: number = d.retention_days ?? hist?.retention_days ?? 30;
@@ -152,17 +147,9 @@ export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalK
         ? [sel.name, polishRoute && S('dictation.models.cloud', modelName(sum, curated, 'polish', polishRoute))].filter(Boolean).join(' · ')
         : S('dictation.models.missing', models.models.find((m) => m.id === models.recommended)?.name ?? '');
   const styleName = (s: string) => S(`dictation.style.${s}`);
-  const STYLES = ['verbatim', 'light', 'structured', 'auto'];
-  /** The one Style choice: Verbatim turns polish off; the others turn it on with that style as the default. */
-  const setStyle = (s: string) => set({ polish: s === 'verbatim' ? 'off' : undefined, styles: { ...styles, default: s === 'light' ? undefined : s } });
-  const CATS = ['chat', 'code', 'mail', 'notes', 'other'];
-  const apps = Object.entries((styles.apps ?? {}) as Record<string, string>);
-  const byAppSummary = [
-    ...CATS.filter((c) => styles[c]).map((c) => S('dictation.style.by_app.pair', S(`dictation.style.cat.${c}`), styleName(styles[c]))),
-    ...(apps.length ? [S('dictation.style.by_app.apps', apps.length)] : []),
-  ].join(' · ') || S('dictation.style.by_app.detail');
-  const mine = (words ?? []).filter((w) => w.state === 'active');
-  const suggested = (words ?? []).filter((w) => w.state !== 'active');
+  const setStyle = (s: StyleId) => set(choose(s, styles));
+  const byKindSummary = CATEGORIES.filter((c) => styles[c]).map((c) => S('dictation.style.by_app.pair', S(`dictation.style.cat.${c}`), styleName(styles[c]))).join(' · ')
+    || S('dictation.style.by_app.detail');
   // Polish time limit (record.dictation.polish_timeout_ms): Windows' base is 4 s (engine.rs), the Mac's 3 s
   const timeout: number = typeof d.polish_timeout_ms === 'number' ? Math.min(10, Math.max(1, Math.round(d.polish_timeout_ms / 500) / 2)) : 4;
   // the reformat key (record.hotkeys.reformat, Alt+Shift+L by default) as the row says it
@@ -170,10 +157,8 @@ export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalK
   const reformatKey = hk === 'off' ? '' : typeof hk === 'string' && hk ? hk.split('+').map((p: string) => ({ opt: 'Alt', alt: 'Alt', shift: 'Shift', ctrl: 'Ctrl', cmd: 'Ctrl' })[p.toLowerCase()] ?? p.toUpperCase()).join('+') : 'Alt+Shift+L';
   const setTimeoutS = (x: number) => set({ polish_timeout_ms: x === 4 ? undefined : Math.round(x * 1000) });
   const on = d.enabled !== false;
-  const cancelKey: string = ['ctrl_esc', 'shift_esc'].includes(d.cancel_key) ? d.cancel_key : 'esc';
-  const cancelName = ({ esc: 'Esc', ctrl_esc: 'Ctrl+Esc', shift_esc: 'Shift+Esc' } as Record<string, string>)[cancelKey];
   // Start and stop's ⓘ (the Mac's dictation.mode.help): the key that cancels, and the voice note's key for keeping speech
-  const modeHelp = S('dictation.mode.help', cancelName, keyOf?.('voice') || S('dictation.settings.voice_note_off'));
+  const modeHelp = S('dictation.mode.help', cancelKeyName(d), keyOf?.('voice') || S('dictation.settings.voice_note_off'));
   const doubleTap = d.double_tap_send !== false;
   return (
     <Page id="dictation">
@@ -185,9 +170,7 @@ export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalK
           <button className="primary" onClick={goModels}>{S('dictation.models.get_in_speech')}</button>
         </div>
       )}
-      <Group id="dictation.main" title="">
-        <Toggle id="dictation.enable" on={on} set={(v) => set({ enabled: v ? undefined : false })}
-          detail={on ? undefined : S('dictation.enable.off_detail', keyInline)} />
+      <Group id="dictation.main">
         {/* off: the rows stay where they are, dimmed (the Mac's .disabled(!enabled)) — the page doesn't reshuffle */}
         {(
           <div className={`st-set ${on ? '' : 'off'}`} inert={!on}>
@@ -197,20 +180,13 @@ export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalK
                 <span className="st-key static"><KeyCaps label={keyCap} /></span>
               </Row>
             ) : (
-              <Row id="dictation.key" detail={key === 'either_option' ? S('dictation.settings.either_hint') : undefined}>
-                <Popup label={S('dictation.settings.key')} value={key} choices={[['right_option', S('dictation.key.right_option')], ['either_option', S('dictation.key.either_option')]]}
-                  onChange={(v) => set({ key: v })} />
-              </Row>
+              <DictationKeyRow d={d} onPick={(v) => set({ key: v })} reload={() => save({})} />
             )}
             <Row id="dictation.mode" detail={S(`dictation.mode.${mode}.detail`, keyInline)} help={modeHelp}>
               <Popup label={S('dictation.settings.mode')} value={mode} choices={(['auto', 'tap', 'hold'] as const).map((m) => [m, S(`dictation.mode.${m}`)] as [string, string])}
                 onChange={(v) => set({ mode: v })} />
             </Row>
-            {!portal && <Row id="dictation.cancel_key">
-              <Popup label={S('dictation.settings.cancel_key')} value={cancelKey}
-                choices={[['esc', S('dictation.settings.cancel_key.default', 'Esc')], ['ctrl_esc', 'Ctrl+Esc'], ['shift_esc', 'Shift+Esc']]}
-                onChange={(v) => set({ cancel_key: v === 'esc' ? undefined : v })} />
-            </Row>}
+            {!portal && <CancelKeyRow d={d} onPick={(v) => set({ cancel_key: v })} reload={() => save({})} />}
             {/* a Toggle with the Mac's ⓘ (tap to check, double-tap to send) */}
             <Row id="dictation.double_tap" detail={S('dictation.settings.double_tap.key', keyInline)} help={S('dictation.settings.double_tap.help')}>
               <Switch on={doubleTap} label={S('dictation.settings.double_tap')} set={(v) => set({ double_tap_send: v ? undefined : false })} />
@@ -219,6 +195,13 @@ export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalK
               <Popup label={S('dictation.settings.modifier_tap')} value={tap} choices={[['double', S('dictation.mode.modifier.double')], ['single', S('dictation.mode.modifier.single')]]}
                 onChange={(v) => set({ modifier_tap: v === 'double' ? undefined : v, modifier_tap_shift: undefined, modifier_tap_command: undefined })} />
             </Row>}
+          </div>
+        )}
+      </Group>
+
+      <Group id="dictation.voice">
+        {(
+          <div className={`st-set ${on ? '' : 'off'}`} inert={!on}>
             <Row id="dictation.mic" help={null}>
               <Popup label={S('dictation.mic.section')} value={typeof d.mic === 'string' && d.mic ? d.mic : ''} dividers={mics?.devices.length ? [1] : []}
                 choices={[['', mics?.default ? `${S('dictation.mic.default')} (${mics.default})` : S('dictation.mic.default')], ...(mics?.devices ?? []).map((m) => [m, m] as [string, string]),
@@ -235,40 +218,30 @@ export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalK
       <Group id="dictation.text">
         <div className={`st-set ${on ? '' : 'off'}`} inert={!on}>
           <Row id="dictation.default_style" detail={S(`dictation.style.${style}.detail`)}>
-            <Popup label={S('dictation.style.default')} value={style} choices={STYLES.map((s) => [s, styleName(s)] as [string, string])} onChange={setStyle} />
+            <Popup label={S('dictation.style.default')} value={style} choices={STYLES.map((s) => [s, styleName(s)] as [StyleId, string])} onChange={setStyle} />
           </Row>
-          {/* a disclosure, not a dialog: the whole row is its button and its chevron turns (DictationPane.showByApp);
-              none for Verbatim, which tidies nothing anywhere */}
-          {style !== 'verbatim' && (
-            <div className="st-row st-disclose" data-setting="dictation.by_app" role="button" tabIndex={0} aria-expanded={byApp}
-              onClick={() => setByApp((x) => !x)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setByApp((x) => !x))}>
+          {/* a disclosure, not a dialog: the whole row is its button and its chevron turns; none while polish is off, which
+              tidies nothing anywhere */}
+          {d.polish !== 'off' && (
+            <div className="st-row st-disclose" data-setting="dictation.by_app" role="button" tabIndex={0} aria-expanded={byKind}
+              onClick={() => setByKind((x) => !x)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setByKind((x) => !x))}>
               <div className="st-text">
                 <div className="st-row-title"><span>{S('dictation.style.by_app')}</span></div>
-                <div className="st-detail">{byAppSummary}</div>
+                <div className="st-detail">{byKindSummary}</div>
               </div>
-              <div className="st-ctl"><Icon name="chevron-right" size={14} className={`st-chev ${byApp ? 'open' : ''}`} /></div>
+              <div className="st-ctl"><Icon name="chevron-right" size={14} className={`st-chev ${byKind ? 'open' : ''}`} /></div>
             </div>
           )}
-          {byApp && style !== 'verbatim' && (
+          {byKind && d.polish !== 'off' && (
             // what it opens sits in one inset block under it (an intro, the kinds, the two switches, the wait, the keys)
             <div className="st-inset">
               <p className="st-inset-lead">{S('dictation.style.by_app.intro')}</p>
-              {CATS.map((c) => (
+              {CATEGORIES.map((c) => (
                 <Row key={c} id={`dictation.cat.${c}`}>
                   <Popup label={S(`dictation.style.cat.${c}`)} value={styles[c] ?? ''} dividers={[1]}
-                    choices={[['', S('dictation.style.cat.same', styleName(style))], ...STYLES.map((s) => [s, styleName(s)] as [string, string])]}
+                    choices={[['', S('dictation.style.follow', styleName(style))], ...STYLES.map((s) => [s, styleName(s)] as [string, string])]}
                     onChange={(v) => set({ styles: { ...styles, [c]: v || undefined } })} />
                 </Row>
-              ))}
-              {apps.map(([app, s]) => (
-                <Line key={app} icon="screen" title={app} detail={`${S('dictation.style.apps')} · ${styleName(s)}`}>
-                  <button className="st-small" title={S('dictation.style.reset.help')}
-                    onClick={() => {
-                      const rest = { ...(styles.apps ?? {}) };
-                      delete rest[app];
-                      set({ styles: { ...styles, apps: Object.keys(rest).length ? rest : undefined } });
-                    }}>{S('dictation.style.reset')}</button>
-                </Line>
               ))}
               <Toggle id="dictation.suggest_lists" on={d.suggest_lists !== false} set={(v) => set({ suggest_lists: v ? undefined : false })} />
               <Toggle id="dictation.learn_styles" on={d.learn_styles !== false} set={(v) => set({ learn_styles: v ? undefined : false })} />
@@ -281,21 +254,10 @@ export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalK
             </div>
           )}
         </div>
-        <Row id="dictation.word_list" detail={words ? (
-          <>
-            {S('dictation.vocab.summary.mine', mine.length)}
-            {suggested.length > 0 && <> · <span className="st-warn">{S('dictation.vocab.summary.suggested', suggested.length)}</span></>}
-            {` · ${S('dictation.vocab.summary.detail')}`}
-          </>
-        ) : undefined}>
-          {/* the Mac's Manage…: a bordered button — it opens the Dictation page's Words tab */}
-          <button onClick={() => { openWordsTab(); window.dispatchEvent(new Event('blurt:open-dictation')); }}>{S('dictation.vocab.manage')}</button>
-        </Row>
-        <div className={`st-set ${on ? '' : 'off'}`} inert={!on}>
-          <Toggle id="dictation.context" on={d.context !== false} set={(v) => set({ context: v ? undefined : false })} />
-          <Toggle id="dictation.learn" on={d.learn !== false} set={(v) => set({ learn: v ? undefined : false })} />
-        </div>
+        <AppStyles d={d} set={set} off={!on} />
       </Group>
+
+      <SavedInfo off={!on} />
 
       <Group id="dictation.translation">
         <div className={`st-set ${on ? '' : 'off'}`} inert={!on}>
@@ -310,53 +272,6 @@ export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalK
       </Group>
 
       <Group id="dictation.data">
-        <Row id="dictation.history_saved" detail={days === 0 ? S('dictation.history.summary.off') : hist ? S('dictation.history.summary', hist.entries.length, S('dictation.history.days', days)) : undefined}>
-          {/* one control: how long, and — under a line, last — Clear History… (the Mac's historyRow menu: never a
-              destructive button at rest); it opens the Dictation page's own confirm (window.confirm shows nothing in
-              WebView2 and answers yes) */}
-          {/* "Don't keep" (issue #36) under its own line: the text is typed and not saved */}
-          <Popup label={S('dictation.history.keep')} value={days} dividers={hist?.entries.length ? [4, 5] : [4]}
-            choices={[...[7, 30, 90, 365].map((n) => [n, S('dictation.history.days', n)] as [number, string]), [0, S('dictation.history.dont_keep')] as [number, string],
-              ...(hist?.entries.length ? [[-1, S('dictation.history.clear')] as [number, string]] : [])]}
-            onChange={(v) => (v === -1 ? setConfirmClear(true) : chooseKeep(v))} />
-        </Row>
-        {askKeep && (
-          <div className="overlay" onClick={() => setAskKeep(null)}>
-            <div className="sheet dict-confirm" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.key === 'Escape' && setAskKeep(null)}>
-              <h3>{plural('dictation_page.keep.title', askKeep.n)}</h3>
-              <p>{askKeep.days === 0 ? t('dictation_page.keep.off') : t('dictation_page.keep.days', { days: plural('dictation_page.days', askKeep.days) })}
-                {' '}{t('dictation_page.clear.undo')}</p>
-              <div className="dict-confirm-foot">
-                <button autoFocus className="dict-confirm-cancel" onClick={() => setAskKeep(null)}>{t('dictation_page.clear.cancel')}</button>
-                <button className="dict-danger-tint" onClick={async () => {
-                  const v = askKeep.days;
-                  setAskKeep(null);
-                  await set({ retention_days: v === 30 ? undefined : v });
-                  loadHist();
-                }}>{t('dictation_page.keep.confirm')}</button>
-              </div>
-            </div>
-          </div>
-        )}
-        {confirmClear && (
-          <div className="overlay" onClick={() => setConfirmClear(false)}>
-            <div className="sheet dict-confirm" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.key === 'Escape' && setConfirmClear(false)}>
-              <h3>{t('dictation_page.clear.title')}</h3>
-              <p>{t('dictation_page.clear.body', { n: hist?.entries.length ?? 0 })}</p>
-              {/* the same dialog as the Dictation page's Clear History (Windows' ContentDialog: two equal buttons on a band) */}
-              <div className="dict-confirm-foot">
-                <button autoFocus className="dict-confirm-cancel" onClick={() => setConfirmClear(false)}>{t('dictation_page.clear.cancel')}</button>
-                <button className="dict-danger-tint" onClick={async () => {
-                  setConfirmClear(false);
-                  await api.dictationEdit({ op: 'clear' });
-                  loadHist();
-                }}>{t('dictation_page.clear.confirm')}</button>
-              </div>
-            </div>
-          </div>
-        )}
         {/* nothing is kept under "Don't keep": no recording to keep with it */}
         {days > 0 && (
           <Toggle id="dictation.keep_audio" on={d.keep_audio !== false} detail={S('dictation.history.keep_audio.detail.days', S('dictation.history.days', days))}
@@ -486,35 +401,9 @@ function VoiceprintSheet({ ready, onClose, onLearned }: { ready: boolean; onClos
 
 // ------------------------------------------------------------------ Text & Translation
 
-export function ScreenTextPane({ cfg, save, goTranslate, openHistory, linux = false }: { cfg: Record<string, any>; save: Save; goTranslate: () => void; openHistory?: () => void; linux?: boolean }) {
+export function ScreenTextPane({ cfg, save, goModels, linux = false }: { cfg: Record<string, any>; save: Save; goModels: (row: string) => void; linux?: boolean }) {
   const st = cfg.record?.screen_text ?? {};
   const pair = useAutoPair(cfg.lang);
-  // the history (screen_text/history.rs): how long (record.screen_text.history_days: 7, 30 — the default, no key —,
-  // -1 forever, 0 not kept), how many; reading it prunes it to what is kept
-  const days: number = typeof st.history_days === 'number' ? st.history_days : 30;
-  const [count, setCount] = useState<number | null>(null);
-  const [times, setTimes] = useState<number[]>([]);
-  const [confirmClear, setConfirmClear] = useState(false);
-  // a shorter period, or Don't keep, that would delete entries asks first ("Delete 12 entries?", 2026-11-21)
-  const [confirmDays, setConfirmDays] = useState<{ days: number; n: number } | null>(null);
-  const loadCount = () => api.screenTextHistory().then((h) => { setCount(h.count); setTimes(h.entries.map((e) => e.time)); },
-    () => setCount(0));
-  useEffect(() => {
-    void loadCount();
-    return listen('screen-text://changed', () => void loadCount());
-  }, [days]);
-  const setDays = (d: number) => {
-    const { history_days: _, ...rest } = st;
-    void save({ record: { screen_text: { ...rest, ...(d === 30 ? {} : { history_days: d }) } } });
-  };
-  const wouldDelete = (d: number) => d < 0 ? 0 : d === 0 ? times.length : times.filter((t) => t < Date.now() / 1000 - d * 86400).length;
-  const pickDays = (d: number) => {
-    if (d === days) return;
-    const n = wouldDelete(d);
-    if (n > 0) setConfirmDays({ days: d, n });
-    else setDays(d);
-  };
-  const CLEAR = -9;
   // Linux: GNOME asks once before Blurt may take screenshots, and only with Blurt in front — so it is asked here
   // (screen_text_allow; the island's "Allow…" opens this row)
   const [allowed, setAllowed] = useState<boolean | null>(null);
@@ -532,26 +421,12 @@ export function ScreenTextPane({ cfg, save, goTranslate, openHistory, linux = fa
     if (!r.ok) setAllowMsg(S(r.code === 'denied' ? 'screentext.allow.denied' : 'screentext.allow.failed'));
   };
   const tr = st.translate ?? {};
-  const [sum, setSum] = useCloud();
+  const [sum] = useCloud();
   const curated = useCurated();
-  // Copy (Alt+Shift+C): the second, cloud pass that reads the screenshot (the Mac's 精确识别) — the same setting as
-  // Models → Copy Text from Screen (record.cloud.jobs.vision), so the two never disagree
-  const [jobs, setJobs] = useState<Record<string, unknown>>({});
-  useEffect(() => {
-    api.settings().then((x) => setJobs(x.config?.record?.cloud?.jobs ?? {}), () => {});
-  }, []);
-  const conn = new Map((sum?.services ?? []).map((x) => [x.preset, x.id]));
-  const route = sum?.routes?.vision;
-  const opts = (curated.vision ?? []).filter((o) => conn.has(o.service)).map((o) => [`${conn.get(o.service)}:${o.model}`, o.name] as [string, string]);
-  const named = route ? modelName(sum, curated, 'vision', route) : null;
-  const value = jobs.vision && route ? `${route.service}:${route.model}` : 'auto';
-  // a model picked elsewhere that the measured list doesn't have (an agent's setup): still the pop-up's value, by name
-  if (value !== 'auto' && !opts.some(([v]) => v === value)) opts.push([value, named ?? value]);
-  const setVision = async (v: string) => {
-    const [service, model] = v === 'auto' ? [null, null] : splitPick(v);
-    setSum(await api.cloudJobSet('vision', service, model));
-    api.settings().then((x) => setJobs(x.config?.record?.cloud?.jobs ?? {}), () => {});
-  };
+  // Copy (Alt+Shift+C)'s second reading by a cloud model (the Mac's refineRow): off unless the user turns it on here;
+  // the model is Models → Copy Text from Screen's, and picking one there turns nothing on
+  const reading = readsInCloud(cfg);
+  const reader = sum?.routes?.vision;
   return (
     <Page id="screentext">
       <Group id="screentext.copy">
@@ -562,8 +437,10 @@ export function ScreenTextPane({ cfg, save, goTranslate, openHistory, linux = fa
               : <button className={allowed === false ? 'primary' : ''} disabled={asking || allowed === null} onClick={allow}>{S(asking ? 'screentext.allow.asking' : 'screentext.allow.button')}</button>}
           </Row>
         )}
-        <Row id="screentext.precise" detail={named ? S('speech.auto.using', S('screentext.precise.detail'), named) : undefined}>
-          <Popup label={S('screentext.precise')} value={value} dividers={opts.length ? [1] : []} choices={[['auto', S('win.models.auto')], ...opts]} onChange={setVision} />
+        <Row id="screentext.refine" warn={reading && !!sum && !reader}
+          detail={!reading ? S('settings.general.screen_text.detail.off') : reader ? S('models.uses.cloud', modelName(sum, curated, 'vision', reader)) : sum ? S('models.job.vision.none') : undefined}>
+          {reading && sum && <button onClick={() => goModels(reader ? 'speech.vision' : 'speech.services')}>{S(reader ? 'models.uses.change' : 'models.services.add')}</button>}
+          <Switch on={reading} label={S('settings.general.screen_text')} set={(on) => void save({ record: { screen_text: withReading(st, on) } })} />
         </Row>
       </Group>
       <Group id="screentext.translation">
@@ -573,61 +450,8 @@ export function ScreenTextPane({ cfg, save, goTranslate, openHistory, linux = fa
             onChange={(v) => save({ record: { screen_text: { ...st, translate: { cloud: tr.cloud ?? true, ...(v === 'auto' ? {} : { target: v }) } } } })} />
         </Row>
         <Row id="screentext.translate_model" detail={uses(sum, 'translate', curated)}>
-          <button onClick={goTranslate}>{S('models.uses.change')}</button>
+          <button onClick={() => goModels('speech.translate')}>{S('models.uses.change')}</button>
         </Row>
-      </Group>
-      <Group id="screentext.history_section">
-        {/* how long, and — under a line, last — Clear History… (as dictation's history row: never a destructive
-            button at rest) */}
-        <Row id="screentext.history_keep"
-          detail={days === 0 ? S('settings.screen_text.history.summary.off') : count === null ? undefined
-            : days < 0 ? S('settings.screen_text.history.summary.forever', count) : S('settings.screen_text.history.summary', count, S('dictation.history.days', days))}>
-          <Popup label={S('settings.screen_text.history.keep')} value={days} dividers={count ? [3, 4] : [3]}
-            choices={[[7, S('dictation.history.days', 7)] as [number, string], [30, S('dictation.history.days', 30)] as [number, string],
-              [-1, S('settings.screen_text.history.forever')] as [number, string], [0, S('dictation.history.dont_keep')] as [number, string],
-              ...(count ? [[CLEAR, S('settings.screen_text.history.clear')] as [number, string]] : [])]}
-            onChange={(v) => (v === CLEAR ? setConfirmClear(true) : pickDays(v))} />
-        </Row>
-        {openHistory && days !== 0 && (
-          <Row id="screentext.history">
-            <button onClick={openHistory}>{S('settings.screen_text.history.open')}</button>
-          </Row>
-        )}
-        {confirmDays && (
-          <div className="overlay" onClick={() => setConfirmDays(null)}>
-            <div className="sheet dict-confirm" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.key === 'Escape' && setConfirmDays(null)}>
-              <h3>{S('settings.screen_text.history.shorten.title', confirmDays.n)}</h3>
-              <p>{confirmDays.days === 0 ? S('settings.screen_text.history.shorten.off', confirmDays.n)
-                : S('settings.screen_text.history.shorten.message', S('dictation.history.days', confirmDays.days))}</p>
-              <div className="dict-confirm-foot">
-                <button autoFocus className="dict-confirm-cancel" onClick={() => setConfirmDays(null)}>{S('settings.screen_text.history.cancel')}</button>
-                <button className="dict-danger-tint" onClick={() => {
-                  const d = confirmDays.days;
-                  setConfirmDays(null);
-                  setDays(d);
-                }}>{S('settings.screen_text.history.shorten.confirm')}</button>
-              </div>
-            </div>
-          </div>
-        )}
-        {confirmClear && (
-          <div className="overlay" onClick={() => setConfirmClear(false)}>
-            <div className="sheet dict-confirm" role="alertdialog" aria-modal="true" onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.key === 'Escape' && setConfirmClear(false)}>
-              <h3>{S('settings.screen_text.history.clear.title')}</h3>
-              <p>{S('settings.screen_text.history.clear.message', count ?? 0)}</p>
-              <div className="dict-confirm-foot">
-                <button autoFocus className="dict-confirm-cancel" onClick={() => setConfirmClear(false)}>{S('settings.screen_text.history.cancel')}</button>
-                <button className="dict-danger-tint" onClick={async () => {
-                  setConfirmClear(false);
-                  await api.screenTextHistoryClear().catch(() => {});
-                  void loadCount();
-                }}>{S('settings.screen_text.history.clear.confirm')}</button>
-              </div>
-            </div>
-          </div>
-        )}
       </Group>
     </Page>
   );
@@ -653,15 +477,22 @@ const presetKey = (p: string) => p.replace(/-/g, '_');
 export const presetName = (p: string) => S(`models.preset.${presetKey(p)}`);
 /** a job by its row's title (听写, 听写润色, 翻译, 截图取字) */
 const jobTitle = (j: string) => S(j === 'polish' ? 'speech.purpose.polish' : j === 'translate' ? 'models.job.translate' : j === 'vision' ? 'models.job.vision' : 'speech.purpose.dictation');
-/** a Custom Model check's failure in a line (cloud_custom_connect's codes) */
-const customFailure = (code?: string) => S(({
+/** a Custom Model check's failure in a line (cloud_custom_connect's codes). `regional`: the service has a region to
+ *  choose, so a refused key may be one for the other region */
+const customFailure = (code?: string, regional = false) => S(({
   address: 'models.check.address', model_id: 'models.check.model_id', no_key: 'models.check.no_key', key_spaces: 'models.key.spaces',
-  key_characters: 'models.key.characters', auth: 'models.check.auth', network: 'models.check.network', timeout: 'models.check.network',
+  key_characters: 'models.key.characters', auth: regional ? 'models.check.auth_region' : 'models.check.auth', balance: 'models.check.balance', network: 'models.check.network', timeout: 'models.check.network',
   rate_limited: 'models.check.rate', model: 'models.check.model', vision: 'models.check.vision', empty: 'models.check.empty',
 } as Record<string, string>)[code ?? ''] ?? 'models.check.other');
+/** Volcengine Speech's: no address to check there (the Mac's CloudText.speechFailure) */
+const pairFailure = (code?: string) => S(({
+  app_id: 'models.check.app_id', no_token: 'models.check.no_token', token: 'models.token.invalid', auth: 'models.check.pair_auth',
+  network: 'models.check.offline', timeout: 'models.check.offline', quota: 'models.check.rate', privacy: 'speech.cloud.check.privacy',
+} as Record<string, string>)[code ?? ''] ?? 'models.check.error');
+/** two sentences in a row: a space between them, none after a Chinese one */
+const sentences = (a: string, b: string) => [a, b].join(/[。！？]$/.test(a) ? '' : ' ');
 /** Custom Model's lead, then where a new key is kept */
-const customLead = (newKey: boolean) =>
-  newKey ? [S('models.custom.lead'), S('models.sheet.note')].join(/[。！？]$/.test(S('models.custom.lead')) ? '' : ' ') : S('models.custom.lead');
+const customLead = (newKey: boolean) => (newKey ? sentences(S('models.custom.lead'), S('models.sheet.note')) : S('models.custom.lead'));
 /** the model ids to suggest for a service: Blurt's measured ones for these jobs there, then the ones its docs name */
 const knownModels = (curated: Record<string, CuratedOption[]>, jobs: TextJob[], preset: string, ep?: Endpoint) =>
   [...new Set([...jobs.flatMap((j) => (curated[j] ?? []).filter((o) => o.service === preset).map((o) => o.model)), ...(ep?.known ?? [])])];
@@ -738,8 +569,8 @@ export function ModelsPane({ status, onToast }: { status: AppStatus; onToast: (m
   const { curated: addCurated, others: addOthers } = addSheetServices(sum?.services.map((s) => s.preset) ?? [], volcOffered());
   const jobsHere = sheetJobs({ dictation: dict, screenText });
   const canAdd = addCurated.length > 0 || jobsHere.length > 0 || !sum?.services.length;
-  // Remove…'s confirm; Use for Dictation's question (`later`: asked by itself right after the service was added)
-  const [removing, setRemoving] = useState<Service | null>(null);
+  // Edit…'s sheet; Use for Dictation's question (`later`: asked by itself right after the service was added)
+  const [editing, setEditing] = useState<Service | null>(null);
   const [askSpeech, setAskSpeech] = useState<{ preset: string; name: string; later: boolean } | null>(null);
   const installed = models?.models.filter((m) => m.installed) ?? [];
   // the speech jobs (transcribe.py: asr.models per purpose, asr.auto) and the text jobs (record.cloud.jobs)
@@ -748,7 +579,8 @@ export function ModelsPane({ status, onToast }: { status: AppStatus; onToast: (m
   const [curated, setCurated] = useState<Record<string, CuratedOption[]>>({});
   // which text jobs were picked by hand (record.cloud.jobs); the summary's routes say what runs
   const [jobsCfg, setJobsCfg] = useState<Record<string, unknown>>({});
-  const loadJobs = () => api.settings().then((x) => setJobsCfg(x.config?.record?.cloud?.jobs ?? {}), () => {});
+  const [seesInCloud, setSeesInCloud] = useState(false);
+  const loadJobs = () => api.settings().then((x) => (setJobsCfg(x.config?.record?.cloud?.jobs ?? {}), setSeesInCloud(readsInCloud(x.config))), () => {});
   useEffect(() => {
     loadAsr();
     loadJobs();
@@ -781,12 +613,12 @@ export function ModelsPane({ status, onToast }: { status: AppStatus; onToast: (m
    *  recognises speech (unless its Use for Dictation is beside it or dictation is on it already), Not tested. */
   const serviceLine = (s: Service): string => {
     if (!s.has_key) return S('models.service.no_key');
-    const used = usesOf(s, sum?.routes ?? {}, jobsHere.map((j) => j.job), models);
+    const used = usesOf(s, sum?.routes ?? {}, jobsHere.map((j) => j.job).filter((j) => j !== 'vision' || seesInCloud), models);
     const p = textPreset(s.preset);
     const parts = [used.length ? S('models.service.uses', listIn(used.map(jobTitle), lang())) : S('models.service.unused')];
     if (p && isCustom(p)) parts.push(hostOf(s.base_url ?? ''));
     else if (p && isRegional(p)) {
-      const r = s.region ?? endpointOf(p, null)?.region;
+      const r = editStart(s).region;
       if (r) parts.push(S(`models.region.${r}`));
     }
     if (p && !isCustom(p) && s.base_url) parts.push(hostOf(s.base_url));
@@ -860,12 +692,11 @@ export function ModelsPane({ status, onToast }: { status: AppStatus; onToast: (m
   };
   const textJob = (job: TextJob, icon: 'wand' | 'character-bubble' | 'text-viewfinder') => {
     const r = routeOf(sum, job);
-    // Copy Text from Screen reads the picture here (Windows OCR) when no model is set; a model makes it better
-    const none = job === 'vision' ? S('models.job.vision.detail') : S('models.job.none');
+    const none = S(job === 'vision' ? 'models.job.vision.none' : 'models.job.none');
     // every row reads the same: what the feature does, then what it uses now (the Mac's "Models in use")
     const does = S(job === 'polish' ? 'models.job.polish.does' : job === 'translate' ? 'models.job.translate.detail' : 'models.job.vision.detail');
     return (
-      <Row key={job} id={`speech.${job}`} icon={icon} detail={r ? S('speech.auto.using', does, modelName(sum, curated, job, r)) : none}>
+      <Row key={job} id={`speech.${job}`} icon={icon} detail={job === 'vision' && !seesInCloud ? S('models.job.vision.off') : !r ? none : S('speech.auto.using', does, modelName(sum, curated, job, r))}>
         <Popup label={jobTitle(job)} value={jobValue(job)} {...jobMenu(job)} onChange={(v) => setJob(job, v)} />
       </Row>
     );
@@ -881,7 +712,7 @@ export function ModelsPane({ status, onToast }: { status: AppStatus; onToast: (m
             detail={failed && failedId === rec.id ? (room ? roomLine(room) : S('win.models.failed_row')) : !installed.length && !dl ? S('dictation.nomodel.notice', rec.name) : S('speech.rec.line', S('speech.purpose.dictation'), rec.name)}
             warn={(failed && failedId === rec.id) || (!installed.length && !dl)}>
             {dl?.id === rec.id ? <><ModelProgress dl={dl} /><StopDownload /></>
-              : failed && failedId === rec.id && room ? <button onClick={() => goSettingsPane('storage')}>{S('models.show_storage')}</button>
+              : failed && failedId === rec.id && room ? <button onClick={() => openSettings('storage')}>{S('models.show_storage')}</button>
               : <button className="primary" disabled={!!dl} onClick={() => download(rec.id)}>{S(failed && failedId === rec.id ? 'speech.rec.retry' : 'speech.download.button')}</button>}
           </Line>
         </Group>
@@ -889,19 +720,18 @@ export function ModelsPane({ status, onToast }: { status: AppStatus; onToast: (m
 
       <Group id="speech.services" footer={S('models.sheet.note')}>
         {sum?.services.map((s) => (
-          <Line key={s.id} icon="cloud" title={serviceName(s)} badge={PRESETS.find((p) => p.id === s.preset)?.recommended ? S('models.recommended') : undefined}
-            detail={serviceLine(s)} warn={!s.has_key} flash={`speech_service_${s.id}`}>
+          <Line key={s.id} icon="cloud" title={serviceName(s)} detail={serviceLine(s)} warn={!s.has_key} flash={`speech_service_${s.id}`}>
             {/* recognition goes to the cloud only by this click (and its question) */}
             {offersDictation(s.preset, s.has_key, dict, models) && (
               <button onClick={() => setAskSpeech({ preset: s.preset, name: serviceName(s), later: false })}>{S('models.service.use_dictation')}</button>
             )}
-            <button onClick={() => setRemoving(s)}>{S('win.cloud.remove')}</button>
+            <button onClick={() => setEditing(s)}>{S('models.service.edit')}</button>
           </Line>
         ))}
         {canAdd ? (
-          <Line icon="plus" title={S('models.services.add.title')} detail={!sum?.services.length ? S('models.services.empty') : undefined}>
+          <Line icon="plus" title={S('models.services.add.title')} detail={S('models.services.more.detail')}>
             {win && hasAgent && <button onClick={() => setAgentSheet(true)}>{S('models.agent.button')}</button>}
-            <button className={sum?.services.length ? '' : 'primary'} onClick={() => setAdding(true)}>{S('models.services.add')}</button>
+            <button className={sum?.services.length || (dict && rec && !rec.installed) ? '' : 'primary'} onClick={() => setAdding(true)}>{S('models.services.add')}</button>
           </Line>
         ) : win && hasAgent && (
           // nothing left to add (a build with no text jobs, every curated service in): Set Up with Agent… keeps a row of its own
@@ -961,17 +791,13 @@ export function ModelsPane({ status, onToast }: { status: AppStatus; onToast: (m
           // a service that recognises speech: asked once, never switched without the click
           if (offersDictation(p, true, dict, models)) setAskSpeech({ preset: p, name: presetName(p), later: true });
         }} />}
-      {removing && (
-        <Confirm title={S('models.remove.title', serviceName(removing))} detail={S('models.remove.message')} cancel={S('models.cancel')} ok={S('models.remove.confirm')}
-          onClose={() => setRemoving(null)}
-          onOk={async () => {
-            const id = removing.id;
-            setRemoving(null);
-            setSum(await api.cloudDisconnect(id));
-            loadJobs();
-            load();
-          }} />
-      )}
+      {editing && <EditCloudSheet service={editing} onClose={() => setEditing(null)}
+        onDone={(s) => {
+          setSum(s);
+          setEditing(null);
+          loadJobs();
+          load();
+        }} />}
       {askSpeech && (
         <Confirm danger={false} title={S('models.speech.ask.title', askSpeech.name)} detail={S('models.speech.ask.message', askSpeech.name)}
           cancel={S(askSpeech.later ? 'models.speech.ask.later' : 'models.cancel')} ok={S('models.speech.ask.use')}
@@ -1068,7 +894,10 @@ function AddCloudSheet({ curated, others = [], jobs = [], models = {}, onClose, 
   const info = PRESETS.find((p) => p.id === preset);
   // a service Blurt never measured: Custom Model's way, for the jobs checked
   const tp = info ? undefined : textPreset(preset);
-  const ep = tp ? endpointOf(tp, isRegional(tp) ? region : null) : undefined;
+  // the service's addresses: Model Studio has two, so it asks for its region in either sheet (the Mac's does too)
+  const addr = textPreset(preset);
+  const reg = addr && isRegional(addr) ? region : null;
+  const ep = addr ? endpointOf(addr, reg) : undefined;
   const pair = !!info?.pair;
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && !busy && onClose();
@@ -1095,9 +924,6 @@ function AddCloudSheet({ curated, others = [], jobs = [], models = {}, onClose, 
     if (offered.includes(d)) pick(d);
     else if (!speech) setMsg({ ok: false, text: S('models.key.custom', presetName(d)) });
   };
-  const failure = (code?: string) =>
-    S(code === 'auth' ? 'models.check.auth' : code === 'network' ? 'models.check.network' : code === 'quota' ? 'models.check.rate'
-      : code === 'app_id' ? 'models.check.app_id' : code === 'no_token' ? 'models.check.no_token' : code === 'token' ? 'models.token.invalid' : 'models.check.other');
   const picked = jobs.filter((j) => checked.has(j.job)).map((j) => j.job);
   const connect = async () => {
     const k = key.trim();
@@ -1108,25 +934,26 @@ function AddCloudSheet({ curated, others = [], jobs = [], models = {}, onClose, 
       if (tp) {
         // the address, the model id, the key first; then each checked job in turn; nothing saved unless all pass
         const own = isCustom(tp);
-        const r = await api.cloudCustomConnect({ jobs: picked, preset: tp.id, region: isRegional(tp) ? region : null,
+        const r = await api.cloudCustomConnect({ jobs: picked, preset: tp.id, region: reg,
           baseUrl: own ? baseUrl.trim() : null, name: own ? name.trim() : null, key: k, model: model.trim() });
         if (r.ok) return onDone(r.summary ?? (await api.cloudSummary()), preset);
-        setMsg({ ok: false, text: r.job ? S('models.check.job_failed', jobTitle(r.job), customFailure(r.code)) : customFailure(r.code) });
+        setMsg({ ok: false, text: r.job ? S('models.check.job_failed', jobTitle(r.job), customFailure(r.code, !!reg)) : customFailure(r.code, !!reg) });
       } else {
-        const r = pair ? await api.cloudConnectSpeech(appId.trim(), k) : await api.cloudConnect(preset, k);
+        const r = pair ? await api.cloudConnectSpeech(appId.trim(), k) : await api.cloudConnect(preset, k, reg);
         if (r.ok) return onDone(r.summary ?? (await api.cloudSummary()), preset);
-        setMsg({ ok: false, text: failure(r.code) });
+        setMsg({ ok: false, text: pair ? pairFailure(r.code) : customFailure(r.code, !!reg) });
       }
     } catch (e) {
       setMsg({ ok: false, text: String(e) });
     }
     setBusy(false);
   };
+  const noKey = !!tp && isCustom(tp) && onThisComputer(baseUrl); // a server on this computer asks for none
   const ready = tp
-    ? !!key.trim() && !!model.trim() && picked.length > 0 && (!isCustom(tp) || !!baseUrl.trim())
+    ? (!!key.trim() || noKey) && !!model.trim() && picked.length > 0 && (!isCustom(tp) || !!baseUrl.trim())
     : pair ? !!appId.trim() && !!key.trim() : !!key.trim();
-  const page = info?.page ?? ep?.page;
-  const getKey = page && <TextLink ink onClick={() => api.openUrl(page)}>{S('models.sheet.key.get', presetName(preset))}</TextLink>;
+  const page = ep?.page ?? info?.page;
+  const getKey = page && <TextLink ink onClick={() => api.openUrl(page)}>{S('models.sheet.key.get')}</TextLink>;
   const label = (id: string) => (PRESETS.find((p) => p.id === id)?.recommended ? S('models.preset.recommended', presetName(id)) : presetName(id));
   if (!offered.length) return null;
   return (
@@ -1136,8 +963,8 @@ function AddCloudSheet({ curated, others = [], jobs = [], models = {}, onClose, 
           <h1 className="st-title">{S(speech ? 'models.sheet.speech_title' : 'models.sheet.add_title')}</h1>
           {/* what it is for, what goes there and where the key stays — before the key is asked for */}
           <p className="st-foot cs-lead">{speech
-            ? `${S('models.sheet.lead.speech')} ${S(pair ? 'models.sheet.note.pair' : 'models.sheet.note')}`
-            : tp ? [S('models.sheet.lead.other'), S('models.sheet.note')].join(/[。！？]$/.test(S('models.sheet.lead.other')) ? '' : ' ') : pair ? S('models.sheet.note.pair') : S('models.sheet.lead')}</p>
+            ? sentences(S('models.sheet.lead.speech'), S(pair ? 'models.sheet.note.pair' : 'models.sheet.note'))
+            : tp ? sentences(S('models.sheet.lead.other'), S('models.sheet.note')) : pair ? S('models.sheet.note.pair') : S('models.sheet.lead')}</p>
           {/* one form grid: the labels right-aligned in one column, every control the same width beside them, the
               link to get a key under the field it fills (the Mac's sheet) */}
           <div className="cs-form">
@@ -1145,7 +972,7 @@ function AddCloudSheet({ curated, others = [], jobs = [], models = {}, onClose, 
             <Popup label={S('models.sheet.service')} value={preset} choices={offered.map((id) => [id, label(id)] as [string, string])}
               dividers={[...(curated.length && others.length ? [curated.length] : []),
                 ...(offered.findIndex((id) => id.startsWith('custom-')) > 0 ? [offered.findIndex((id) => id.startsWith('custom-'))] : [])]} onChange={pick} />
-            {tp && <NewServiceRows preset={tp} region={region} setRegion={(r) => (setRegion(r), setMsg(null))} name={name} setName={setName}
+            {addr && <NewServiceRows preset={addr} region={region} setRegion={(r) => (setRegion(r), setMsg(null))} name={name} setName={setName}
               baseUrl={baseUrl} setBaseUrl={(b) => (setBaseUrl(b), setMsg(null))} />}
             {pair && (
               <>
@@ -1157,7 +984,7 @@ function AddCloudSheet({ curated, others = [], jobs = [], models = {}, onClose, 
             <label className="cs-l" htmlFor="cs-key">{S(pair ? 'models.sheet.token' : 'models.sheet.key')}</label>
             <div className="cs-f">
               <input id="cs-key" className="st-field" type="password" autoComplete="off" spellCheck={false} autoFocus={!pair}
-                placeholder={S(pair ? 'models.sheet.token.placeholder' : 'models.sheet.key.placeholder')} value={key}
+                placeholder={S(pair ? 'models.sheet.token.placeholder' : noKey ? 'models.sheet.key.optional' : 'models.sheet.key.placeholder')} value={key}
                 onChange={(e) => keyChanged(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ready && !busy && connect()} />
               {getKey && <span className="cs-get">{getKey}</span>}
             </div>
@@ -1191,6 +1018,135 @@ function AddCloudSheet({ curated, others = [], jobs = [], models = {}, onClose, 
         </div>
       </div>
     </div>
+  );
+}
+
+/** A connected service's sheet, Edit… (the Mac's CloudServiceSheet(editing:)): Region where its preset has two addresses,
+ *  Name for the user's own, the address, and the key — never shown back, its field says whether one is saved; Volcengine
+ *  Speech has its App ID and Access Token. Done saves to the same service (cloud_edit), so the jobs on it stay; a new key
+ *  is tried first. Test tries what the sheet says and saves nothing. */
+function EditCloudSheet({ service, onClose, onDone }: { service: Service; onClose: () => void; onDone: (s: CloudSummary) => void }) {
+  const start = editStart(service);
+  const [region, setRegion] = useState(start.region);
+  const [baseUrl, setBaseUrl] = useState(start.baseUrl);
+  const [name, setName] = useState(service.name ?? '');
+  const [appId, setAppId] = useState('');
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState<'test' | 'save' | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // Model Studio and OpenAI: what their speech recogniser said to the same Test
+  const [speech, setSpeech] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const tp = textPreset(service.preset);
+  const pair = PRESETS.some((p) => p.id === service.preset && p.pair);
+  const title = serviceName(service);
+  // an answer that comes after something was changed, or after the sheet closed, is about neither
+  const asked = useRef(0);
+  useEffect(() => () => void asked.current++, []);
+  useEffect(() => {
+    // Remove's question takes its own Esc (it prevents the default): the sheet stays
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && !e.defaultPrevented && busy !== 'save' && !removing && onClose();
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [onClose, busy, removing]);
+  useEffect(() => {
+    // the App ID is no secret: shown again, so a new token can go with it
+    if (pair) api.cloudSpeechAppId().then((a) => a && setAppId((x) => x || a), () => {});
+  }, [pair]);
+  const changed = () => {
+    asked.current++;
+    setBusy(null);
+    setMsg(null);
+    setSpeech(null);
+  };
+  const ready = (service.has_key || !!key.trim()) && (pair ? !!appId.trim() : !!baseUrl.trim());
+  const run = async (test: boolean) => {
+    const n = ++asked.current;
+    const a = { id: service.id, region, baseUrl: pair ? null : baseUrl.trim(), key: key.trim() };
+    setBusy(test ? 'test' : 'save');
+    setMsg(null);
+    setSpeech(null);
+    if (test && (service.preset === 'dashscope' || service.preset === 'openai')) {
+      api.cloudEditSpeech(a).then((r) => {
+        if (n !== asked.current) return;
+        const why = r.code === 'timeout' ? 'network' : ['auth', 'quota', 'network', 'privacy', 'no_key', 'model'].includes(r.code ?? '') ? r.code : 'other';
+        setSpeech(r.ok ? S('models.check.speech_ok', r.ms ?? 0) : S('models.check.speech_failed', S(`speech.cloud.check.${why}`)));
+      }, () => {});
+    }
+    try {
+      const r = await api.cloudEdit({ ...a, name: tp && isCustom(tp) ? name.trim() : null, appId: pair ? appId.trim() : null, test });
+      if (n !== asked.current) return;
+      if (r.ok && !test) return onDone(r.summary ?? (await api.cloudSummary()));
+      setMsg(r.ok ? { ok: true, text: S('models.check.ok', r.ms ?? 0) } : { ok: false, text: pair ? pairFailure(r.code) : customFailure(r.code, !!region) });
+    } catch (e) {
+      if (n !== asked.current) return;
+      setMsg({ ok: false, text: String(e) });
+    }
+    setBusy(null);
+  };
+  const onEnter = (e: React.KeyboardEvent) => e.key === 'Enter' && ready && !busy && run(false);
+  const page = tp ? endpointOf(tp, region)?.page : PRESETS.find((p) => p.id === service.preset)?.page;
+  return (
+    <>
+      <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && busy !== 'save' && onClose()}>
+        <div className="sheet st-sheet cloud-sheet" role="dialog" aria-label={title} data-testid="cloud-edit-sheet">
+          <div className="st-col" style={{ padding: '20px 24px' }}>
+            <h1 className="st-title">{title}</h1>
+            <p className="st-foot cs-lead">{S(pair ? 'models.sheet.note.pair' : 'models.sheet.note')}</p>
+            <div className="cs-form">
+              {tp && isRegional(tp) && region && (
+                <>
+                  <label className="cs-l">{S('models.sheet.region')}</label>
+                  <Popup label={S('models.sheet.region')} value={region} disabled={busy === 'save'} choices={[['china', S('models.region.china')], ['global', S('models.region.global')]]}
+                    onChange={(r) => (setRegion(r as Region), setBaseUrl(regionAddress(tp, baseUrl, r as Region)), changed())} />
+                </>
+              )}
+              {tp && isCustom(tp) && (
+                <>
+                  <label className="cs-l" htmlFor="ce-name">{S('models.sheet.name')}</label>
+                  <input id="ce-name" className="st-field" autoComplete="off" spellCheck={false} placeholder={S('models.sheet.name.placeholder')} value={name}
+                    disabled={busy === 'save'} onChange={(e) => setName(e.target.value)} onKeyDown={onEnter} />
+                </>
+              )}
+              {pair ? (
+                <>
+                  <label className="cs-l" htmlFor="ce-app">{S('models.sheet.app_id')}</label>
+                  <input id="ce-app" className="st-field" autoComplete="off" spellCheck={false} placeholder={S('models.sheet.app_id.placeholder')} value={appId}
+                    disabled={busy === 'save'} onChange={(e) => (setAppId(e.target.value), changed())} onKeyDown={onEnter} />
+                </>
+              ) : (
+                <>
+                  <label className="cs-l" htmlFor="ce-base">{S('models.sheet.base_url')}</label>
+                  <input id="ce-base" className="st-field" autoComplete="off" spellCheck={false} placeholder="https://example.com/v1" value={baseUrl}
+                    disabled={busy === 'save'} onChange={(e) => (setBaseUrl(e.target.value), changed())} onKeyDown={onEnter} />
+                </>
+              )}
+              <label className="cs-l" htmlFor="ce-key">{S(pair ? 'models.sheet.token' : 'models.sheet.key')}</label>
+              <div className="cs-f">
+                <input id="ce-key" className="st-field" type="password" autoComplete="off" spellCheck={false} autoFocus disabled={busy === 'save'}
+                  placeholder={S(`models.sheet.${pair ? 'token' : 'key'}.${service.has_key ? 'stored' : 'placeholder'}`)} value={key}
+                  onChange={(e) => (setKey(e.target.value), changed())} onKeyDown={onEnter} />
+                {page && <span className="cs-get"><TextLink ink onClick={() => api.openUrl(page)}>{S('models.sheet.key.get')}</TextLink></span>}
+              </div>
+            </div>
+            <div className="cs-said" role="status">
+              {msg && <p className={`st-foot ${msg.ok ? 'cs-ok' : 'st-warn'}`}>{msg.text}</p>}
+              {speech && <p className="st-foot">{speech}</p>}
+            </div>
+            <div className="st-ctl cs-edit-foot">
+              <button className="cs-test" disabled={!ready || !!busy || service.can_test === false} onClick={() => run(true)}>{S(busy === 'test' ? 'win.cloud.testing' : 'models.sheet.test')}</button>
+              <button disabled={busy === 'save'} onClick={() => setRemoving(true)}>{S('models.remove.button')}</button>
+              <button disabled={busy === 'save'} onClick={onClose}>{S('models.cancel')}</button>
+              <button className="primary" disabled={!ready || !!busy} onClick={() => run(false)}>{S(busy === 'save' ? 'win.cloud.testing' : 'models.sheet.done')}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      {removing && (
+        <Confirm title={S('models.remove.title', title)} detail={S('models.remove.message')} cancel={S('models.cancel')} ok={S('models.remove.confirm')}
+          onClose={() => setRemoving(false)} onOk={async () => onDone(await api.cloudDisconnect(service.id))} />
+      )}
+    </>
   );
 }
 
@@ -1245,7 +1201,8 @@ function CustomModelSheet({ job, sum, curated, onClose, onDone }: {
     const d = existing ? null : detectKey(k);
     if (d && d !== preset.id && fresh.some((p) => p.id === d) && !(isCustom(preset) && baseUrl.trim())) pick(`new:${d}`);
   };
-  const ready = !!model.trim() && (!!existing || (!!key.trim() && (!isCustom(preset) || !!baseUrl.trim())));
+  const noKey = isCustom(preset) && onThisComputer(baseUrl); // a server on this computer asks for none
+  const ready = !!model.trim() && (!!existing || ((!!key.trim() || noKey) && (!isCustom(preset) || !!baseUrl.trim())));
   const save = async () => {
     setBusy(true);
     setMsg(null);
@@ -1254,7 +1211,7 @@ function CustomModelSheet({ job, sum, curated, onClose, onDone }: {
       const r = await api.cloudCustomConnect({ job, service: existing?.id ?? null, preset: existing ? null : preset.id, region: existing ? null : reg,
         baseUrl: own ? baseUrl.trim() : null, name: own ? name.trim() : null, key: key.trim(), model: model.trim() });
       if (r.ok) return onDone(r.summary ?? (await api.cloudSummary()));
-      setMsg(customFailure(r.code));
+      setMsg(customFailure(r.code, isRegional(preset)));
     } catch (e) {
       setMsg(String(e));
     }
@@ -1264,7 +1221,6 @@ function CustomModelSheet({ job, sum, curated, onClose, onDone }: {
     ...services.map((x) => [`svc:${x.id}`, serviceName(x)] as [string, string]),
     ...fresh.map((p) => [`new:${p.id}`, presetName(p.id)] as [string, string]),
   ];
-  const svcName = existing ? serviceName(existing) : presetName(preset.id);
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className="sheet st-sheet cloud-sheet" role="dialog" aria-label={S('models.custom.title')} data-testid="custom-model-sheet">
@@ -1281,8 +1237,8 @@ function CustomModelSheet({ job, sum, curated, onClose, onDone }: {
                 <label className="cs-l" htmlFor="cm-key">{S('models.sheet.key')}</label>
                 <div className="cs-f">
                   <input id="cm-key" className="st-field" type="password" autoComplete="off" spellCheck={false} autoFocus
-                    placeholder={S('models.sheet.key.placeholder')} value={key} onChange={(e) => keyChanged(e.target.value)} />
-                  {ep?.page && <span className="cs-get"><TextLink ink onClick={() => api.openUrl(ep.page)}>{S('models.sheet.key.get', svcName)}</TextLink></span>}
+                    placeholder={S(noKey ? 'models.sheet.key.optional' : 'models.sheet.key.placeholder')} value={key} onChange={(e) => keyChanged(e.target.value)} />
+                  {ep?.page && <span className="cs-get"><TextLink ink onClick={() => api.openUrl(ep.page)}>{S('models.sheet.key.get')}</TextLink></span>}
                 </div>
               </>
             )}

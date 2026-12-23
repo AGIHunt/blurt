@@ -15,6 +15,20 @@
 4. 开了二次识别：剪贴板先是第一段结果；第二段读完后，**只要剪贴板还是这份草稿**（这期间没复制别的），就换成修正后的版本。
    立刻粘贴拿到草稿，稍后粘贴拿到修正版，永远不会覆盖用户自己复制的东西。
 
+## 1a′. 系统识别引擎自己出错时（2026-12-11）
+
+- 现象：⌥C 连按 8 次都说「该区域未识别到文字」。系统日志里每次都是 Vision 在 10 毫秒内报错（`CRImageReaderError 1`，E5RT Code 13），
+  代码用 `try?` 把报错当成了“没有文字”。
+- 原因：Vision 把编译好的模型放在 App 自己的 Caches 里（`com.apple.e5rt.e5bundlecache`）。磁盘快满时（当时用了 96%）系统会清缓存，
+  只留下文件夹；正在运行的 App 还去找那些文件，于是一直报错，重启 App 才好。
+- 实测（运行中抽走缓存）：再读一次没用；清掉残留后用旧版模型（revision 2）读一次，1–2 秒，常规识别随即恢复，但一个进程里只灵一次；
+  之后只有另一个进程能读，它读完，本进程也恢复。
+- 现在（`ScreenText.reading`）：报错 → 清残留、用旧版模型唤醒、重读 → 还不行就用 `--read-text` 起一个自己的进程读（图片走 stdin，不落盘，
+  `ScreenTextApart`）→ 都不行才说「无法识别文字，请再试一次」。「未识别到文字」只用于真的没有文字。
+- 超过 1 秒显示「正在识别文字…」：机器负载 600 时，一次识别要 35 秒，之前屏幕上什么都没有。
+- 测试：`testAFailingVisionIsRecoveredOrSaid`，`tests/test_screen_text_app.py::test_reads_on_when_macos_empties_the_caches`（真的抽走两次）。
+- Windows、Linux 出错时一直是如实说的。
+
 ## 1b. 截图翻译（⌥T）
 
 同样拖选 → 取字 → `polish.py translate`（`translate_system`：保留换行、列表、Tab、代码、路径、URL 和产品名）。
@@ -91,12 +105,12 @@
 - 存储：`record.screen_text.translate = {"cloud": bool, "target": …}`（BlurtCore `ScreenTranslateConfig`）。迁移：第一次启动时
   （`ScreenTextCopy.migrateTranslateConfig`）原来的 `record.dictation.translate.target / cloud` 留给听写，⌥T 从「自动」开始，
   云端开关沿用听写当时的值；写入后键存在就不再迁移。
-- **「自动」以用户为准（global-first），两个功能同一条规则**（BlurtCore `TranslateAutoPair`）：home = 用户自己的语言——在口喷鸡
+- **「自动」以用户为准（global-first），两个功能同一条规则**（BlurtCore `TranslateAutoPair`）：home = 用户自己的语言——在 Blurt
   里选了界面语言就用它，否则用系统的首选语言列表里第一个在翻译列表里的（都没有就是 English）；other = home 不是英语时是
   English；home 是英语时是系统里下一个在列表里的语言，没有就没有配对：「自动」只把别的语言译成英语，英语原样保留，
   行下面一行字提示「要翻译英语，请选一种语言」。规则：home 的文字 → other，其他 → home。标签照列表里的写法（各语言自己的名字）：
   「自动：简体中文 ↔ English」「Auto: English ↔ 日本語」；没有配对时「自动：译成English」/「Auto: into English」。系统语言从用户的全局偏好读
-  （口喷鸡选了界面语言时会改掉本进程的 AppleLanguages）。
+  （Blurt 选了界面语言时会改掉本进程的 AppleLanguages）。
 - polish.py：目标写成 `auto:H|O`（`auto_pair`），prompt 里的那对语言就是 H 和 O；旧的 `auto`（中文 ↔ 英文）照样认。没有配对时发 `H|keep`。
   听写的「自动」：语音模型判出的语种是 home → other（没有 other 就按原话输入），是列表里别的语言 → home，没判出 → `auto:H|O`。
   ⌥T 的方向由 App 先判（§1g），模型只收到一种目标语言。
@@ -110,7 +124,7 @@
   - 方向：本机模型（Gemma 4 E2B）收到「是简体中文就译成英文，否则译成简体中文」这种二选一的指令时不可靠：实测一句英文原样返回、
     一句日文译成了英文；同一模型收到「译成简体中文」时 5 句全对。所以 ⌥T 先用 Apple 的语种识别（`NLLanguageRecognizer`，
     统计模型，看整段文字，不是词表）判出语种，再只给模型一种目标语言（BlurtCore `TranslateDirection.plan`）：
-    「自动」= 你的语言 → 另一种，其他任何语言 → 你的语言。「你的语言」是口喷鸡的界面语言，没选就是系统首选语言（`TranslateAutoPair`）：
+    「自动」= 你的语言 → 另一种，其他任何语言 → 你的语言。「你的语言」是 Blurt 的界面语言，没选就是系统首选语言（`TranslateAutoPair`）：
     中文用户是中英互译、日文等译成中文；日文用户是日英互译、其他译成日文；只有英语的用户，其他语言译成英文。把握不到 0.6 时照旧发
     `auto:H|O` 让模型判。固定语言：已经是这种语言就不送模型，直接「已是 X · 已复制原文」；否则只发 `X`。
   - 「正在翻译…」：完成那一行（「已复制」等短句）走刘海两侧的 ear，那条路没有替换同 key 的「正在翻译…」，它就挂满 30 秒。
@@ -143,8 +157,8 @@
 - **记录**（BlurtCore `ScreenTextHistory`，`~/.blurt/screen-text/history.jsonl`，0600）：每次结果一行——时间、取字还是翻译、
   放进剪贴板的文字、译文的原文、目标语言、当时最前面的 App、去向（pasted / unconfirmed / copied）。只存文字，不存图片。
   ⌥C 的精确识别后来改好了剪贴板时，记录也跟着改（`op: text`）。保留：7 天 / 30 天（默认）/ 永久 / 不保存
-  （`record.screen_text.history_days`：7、30、-1、0），在「设置 → 取字与翻译 → 记录」，旁边「打开记录…」和「清空记录…」。
-- **主窗口「取字与翻译」页**（`ScreenTextPage.swift`）：侧栏在「卡片」后面。页头是两个快捷键和保留时长（「设置…」）；搜索
+  （`record.screen_text.history_days`：7、30、-1、0），在这一页的「选项」标签里（2026-12-11；以前在「设置 → 取字与翻译」），下面一行「清空历史…」。
+- **主窗口「取字与翻译」页**（`ScreenTextPage.swift`）：侧栏在「卡片」后面。标签 历史 / 设置；名字那一行的末尾是两个快捷键的按钮；搜索框下一行左边是条数，右边是保留时长的菜单（最后一项清空历史）；搜索
   （文字、原文、App）；按天分组，每行：取字 / 翻译图标、「截图翻译 · Safari」、文字最多三行、译文下面一行原文、时间（指针移上去
   变「复制」）。点选、⌘ 点选、⇧ 点选，↑↓ / ⇧↑↓，⌘A；双击复制，⌘C 复制所选（多条之间空一行），⌫ 删除；右键：复制、复制原文、删除。
 - **主页时间线**也列取字记录（`HomeFeed.Kind.screenText`），点「查看全部取字记录」进这一页。

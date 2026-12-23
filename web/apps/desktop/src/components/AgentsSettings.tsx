@@ -420,7 +420,7 @@ export function AgentsPane({ cfg, save, onToast }: { cfg: Record<string, any>; s
           {help && <InfoTip text={help} />}
           {fixButton(a, ordered)}
           {ordered && (a.installed || a.state === 'checking') && (
-            <span title={S(m.enabled.has(a.id) ? 'agents.use.on.help' : 'agents.use.off.help')}>
+            <span className="st-switchbox" title={S(m.enabled.has(a.id) ? 'agents.use.on.help' : 'agents.use.off.help')}>
               <Switch on={m.enabled.has(a.id)} set={(v) => m.toggle(a.id, v)} label={S('agents.use', a.name)} />
             </span>
           )}

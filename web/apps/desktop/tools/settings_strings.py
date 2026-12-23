@@ -52,7 +52,7 @@ def conv(s):
 GLYPH = {'⌃': 'Ctrl', '⌥': 'Alt', '⇧': 'Shift', '⌘': 'Ctrl'}
 KEYNAME = {'↩': 'Enter', '⌫': 'Backspace', '⎋': 'Esc'}
 # Blurt's own capture keys: ⌥ + the letter on the Mac, Alt+Shift + the same letter here (hotkeys.rs default_key)
-CAPTURE_KEYS = 'RBPADVOCTHLM'
+CAPTURE_KEYS = 'RBPADVOCTHLME'
 
 
 def keys(s):

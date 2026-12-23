@@ -44,7 +44,7 @@ const RUBRIC = `Rubric (score each 1–10, then an overall 1–10; 8 = "would sh
 - alignment & grid: columns line up across rows; consistent insets.
 - density & whitespace: no wall of controls; at most ~2 controls per row visible at rest; secondary actions on hover or in a menu.
 - control economy: no repeated controls that could be one shared setting; nothing shown that the user rarely needs (disclose it).
-- consistency: the same component looks the same everywhere (rows, buttons, badges, pickers).
+- consistency: the same component looks the same everywhere (rows, buttons, badges, pickers), and a page is laid out as its sibling pages are.
 - typography: sizes and weights carry meaning; no orphan lines; no truncation.
 - colour discipline: per docs/design/system.md; brand colour only where it means something; status colours consistent.
 - clarity of labels: plain words, no unexplained badges.
@@ -68,12 +68,14 @@ const SCORE = { type: 'object', properties: {
 const BUILT = { type: 'object', properties: { worktree: { type: 'string' }, branch: { type: 'string' }, head: { type: 'string' },
   shots: { type: 'object', description: 'screen id → its new shots', additionalProperties: { type: 'array', items: { type: 'string' } } },
   changes: { type: 'string' } }, required: ['worktree', 'branch', 'head', 'shots', 'changes'] }
+const ALIKE = { type: 'object', properties: { differences: { type: 'array', items: { type: 'object', properties: { screens: { type: 'array', items: { type: 'string' } },
+  what: { type: 'string' }, fix: { type: 'string' } }, required: ['screens', 'what', 'fix'] } }, missing_states: { type: 'array', items: { type: 'string' } } }, required: ['differences', 'missing_states'] }
 const RESHOT = { type: 'object', properties: { shots: { type: 'array', items: { type: 'string' } }, shows_state: { type: 'boolean' },
   layout_problems: { type: 'array', items: { type: 'string' } }, why: { type: 'string' } }, required: ['shots', 'shows_state', 'layout_problems', 'why'] }
 
 phase('Inventory')
-const inv = await agent(`${ONLY ? `List the screens and states of Blurt (口喷鸡), the macOS app at ${REPO}/skills/blurt/recorder/macos, whose id starts with one of ${JSON.stringify(ONLY)} — ONLY those — and screenshot each one in light/dark and zh/en.` : `List EVERY screen and state of Blurt (口喷鸡), the macOS app at ${REPO}/skills/blurt/recorder/macos, and screenshot each one in light/dark and zh/en.
-It must include every Settings pane and its states, the main window views (lists, item detail, Dictation page, Lab, empty states, banners),
+const inv = await agent(`${ONLY ? `List the screens and states of Blurt, the macOS app at ${REPO}/skills/blurt/recorder/macos, whose id starts with one of ${JSON.stringify(ONLY)} — ONLY those — and screenshot each one in light/dark and zh/en.` : `List EVERY screen and state of Blurt, the macOS app at ${REPO}/skills/blurt/recorder/macos, and screenshot each one in light/dark and zh/en.
+It must include every Settings pane and its states, the main window views (lists, item detail, Dictation page with the Lab off and on — record.dictation.lab —, Lab, empty states, banners),
 the island and toast states, hanging cards and their overview, the note bubble, the picker, the recording chrome, the panels (Recently Dragged Out,
 palette, project switcher, keyboard shortcuts), onboarding steps and the permission guide, the menu-bar menu (via test hooks if possible), and alerts.`}
 Derive the list from the code, not from memory. Seed a realistic world so lists are full.
@@ -90,7 +92,7 @@ const screens = all.filter(s => inScope(s.id))
 if (screens.length < all.length) log(`dropped ${all.length - screens.length} screens outside ${JSON.stringify(ONLY)}: ${all.filter(s => !inScope(s.id)).map(s => s.id).join(', ')}`)
 log(`${screens.length} screens`)
 
-const judge = (s, shots, round, k) => agent(`You are independent design judge #${k} (round ${round}) for one screen of Blurt (口喷鸡), a premium, restrained macOS app.
+const judge = (s, shots, round, k) => agent(`You are independent design judge #${k} (round ${round}) for one screen of Blurt, a premium, restrained macOS app.
 Read docs/design/system.md in ${REPO}.
 Screen: ${s.id}, ${s.what}. Screenshots: ${JSON.stringify(shots)}. Owner files: ${JSON.stringify(s.owner_files)}.
 First: do the shots show this screen in this state? If not, set shows_state=false, overall 0, one problem saying what the shots show instead, and stop.
@@ -113,6 +115,15 @@ const panel = async (s, shots, round) => {
   return { missed, avg, min: shown.length ? Math.min(...shown.map(x => x.overall)) : 0, verdicts: shown, all: v }
 }
 const fails = p => !p.missed && (p.avg < PASS || p.min < PASS - 1)
+
+// sibling pages side by side: what stands in one place on one page must stand there on all of them. A judge who sees one
+// page can't tell (2026-12-11: Dictation's settings hung off the left edge, every other feature's were centred — 8/10 each)
+const alike = await agent(`Compare Blurt's sibling pages with each other, not with a rubric. Group these screens into families that should look
+alike (the features' pages and their tabs; the pages of Settings; lists; empty states; sheets): ${JSON.stringify(screens.map(s => ({ id: s.id, what: s.what, shots: s.shots })))}.
+For each family put the same language and appearance at one window width into one contact sheet in ${OUT}/alike/ and look at it. Report every difference that
+a user would ask "why is this one different?" about: where the title and tabs stand, the column's width and edges, where actions and the same
+setting are, section headings, wording, empty states. Skip differences the content needs, and say why. Also name states nobody shot that a real user
+has (developer options on, features off, long history, narrow window). ${SAFETY}`, { label: 'side-by-side', phase: 'Judge', schema: ALIKE })
 
 phase('Judge')
 // judge each screen; a shot that missed its state is retaken once, then judged again
@@ -142,7 +153,7 @@ const redesigned = await pipeline(Object.entries(pages), async ([page, items]) =
     round++
     const brief = cur.map(({ s, p }) => `## ${s.id}: ${s.what} (avg ${p.avg.toFixed(1)})\nOwner files: ${JSON.stringify(s.owner_files)}\n` +
       p.verdicts.map(v => `- (${v.overall}) ${v.problems.join('; ')} → ${v.redesign}`).join('\n')).join('\n\n')
-    const b = await agent(`Improve one page of Blurt (口喷鸡), ${page}, as a senior macOS product designer and engineer: ONE coherent design for all its states below, not a different look per state.
+    const b = await agent(`Improve one page of Blurt, ${page}, as a senior macOS product designer and engineer: ONE coherent design for all its states below, not a different look per state.
 ${wt ? `Continue in the EXISTING worktree ${wt.worktree} (branch ${wt.branch}); cd there.` : `You are in your own git worktree. First \`git reset --hard ${A.base || 'HEAD'}\`.`}
 Judges' problems and directions (round ${round}):
 ${brief}
@@ -168,6 +179,6 @@ ${LAYOUT}`,
            rounds: round, branch: wt && wt.branch, worktree: wt && wt.worktree, head: wt && wt.head, changes: wt && wt.changes }
 })
 const ok = judged.filter(Boolean)
-return { passed: ok.filter(j => !j.capture_failed && !fails(j.p)).map(j => ({ id: j.s.id, avg: +j.p.avg.toFixed(1) })),
+return { side_by_side: alike, passed: ok.filter(j => !j.capture_failed && !fails(j.p)).map(j => ({ id: j.s.id, avg: +j.p.avg.toFixed(1) })),
          capture_failed: ok.filter(j => j.capture_failed).map(j => ({ id: j.s.id, why: j.capture_failed })),
          pages: redesigned.filter(Boolean) }

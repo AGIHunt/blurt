@@ -13,6 +13,8 @@
 //   --state <file>                 paired phones, kept across runs (default build/fakehost.json)
 //   --ask                          a new phone waits for "y" on stdin; without it the answer is yes after 2 s
 //   --port <n>                     TCP on n, UDP on n + 1 (default 47811)
+//   --udp-dies-at <s>              this long after a phone's first datagram, its UDP path goes dark both ways, as when a firewall, VPN or
+//                                  router lets go of it: the session on TCP lives on, and a datagram from a new socket gets through
 //   --two-displays                 say it has a second display, above and to the right of the first (the picture is the same)
 //   --files <dir>                  where files from the phone land (default build/fakehost-files); it takes files, resumes, and answers
 //                                  Get Copied Items (session features files, resume, clipboard)
@@ -30,7 +32,15 @@
 //   --meet-wait <s>                on the go-between, noDirect this long after `session` with no datagram (default 8)
 //   --ask-again <s>                on the public relay, a refused picture lease is asked for again this often (default 30)
 //   --no-opus                      a host that can't hear Opus: the phone has no voice on the public relay
-// On stdin: "send <path>[,<path>…]" sends files to the phone; "clipboard <what>" changes what's copied; "drop" closes the session.
+//   --edit <outcome>[,<outcome>…]  how voice edits end, one after the other: applied:<n> · preview · copied · nothing · failed (default
+//                                  applied:3,preview); Apply, Discard and Undo are answered as Blurt does
+//   --dictated <text>              what a dictation types; --rewrite <text>: what a preview shows; --why <text>: the line a failed edit comes with ("": none)
+//   --change <text>                what one change (applied:1) says it was
+//   --asked <text>                 what an edit hears: the change that was said
+//   --edit-takes <s>               how long an edit is worked on (default 0.9)
+//   --no-edit                      a host before voice edit: its session doesn't list it
+// On stdin: "send <path>[,<path>…]" sends files to the phone; "clipboard <what>" changes what's copied; "drop" closes the session;
+// "front <name>" brings another app to the front; "notice <text>" says something.
 //
 // Repairs (docs/design/remote-realtime.md §Host): of what the phone offers it uses nack and fec, not ltr (ffmpeg's encoders can't refer
 // back to an acknowledged frame), so a frame given up costs a keyframe, as on a Linux host. Pieces are kept for a second and sent again when
@@ -45,10 +55,12 @@ import dev.blurt.remote.core.RemoteFileReceiver
 import dev.blurt.remote.core.RemoteFileSender
 import dev.blurt.remote.core.RemoteFileWire
 import dev.blurt.remote.core.RemoteTransfer
+import dev.blurt.remote.core.RemoteBlurtCommand
 import dev.blurt.remote.core.RemoteCrop
 import dev.blurt.remote.core.RemoteCrypto
 import dev.blurt.remote.core.RemoteCursor
 import dev.blurt.remote.core.RemoteDictationPhase
+import dev.blurt.remote.core.RemoteEditOutcome
 import dev.blurt.remote.core.RemoteFrameKind
 import dev.blurt.remote.core.RemoteFrameReader
 import dev.blurt.remote.core.RemoteFront
@@ -96,6 +108,9 @@ private var maxFps = 60
 private var forceCodec: String? = null
 private var repairsOn = true
 private var forcedFec = 0
+/** a rewrite of somebody's made-up message, long enough to need several lines */
+private var rewrite = "Hi Sam,\n\nThanks for the draft. The second section reads well, and the chart makes the point on its own. " +
+    "Could you shorten the introduction and send me the final version by Thursday?\n\nIf that’s too soon, Friday morning works too.\n\nBest,\nAlex"
 private val DISPLAYS = listOf(
     dev.blurt.remote.core.RemoteDisplay("1", "Built-in Retina Display", 0.0, 0.0, 1512.0, 944.0, true),
     dev.blurt.remote.core.RemoteDisplay("2", "Studio Display", 1512.0, -458.0, 2560.0, 1440.0, false),
@@ -109,10 +124,20 @@ private var tcpPort = 47811
 internal var goBetween: String? = null
 internal var ownRelay: String? = null
 private var direct = false
+private var udpDiesAt = 0.0
+/** the path that went dark (--udp-dies-at) */
+@Volatile private var dark: java.net.SocketAddress? = null
 internal var publicRelayTest: String? = null
 internal var meetWait = 8.0
 internal var askAgain = 30.0
 internal var hearsOpus = true
+private var canEdit = true
+private var dictated = "把会话列表和旁边的对话分开滚动，手指在哪边就滚哪边，别让整页一起动。"
+private var edits = listOf("applied:3", "preview")
+private var why = "Couldn’t find that in the text"
+private var change: String? = null
+private var asked = "阿灵是王字旁那个玲，最后一句短一点"
+private var editTakes = 0.9
 private val udpPort get() = tcpPort + 1
 
 private val start = System.nanoTime()
@@ -153,10 +178,19 @@ fun main(args: Array<String>) {
             "--go-between" -> goBetween = dev.blurt.remote.core.RemoteRelay.address(args[++i])
             "--relay" -> ownRelay = dev.blurt.remote.core.RemoteRelay.address(args[++i])
             "--direct" -> direct = true
+            "--udp-dies-at" -> udpDiesAt = args[++i].toDouble()
             "--public-relay" -> publicRelayTest = dev.blurt.remote.core.RemoteRelay.address(args[++i])
             "--meet-wait" -> meetWait = args[++i].toDouble()
             "--ask-again" -> askAgain = args[++i].toDouble()
             "--no-opus" -> hearsOpus = false
+            "--edit" -> edits = args[++i].split(',')
+            "--no-edit" -> canEdit = false
+            "--dictated" -> dictated = args[++i]
+            "--rewrite" -> rewrite = args[++i]
+            "--why" -> why = args[++i]
+            "--change" -> change = args[++i]
+            "--asked" -> asked = args[++i]
+            "--edit-takes" -> editTakes = args[++i].toDouble()
         }
         i++
     }
@@ -197,7 +231,8 @@ private fun newCode() {
     File("build/fakehost-pairing.txt").apply { parentFile.mkdirs(); writeText(p.url) }
 }
 
-private val MAC_ID = "fakehost-" + name.hashCode().toUInt().toString(16)
+// lazy: `--name` has been read by the time it's asked for
+private val MAC_ID by lazy { "fakehost-" + name.hashCode().toUInt().toString(16) }
 
 private fun stdin() {
     val r = System.`in`.bufferedReader()
@@ -207,6 +242,8 @@ private fun stdin() {
             l.startsWith("send ") -> current?.let { Files.sendToPhone(l.removePrefix("send ").split(',').map { File(it.trim()) }) }
             l.startsWith("clipboard ") -> { clipboard = l.removePrefix("clipboard "); log("clipboard is now $clipboard") }
             l == "drop" -> current?.pipe?.close()
+            l.startsWith("front ") -> current?.send(ToPhone.Front(RemoteFront("fake." + l.removePrefix("front "), l.removePrefix("front "))))
+            l.startsWith("notice ") -> current?.send(ToPhone.Notice(l.removePrefix("notice ")))
             else -> current?.answer(l.lowercase().startsWith("y"))
         }
     }
@@ -340,6 +377,7 @@ internal class Session(val pipe: Pipe, val way: Way = Way.TCP, val only: String?
         // the owner's relay: the direct path once the phone's packets came, else the stream (never a probe: it's the path's own)
         if (way == Way.RELAY && flow == null) return if (kind == RemoteFrameKind.PROBE) Unit else stream(kind, body)
         val to = flow ?: return
+        if (to == dark) return
         val s = sealer ?: return
         val p = synchronized(this) { s.sealPacket(byteArrayOf(kind.raw.toByte()) + body, number) }
         runCatching { udp.send(DatagramPacket(p, p.size, to)) }
@@ -473,23 +511,74 @@ internal class Session(val pipe: Pipe, val way: Way = Way.TCP, val only: String?
             }
             is ToMac.PointerTo -> { px = m.x * 1512.0; py = m.y * 944.0; made(m.seq); cursor() }
             is ToMac.DictationKey -> {
-                send(ToPhone.Dictation(if (m.down) RemoteDictationPhase.LISTENING else RemoteDictationPhase.IDLE))
-                listening = m.down
-                // what Blurt would show while someone talks: the words so far, and the level
-                if (m.down) thread {
-                    val words = "把会话列表和旁边的对话分开滚动，手指在哪边就滚哪边，别让整页一起动。"
-                    var n = 0
-                    while (listening && n < words.length) {
-                        n = minOf(words.length, n + 3)
-                        val cut = maxOf(0, n - 6)
-                        send(ToPhone.Live(words.take(cut), words.substring(cut, n)))
-                        send(ToPhone.Level((0.25 + Math.random() * 0.6).toFloat()))
-                        Thread.sleep(250)
-                    }
+                if (m.down) listen(dictated) else if (listening) {
+                    listening = false
+                    send(ToPhone.Dictation(RemoteDictationPhase.IDLE))
+                    send(ToPhone.Typed(dictated))
                 }
+            }
+            // a tap starts and a tap ends, or held: the rule of DictationEdit.swift
+            is ToMac.EditKey -> when {
+                !m.down -> if (editing && now() - editDown >= 0.3 && listening && editDown > 0) edited() else editDown = 0.0
+                listening -> { editDown = 0.0; if (editing) edited() }
+                else -> { editDown = now(); editing = true; listen(asked) }
+            }
+            is ToMac.Blurt -> when (m.command) {
+                RemoteBlurtCommand.DICTATION_CANCEL -> if (listening) {
+                    listening = false
+                    send(ToPhone.Dictation(RemoteDictationPhase.IDLE))
+                    if (editing) send(ToPhone.Edited(RemoteEditOutcome.NOTHING, 0))
+                    editing = false
+                }
+                RemoteBlurtCommand.EDIT_APPLY -> thread { working(); send(ToPhone.Edited(RemoteEditOutcome.APPLIED, 4)) }
+                RemoteBlurtCommand.EDIT_DISCARD -> send(ToPhone.Edited(RemoteEditOutcome.NOTHING, 0))
+                RemoteBlurtCommand.EDIT_UNDO -> send(ToPhone.Edited(RemoteEditOutcome.UNDONE, 0))
+                else -> {}
             }
             ToMac.Unpair -> { keys.remove(id); save() }
             else -> {}
+        }
+    }
+
+    /** what Blurt would show while someone talks: the words so far, and the level */
+    private fun listen(words: String) {
+        listening = true
+        send(ToPhone.Dictation(RemoteDictationPhase.LISTENING))
+        thread {
+            // the first word takes a moment
+            Thread.sleep(700)
+            var n = 0
+            while (listening && n < words.length) {
+                n = minOf(words.length, n + 3)
+                val cut = maxOf(0, n - 6)
+                send(ToPhone.Live(words.take(cut), words.substring(cut, n)))
+                send(ToPhone.Level((0.25 + Math.random() * 0.6).toFloat()))
+                Thread.sleep(250)
+            }
+        }
+    }
+
+    @Volatile private var editing = false
+    private var editDown = 0.0
+    private var editsMade = 0
+
+    private fun working() {
+        send(ToPhone.Dictation(RemoteDictationPhase.POLISHING))
+        Thread.sleep((editTakes * 1000).toLong())
+        send(ToPhone.Dictation(RemoteDictationPhase.IDLE))
+    }
+
+    /** The instruction is in: made, and how it ended. */
+    private fun edited() {
+        listening = false
+        editing = false
+        editDown = 0.0
+        send(ToPhone.Dictation(RemoteDictationPhase.TRANSCRIBING))
+        thread {
+            working()
+            val (how, n) = edits[editsMade++ % edits.size].split(':').let { it[0] to (it.getOrNull(1)?.toInt() ?: 0) }
+            if (how == "failed" && why.isNotEmpty()) send(ToPhone.Notice(why))
+            send(ToPhone.Edited(RemoteEditOutcome.from(how)!!, if (how == "preview") 1 else n, when { how == "preview" -> rewrite; how == "applied" && n == 1 -> change; else -> null }))
         }
     }
 
@@ -518,7 +607,8 @@ internal class Session(val pipe: Pipe, val way: Way = Way.TCP, val only: String?
         val relayed = goBetween != null
         val features = (if (oldFiles) listOf("files") else listOf("files", "resume", "clipboard")) +
             (if (relayed) listOf("move", dev.blurt.remote.core.RemoteFeature.PUBLIC_RELAY) else emptyList()) +
-            (if (hearsOpus) listOf(dev.blurt.remote.core.RemoteFeature.OPUS) else emptyList())
+            (if (hearsOpus) listOf(dev.blurt.remote.core.RemoteFeature.OPUS) else emptyList()) +
+            (if (canEdit) listOf(dev.blurt.remote.core.RemoteFeature.EDIT) else emptyList())
         send(ToPhone.Session(RemoteSessionInfo(name, udpPort, number, true, "1.0.15-fake", displayAspect = 1512.0 / 944.0, relay = goBetween ?: ownRelay,
             candidates = if (way == Way.RELAY && direct) listOf(dev.blurt.remote.core.RemoteCandidate("127.0.0.1", udpPort)) else emptyList(),
             platform = platform, features = features)))
@@ -748,13 +838,21 @@ private fun udpLoop() {
     while (true) {
         val p = DatagramPacket(buf, buf.size)
         udp.receive(p)
+        if (p.socketAddress == dark) continue
         val d = buf.copyOf(p.length)
         val s = current ?: continue
         if (RemoteSealer.sessionOfPacket(d) != s.number || !s.greeted) continue
         val plain = synchronized(s) { s.sealer?.openPacket(d) } ?: continue
+        if (s.udpSeen && s.flow != p.socketAddress) log("udp from a new socket: ${p.socketAddress}")
         s.flow = p.socketAddress
         if (!s.udpSeen) {
             s.udpSeen = true
+            val from = p.socketAddress
+            if (udpDiesAt > 0) thread {
+                Thread.sleep((udpDiesAt * 1000).toLong())
+                dark = from
+                log("udp from $from goes dark")
+            }
             log("udp ok from ${p.socketAddress}")
             s.send(ToPhone.UdpOK)
         }

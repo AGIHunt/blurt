@@ -71,6 +71,7 @@ enum CloudText {
 
     /// The row's line: where the job's content goes — or, on a model Blurt didn't measure, the one it recommends.
     @MainActor static func line(_ job: CloudJob) -> String {
+        if job == .vision && !ScreenTextRefine.on { return M("models.job.vision.off") }
         if let r = CloudStore.recommendation(job) { return M("models.job.recommend", r.option.name) }
         if let c = CloudStore.cloudModel(job) {
             return ChoiceText.tight(job == .vision ? M("models.job.goes.images", c.service) : M("models.job.goes.text", c.service), c.service)
@@ -80,15 +81,17 @@ enum CloudText {
 
     /// A feature page's line: "DeepSeek V4.1 Flash · cloud", "Gemma 4 E2B · this Mac", "No model yet".
     @MainActor static func uses(_ job: CloudJob) -> String {
-        if let c = CloudStore.cloudModel(job) { return M("models.uses.cloud", c.model) }
+        if let c = CloudStore.cloudModel(job) { return M(CloudStore.onThisMac(job) ? "models.uses.local" : "models.uses.cloud", c.model) }
         return localModel(job).map { M("models.uses.local", $0) } ?? M("models.uses.none")
     }
 
     static func sentences(_ parts: [String]) -> String { parts.joined(separator: Loc.isChinese ? "" : " ") }
 
-    static func checkFailure(_ code: String) -> String {
+    /// `regional`: the service has a region to choose, so a refused key may be one for the other region.
+    static func checkFailure(_ code: String, regional: Bool = false) -> String {
         switch code {
-        case "auth": return M("models.check.auth")
+        case "auth": return M(regional ? "models.check.auth_region" : "models.check.auth")
+        case "balance": return M("models.check.balance")
         case "network", "timeout": return M("models.check.network")
         case "rate_limited": return M("models.check.rate")
         case "no_key": return M("models.check.no_key")
@@ -196,7 +199,9 @@ struct CloudServicesSection: View {
     func detail(_ s: CloudService) -> (String, Bool) {
         guard CloudStore.hasKey(s) else { return (M("models.service.no_key"), true) }
         let uses = CloudServiceUse.uses(serviceID: s.id, preset: s.preset,
-                                        routes: Dictionary(uniqueKeysWithValues: CloudJob.allCases.map { ($0, CloudStore.route($0)) }),
+                                        // ⌥C asks a model only with its second reading on: off, no picture goes anywhere
+                                        routes: Dictionary(uniqueKeysWithValues: CloudJob.allCases.filter { $0 != .vision || ScreenTextRefine.on }
+                                            .map { ($0, CloudStore.route($0)) }),
                                         recognizer: d.asr?.selected)
         var parts = [uses.isEmpty ? M("models.service.unused")
                      : M("models.service.uses", CloudServiceUse.list(uses.map(Self.name), chinese: Loc.isChinese))]
@@ -251,7 +256,6 @@ struct CloudServicesSection: View {
                     HStack(spacing: 6) {
                         Text(CloudStore.name(s)).font(.system(size: SettingsMetrics.titleSize))
                             .gridProbe(.text, CloudStore.name(s))
-                        if s.info.recommended { Badge(M("models.recommended")) }
                     }
                     Text(text).font(.system(size: SettingsMetrics.detailSize))
                         .foregroundStyle(warn ? AnyShapeStyle(Color.brandAttnInk) : AnyShapeStyle(.secondary))
@@ -425,12 +429,18 @@ final class CloudServiceSheetModel: ObservableObject {
                             name: info.custom ? name.trimmingCharacters(in: .whitespaces) : "")
     }
 
+    /// A new service's key as typed — none is needed for a server on this Mac.
+    var typedKey: String {
+        editing == nil ? CloudCustom.key(typed: key, baseURL: service.effectiveBaseURL) : key.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    var keyOptional: Bool { CloudCustom.onThisMac(service.effectiveBaseURL) }
+
     var canSave: Bool {
         if isOther, model.trimmingCharacters(in: .whitespaces).isEmpty || jobs.isEmpty { return false }
         if info.pairCredential {
             return !appID.trimmingCharacters(in: .whitespaces).isEmpty && (stored || !key.trimmingCharacters(in: .whitespaces).isEmpty)
         }
-        return !service.effectiveBaseURL.isEmpty && (stored || !key.trimmingCharacters(in: .whitespaces).isEmpty)
+        return !service.effectiveBaseURL.isEmpty && (stored || !typedKey.isEmpty)
     }
 
     /// Test can run: a model to ask, or (a speech-only service) the clip.
@@ -449,7 +459,7 @@ final class CloudServiceSheetModel: ObservableObject {
     /// The key to use: typed, else saved. nil + the sentence when there is none or it can't be a key. Volcengine
     /// Speech: the App ID with the token typed, else with the saved one, as the pair's one item.
     func keyToUse() async -> (String?, String?) {
-        let typed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typed = typedKey
         if info.pairCredential {
             let id = appID.trimmingCharacters(in: .whitespacesAndNewlines)
             var token = typed
@@ -484,14 +494,14 @@ final class CloudServiceSheetModel: ObservableObject {
         if info.speechOnly { return await testSpeechOnly(key) }
         if isOther { return await testJobs(key) }
         guard let model = testModel else { check = .failed(CloudText.checkFailure("no_model")); return false }
-        let svc = service
+        let svc = service, regional = info.regional
         emit(["event": "cloud_service", "action": "test", "preset": svc.preset])
         let body = try? JSONSerialization.data(withJSONObject: ["cloud": CloudStore.payload(svc, model: model, key: key)])
         let result: Check = await withCheckedContinuation { c in
             Scripts.call("polish_cloud.py", ["check"], stdin: body, timeout: 30) { r in
                 switch r {
                 case .success(let o): c.resume(returning: .ok(o["ms"] as? Int ?? 0))
-                case .failure(let f): c.resume(returning: .failed(CloudText.checkFailure(f.code)))
+                case .failure(let f): c.resume(returning: .failed(CloudText.checkFailure(f.code, regional: regional)))
                 }
             }
         }
@@ -528,7 +538,7 @@ final class CloudServiceSheetModel: ObservableObject {
                 }
             }
             if case .refuse(let code) = CloudCustom.outcome(answer) {
-                check = .failed(M("models.check.job_failed", Self.jobTitle(job), CloudText.checkFailure(code)))
+                check = .failed(M("models.check.job_failed", Self.jobTitle(job), CloudText.checkFailure(code, regional: info.regional)))
                 return false
             }
             slowest = max(slowest, answer["ms"] as? Int ?? 0)
@@ -569,7 +579,7 @@ final class CloudServiceSheetModel: ObservableObject {
     /// Save: the key (when typed) and the service. A new service is tested first and saved when the key works.
     func save(then done: @escaping () -> Void) {
         Task {
-            var typed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+            var typed = typedKey
             if info.pairCredential {
                 // the pair as one item: saved when the token or the App ID changed, tested first like a new service
                 let (k, problem) = await keyToUse()
@@ -759,7 +769,7 @@ struct CloudServiceSheet: View {
         GridRow {
             label(M("models.sheet.key"))
             VStack(alignment: .leading, spacing: 5) {
-                SecureField(m.stored ? M("models.sheet.key.stored") : M("models.sheet.key.placeholder"),
+                SecureField(m.stored ? M("models.sheet.key.stored") : M(m.keyOptional ? "models.sheet.key.optional" : "models.sheet.key.placeholder"),
                             text: Binding(get: { m.key }, set: { m.keyChanged($0) }))
                     .textFieldStyle(.roundedBorder)
                 if let other = m.otherService {
@@ -1078,14 +1088,19 @@ final class CustomModelModel: ObservableObject {
 
     var canSave: Bool {
         let m = model.trimmingCharacters(in: .whitespaces)
-        return check != .running && !m.isEmpty && (existing != nil || !baseURL.isEmpty && !key.trimmingCharacters(in: .whitespaces).isEmpty)
+        return check != .running && !m.isEmpty && (existing != nil || !baseURL.isEmpty && !typedKey.isEmpty)
+    }
+
+    /// A new service's key as typed — none is needed for a server on this Mac.
+    var typedKey: String {
+        existing == nil ? CloudCustom.key(typed: key, baseURL: baseURL) : key.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Save: what can be checked here first (address, model id, key), then the job itself; saved only when it passes.
     func save(then done: @escaping () -> Void) {
         let svc = service
         let m = model.trimmingCharacters(in: .whitespaces)
-        let typed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typed = typedKey
         if let p = CloudCustom.problem(baseURL: svc.effectiveBaseURL, model: m, typedKey: typed, keySaved: existing != nil) {
             switch p {
             case .address: check = .failed(M("models.check.address"))
@@ -1111,7 +1126,7 @@ final class CustomModelModel: ObservableObject {
             let outcome = CloudCustom.outcome(answer)
             emit(["event": "cloud_custom", "action": "tested", "job": job.rawValue, "preset": svc.preset, "ok": outcome == .save])
             guard outcome == .save else {
-                if case .refuse(let code) = outcome { check = .failed(CloudText.checkFailure(code)) }
+                if case .refuse(let code) = outcome { check = .failed(CloudText.checkFailure(code, regional: preset.regional)) }
                 return
             }
             let speechBefore = CloudSpeech.environment()
@@ -1176,7 +1191,7 @@ struct CustomModelSheet: View {
                 GridRow {
                     label(M("models.sheet.key"))
                     VStack(alignment: .leading, spacing: 5) {
-                        SecureField(M("models.sheet.key.placeholder"), text: Binding(get: { m.key }, set: { m.key = $0; m.check = .idle }))
+                        SecureField(M(CloudCustom.onThisMac(m.baseURL) ? "models.sheet.key.optional" : "models.sheet.key.placeholder"), text: Binding(get: { m.key }, set: { m.key = $0; m.check = .idle }))
                             .textFieldStyle(.roundedBorder)
                         if let page = m.preset.endpoint(m.preset.regional ? m.region : nil)?.keyPage, let u = URL(string: page) {
                             TextLinkButton(M("models.sheet.key.get")) { NSWorkspace.shared.open(u) }

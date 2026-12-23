@@ -34,6 +34,9 @@ def home(tmp_path, monkeypatch):
         if k.startswith(("CLAUDE", "CODEX_", "KIMI_", "GROK_")):
             monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("HOME", str(h))
+    # Windows expands ~ via USERPROFILE. Keep install() and desktop CLI discovery in the fixture.
+    monkeypatch.setenv("USERPROFILE", str(h))
+    monkeypatch.setenv("LOCALAPPDATA", str(h / "AppData" / "Local"))
     monkeypatch.setenv("BLURT_HOME", str(bh))
     monkeypatch.setenv("PATH", "/usr/bin:/bin")
     (bh / "config.json").write_text("{}")

@@ -53,10 +53,15 @@ pub enum BlurtCommand {
     DictationStructured,
     DictationTranslate,
     DictationSend,
+    /// the answer to `ToPhone::Edited` (docs/design/voice-edit.md): write the rewrite it showed, drop it, or put the old text
+    /// back. Only to a host whose session lists `edit`
+    EditApply,
+    EditDiscard,
+    EditUndo,
 }
 
 impl BlurtCommand {
-    pub const ALL: [BlurtCommand; 10] = [
+    pub const ALL: [BlurtCommand; 13] = [
         BlurtCommand::Snap,
         BlurtCommand::Record,
         BlurtCommand::VoiceNote,
@@ -67,6 +72,9 @@ impl BlurtCommand {
         BlurtCommand::DictationStructured,
         BlurtCommand::DictationTranslate,
         BlurtCommand::DictationSend,
+        BlurtCommand::EditApply,
+        BlurtCommand::EditDiscard,
+        BlurtCommand::EditUndo,
     ];
     pub fn name(self) -> &'static str {
         match self {
@@ -80,6 +88,9 @@ impl BlurtCommand {
             BlurtCommand::DictationStructured => "dictationStructured",
             BlurtCommand::DictationTranslate => "dictationTranslate",
             BlurtCommand::DictationSend => "dictationSend",
+            BlurtCommand::EditApply => "editApply",
+            BlurtCommand::EditDiscard => "editDiscard",
+            BlurtCommand::EditUndo => "editUndo",
         }
     }
     pub fn from_name(s: &str) -> Option<BlurtCommand> {
@@ -214,6 +225,9 @@ pub enum ToMac {
     Button { button: MouseButton, down: bool },
     DragBegin,
     DictationKey { down: bool },
+    /// the phone's 修改 key: what is said next changes the text in the field (docs/design/voice-edit.md), tapped or held as the
+    /// computer's own edit key. Only to a host whose session lists `edit`
+    EditKey { down: bool },
     Blurt(BlurtCommand),
     System(SystemMove),
     Activate { bundle: String },
@@ -294,6 +308,41 @@ impl DictationPhase {
     }
 }
 
+/// How a voice edit ended (docs/design/voice-edit.md). `Nothing`: no change came of it; `Failed`: a `notice` says why.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EditOutcome {
+    Applied,
+    Preview,
+    Copied,
+    Undone,
+    Nothing,
+    Failed,
+}
+
+impl EditOutcome {
+    pub fn name(self) -> &'static str {
+        match self {
+            EditOutcome::Applied => "applied",
+            EditOutcome::Preview => "preview",
+            EditOutcome::Copied => "copied",
+            EditOutcome::Undone => "undone",
+            EditOutcome::Nothing => "nothing",
+            EditOutcome::Failed => "failed",
+        }
+    }
+    pub fn from_name(s: &str) -> Option<EditOutcome> {
+        Some(match s {
+            "applied" => EditOutcome::Applied,
+            "preview" => EditOutcome::Preview,
+            "copied" => EditOutcome::Copied,
+            "undone" => EditOutcome::Undone,
+            "nothing" => EditOutcome::Nothing,
+            "failed" => EditOutcome::Failed,
+            _ => return None,
+        })
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct SessionInfo {
     /// the computer's name (the field keeps the Mac's name on the wire)
@@ -333,6 +382,8 @@ pub const CLIPBOARD: &str = "clipboard";
 pub const PUBLIC_RELAY: &str = "publicRelay";
 /// In a hello: this phone or viewer can send its voice as Opus (frame kind 9). In `session`: this host can hear it.
 pub const OPUS: &str = "opus";
+/// In `session`: the host can change text by voice (`editKey`, `edited`): docs/design/voice-edit.md.
+pub const EDIT: &str = "edit";
 /// Clipboard text between a viewer and its host: plain text, at most 64 KiB of UTF-8, both ways (RemoteClipboard.maxBytes).
 pub const MAX_CLIPBOARD: usize = 64 * 1024;
 
@@ -389,6 +440,9 @@ pub enum ToPhone {
     Live { committed: String, pending: String },
     Level(f32),
     Typed(String),
+    /// what a voice edit came to: `changes` places written (`Applied`), or the whole new text waiting for `EditApply` /
+    /// `EditDiscard` (`Preview`, `text`). Only answers `ToMac::EditKey` and the edit commands
+    Edited { outcome: EditOutcome, changes: i64, text: Option<String> },
     Notice(String),
     Pong(f64),
     UdpOk,
@@ -770,6 +824,7 @@ impl ToMac {
             ToMac::Button { button, down } => case("button", vec![("_0", json!(*button as u8)), ("down", json!(down))]),
             ToMac::DragBegin => case("dragBegin", vec![]),
             ToMac::DictationKey { down } => case("dictationKey", vec![("down", json!(down))]),
+            ToMac::EditKey { down } => case("editKey", vec![("down", json!(down))]),
             ToMac::Blurt(c) => one("blurt", json!(c.name())),
             ToMac::System(m) => one("system", json!(system_name(*m))),
             ToMac::Activate { bundle } => case("activate", vec![("bundle", json!(bundle))]),
@@ -841,6 +896,7 @@ impl ToMac {
             }
             "dragBegin" => ToMac::DragBegin,
             "dictationKey" => ToMac::DictationKey { down: boolean(req(f, "down")?)? },
+            "editKey" => ToMac::EditKey { down: boolean(req(f, "down")?)? },
             "blurt" => ToMac::Blurt(BlurtCommand::from_name(x0()?.as_str()?)?),
             "system" => ToMac::System(system_from(x0()?.as_str()?)?),
             "activate" => ToMac::Activate { bundle: string(req(f, "bundle")?)? },
@@ -911,6 +967,13 @@ impl ToPhone {
             ToPhone::Live { committed, pending } => case("live", vec![("committed", json!(committed)), ("pending", json!(pending))]),
             ToPhone::Level(l) => one("level", f32v(*l)),
             ToPhone::Typed(t) => one("typed", json!(t)),
+            ToPhone::Edited { outcome, changes, text } => {
+                let mut f = vec![("outcome", json!(outcome.name())), ("changes", json!(changes))];
+                if let Some(t) = text {
+                    f.push(("text", json!(t)));
+                }
+                case("edited", f)
+            }
             ToPhone::Notice(t) => one("notice", json!(t)),
             ToPhone::Pong(t) => one("pong", f64v(*t)),
             ToPhone::UdpOk => case("udpOK", vec![]),
@@ -973,6 +1036,11 @@ impl ToPhone {
             "live" => ToPhone::Live { committed: string(req(f, "committed")?)?, pending: string(req(f, "pending")?)? },
             "level" => ToPhone::Level(f32of(x0()?)?),
             "typed" => ToPhone::Typed(string(x0()?)?),
+            "edited" => ToPhone::Edited {
+                outcome: EditOutcome::from_name(req(f, "outcome")?.as_str()?)?,
+                changes: int(req(f, "changes")?)?,
+                text: opt(f, "text", string)?,
+            },
             "notice" => ToPhone::Notice(string(x0()?)?),
             "pong" => ToPhone::Pong(num(x0()?)?),
             "udpOK" => ToPhone::UdpOk,

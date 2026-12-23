@@ -645,6 +645,10 @@ body {
   box-shadow: var(--ctl-shadow), 0 0 0 0.5px var(--line);
   font-weight: 560;
 }
+/* in the dark the raised surface is barely lighter than the track: the chosen tab needs more */
+[data-theme='dark'] .app .seg button.on {
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+}
 .app .fchip {
   border-radius: var(--r-pill);
   padding: 0 7px;
@@ -1479,11 +1483,30 @@ tr.conflict td:first-child {
 }
 
 /* ------------------------------------------------------------ dictation (DictationView; the Mac's DictationPage) */
-.dict-split {
-  display: grid;
-  grid-template-columns: minmax(340px, 1fr) minmax(420px, 52%);
+/* the page's head (PageHead.tsx) over the list and the detail, at the other pages' place and measure; the list's text
+   starts under the page's name */
+.dict-page {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dict-page > .pg-head {
+  margin: 0;
+  padding: 22px 32px 14px 40px;
+}
+.dict-page .dict-list {
+  padding-left: 24px;
+}
+.dict-page .dict-detail {
+  border-top: 1px solid var(--line);
+}
+.dict-split {
+  display: grid;
+  grid-template-columns: minmax(340px, 1fr) minmax(380px, 52%);
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
 }
 .dict-split.solo {
   grid-template-columns: 1fr;
@@ -1499,7 +1522,38 @@ tr.conflict td:first-child {
   border-right: 1px solid var(--line);
 }
 .dict-search {
-  padding: 0 12px 8px;
+  padding: 0 16px 4px;
+}
+/* over the rows: how many, and how long they are kept at its right */
+.dict-bar {
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 2px 16px;
+  font-size: 12px;
+  color: var(--mute);
+}
+.dict-split.solo .dict-bar {
+  padding-right: 32px;
+}
+.app button.dict-keep {
+  gap: 4px;
+  min-height: 24px;
+  margin-inline-end: -8px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: none;
+  box-shadow: none;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.app button.dict-keep:is(:hover, [aria-expanded='true']):not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+.app button.dict-keep .ico {
+  color: var(--mute);
 }
 .dict-search .searchbox {
   width: 100%;
@@ -1752,6 +1806,12 @@ tr.conflict td:first-child {
   margin-bottom: 12px;
   min-width: 0;
 }
+/* a small window: the view switch under the name, rather than a cut time */
+@media (max-width: 1100px) {
+  .dict-dhead {
+    flex-wrap: wrap;
+  }
+}
 .dict-dtitle {
   display: flex;
   flex-direction: column;
@@ -1857,9 +1917,6 @@ tr.conflict td:first-child {
   field-sizing: content;
   min-height: calc(2 * 1.55em + 18px);
 }
-.dict-caption {
-  margin: 6px 0 0;
-}
 .dict-acts {
   display: flex;
   align-items: center;
@@ -1939,12 +1996,11 @@ tr.conflict td:first-child {
   min-height: 0;
   padding: 0;
   font-size: 13px;
+  /* the way on, not a part of the sentence before it */
+  color: var(--brand-ink);
 }
-/* the list header's second row: 历史 · 词库, Send Feedback across from them (the Mac's list header) */
-.dict-tabs {
-  display: flex;
-  align-items: center;
-  padding: 0 12px 8px;
+.dict-info dd .dict-gone {
+  white-space: nowrap;
 }
 /* the app's icon on a row (its initial on a tile where there is none) */
 .dict-icon {
@@ -1999,7 +2055,7 @@ tr.conflict td:first-child {
 
 /* ------------------------------------------------------------ the Words tab (DictationWords.tsx; the Mac's DictationWords) */
 .dw-field {
-  padding: 0 12px 4px;
+  padding: 0 16px 4px;
 }
 .dw-field .searchbox {
   width: 100%;
@@ -2028,11 +2084,18 @@ tr.conflict td:first-child {
   color: var(--faint);
 }
 .dw-hint {
-  margin: 6px 2px 0;
+  margin: 6px 0 0;
   font-size: 11.5px;
   color: var(--mute);
   text-wrap: balance; /* two even lines when it wraps: never a two-character tail ("容。") */
   line-break: strict;
+}
+.app button.link.dw-saved {
+  min-height: 0;
+  margin-top: 3px;
+  padding: 0;
+  font-size: 11.5px;
+  color: var(--brand-ink);
 }
 /* no words at all: one statement under the field */
 .dw-none {
@@ -2075,6 +2138,15 @@ tr.conflict td:first-child {
   align-items: baseline;
   gap: 6px;
   font-size: 12.5px;
+}
+/* the user's own words' ⋯ (Import, Export) at the column's edge; it adds nothing to the heading's height */
+.dw-headrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dw-headrow .icon-btn {
+  margin: -5px 0;
 }
 .dw-head .dim {
   font-size: 12px;
@@ -2154,7 +2226,7 @@ tr.conflict td:first-child {
   display: grid;
 }
 .dw-chips:hover .dw-chip.sel:not(:hover) .dw-x,
-.dw-list.menu-open .dw-x {
+.dw-list.dw-menu-open .dw-x {
   display: none;
 }
 /* the built-in words: given, not yours — the same pill, quieter, no × */

@@ -44,7 +44,11 @@ Portal probes are small Python/Gio scripts that register the host app id `dev.bl
 
 Portal versions on 26.04: GlobalShortcuts 1, RemoteDesktop 2 (device types 7), Clipboard 1, ScreenCast 5,
 Screenshot 2, InputCapture 1. mutter has **no** `ext_data_control` / `wlr_data_control`, so `wl-copy` style
-clipboard tools don't work in the background.
+clipboard tools don't work in the background. On GNOME 48 (Debian 13, xdg-desktop-portal-gnome 48.0) a
+successful `BindShortcuts` answers with code 2 — the backend leaves its `response` variable unset — while
+the accelerators are grabbed and the shortcut list is in the payload. `hotkeys.rs::portal::start` treats 2
+as a successful bind when `ListShortcuts` returns shortcuts, then goes on to receive `Activated`; otherwise
+every global shortcut is silently dead.
 
 ## The dictation key
 
@@ -65,8 +69,10 @@ read < 1 ms after the kernel's timestamp. Devices come and go (USB, Bluetooth, o
 to watch for new ones. It only reads — the key still reaches the app in front. **A lone right-Alt tap opens Firefox's
 menu bar** (checked), the same problem Windows had; the fix is the same idea: when the key is used alone, send a
 harmless key through the RemoteDesktop session while Alt is still down so the app sees "Alt + something". With
-"either Alt" as the dictation key the left Alt gets the same (`EITHER_ALT`; it was the right one only, on Windows too:
-docs/design/windows-parity/dictation.md).
+"either Alt" as the dictation key the left Alt gets the same (`ALT_KEY`; it was the right one only, on Windows too:
+docs/design/windows-parity/dictation.md). Since 2026-12-11 right Ctrl can be the key too, and any key or combination the
+cancel key (which, like Esc, also reaches the app). A combination can't start dictation here: evdev can't keep it from the
+app in front, so Settings has no Custom… for it. In portal mode the key is GNOME's, as before.
 
 **Decision.**
 - Default: a portal shortcut, tap or hold, through the same `DictationTrigger` as the Mac/Windows. Suggested key:

@@ -62,7 +62,7 @@ public struct LoneShift {
                 return true
             }
             return false                    // double: the fire was on the second press
-        case .keyDown, .mouseDown:
+        case .keyDown, .mouseDown, .press:
             downAt = nil
             lastTapAt = nil
             return false

@@ -2,7 +2,7 @@
 // they send into pointer moves, keys and dictation.
 //
 //  • listens only once a phone is paired (or a QR code is showing). No paired phone, no open port.
-//  • pairing (Settings → Phone): a QR code with a fresh key, good for one connection within two minutes, renewed while the
+//  • pairing (Remote Control → Settings): a QR code with a fresh key, good for one connection within two minutes, renewed while the
 //    page shows it. Used over the relay, where a photo of it would otherwise do from anywhere, someone at the Mac has to allow it. The connection that uses it spends it, is sent a new key over the sealed session, and becomes a paired
 //    device once the phone says it has kept that key. So a photo of the code, or a screen recording, is worth nothing later.
 //  • found through Bonjour (`_blurt-remote._tcp`, including peer-to-peer Wi-Fi, so two devices with no shared network still
@@ -36,7 +36,7 @@ final class RemoteServer {
         var shown: String { RemoteAlias.shown(name, alias: alias) }
     }
 
-    /// Published to whoever shows the phone (the Phone page, Settings → Phone, the menu-bar menu, Home), always on the
+    /// Published to whoever shows the phone (the Phone page, Remote Control → Settings, the menu-bar menu, Home), always on the
     /// main thread: `statusChanged` / `devicesChanged`.
     struct Status: Equatable {
         var listening = false
@@ -55,7 +55,7 @@ final class RemoteServer {
         /// before that, so the one showing is always good): the code card's "1:40 left"
         var pairingRenews: Date?
         var failure: String?
-        /// how the connected phone reaches this Mac (Settings → Phone → Away from home)
+        /// how the connected phone reaches this Mac (Remote Control → Settings → Away from home)
         var path: Path?
         /// why away from home doesn't work right now, when it doesn't
         var away: AwayProblem?
@@ -245,6 +245,7 @@ final class RemoteServer {
         var micOnPhone = true
         var lastHeard = CACurrentMediaTime()
         var keyDown = false
+        var editDown = false
         var udpSeen = false
         /// said hello, and if it came with a code, kept its new key: until then nothing it sends is acted on
         var greeted = false
@@ -931,12 +932,12 @@ final class RemoteServer {
     private var relayAt: String?
     /// the code that let a phone in over the relay: its connection carries that session until it ends
     private var spentCode: String?
-    /// Set up by the owner (Settings → Phone, tools/remote-relay). No address, no relay: Blurt doesn't run one.
+    /// Set up by the owner (Remote Control → Settings, tools/remote-relay). No address, no relay: Blurt doesn't run one.
     /// Never set here, as against cleared by the owner: only then may a phone offer the one it knows.
     static var relayUnset: Bool { Config.shared["record.remote.relay_url"] == nil }
     static var relayAddress: String? { (Config.shared["record.remote.relay_url"] as? String).flatMap(RemoteRelay.address) }
     static var relayOn: Bool { relayAddress != nil }
-    /// Settings → Phone → Blurt go-between (free, best effort): on unless the owner turned it off
+    /// Remote Control → Settings → Blurt go-between (free, best effort): on unless the owner turned it off
     static var goBetweenOn: Bool { Config.shared["record.remote.go_between"] as? Bool ?? true }
     /// Blurt's go-between, when it's the way in: no relay of the owner's own, and the switch on
     static var meetAddress: String? { relayAddress == nil && goBetweenOn ? RemoteRelay.goBetween : nil }
@@ -949,7 +950,7 @@ final class RemoteServer {
         guard let s, s.features.contains(RemoteFeature.move) else { return nil }
         return Self.meetAddress
     }
-    /// Settings → Remote Control: paired devices may see when this Mac went to sleep (its relay keeps the time); on unless turned off
+    /// Remote Control → Settings: paired devices may see when this Mac went to sleep (its relay keeps the time); on unless turned off
     static var sayAsleep: Bool { Config.shared["record.remote.say_asleep"] as? Bool ?? true }
     enum FocusedField { case plain, password, unanswered }
     /// Whether the focused element is a password field (Accessibility; this Mac has it to take a phone's input). A terminal's Secure
@@ -978,7 +979,7 @@ final class RemoteServer {
         return (role as? String) == "AXSecureTextField" || (sub as? String) == (kAXSecureTextFieldSubrole as String) ? .password : .plain
     }
 
-    /// Settings → Phone: a paired phone may ask for the screen
+    /// Remote Control → Settings: a paired phone may ask for the screen
     static var screenAllowed: Bool { Config.shared["record.remote.screen"] as? Bool ?? true }
 
     func relayChanged() {
@@ -1298,11 +1299,18 @@ final class RemoteServer {
         }
     }
 
+    /// The phone typed or clicked: a voice edit no longer knows what a field it can't read holds (DictationKeys leaves the phone's keys out).
+    private func touched() { DispatchQueue.main.async { Dictation.shared.touched() } }
+
     private func letGo(_ s: Session) {
         RemoteInput.shared.queue.async { RemoteInput.shared.releaseAll() }
         if s.keyDown {
             s.keyDown = false
             DispatchQueue.main.async { Dictation.shared.remoteKey(down: false) }
+        }
+        if s.editDown {
+            s.editDown = false
+            DispatchQueue.main.async { Dictation.shared.dropPhoneEdit() }
         }
     }
 
@@ -1470,6 +1478,7 @@ final class RemoteServer {
             // a note waiting on the phone's microphone that the phone can't have: heard through this Mac's instead
             if !on { DispatchQueue.main.async { VoiceInput.shared.phoneMicUnavailable() } }
         case let .key(c, down):
+            if !c.key.isEmpty { touched() }
             input.queue.async { if let down { input.hold(c, down: down) } else { input.press(c) } }
             // a modifier pressed on its own shows too: it may have switched the input method. Not at the lock screen: the keys go to its
             // password field, and nothing of Blurt's may show there or take them (2026-11-20: keys arrived, nothing was typed)
@@ -1482,11 +1491,13 @@ final class RemoteServer {
             guard steps.count <= Self.maxSteps else { return }
             let waits = steps.reduce(0) { if case let .wait(ms) = $1 { $0 + min(max(ms, 0), Self.maxWaitMs + 1) } else { $0 } }   // no overflow
             guard waits <= Self.maxWaitMs else { return }
+            touched()
             input.queue.async { input.run(steps) }
             let keys = steps.compactMap { if case let .key(c) = $0, !c.types { c.label } else { nil } }
             if !keys.isEmpty { RemoteHUD.show(keys.joined(separator: " ")) }
         case let .text(t):
             guard t.utf8.count <= Self.maxText else { return }
+            touched()
             // never into a secure field: a take may hold anything (remote-1.1.md §4). Looked at where it's typed, on the input queue:
             // an app in front that hangs holds up the text, not the session
             input.queue.async {
@@ -1508,6 +1519,7 @@ final class RemoteServer {
                 RemoteText.type(t, input: input)
             }
         case let .button(b, down):
+            if down { touched() }
             input.queue.async { input.button(b, down: down) }
         case .dragBegin:
             input.queue.async { input.dragBegin() }
@@ -1518,6 +1530,14 @@ final class RemoteServer {
             DispatchQueue.main.async {
                 RemoteMicFeed.shared.pressed = mic
                 Dictation.shared.remoteKey(down: down)
+            }
+        case let .editKey(down):
+            s.editDown = down
+            let mic = s.micOnPhone
+            if down { RemoteMicFeed.shared.clear() }
+            DispatchQueue.main.async {
+                RemoteMicFeed.shared.pressed = mic
+                Dictation.shared.editKey(down: down, phone: true)
             }
         case let .blurt(c):
             DispatchQueue.main.async { self.blurt(c) }
@@ -1743,7 +1763,7 @@ final class RemoteServer {
 
     /// What this host can do, in `session.features`: Opus only where the OS decodes it (macOS 14 and later).
     static let features: [String] = [RemoteFeature.move, RemoteFeature.viewer, RemoteFeature.privacy, RemoteFeature.files, RemoteFeature.resume,
-                                     RemoteFeature.clipboard, RemoteFeature.publicRelay] + (RemoteOpus.available ? [RemoteFeature.opus] : [])
+                                     RemoteFeature.clipboard, RemoteFeature.publicRelay, RemoteFeature.edit] + (RemoteOpus.available ? [RemoteFeature.opus] : [])
 
     /// How a session came in, for Settings: an overlay network's address, the same network, the owner's relay, or the go-between.
     private static func path(of s: Session) -> Path {
@@ -1856,6 +1876,9 @@ final class RemoteServer {
         case .dictationStructured: Dictation.shared.remoteToggleStyle()
         case .dictationTranslate: Dictation.shared.remoteToggleTranslate()
         case .dictationSend: Dictation.shared.remoteSend()
+        case .editApply: Dictation.shared.applyEdit(via: "remote")
+        case .editDiscard: Dictation.shared.discardEdit(via: "remote")
+        case .editUndo: Dictation.shared.undoEdit(via: "remote")
         }
     }
 
@@ -1897,6 +1920,8 @@ final class RemoteServer {
     func dictationChanged(_ p: RemoteDictationPhase) { current?.channel.send(ToPhone.dictation(p)) }
     func live(committed: String, pending: String) { current?.channel.send(ToPhone.live(committed: committed, pending: pending)) }
     func level(_ l: Float) { current?.channel.send(ToPhone.level(l)) }
+    func notice(_ t: String) { current?.channel.send(ToPhone.notice(t)) }
+    func edited(_ o: RemoteEditOutcome, changes: Int, text: String?) { current?.channel.send(ToPhone.edited(outcome: o, changes: changes, text: text)) }
     func typed(_ t: String) { current?.channel.send(ToPhone.typed(t)) }
 
     // MARK: UDP

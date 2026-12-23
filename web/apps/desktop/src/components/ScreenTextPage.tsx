@@ -1,6 +1,6 @@
 // The Text & Translation page (the Mac's MainWindow/ScreenTextPage.swift; docs/design/screen-text.md §1g): what
-// Alt+Shift+C copied and Alt+Shift+T translated, newest first by day (screen_text/history.rs). The header: the two keys
-// and how long the history keeps them, with Settings…. A search over the text, the original and the app. A row: copy
+// Alt+Shift+C copied and Alt+Shift+T translated, newest first by day (screen_text/history.rs). The header: the two keys.
+// Over the list how many there are and how long they are kept, in a menu (HistoryKeep.tsx). A search over the text, the original and the app. A row: copy
 // or translate glyph, "Translate text on screen · Edge", the text (up to three lines), a translation's original on a
 // quiet line under it, the time — Copy in its place under the pointer. Click, Ctrl-click, Shift-click, ↑↓ / Shift+↑↓,
 // Ctrl+A select; a double-click or Enter copies one, Ctrl+C the selection (a blank line between), Delete deletes it;
@@ -8,9 +8,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@blurt/icons';
 import { api, listen, type HotkeyRow, type ScreenTextEntry, type ScreenTextHistory } from '../api';
-import { byDay, click, copied, keepLine, matches, NONE, step, type Selection } from '../screentext';
+import { byDay, click, copied, matches, NONE, step, type Selection } from '../screentext';
 import { i18n, t } from '../i18n';
 import { useMenu, type MenuEntry } from './Menu';
+import { useFlash } from '../settings/kit';
+import { ScreenTextKeep } from './HistoryKeep';
+import { PageHead } from './PageHead';
 import './pages.css';
 
 function dayLabel(day: number): string {
@@ -37,9 +40,9 @@ function Caps({ label }: { label: string }) {
   );
 }
 
-export function ScreenTextPage({ hotkeys, onSettings, onToast }: {
+export function ScreenTextPage({ hotkeys, onTab, onToast }: {
   hotkeys: HotkeyRow[];
-  onSettings: () => void;
+  onTab: (tab: string) => void;
   onToast: (m: string) => void;
 }) {
   const [data, setData] = useState<ScreenTextHistory | null>(null);
@@ -48,6 +51,8 @@ export function ScreenTextPage({ hotkeys, onSettings, onToast }: {
   const menu = useMenu();
   const search = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  useFlash(root);
   const load = useCallback(() => api.screenTextHistory().then(setData, () => setData({ entries: [], days: 30, count: 0 })), []);
   useEffect(() => {
     void load();
@@ -150,17 +155,26 @@ export function ScreenTextPage({ hotkeys, onSettings, onToast }: {
 
   const textKey = label('text');
   const trKey = label('translate');
-  const keep = data ? keepLine(data.days, data.count, t) : '';
+  const bar = data && (
+    <div className="dict-bar sx-bar">
+      <span>{data.count ? t('home.screen_text.summary', { n: data.count }) : ''}</span>
+      <span className="grow" />
+      <ScreenTextKeep data={data} reload={load} onToast={onToast} />
+    </div>
+  );
   let body: ReactNode;
   if (!data) body = null;
   else if (!all.length)
     body = (
-      <div className="pg-empty big" data-testid="screen-text-empty">
-        <span className="pg-empty-ic"><Icon name="text-viewfinder" size={28} /></span>
-        <div className="pg-empty-line center">
-          {data.days === 0 ? t('home.screen_text.empty.off') : textKey && trKey ? t('home.screen_text.empty', { a: textKey, b: trKey }) : t('home.screen_text.empty.nokey')}
+      <>
+        {bar}
+        <div className="pg-empty big" data-testid="screen-text-empty">
+          <span className="pg-empty-ic"><Icon name="text-viewfinder" size={28} /></span>
+          <div className="pg-empty-line center">
+            {data.days === 0 ? t('home.screen_text.empty.off') : textKey && trKey ? t('home.screen_text.empty', { a: textKey, b: trKey }) : t('home.screen_text.empty.nokey')}
+          </div>
         </div>
-      </div>
+      </>
     );
   else
     body = (
@@ -170,6 +184,7 @@ export function ScreenTextPage({ hotkeys, onSettings, onToast }: {
           <input ref={search} type="search" value={q} placeholder={t('home.screen_text.search')} aria-label={t('home.screen_text.search')}
             onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && q && (e.preventDefault(), setQ(''))} data-testid="screen-text-search" />
         </div>
+        {bar}
         {!shown.length ? (
           <div className="pg-empty">
             <div className="pg-empty-line">{t('home.screen_text.none_found')}</div>
@@ -189,22 +204,16 @@ export function ScreenTextPage({ hotkeys, onSettings, onToast }: {
     );
 
   return (
-    <div className="pg" data-testid="screen-text-page">
+    <div className="pg" ref={root} data-testid="screen-text-page">
       <div className="pg-col">
-        <header className="pg-head">
-          <div className="pg-head-text">
-            <h1 className="pg-title">{t('feature.screen_text')}</h1>
-            <div className="pg-sub sx-head-sub">
-              {textKey && <span className="sx-head-key"><Caps label={textKey} />{t('settings.hotkey.text')}</span>}
-              {trKey && <span className="sx-head-key"><Caps label={trKey} />{t('settings.hotkey.translate')}</span>}
-              {keep && <span>{keep}</span>}
-            </div>
-          </div>
-          <div className="pg-head-acts">
-            {picked.length > 1 && <span className="sx-selected">{t('home.screen_text.selected', { n: picked.length })}</span>}
-            <button onClick={onSettings}>{t('home.screen_text.settings')}</button>
-          </div>
-        </header>
+        <PageHead page="screen_text" tab="history" onTab={onTab} sub={
+          <span className="sx-head-sub">
+            {textKey && <span className="sx-head-key"><Caps label={textKey} />{t('settings.hotkey.text')}</span>}
+            {trKey && <span className="sx-head-key"><Caps label={trKey} />{t('settings.hotkey.translate')}</span>}
+          </span>
+        }>
+          {picked.length > 1 && <span className="sx-selected">{t('home.screen_text.selected', { n: picked.length })}</span>}
+        </PageHead>
         {body}
       </div>
       {menu.node}

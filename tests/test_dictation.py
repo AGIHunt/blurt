@@ -107,6 +107,26 @@ class History(TmpCase):
         ok("dictation.py", "prune", env=self.e.env())
         self.assertEqual(sorted(p.name for p in audio.iterdir()), ["d-20261030-141400-dccd.wav"])
 
+    def test_a_take_the_app_crashed_on_comes_back_with_retry(self):
+        audio = self.e.home / "dictation" / "audio"
+        audio.mkdir(parents=True)
+        started = time.time()
+
+        def wav(ago, tail="abcd", seconds=2.0):
+            name = f"d-{time.strftime('%Y%m%d-%H%M%S', time.localtime(started - ago))}-{tail}.wav"
+            (audio / name).write_bytes(b"\0" * (44 + int(32000 * seconds)))
+            return name[:-4]
+        crashed, short, old, kept = wav(5), wav(60, "0001", 0.5), wav(40 * 86400), wav(120, "0002")
+        running = wav(-3)                                           # begun after this launch: the take being said now
+        (audio / f"{crashed}-1.wav").write_bytes(b"\0" * 90000)     # a piece is no take
+        self.write([entry(kept, 1, audio=f"audio/{kept}.wav")])
+        run = lambda: ok("dictation.py", "recover", "--started", str(started), env=self.e.env())["recovered"]
+        self.assertEqual(run(), [crashed])
+        e = next(x for x in ok("dictation.py", "list", env=self.e.env())["entries"] if x["id"] == crashed)
+        self.assertEqual((e["reason"], e["duration"], e["text"], e["audio"]), ("asr_failed:interrupted", 2.0, "", f"audio/{crashed}.wav"))
+        self.assertEqual(run(), [])                                 # once
+        self.assertTrue((audio / f"{running}.wav").is_file() and (audio / f"{short}.wav").is_file() and (audio / f"{old}.wav").is_file())
+
     def test_turn_into_item(self):
         repo = make_repo(self.tmp / "web-app")
         proj = ok("projects.py", "add", repo, env=self.e.env())["project"]

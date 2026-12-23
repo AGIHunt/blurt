@@ -29,6 +29,21 @@
     <string name="talk_off">Off</string>
     <string name="mic_unavailable">Phone microphone unavailable</string>
     <string name="mic_taken">Stopped listening: another app took the microphone.</string>
+    <!-- voice edit: the Mac's words (Dictation.strings, dictation.edit.*) -->
+    <string name="edit_say">Say what to change</string>
+    <string name="edit_working">Editing</string>
+    <string name="edit_preview">Rewrite · Not applied</string>
+    <string name="edit_apply">Apply</string>
+    <string name="edit_discard">Discard</string>
+    <string name="edit_undo">Undo</string>
+    <string name="edit_undone">Undone</string>
+    <string name="edit_copied">Can’t edit here. The edited text was copied on your computer.</string>
+    <string name="edit_no_change">Nothing changed</string>
+    <string name="edit_failed">Couldn’t edit the text. Try again.</string>
+    <plurals name="edit_changes">
+        <item quantity="one">%1$d change</item>
+        <item quantity="other">%1$d changes</item>
+    </plurals>
     <string name="paste_from_phone">Paste from This Device</string>
     <string name="unsent_q">Send what you typed while disconnected?</string>
     <string name="send">Send</string>
@@ -43,10 +58,10 @@
     <string name="try_another">Try Another Computer</string>
     <string name="status_accessibility">On your Mac, allow Accessibility for Blurt in System Settings.</string>
     <string name="status_control">Can’t control the computer. Open Blurt’s Remote Control page on it.</string>
-    <string name="status_control_windows">Windows protects this window. On %1$s, open Blurt Settings → Remote Control and turn on “Allow at the lock and login screens”.</string>
+    <string name="status_control_windows">Windows protects this window. In Blurt on %1$s, go to Remote Control > Settings and turn on “Allow at the lock and login screens”.</string>
     <string name="status_screen_permission">On your Mac, allow Screen Recording for Blurt.</string>
     <string name="status_screen_permission_pc">Can’t show the screen. Open Blurt’s Remote Control page on the computer.</string>
-    <string name="status_screen_off">To see the screen, allow it in Blurt’s Settings on your computer.</string>
+    <string name="status_screen_off">To see the screen, open Blurt on your computer and allow it in Remote Control > Settings.</string>
     <string name="status_allow_on">Click Allow on %1$s.</string>
     <string name="status_check_digits">Check the Digits on %1$s</string>
     <string name="status_pair_if_same">If %1$s shows %2$s, tap Pair.</string>
@@ -179,7 +194,7 @@
     <string name="none">None</string>
     <string name="relay_none_footer">To connect reliably from other networks, set up your own relay on the computer.</string>
     <string name="go_between_footer">Free, with no guarantee. If a network can’t connect directly, set up your own relay.</string>
-    <string name="relay_footer">Change it in Blurt’s Settings on the computer.</string>
+    <string name="relay_footer">To change it, open Blurt on the computer and go to Remote Control > Settings.</string>
     <string name="remove_computer">Remove This Computer</string>
     <string name="remove_q">Remove %1$s?</string>
     <string name="remove_text">To use it again, pair it again.</string>

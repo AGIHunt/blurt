@@ -137,7 +137,7 @@
 "agents.ask.3" = "Fix BA-12, then mark it for me to verify";
 "agents.details" = "Details…";
 "agents.missing" = "Not installed";
-"agents.organize.header" = "Background Organizing";
+"agents.organize.header" = "Background organizing";
 "agents.organize.recording" = "Recordings";
 "agents.organize.cards" = "Snaps and voice notes";
 "agents.organize.footer" = "Higher effort is slower and uses more tokens.";
@@ -156,7 +156,7 @@
 "agents.status.organizing" = "Recordings are organized by %@";
 "agents.status.none" = "Background organizing isn’t set up. Recordings are saved; say “Process my Blurt recordings” in a connected agent.";
 "agents.status.off" = "Recordings are saved, not organized.";
-"agents.use.header" = "Use Blurt in Your Agent";
+"agents.use.header" = "Use Blurt in your agent";
 "agents.use.footer" = "Once connected, say “Process my Blurt recordings” in your agent.";
 "agents.conn.connected" = "Connected · used %@";
 "agents.conn.linked" = "Added · not used yet";
@@ -185,7 +185,7 @@
 "install.after" = "One more step: %@";
 "agents.manual.save" = "Add to List";
 "agents.organize.none" = "Needs a command-line agent such as Claude Code or Codex.";
-"agents.drop.header" = "Dragging Cards";
+"agents.drop.header" = "Dragging cards";
 "agents.drop.line" = "Cards dragged into %@ include the picture’s path and the note.";
 "agents.drop.edit" = "Edit…";
 "agents.copy" = "Copy";

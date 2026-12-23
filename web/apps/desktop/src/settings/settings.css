@@ -1,5 +1,6 @@
-/* Settings (the Mac's Settings window, SettingsKit.swift metrics, system.md §3.4): a sidebar — the search field, then
-   the panes in three groups — and the page: one 680 px column, open sections with a primary heading and hairlines
+/* Settings (the Mac's SettingsKit.swift metrics, system.md §3.4): a navigation column beside the main sidebar — the
+   search field, then the panes; the page's own ground and a neutral selection, so the two columns never read as one
+   (2026-12-11) — and the pane: one 680 px column, open sections with a primary heading and hairlines
    between rows, every trailing control on one right edge, pop-ups 180 px wide, the switch in the brand accent. Colours
    and type are @blurt/ui's tokens; nothing here sets a colour of its own. */
 
@@ -10,40 +11,44 @@
 }
 
 /* ------------------------------------------------------------ sidebar */
-/* Back to the main window (the app's sidebar steps aside while Settings shows) */
-.app .st-back {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  align-self: flex-start;
-  min-height: 26px;
-  padding: 0 8px 0 4px;
-  border: none;
-  border-radius: var(--r-sm);
-  background: none;
-  color: var(--ink-2);
-  font: inherit;
-  cursor: default;
-}
-.app .st-back:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
 .st-side {
-  width: 220px;
+  width: 200px;
   flex: none;
   border-inline-end: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 12px 10px;
-  gap: 6px;
+  padding: 22px 12px 12px;
+  box-sizing: border-box;
   overflow-y: auto;
+}
+.st-side-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-inline-start: 8px;
+}
+/* Back, while the main sidebar is folded away */
+.app .st-back {
+  width: 26px;
+  min-height: 26px;
+  margin: 0 0 4px -8px;
+  padding: 0;
+  justify-content: center;
+  border: none;
+  box-shadow: none;
+  background: none;
+  color: var(--ink-2);
+}
+.app .st-back:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
 }
 .st-search {
   position: relative;
   display: flex;
   align-items: center;
+  margin: 12px 0 10px;
 }
 .st-search .ico {
   position: absolute;
@@ -54,7 +59,7 @@
 .app .st-search input {
   width: 100%;
   min-height: var(--ctl-h);
-  padding: 0 28px 0 30px;
+  padding: 0 10px 0 30px;
   border: 1px solid var(--ctl-border);
   border-radius: var(--r-sm);
   background: var(--ctl-bg);
@@ -73,21 +78,10 @@
   appearance: none;
   display: none;
 }
-.app .st-search .st-clear {
-  position: absolute;
-  inset-inline-end: 4px;
-  background: none;
-  border: none;
-  box-shadow: none;
-  padding: 0 4px;
-  min-height: 22px;
-  color: var(--mute);
-}
-.st-gtitle {
-  margin: 12px 8px 4px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--mute);
+.st-panes {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 .app .st-pane {
   width: 100%;
@@ -95,10 +89,11 @@
   border: none;
   box-shadow: none;
   justify-content: flex-start;
-  gap: 9px;
+  gap: 8px;
   padding: 0 8px;
-  min-height: 32px;
+  min-height: 30px;
   border-radius: var(--r-sm);
+  font-size: 13px;
   color: var(--ink);
 }
 .app .st-pane .ico {
@@ -107,11 +102,19 @@
   width: 16px; /* the nav's glyphs at 16 (the Mac's 20 pt symbols beside 15 px labels; 14 read as specks) */
   height: 16px;
 }
-.app .st-pane.sel {
-  background: var(--brand-tint);
+.app .st-pane:hover:not(:disabled) {
+  background: var(--hover);
+}
+.app .st-pane.sel,
+.app .st-pane.sel:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
 }
 .app .st-pane.sel .ico {
-  color: var(--brand-ink);
+  color: var(--ink-2);
+}
+.app .st-pane:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--focus);
 }
 .app .st-pane.dim {
   color: var(--faint);
@@ -165,6 +168,10 @@
   align-items: center;
   gap: 8px;
   justify-content: space-between;
+}
+.app .st-head button {
+  font-size: 13px;
+  font-weight: 400;
 }
 .st-rows > .st-row + .st-row,
 .st-rows > * + .st-row {
@@ -225,6 +232,9 @@
   font-size: 12px;
   color: var(--mute);
   margin: 6px 0 0;
+}
+.st-foot.st-warn {
+  color: var(--attn-ink);
 }
 .st-badge {
   font-size: 11px;
@@ -439,6 +449,8 @@
   border: 1px solid transparent;
   box-shadow: none;
   border-radius: 7px;
+  /* at rest the keys themselves end on the column's edge */
+  margin-inline-end: -7px;
 }
 .app .st-key:hover:not(.rec) {
   background: var(--hover);
@@ -465,6 +477,7 @@
   text-align: center;
 }
 .app .st-key.rec {
+  margin-inline-end: 0;
   min-width: 170px;
   justify-content: space-between;
   border: 2px solid var(--brand-ink);
@@ -608,13 +621,21 @@
   padding-inline-end: 8px;
 }
 /* flat rows with hairlines between them (the Mac's), one line each */
-.st-hitwrap + .st-hitwrap .st-hit,
-.st-rgroup > .st-hit + .st-hitwrap .st-hit {
-  box-shadow: 0 -1px 0 var(--line);
+/* straight, whatever the row's corners (its selected fill is rounded) */
+.st-hitwrap + .st-hitwrap,
+.st-rgroup > .st-hit + .st-hitwrap {
+  position: relative;
 }
-.st-hitwrap + .st-hitwrap .st-hit.sel,
-.st-rgroup > .st-hit + .st-hitwrap .st-hit.sel {
-  box-shadow: none;
+.st-hitwrap + .st-hitwrap::before,
+.st-rgroup > .st-hit + .st-hitwrap::before {
+  content: '';
+  position: absolute;
+  inset: -1px 0 auto;
+  height: 1px;
+  background: var(--line);
+}
+.st-hitwrap:has(.st-hit.sel)::before {
+  display: none;
 }
 .app .st-hit {
   display: flex;
@@ -789,6 +810,15 @@
 .st-agent {
   position: relative;
 }
+/* the switch on the row's line, clear of the version before it */
+.st-switchbox {
+  display: flex;
+  margin-inline-start: 4px;
+}
+/* a version, an edition: small, and read */
+.st-agent .st-faint {
+  color: var(--mute);
+}
 /* the drag grip takes the status mark's place on hover, inside the row's icon column (never out in the gutter) */
 .st-agent .st-icon {
   position: relative;
@@ -863,7 +893,9 @@
   box-shadow: none;
   justify-content: flex-start;
   border-radius: 0;
-  gap: 14px;
+  /* a row like the agents' above it: its icon and words in their columns */
+  padding-inline: 0;
+  min-height: 40px;
 }
 .st-cols {
   display: inline-flex;
@@ -1570,6 +1602,22 @@
 .cs-get {
   font-size: 12px;
 }
+/* Edit…: Test at the left, the others at the right (the Mac's sheet); what it said above them */
+.cs-edit-foot {
+  margin-top: 16px;
+}
+.cs-edit-foot .cs-test {
+  margin-inline-end: auto;
+}
+.cs-said > .st-foot {
+  margin-top: 12px;
+}
+.cs-said > .st-foot + .st-foot {
+  margin-top: 4px;
+}
+.cs-ok {
+  color: var(--ok);
+}
 /* Add Cloud Model's 用于: one checkbox per job, stacked beside the label */
 .cs-jobs {
   display: flex;
@@ -1742,6 +1790,44 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+/* the phone app's downloads (AppDownloads): two codes side by side, each with its name, what it needs and its link */
+.app .sheet.phone-app-sheet {
+  width: 428px;
+}
+.phone-app-codes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin: 16px 24px 14px;
+}
+.phone-app-sheet .dict-confirm-foot button {
+  grid-column: 2;
+}
+.phone-app-codes > div {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--mute);
+}
+.phone-app-codes b {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.phone-app-codes .st-phone-qr {
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  box-shadow: none;
+}
+.sheet.phone-app-sheet p {
+  font-size: 12px;
+  color: var(--mute);
+  text-wrap: pretty;
 }
 .st-phone-noapp {
   display: inline-flex;

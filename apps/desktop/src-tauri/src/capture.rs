@@ -188,7 +188,7 @@ impl Capture {
             #[cfg(not(dict))]
             let structured = false;
             // the note's cap (record.voice.max_seconds; Windows' voice.rs ends it there) and what is left of it
-            let max = settings::read_config().pointer("/record/voice/max_seconds").and_then(Value::as_f64).unwrap_or(600.0);
+            let max = settings::read_config().pointer("/record/voice/max_seconds").and_then(Value::as_f64).unwrap_or(crate::dictation::voice_rules::MAX_SECONDS);
             let elapsed = v.started.elapsed().as_secs_f64();
             json!({"elapsed": elapsed, "hold": v.hold, "ends": ends, "structured": structured,
                    "limit": {"left": (max - elapsed).max(0.0), "max": max}})
@@ -1116,6 +1116,40 @@ fn voice_filed(app: &AppHandle, session: &Path, project: Option<String>, n: u32,
         job.finish("done", None);
     }
     captured(app, session, project, Card::voice(session, n, said));
+}
+
+/// At launch: spoken notes a crash cut off (recording.rs `cut_off`) come back as cards with their words — a voice note
+/// where it was going, a screenshot's as a voice note of its own in Unassigned, unless nothing was said in it.
+#[cfg(dict)]
+pub fn recover_notes(app: &AppHandle, launched: std::time::SystemTime) {
+    use crate::dictation::{recording, voice};
+    let runner = app.state::<AppState>().runner();
+    for c in recording::cut_off(&voice::live_dir(), launched) {
+        let heard = crate::dictation::engine::recognise_note(&runner, &c.wav);
+        let line = c.wav.with_extension("json");
+        let snap = c.about["kind"] == json!("snap");
+        if snap && heard.as_ref().is_ok_and(|t| t.trim().is_empty()) {
+            let _ = std::fs::remove_file(&c.wav);
+            let _ = std::fs::remove_file(&line);
+            continue;
+        }
+        // its batch (a new one's folder may not be there yet), unless an agent has taken it up since or its store is gone
+        let own = c.about["session"].as_str().map(PathBuf::from).filter(|s| {
+            projects::is_open_batch(s) || !s.exists() && s.ancestors().nth(2).is_some_and(Path::is_dir)
+        });
+        let project = own.as_ref().and_then(|_| c.about["project"].as_str()).map(str::to_owned);
+        let session = own.unwrap_or_else(projects::inbox_shots_session);
+        let n = voice::next_n(&session);
+        let file = format!("shots/{n:03}.wav");
+        if recording::move_file(&c.wav, &session.join(&file)).is_err() {
+            continue; // the next launch tries again
+        }
+        let _ = std::fs::remove_file(&line);
+        voice::write_line(&session, n, &file, c.seconds, project.as_deref(), c.ended);
+        let said = heard.ok().map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+        voice_filed(app, &session, project, n, said, None, None);
+        island::refresh(app);
+    }
 }
 
 /// "Voice note discarded · Undo" / "No sound detected · Keep" clicked (island action `voice.undo:<token>`): the note

@@ -204,7 +204,7 @@ B = {
            "file_n": "{n}条", "file_1": "1条", "by_kind": "按类型", "by_state": "按状态",
            "state": "状态", "project": "项目", "full": "全部字段", "frame": "截图", "clip": "录屏片段",
            "read": "items/ 里每一条还有单独的文件，字段齐全；截图在 frames/，录屏片段在 clips/。",
-           "made": "{date} 用口喷鸡整理。",
+           "made": "{date} 用 Blurt 整理。",
            "para": "{title}：{n}（{kinds}；{states}）。解压后打开 summary.md：每一条都有状态、原话、复现步骤、疑似代码位置和截图。"
                    "{list}",
            "list": "包括：{items}。", "more": "等 {k} 条", "sep": "；", "comma": "，", "colon": "**：",

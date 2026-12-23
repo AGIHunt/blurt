@@ -218,6 +218,7 @@ class Tables(unittest.TestCase):
             "Hotkeys.swift": {'"capture.keys.reserved\\(pick)"': ["capture.keys.reserved", "capture.keys.reserved_pick"],
                               '"capture.keys.reserved_menu\\(pick)"': ["capture.keys.reserved_menu",
                                                                        "capture.keys.reserved_menu_pick"]},
+            "DictationEdit.swift": {'"dictation.edit.\\(key)"': ["dictation.edit.apply", "dictation.edit.changed", "dictation.edit.copied", "dictation.edit.discard", "dictation.edit.failed", "dictation.edit.key", "dictation.edit.needs_cloud", "dictation.edit.no_answer", "dictation.edit.no_change", "dictation.edit.not_found", "dictation.edit.nothing_here", "dictation.edit.offline", "dictation.edit.preview", "dictation.edit.quota", "dictation.edit.say", "dictation.edit.terminal", "dictation.edit.too_long", "dictation.edit.undo_changed", "dictation.edit.undone", "dictation.edit.unreadable", "dictation.edit.unsupported", "dictation.edit.working"]},
             "ItemCells.swift": {'"kind.\\(k)"': common, '"state.\\(s)"': common},
             "StatusRing.swift": {'"state.\\(state)"': common},
             "StateMenu.swift": {'"action.\\(action).hint"': common, '"action.\\(action)"': common},

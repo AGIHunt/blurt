@@ -17,8 +17,6 @@
 
 "cards.section.current" = "Current";
 "cards.section.history" = "History";
-"cards.history.kept" = "Kept for %d days";
-"cards.history.kept_forever" = "Kept until you delete them";
 "cards.current.none" = "No cards under the notch.";
 "cards.history.none" = "Cards you drag or paste into other apps are kept here for %d days.";
 "cards.history.none_forever" = "Cards you drag or paste into other apps are kept here until you delete them.";

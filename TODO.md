@@ -14,7 +14,7 @@
   — 2026-10-18 on a Windows Server 2022 VM over RDP: full pipeline, ddagrab→gdigrab fallback, no-mic path OK.
   Still open: a real mic (WASAPI), high DPI, multi-monitor, hardware encoders (#7: h264_qsv passes the lavfi probe but starves)
 - [x] End-to-end Feishu export with lark-cli (multi-attachment cells, resumable)
-- [x] Logo (口喷鸡, 3 variants in assets/)
+- [x] Logo (3 variants in assets/)
 - [x] Project homepage: `site/` (static, zh + en), on Cloudflare Pages → blurt.work (`site/README.md`)
 - [ ] Windows sound/notification polish; macOS menu-bar "stop" button (today: say "done" in chat)
 
@@ -205,11 +205,8 @@
 - [ ] Windows on a PC with its own GPU (NVIDIA / Intel / AMD encoders on a real desktop session), the UAC "Allow…" click,
       the uninstaller's firewall cleanup; Quick Sync and AMF untested
 - [ ] Linux on a desktop with a GPU (VA encode), KDE, X11, several monitors; the AppImage (exclude bundled GStreamer/PipeWire)
-- [ ] Phone apps in the App Store / Play (or signed APK releases); Android launcher icon rendered from the Peep source
-- [ ] **Getting the phone app to people** (founder, 2026-11-16; route not settled yet): today it has to be built from
-      source, which stops every non-developer at "Get the phone app" (persona walkthrough, docs/design/capabilities.md §3).
-      Two things to do: ship it (App Store / Play, or signed builds), and decide the route — the founder's current
-      thinking is that the phone app is the paid part. Until then the Phone page says plainly that it must be built.
+- [ ] Android app in Google Play (iPhone and iPad: on the App Store since 2026-11-29, except mainland China); Android launcher icon rendered from the Peep source
+- [ ] Decide whether the phone app becomes the paid part (founder's thinking on 2026-11-16; it's free in the App Store today)
 
 ## Next
 - [ ] **Cursor track as data** (macOS part done: clicks + cursor in events.jsonl): Windows hook → precise crops and

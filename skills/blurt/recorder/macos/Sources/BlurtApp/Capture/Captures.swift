@@ -352,7 +352,7 @@ final class Snapper {
     func playShutter() {
         guard recordConfig()["snap_sound"] as? Bool ?? false else { return }     // off unless Settings → General turns it on
         let p = "/System/Library/Components/CoreAudio.component/Contents/SharedSupport/SystemSounds/system/Screen Capture.aif"
-        if FileManager.default.fileExists(atPath: p) { NSSound(contentsOfFile: p, byReference: true)?.play() }
+        if FileManager.default.fileExists(atPath: p) { CueSounds.play(URL(fileURLWithPath: p), name: "shutter") }
     }
 
     // MARK: voice notes
@@ -826,7 +826,7 @@ final class Snapper {
         let full = p?.name ?? project
         let ids = (id ?? "") + (uids.count > 1 ? " +\(uids.count - 1)" : "")
         // a long name loses its middle so the line stays one line at the open island's width, as the sidebar shows it
-        // ("口喷鸡 i…试截断）"): wrapped, it left "断）" alone on a line and the ID on a third
+        // ("示例项目 i…试截断）"): wrapped, it left "断）" alone on a line and the ID on a third
         let font = NSFont.systemFont(ofSize: 13, weight: .medium), small = NSFont.systemFont(ofSize: 12, weight: .medium)
         let change = Loc.t("capture.change", table: "Capture")
         let room = Island.openW - IslandLayout.textColumn - IslandLayout.toastInset - 16
@@ -1029,7 +1029,7 @@ final class Snapper {
 
     /// A card dragged out and dropped in another app: it has done its job, so it leaves its thread — but it is "taken",
     /// not discarded: its files stay where they are (the app may read them late) and it is in the Cards page's
-    /// History (⌥H) as long as Settings → Cards → History says, where it can be copied, dragged out again or put back;
+    /// History (⌥H) as long as Cards → History says, where it can be copied, dragged out again or put back;
     /// then housekeeping trashes it (expireTaken).
     /// `delivered`: the kind of app whose payload the drop got (nil: not sure); `noteFile`: the .md went with it;
     /// `landed` / `at`: the app it was dropped into and where (a screen point). A chat app (a browser, an Electron
@@ -1216,7 +1216,7 @@ final class Snapper {
         if s.needsWords { fetchWords(s) { _ in copy() } } else { copy() }
     }
 
-    /// How long History keeps a used card: Settings → Cards → History (record.cards.history_days: 7, 30, -1 = until
+    /// How long History keeps a used card: Cards → History (record.cards.history_days: 7, 30, -1 = until
     /// deleted; BlurtCore TakenCaptures).
     static var historyDays: Int { TakenCaptures.days(record: recordConfig()) }
 
@@ -1306,11 +1306,13 @@ final class Snapper {
                 files.removeAll(where: VoiceDiscard.isParked)
             }
             let orphans = CaptureRestore.orphanVoices(files: files, known: Set(CaptureRestore.fold(raw).keys))
+            let cutOff = CaptureRestore.cutOffNotes(files: files, jsonl: raw)
             // cards, and captures dragged out (Recently Taken — or past their days, for expireTaken)
             guard CardBatches.holdsCards(jsonl: raw) || !unfiled.isEmpty || !orphans.isEmpty,
                   let b = ShotBatch.load(d) ?? (orphans.isEmpty ? nil : ShotBatch(dir: d, inRecording: false)) else { continue }
             VoiceRetake.sweep(d.appendingPathComponent("shots"))
             let back = orphans.compactMap { recoverVoice($0, in: b) }
+            for n in cutOff { recoverNote(n, in: b) }
             let pending = unfiled.compactMap { n in b.live.first { $0.n == n } } + back
             guard b.live.contains(where: { $0.isCard || $0.taken != nil }) || !pending.isEmpty else { continue }
             b.onChange = { hanging.refresh() }
@@ -1341,6 +1343,26 @@ final class Snapper {
     /// A voice note's wav that never got its shots.jsonl line (Blurt quit or crashed while it listened): its header is
     /// written from the file's size (BlurtCore WavRepair) and it comes back — into the batch's project, else as a card.
     private func recoverVoice(_ n: Int, in b: ShotBatch) -> Shot? {
+        guard let seconds = repairVoice(n, in: b) else { return nil }
+        let project = b.meta["project"] as? String
+        emit(["event": "voice_recovered", "n": n, "session": b.dir.path, "seconds": (seconds * 10).rounded() / 10,
+              "project": project ?? NSNull()])
+        let s = b.addVoice(n: n, duration: seconds, project: project)
+        if project == nil { hanging.catchCapture(s, from: island.frameOnScreen) }
+        return s
+    }
+
+    /// A picture's spoken note Blurt quit or crashed on: the picture gets it back, its words to come (`needsWords`; with
+    /// nothing said in it, it is dropped then).
+    private func recoverNote(_ n: Int, in b: ShotBatch) {
+        guard let s = b.live.first(where: { $0.n == n }), s.voice == nil, let seconds = repairVoice(n, in: b) else { return }
+        emit(["event": "note_recovered", "n": n, "session": b.dir.path, "seconds": (seconds * 10).rounded() / 10])
+        s.voice = "shots/\(ShotBatch.name(n)).wav"
+        b.save(s)
+    }
+
+    /// The header of a wav cut off in the middle, written from its size; how long it is (nil: not a recording).
+    private func repairVoice(_ n: Int, in b: ShotBatch) -> Double? {
         let url = b.shotsDir.appendingPathComponent("\(ShotBatch.name(n)).wav")
         guard let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int,
               let fh = try? FileHandle(forUpdating: url) else { return nil }
@@ -1351,13 +1373,7 @@ final class Snapper {
             try? fh.seek(toOffset: 0)
             fh.write(fixed)
         }
-        let seconds = Double(size - start) / (NoteVoice.rate * 2)       // 16 kHz, 16-bit mono (NoteVoice)
-        let project = b.meta["project"] as? String
-        emit(["event": "voice_recovered", "n": n, "session": b.dir.path, "seconds": (seconds * 10).rounded() / 10,
-              "project": project ?? NSNull()])
-        let s = b.addVoice(n: n, duration: seconds, project: project)
-        if project == nil { hanging.catchCapture(s, from: island.frameOnScreen) }
-        return s
+        return Double(size - start) / (NoteVoice.rate * 2)       // 16 kHz, 16-bit mono (NoteVoice)
     }
 
     /// batch.json of a session ({} when there is none): its "local" ids say which captures captures.py filed.

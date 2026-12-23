@@ -73,7 +73,7 @@
 //     menuicon DIR            renders the menu-bar template offscreen on light and dark menu bars, 1x and 2x
 //     dictation keys SCRIPT   synthetic key events into the dictation trigger, at their script times (no event tap,
 //                             nothing posted to any app): "ropt-down@0 ropt-up@120" — BlurtCore DictationTrigger.parse
-//     dictation polish install|cancel|use ID | state   Settings → Dictation's model rows (open the pane first)
+//     dictation polish install|cancel|use ID | state   Dictation → Settings's model rows (open the pane first)
 //     dictation toggle|cancel|apply|status · dictation testpad [open|close|text] (our own window with a text view,
 //                             focused: the only place a test pastes into) · dictation history [show|raw ID|item ID|delete ID|query Q]
 //                             (Capture/Dictation/DictationTestHooks.swift)
@@ -455,7 +455,7 @@ extension App {
             if a.contains("shift") { mods.insert(.shift) }
             if a.contains("option") { mods.insert(.option) }
             NoteBubble.shared.testInk(a.first.map(String.init) ?? "down", x: xy.first ?? 0.5, y: xy.count > 1 ? xy[1] : 0.5, mods: mods)
-        case "noteundo": NoteBubble.shared.testUndo()                               // ⌘Z in the note bubble
+        case "noteundo": NoteBubble.shared.testUndo(redo: arg == "redo")            // noteundo [redo]: ⌘Z (⇧⌘Z) in the note bubble
         case "notetool": NoteBubble.shared.testTool(arg)                            // notetool tool|color NAME · undo · copy · redo · text X,Y TEXT
         case "notehover": NoteBubble.shared.testHover(arg != "off")                 // notehover [off]: the pointer on the bubble
         case "notemic": NoteBubble.shared.testMic(arg)                              // notemic busy|gone|off: the mic's states
@@ -562,7 +562,7 @@ extension App {
             } }
         case "recordkey":                               // recordkey ACTION: click that recorder field
             HotkeySettings.shared.show()
-            if let a = HotAction(rawValue: arg) { HotkeySettings.shared.fields[a]?.start() }
+            if let a = HotAction(rawValue: arg) { HotkeySettings.shared.fields[.action(a)]?.start() }
         case "presskey", "rkey":                        // presskey SPEC|esc|delete: a real key event through the app's queue,
                                                         // to the Shortcuts window (presskey) or the main window (rkey)
             guard let w = parts[0] == "rkey" ? MainWindowController.shared.window : HotkeySettings.shared.shortcutsWindow else { return }
@@ -667,10 +667,13 @@ extension App {
             if Capability.dictation.isOn { Dictation.shared.nudge("voice_key") }
         case .voiceEsc: if VoiceInput.shared.escCancels { VoiceInput.shared.cancel() }     // (held only while it cancels)
         case .dictationEsc: Dictation.shared.escFromHotkey()
+        case .editApply: Dictation.shared.applyEdit(via: "key")
+        case .editDiscard: Dictation.shared.discardEdit(via: "key")
         case .project: if resident, Capability.projectsShown { island.toggleSwitcher() }       // (projects: Recording & Items')
         // ⌥H: the main window in front on the Cards page; in front on it already, away again (toggleCards)
         case .cards: if resident { AppEnvironment.mainWindow?.toggleCards(via: "hotkey") }
         case .reformat: if resident { Dictation.shared.reformatLast(via: "hotkey") }      // ⌥L (dictation-styles.md)
+        case .edit: if resident { Dictation.shared.editKey(down: true, phone: false) }     // ⌥E (DictationEdit.swift)
         case .text: if resident { ScreenTextCopy.shared.hotkey(via: "hotkey") }           // ⌥C (ScreenTextCopy.swift)
         case .translateText: if resident { ScreenTextCopy.shared.hotkey(via: "hotkey", translate: true) }    // ⌥T
         case .translateEsc: ScreenTextCard.shared.close(why: "esc")                      // Esc while ⌥T's card shows

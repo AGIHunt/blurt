@@ -1,7 +1,7 @@
 // The main window on Windows / Linux, laid out and behaving as the macOS app's (MainWindowController and its parts;
 // docs/design/windows-parity/main-window.md has every row of the comparison): a toolbar (the sidebar button, Record,
 // Snap — and, since Windows has no menu bar, the ⋯ menu with the Mac's File / View / Help commands), the sidebar
-// (places, projects, + Open Folder…, the Settings gear), the list (its heading with the order, the filter, + New and
+// (places, projects, + Open Folder… and Settings at its foot), the list (its heading with the order, the filter, + New and
 // the search field; the running jobs; the grouped rows) and the detail (the item in the review component, several
 // items' summary, a job, or nothing). Every write goes through the CLIs; each undoable one is on the window's undo
 // stack (Ctrl+Z, the toast's Undo). Settings takes the list and detail columns when opened; so do the pages — Home,
@@ -66,7 +66,11 @@ import { ProjectSettingsSheet } from './components/ProjectSettingsSheet';
 import { PhoneAsk } from './settings/PhonePane';
 import { ReviewPane } from './components/ReviewPane';
 import { SelectionView, type PlanAction } from './components/SelectionView';
-import { goSettingsPane, SettingsView } from './components/SettingsView';
+import { FeatureOptions } from './components/FeatureOptions';
+import { SettingsView, type SettingsAsk } from './components/SettingsView';
+import { TABS, target, type FeaturePage } from './settings/catalog';
+import { requestFlash } from './settings/kit';
+import { onOpenSettings, openSettings } from './settings/open';
 import { DictationView } from './components/DictationView';
 import { Shortcuts } from './components/Shortcuts';
 import { AgentSetupAsk } from './components/AgentSetupAsk';
@@ -157,6 +161,11 @@ export default function App() {
   const remote = useRemoteStatus();
   const [cardsWaiting, setCardsWaiting] = useState(0);
   const [screen, setScreen] = useState<Screen>({ kind: 'main' });
+  /** the tab each feature's page shows (none: its first) */
+  const [tabs, setTabs] = useState<Partial<Record<FeaturePage, string>>>({});
+  const tabOf = (p: FeaturePage) => tabs[p] ?? TABS[p][0].id;
+  const onTab = (p: FeaturePage) => (tab: string) => setTabs((x) => ({ ...x, [p]: tab }));
+  const [ask, setAsk] = useState<SettingsAsk>({ pane: null, row: null, n: 0 });
   const [filters, setFilters] = useState<Record<string, PlaceFilter>>(saved.filters ?? {});
   const [text, setText] = useState('');
   const [sort, setSort] = useState<SortKey>(saved.sort ?? 'updated');
@@ -197,9 +206,9 @@ export default function App() {
     window.addEventListener('resize', on);
     return () => window.removeEventListener('resize', on);
   }, []);
-  const narrow = winW < 900;
-  // Settings has its own two columns (the Mac's): the app's sidebar steps aside, Settings' Back returns
-  const sideOff = (narrow ? !sidePeek : sideHidden) || screen.kind === 'settings';
+  // Settings brings a column of its own: its navigation stays, so the sidebar folds sooner
+  const narrow = winW < (screen.kind === 'settings' ? 1000 : 900);
+  const sideOff = narrow ? !sidePeek : sideHidden;
   const toggleSide = () => (narrow ? setSidePeek((p) => !p) : setSideHidden((h) => !h));
   const [tick, setTick] = useState(0);
   const [editor, setEditor] = useState('vscode');
@@ -242,6 +251,7 @@ export default function App() {
     toastTimer.current = setTimeout(() => setToastState((x) => (x?.id === id ? null : x)), opts.undo || opts.action ? 6000 : 4200);
   }, []);
   const fail = useCallback((e: unknown) => showToast(errText(e)), [showToast]);
+  const toastOnly = useCallback((m: string) => showToast(m), [showToast]);
   // a toast that leaves says so (the page's Undo is only good while its toast is up)
   const shownToast = useRef<Toast | null>(null);
   useEffect(() => {
@@ -255,7 +265,8 @@ export default function App() {
 
   // what events and the review page call back into: the latest functions (they change every render)
   const live = useRef<{
-    go: (p: Place) => void;
+    go: (p: Place, opts?: { tab?: string }) => void;
+    openSettings: typeof openSettings;
     reveal: (uid: string) => void;
     openJob: (job: string) => void;
     focusList: () => void;
@@ -314,10 +325,11 @@ export default function App() {
       listen<{ ev: string; code?: string }>('capture://status', (p) => {
         if (p.ev === 'error' && p.code) showToast(t(`error.${p.code}`) === `error.${p.code}` ? t('error.unknown') : t(`error.${p.code}`));
       }),
-      listen<{ view?: string; item?: string; session?: string; job?: string | null; project?: string }>('nav', (p) => {
+      listen<{ view?: string; pane?: string; check_updates?: boolean; item?: string; session?: string; job?: string | null; project?: string }>('nav', (p) => {
         if (p.view !== 'welcome') setWelcome(null); // the tray, a toast or a link asked for a place: the setup assistant would hide it (#93)
-        if (p.view === 'inbox' || p.view === 'dictation' || p.view === 'home' || p.view === 'cards' || p.view === 'screen_text' || p.view === 'phone') live.current.go(p.view);
-        else if (p.view === 'settings') setScreen({ kind: 'settings' }); // the tray's Settings… (the pane: SettingsView)
+        if (p.view === 'inbox' || p.view === 'dictation' || p.view === 'home' || p.view === 'cards' || p.view === 'screen_text' || p.view === 'phone')
+          live.current.go(p.view, p.view in TABS ? { tab: TABS[p.view as FeaturePage][0].id } : undefined); // the page itself (the tray's Dictation History…), not the options it may be on
+        else if (p.view === 'settings') live.current.openSettings(p.pane, { checkUpdates: p.check_updates }); // the tray's Settings…, blurt://settings
         else if (p.view === 'welcome') api.onboarding().then((o) => setWelcome({ onb: o, firstRun: o.needed }), () => {}); // blurt://onboarding
         else if (p.job) live.current.openJob(p.job);
         else if (p.project) live.current.go(p.project === 'inbox' ? 'unassigned' : `project:${p.project}`);
@@ -327,16 +339,8 @@ export default function App() {
         } else if (p.item) live.current.reveal(p.item);
       }),
     ];
-    // Settings → Dictation's Manage… (DictationView's openWordsTab picks the tab)
-    const toDictation = () => {
-      setScreen({ kind: 'main' });
-      live.current.go('dictation');
-    };
-    window.addEventListener('blurt:open-dictation', toDictation);
-    return () => {
-      offs.forEach((o) => o());
-      window.removeEventListener('blurt:open-dictation', toDictation);
-    };
+    onOpenSettings((link, o) => live.current.openSettings(link, o));
+    return () => offs.forEach((o) => o());
   }, []);
 
   useEffect(() => {
@@ -460,8 +464,10 @@ export default function App() {
   // ---------------------------------------------------------------- navigation
   /** focusList false: a click on a sidebar row keeps the focus there (F2 renames that project, a double-click's field
       stays open), as a click in Explorer's navigation pane does; the keyboard's places (Ctrl+1…) go to the list. */
-  const go = (p: Place, opts?: { focusList?: boolean }) => {
+  const go = (p: Place, opts?: { focusList?: boolean; tab?: string }) => {
     setScreen({ kind: 'main' });
+    // a page opens on its first tab; coming back to it from Settings, on the tab it was left on
+    if (p in TABS && (opts?.tab || p !== place)) setTabs((x) => ({ ...x, [p]: opts?.tab }));
     setDetail(null);
     setRenaming(null);
     setStateMenu(null);
@@ -477,9 +483,34 @@ export default function App() {
       requestAnimationFrame(() => !document.activeElement?.closest('.mw-rename') && listRef.current?.focus({ preventScroll: true }));
   };
 
-  // the place on show belongs to a capability just turned off (here, in Settings, by hand in config.json): Home
+  /** A setting, wherever it is (catalog.ts `target`): the Settings page at its pane — without a link, at the one last
+      shown — or the feature's page that has it, at its tab; the row it names is pointed at there. */
+  const toSettings: typeof openSettings = (link, o) => {
+    const to = target(link, off);
+    setSidePeek(false);
+    if (to.page !== 'settings') {
+      go(to.page, { tab: to.tab });
+      if (to.row) requestFlash(to.row);
+      return;
+    }
+    setAsk((a) => ({ ...to, checkUpdates: o?.checkUpdates, n: a.n + 1 }));
+    setScreen({ kind: 'settings' });
+  };
+  /** Settings closed: what the window showed before it, as it was */
+  const leaveSettings = () => {
+    setScreen({ kind: 'main' });
+    setSidePeek(false);
+    if (!isPage(place)) requestAnimationFrame(focusList);
+  };
+
+  // the place on show belongs to a capability just turned off (in Settings, by hand in config.json): Home under it; its
+  // own options on show (a link to them, before the switches were read): that capability's switch in General
   useEffect(() => {
-    if (offKnown && !placeShown(place, off)) go('home', { focusList: false });
+    if (!offKnown || placeShown(place, off)) return;
+    const options = screen.kind === 'main' && place in TABS && tabOf(place as FeaturePage) === 'options';
+    if (screen.kind === 'main') go('home', { focusList: false });
+    else setPlace('home');
+    if (options) toSettings(`general/general.feature.${place}`);
   }, [off, offKnown, place]);
 
   /** An item from a link, a notification, a job or the palette: the place on show if it lists it, else its project —
@@ -1229,7 +1260,7 @@ export default function App() {
     { label: t('menu.shortcuts'), icon: <Icon name="keyboard" size={14} />, keys: 'Ctrl+/', run: () => setKeysOpen(true) },
     { label: t('menu.website'), icon: <Icon name="help-circle" size={14} />, run: () => api.openUrl(GUIDE + (i18n().lang === 'zh-Hans' ? encodeURIComponent('中文') : 'english')).catch(fail) },
     { kind: 'separator' },
-    { label: t('mw.settings_menu'), icon: <Icon name="settings" size={14} />, keys: 'Ctrl+,', run: () => setScreen({ kind: 'settings' }) },
+    { label: t('mw.settings_menu'), icon: <Icon name="settings" size={14} />, keys: 'Ctrl+,', run: () => openSettings() },
   ]);
 
   // ---------------------------------------------------------------- the selection summary (selectionPlan)
@@ -1380,6 +1411,7 @@ export default function App() {
   live.current = {
     openFolders,
     go,
+    openSettings: toSettings,
     reveal,
     openJob: (id) => {
       const j = jobs.find((x) => x.id === id);
@@ -1522,7 +1554,7 @@ export default function App() {
       setFocus(null);
       setDetail({ kind: 'recording', dir: r.info.dir });
     },
-    onSettings: (pane: string) => (setScreen({ kind: 'settings' }), goSettingsPane(pane)),
+    onSettings: openSettings,
     onToast: (m: string, action?: { label: string; run: () => void }) => showToast(m, action ? { action, mark: 'warn' } : {}),
     onChanged: () => refresh(),
   };
@@ -1548,7 +1580,7 @@ export default function App() {
       if (key === 'f') return stop(focusSearch);
       if (key === 'o' && recordingOn) return stop(openFolder);
       if (key === 'n' && recordingOn && !isPage(place)) return stop(() => setNewItem(true));
-      if (key === ',') return stop(() => setScreen({ kind: 'settings' }));
+      if (key === ',') return stop(() => openSettings());
       if (key === '/') return stop(() => setKeysOpen(true));
       // the window's own close (Blurt stays in the notification area)
       if (key === 'w' && inTauri) return stop(() => void getCurrentWindow().close().catch(() => {}));
@@ -1567,6 +1599,7 @@ export default function App() {
     if (e.key === 'Escape') {
       if (overlay) return;
       if (narrow && sidePeek) return stop(() => setSidePeek(false));
+      if (screen.kind === 'settings') return field || document.querySelector('.overlay') ? undefined : stop(leaveSettings);
       if (detail?.kind === 'session' || detail?.kind === 'recording') return stop(() => setDetail(null));
       if (inDetail && !field) return stop(focusList);
       return;
@@ -1722,7 +1755,7 @@ export default function App() {
       { id: 'shortcuts', title: t('menu.shortcuts'), icon: ic('keyboard'), keys: '?', run: () => setKeysOpen(true) },
       ...(rec ? KINDS.map((k): PaletteEntry => ({ id: `only:${k}`, title: t('main.palette.only_kind', { a: t(`kind.${k}`) }), icon: <KindIcon kind={k} size={15} />, run: () => setFilter({ ...filter, kinds: [k] }) })) : []),
       ...(rec ? jobs.filter((j) => j.state === 'running' || j.state === 'queued').map((j): PaletteEntry => ({ id: `job:${j.id}`, title: jobTitle(j), icon: ic('spark'), run: () => openJob(j) })) : []),
-      { id: 'settings', title: t('mw.settings_menu'), icon: ic('settings'), keys: 'Ctrl+,', run: () => setScreen({ kind: 'settings' }) },
+      { id: 'settings', title: t('mw.settings_menu'), icon: ic('settings'), keys: 'Ctrl+,', run: () => openSettings() },
     );
     for (const p of rec ? registered : []) {
       out.push({ id: `project:${p.id}`, title: p.name, icon: <ProjectGlyph id={p.id} size={15} />, hint: p.id === current ? t('main.project.current_count', { a: p.path }) : t('main.palette.project', { a: p.path }), run: () => go(`project:${p.id}`) });
@@ -1760,7 +1793,7 @@ export default function App() {
     return (
       <div className="app wl-app" data-platform={platform} lang={lang}>
         <Welcome onb={welcome.onb} firstRun={welcome.firstRun} onDone={() => setWelcome(null)} onToast={(m) => showToast(m)}
-          onSettings={(pane) => (setWelcome(null), setScreen({ kind: 'settings' }), goSettingsPane(pane))} />
+          onSettings={(pane) => (setWelcome(null), openSettings(pane))} />
         {toast && <div className="shell-toast" role="status">{toast.msg}</div>}
         <AgentSetupAsk />
         <PhoneAsk />
@@ -1769,15 +1802,17 @@ export default function App() {
 
   const mainScreen = screen.kind === 'main';
   const dictationPage = mainScreen && place === 'dictation';
+  /** a feature's page on its Options tab */
+  const options = mainScreen && place in TABS && tabOf(place as FeaturePage) === 'options' ? (place as FeaturePage) : null;
   /** a page of its own (Home, Dictation, Cards, Phone): it takes the list and the detail columns */
   const pageShown = mainScreen && isPage(place);
   // a narrow window with the sidebar shown on demand: sidebar and list, the detail comes back once a place is picked
   // the sidebar shown on demand in a narrow window lies over the list (Windows 11 NavigationView's overlay pane):
   // nothing under it reflows, the open item stays open; a click outside, Esc or a pick folds it back (windows-parity
   // main-window.md 12.1 / 14.4)
-  const peek = narrow && sidePeek && screen.kind !== 'settings';
+  const peek = narrow && sidePeek;
   const showDetail = mainScreen && !pageShown && !detailHidden && !fold;
-  const sideFit = narrow ? sideW : Math.max(190, Math.min(sideW, winW - 330 - 380));
+  const sideFit = narrow ? sideW : Math.max(190, Math.min(sideW, winW - (mainScreen ? 330 + 380 : 200 + 580)));
   const sideIn = sideOff || peek ? 0 : sideFit;
   const listFit = Math.max(330, Math.min(listW, winW - sideIn - 380));
   const cols = [`${sideIn}px`, !mainScreen || pageShown ? '1fr' : showDetail ? `${listFit}px` : '1fr', showDetail ? `minmax(${winW < 710 ? 0 : 380}px, 1fr)` : '0px'].join(' ');
@@ -1823,7 +1858,7 @@ export default function App() {
         {!sideOff && (
           <>
             <Sidebar
-              place={mainScreen ? place : ('' as Place)}
+              place={mainScreen ? place : null}
               dragging={dragging}
               fresh={freshProject}
               onGo={go}
@@ -1837,7 +1872,7 @@ export default function App() {
                 const ids = reorderedProjects(registered, id, onto, after);
                 if (ids) api.orderProjects(ids).then(refresh, (e) => showToast(`${t('main.project.save_failed')} — ${errText(e)}`));
               }}
-              onSettings={() => setScreen({ kind: 'settings' })}
+              onSettings={() => openSettings()}
               off={off}
               screenText={!!status && builds(status).screenText}
               cards={cardsWaiting}
@@ -1858,36 +1893,41 @@ export default function App() {
       {screen.kind === 'settings' && status && (
         <main className="mw-wide content">
           <section className="pad st-host">
-            <SettingsView status={status} onToast={(m) => showToast(m)} onBack={() => setScreen({ kind: 'main' })} onGo={(p) => (setScreen({ kind: 'main' }), go(p))} onWelcome={() => api.onboarding().then((o) => setWelcome({ onb: o, firstRun: false }), fail)} onLang={(l) => (l === 'auto' ? api.status().then((s) => relang(s.lang)) : relang(l))} />
+            <SettingsView status={status} ask={ask} onToast={toastOnly} onLeave={leaveSettings} back={sideOff} onWelcome={() => api.onboarding().then((o) => setWelcome({ onb: o, firstRun: false }), fail)} onLang={(l) => (l === 'auto' ? api.status().then((s) => relang(s.lang)) : relang(l))} />
           </section>
         </main>
       )}
-      {dictationPage && (
+      {options && status && (
         <main className="mw-wide content">
-          <DictationView project={projects?.current ?? null} onShowItem={(uid) => reveal(uid)} onSettings={() => setScreen({ kind: 'settings' })} onToast={(m) => showToast(m)} />
+          <FeatureOptions key={options} page={options} status={status} onTab={onTab(options)} onToast={toastOnly} />
+        </main>
+      )}
+      {dictationPage && !options && (
+        <main className="mw-wide content">
+          <DictationView tab={tabOf('dictation') as 'history' | 'words'} onTab={onTab('dictation')} project={projects?.current ?? null} onShowItem={(uid) => reveal(uid)} onToast={(m) => showToast(m)} />
         </main>
       )}
 
       {pageShown && place === 'home' && status && (
         <main className="mw-wide content">
-          <HomePage status={status} hotkeys={hotkeys} summary={summary} cardsWaiting={cardsWaiting} onGo={go} onReveal={(uid) => void reveal(uid)} onToast={(m) => showToast(m)}
-            onSettings={(pane) => (setScreen({ kind: 'settings' }), goSettingsPane(pane))} tick={tick}
+          <HomePage status={status} hotkeys={hotkeys} summary={summary} onGo={go} onReveal={(uid) => void reveal(uid)} onToast={(m) => showToast(m)}
+            onSettings={openSettings} tick={tick}
             recordings={recs} recAgent={agentReady} recHandlers={recHandlers} />
         </main>
       )}
-      {pageShown && place === 'cards' && (
+      {pageShown && place === 'cards' && !options && (
         <main className="mw-wide content">
-          <CardsPage hotkeys={hotkeys} platform={platform} onSnap={snap} onToast={(m, undo) => showToast(m, undo ? { undo } : {})} />
+          <CardsPage hotkeys={hotkeys} platform={platform} onSnap={snap} onToast={(m, undo) => showToast(m, undo ? { undo } : {})} onTab={onTab('cards')} />
         </main>
       )}
-      {pageShown && place === 'screen_text' && (
+      {pageShown && place === 'screen_text' && !options && (
         <main className="mw-wide content">
-          <ScreenTextPage hotkeys={hotkeys} onToast={(m) => showToast(m)} onSettings={() => (setScreen({ kind: 'settings' }), goSettingsPane('screentext'))} />
+          <ScreenTextPage hotkeys={hotkeys} onToast={(m) => showToast(m)} onTab={onTab('screen_text')} />
         </main>
       )}
-      {pageShown && place === 'phone' && status && (
+      {pageShown && place === 'phone' && status && !options && (
         <main className="mw-wide content">
-          <PhonePage status={status} onSettings={(pane) => (setScreen({ kind: 'settings' }), goSettingsPane(pane))} />
+          <PhonePage status={status} onTab={onTab('phone')} />
         </main>
       )}
 
@@ -2037,7 +2077,7 @@ export default function App() {
           {detail?.kind === 'session' && reviewHost ? (
             <ReviewPane host={reviewHost} hostKey={detail.dir} opts={{ mode: 'review', platform, theme: 'auto', lang }} rev={tick} onHandle={onPage} />
           ) : shownJob ? (
-            <JobDetail job={shownJob} title={jobTitle(shownJob)} onItem={(u) => reveal(u)} onSettings={(pane) => (setScreen({ kind: 'settings' }), goSettingsPane(pane))}
+            <JobDetail job={shownJob} title={jobTitle(shownJob)} onItem={(u) => reveal(u)} onSettings={openSettings}
               rec={recDetailOf(shownJob)} />
           ) : shownRec ? (
             <RecordingDetail rec={{ r: shownRec, agent: agentReady, handlers: recHandlers }} />

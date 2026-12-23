@@ -7,7 +7,9 @@ import UIKit
 
 enum Pretend {
     static var connected = ProcessInfo.processInfo.environment["BLURT_REMOTE_PRETEND"] != nil
-    static var screen = ProcessInfo.processInfo.environment["BLURT_REMOTE_PRETEND"] == "screen"
+    static var screen = ["screen", "chat"].contains(ProcessInfo.processInfo.environment["BLURT_REMOTE_PRETEND"])
+    /// `=chat`: the desktop is somebody's message being written, in type large enough to read on a phone
+    static let chat = ProcessInfo.processInfo.environment["BLURT_REMOTE_PRETEND"] == "chat"
     /// `BLURT_REMOTE_PRETEND_BOARD=1`: with the computer keyboard out
     static var board = ProcessInfo.processInfo.environment["BLURT_REMOTE_PRETEND_BOARD"] != nil
     /// stands in for UIKit's reserved regions
@@ -22,6 +24,87 @@ enum Pretend {
     /// `BLURT_REMOTE_PRETEND_TRANSFERS=1`: the Transfer sheet's list filled with each kind of row, and a computer that takes files and gives its
     /// clipboard; `=sheet` opens the sheet, `=toast` shows the pad's toast for an image copied (docs/design/remote-files.md)
     static let transfers = ProcessInfo.processInfo.environment["BLURT_REMOTE_PRETEND_TRANSFERS"]
+
+    /// `BLURT_REMOTE_PRETEND_EDIT=listening|words|working|applied|change|longchange|preview|copied|undone|nothing|failed|refused|typed|alone|dictating|old`, with BLURT_REMOTE_TEST_HOST: voice edit at that
+    /// point, through what a computer would have said (docs/design/voice-edit.md). `old`: a computer that can't do it
+    static let edit = ProcessInfo.processInfo.environment["BLURT_REMOTE_PRETEND_EDIT"]
+
+    static func fillEdit() {
+        guard let e = edit else { return }
+        let l = Link.shared, zh = Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true
+        if e == "old" { return l.pretend(features: []) }
+        func take() {
+            l.press(.edit, down: true)
+            l.press(.edit, down: false)
+            l.pretend(.dictation(.listening))
+            // the level comes and goes as a voice does
+            l.pretend(.level(0.55))
+        }
+        switch e {
+        case "listening": take()
+        case "words":
+            take()
+            l.pretend(.live(committed: zh ? "把时间改成周四下午三点，" : "Move it to Thursday at three, ", pending: zh ? "最后一句短一点" : "and make the last"))
+        case "working":
+            take()
+            l.pretend(.live(committed: zh ? "把时间改成周四下午三点，最后一句短一点" : "Move it to Thursday at three, and make the last sentence shorter", pending: ""))
+            l.pretend(.dictation(.polishing))
+        case "typed": l.pretend(.typed(dictated(zh: zh)))
+        case "alone":
+            l.pretend(.typed(dictated(zh: zh)))
+            l.pretendOver()
+        case "dictating":
+            l.pretend(.dictation(.listening))
+            l.pretend(.live(committed: zh ? "初稿我今晚发出来，" : "I’ll send the first draft tonight, ", pending: zh ? "大家明天" : "please take"))
+        case "preview": l.pretend(.edited(outcome: .preview, changes: 1, text: zh
+            ? "各位好：\n\n发布会改到周四下午三点，地点不变，仍在三楼会议室。请在周三中午前确认各自的演示内容，并把最终版幻灯片放进共享文件夹。\n\n如果时间不合适，请今天回复我，我来协调。\n\n谢谢。"
+            : "Hi all,\n\nThe launch review has moved to Thursday at 3 pm, in the same room on the third floor. Please confirm your demos by Wednesday noon and put the final slides in the shared folder.\n\nIf the new time doesn’t work for you, reply today and I’ll sort it out.\n\nThanks."))
+        case "applied": l.pretend(.edited(outcome: .applied, changes: 3))
+        case "change": l.pretend(.edited(outcome: .applied, changes: 1, text: zh ? "三点 → 四点" : "three → four"))
+        case "longchange": l.pretend(.edited(outcome: .applied, changes: 1, text: zh ? "大家明天上午看一下 → 大家周四下午三点前看一下" : "take a look tomorrow morning → take a look by Thursday at three"))
+        case "refused":
+            take()
+            l.pretend(.dictation(.idle))
+            l.pretend(.notice(zh ? "未找到要修改的内容。" : "Couldn’t find the text to change."))
+            l.pretend(.edited(outcome: .failed, changes: 0))
+        default: if let o = RemoteEditOutcome(rawValue: e) { l.pretend(.edited(outcome: o, changes: 0)) }
+        }
+    }
+
+    /// `BLURT_REMOTE_PRETEND_SIZE=375x667`: the app in that much of the screen, for a phone there's no simulator of
+    static let size: CGSize? = ProcessInfo.processInfo.environment["BLURT_REMOTE_PRETEND_SIZE"].flatMap {
+        let p = $0.split(separator: "x").compactMap { Double($0) }
+        return p.count == 2 ? CGSize(width: p[0], height: p[1]) : nil
+    }
+
+    private static func message(aspect: CGFloat) -> UIImage {
+        let w: CGFloat = 1512, h = (w / aspect).rounded(), f = UIGraphicsImageRendererFormat()
+        f.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: w, height: h), format: f).image { _ in
+            func fill(_ c: UIColor, _ r: CGRect, _ radius: CGFloat = 0) { c.setFill(); UIBezierPath(roundedRect: r, cornerRadius: radius).fill() }
+            func say(_ t: String, _ r: CGRect, _ size: CGFloat = 44, _ c: UIColor = .init(white: 0.12, alpha: 1), _ weight: UIFont.Weight = .regular) {
+                (t as NSString).draw(with: r, options: .usesLineFragmentOrigin, attributes: [.font: UIFont.systemFont(ofSize: size, weight: weight), .foregroundColor: c], context: nil)
+            }
+            fill(UIColor(red: 0.42, green: 0.52, blue: 0.62, alpha: 1), CGRect(x: 0, y: 0, width: w, height: h))
+            fill(UIColor(white: 0.98, alpha: 1), CGRect(x: 40, y: 40, width: w - 80, height: h - 80), 24)
+            for (i, c) in [UIColor.systemRed, .systemYellow, .systemGreen].enumerated() { fill(c, CGRect(x: 72 + CGFloat(i) * 40, y: 68, width: 24, height: 24), 12) }
+            say("项目讨论", CGRect(x: 230, y: 56, width: 600, height: 60), 40, .init(white: 0.2, alpha: 1), .semibold)
+            fill(UIColor(white: 0.9, alpha: 1), CGRect(x: 40, y: 124, width: w - 80, height: 2))
+            fill(UIColor(white: 0.91, alpha: 1), CGRect(x: 80, y: 160, width: 900, height: 92), 26)
+            say("方案的初稿什么时候能看到？", CGRect(x: 112, y: 178, width: 860, height: 60))
+            fill(UIColor(red: 0.16, green: 0.5, blue: 0.95, alpha: 1), CGRect(x: w - 80 - 560, y: 284, width: 560, height: 92), 26)
+            say("今晚写完，稍等。", CGRect(x: w - 80 - 528, y: 302, width: 520, height: 60), 44, .white)
+            let box = CGRect(x: 80, y: 430, width: w - 160, height: 250)
+            fill(UIColor(white: 0.8, alpha: 1), box, 26)
+            fill(.white, box.insetBy(dx: 3, dy: 3), 23)
+            let written = edit != nil
+            say(written ? dictated(zh: true) : "发消息", box.insetBy(dx: 32, dy: 26), 44, written ? .init(white: 0.12, alpha: 1) : .init(white: 0.65, alpha: 1))
+        }
+    }
+
+    private static func dictated(zh: Bool) -> String {
+        zh ? "初稿我今晚发出来，大家明天上午看一下，有问题直接在文档里评论。" : "I’ll send the first draft tonight. Please take a look tomorrow morning and comment in the doc."
+    }
 
     /// The rows: one going out in a batch, the next waiting, photos being prepared, one paused each way (Continue on the one going out),
     /// one coming in, two received, one sent, one that couldn't go.
@@ -63,6 +146,7 @@ enum Pretend {
 
     /// A desktop of the computer's shape: a menu bar, a terminal with an agent at work, an editor beside it. Nothing personal.
     static func desktop(aspect: CGFloat) -> UIImage {
+        if chat { return message(aspect: aspect) }
         let w: CGFloat = 1512, h = (w / aspect).rounded()
         let f = UIGraphicsImageRendererFormat()
         f.scale = 1

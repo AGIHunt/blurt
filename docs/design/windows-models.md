@@ -89,6 +89,39 @@ SenseVoice (dictation.md §Defaults by Mac). It is the best CPU model for Chines
 | the same without AVX-512 VNNI (most Intel before Ice Lake, AMD before Zen 4), or any other language | Qwen3-ASR 0.6B int8 (940 MB) | as above |
 | < 8 GB or ≤ 2 cores | SenseVoice | as above |
 
+## The words (2026-12-20)
+
+Fun-ASR-Nano takes at most 24 words, and they are built into the recogniser: another list is another recogniser, ~3 s on a
+CPU. Every dictation piece used to build two, one with the words and one without (issue #157: 0.5 s became 7 s). PR #177
+kept one fixed list, which is fast but leaves out what the user is about to say once there are more than 24 words.
+
+So the list is kept, and chosen anew only when the user's words change or a word that is on the screen (the window's title,
+the text around the cursor) isn't in it (`transcribe.request_words`). The text said so far doesn't start a change, so a take
+costs one rebuild at most, on its first piece. The choice itself is `dictation_vocab.ranked`, as for every model.
+
+Replayed on the founder's history (3,288 takes, the 36 words in use; the Mac's takes, so a model of the choice, not of
+Windows): how many of the words that were said were in the list.
+
+| The list | Said words in it | Rebuilds |
+|---|---:|---:|
+| chosen for every piece (until 1.4.0) | 53 % | two a piece |
+| fixed (#177) | 16 % | 0 |
+| kept until a word on the screen is missing | **72 %** | 144 |
+
+It is the share in the list, not the share recognised. With 24 words or fewer all three are the same list.
+
+**On Windows with the real model** (GitHub's runners with VNNI: EPYC 9V45 and 9V74, Xeon 8573C, two of each; Windows' own
+English voice; 27 words, three of them low in the order and on the screen in half the takes; 10 pieces in 4 takes):
+
+| The list | Recognisers built | A piece after the first | The three words right |
+|---|---:|---:|---:|
+| chosen for every piece (until 1.4.0) | 21 | 15.6–16.5 s (Xeon) | 2 of 6 |
+| fixed (#177) | 1 | 2.5–2.9 s | 0 of 6 |
+| kept until a word on the screen is missing | 2 | 2.5–2.9 s, once 9.4–9.6 s | 2 of 6 |
+
+The same counts on all six machines. One build took 3.0–3.2 s (9V45), 4.2–4.7 s (9V74) and 5.4–6.8 s (Xeon). Only Supabase was
+ever heard right; being in the list doesn't make a word sure.
+
 ## Processors: Fun-ASR-Nano needs VNNI (2026-11-26)
 
 A user's Windows PC (Intel i7-8700 class, 6 cores, 16 GB; phone mic through Blurt Remote) never got a word: every take
@@ -136,10 +169,51 @@ What changed (never switched on by itself — the recording leaves the PC):
   (Model Studio; Volcengine where it is offered) and a line that the recording goes there; once connected, dictation
   uses that service's measured default. The download then stops being the step's main button, the step's subtitle says
   the recordings go to the chosen service, and "Use This PC" switches back.
-- **Settings → Models → Dictation (Windows, Linux):** every measured cloud recogniser whose service has no key is listed
+- **Settings → Models & API → Dictation (Windows, Linux):** every measured cloud recogniser whose service has no key is listed
   as "· Add Key", as the text jobs are; it is offered even with no local model (the pop-up was disabled then).
 - Not offered when Privacy keeps recognition on this computer (`cloud_allowed`).
 - Linux's Welcome has no dictation steps yet (linux-port.md §Not done), so there it is Settings only.
+
+## A connected service: Edit… (2026-12-10)
+
+A user who had added their API couldn't find where to change it, and two simulated Windows users got stuck on the service's
+row, whose only button was Remove. Every connected service's row now has Edit…, as on the Mac (`EditCloudSheet`,
+`cloud_edit`), also one whose key is missing.
+
+- **Same service, same jobs.** The edit is saved to the same id and place in `record.cloud.services`: Automatic takes the
+  first connected service, so removing and adding again could have moved a job to another model.
+- **The key is never shown back.** The page only knows `has_key`; the field says one is saved. Left empty, the saved key
+  stays. A typed key is tried first and replaces the saved one only when it works (the Mac saves it as typed). An address,
+  region or name alone is saved without a check, as on the Mac, but the address must be https (or this computer).
+- **Test** asks the model a job on the service has, else Blurt's measured one, and saves nothing. A service with neither (an
+  address of the user's own, on no job) has nothing to ask: Test is off and a typed key is saved as typed. Model Studio and
+  OpenAI get a second line for their speech recogniser.
+- **The other region** reaches speech recognition too: a Model Studio at its international address was used by the text
+  jobs only, and recordings went to the mainland one.
+- Remove, with its question, is in the sheet. A connected service has no Recommended badge: it read as "not added yet".
+
+- **Add asks for the region too.** Model Studio has two addresses and a key works only at its own. Both Add sheets (a cloud
+  model, cloud recognition) had no Region row and always tried the mainland one, so an international key was refused with
+  nothing to change. The row is the Mac's, starting at the system's region; the key is tried there and the service saved
+  with it (`cloud::added`), for the text jobs and the speech server alike.
+
+**A refused key** says to check the region only where the service has one to choose, else to paste it again. A good key on an
+account with nothing left (HTTP 402, DeepSeek) says so (code `balance`); it isn't saved either, as it wouldn't work.
+
+## Copy Text from Screen's second reading: a switch (2026-12-10)
+
+Settings → Text & Translation had only a model pop-up for More accurate recognition, but `screen_text/flow.rs` asks a model
+only when `record.screen_text.refine` is on, and nothing on Windows or Linux turned it on. Picking a model did nothing, and
+the Models page named a model that was never asked. Now it is the Mac's switch:
+
+- **Off by default,** and nobody's setting changed: turning it on sends pictures to a service, so only the user's own click
+  on the switch does it. Picking a model on the Models page never does. While it is off the job's model isn't even looked up
+  (`screen_text::second_reader`).
+- **Off,** the row says the text is read on this computer and what the first use downloads (120 MB on Windows, 150 MB on
+  Linux). The Mac's line says the system's recognition is used with nothing to download; that isn't true here, where
+  RapidOCR reads and Windows' own recognition only stands in while RapidOCR isn't ready.
+- **On,** it names the model that reads, with Change… to the Models page. With no service that reads pictures (DeepSeek
+  doesn't), it says what to add, with Add… to the services list; until then the first reading is what is copied.
 
 ## An NVIDIA GPU for dictation (not decided, not built)
 

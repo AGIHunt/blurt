@@ -10,7 +10,13 @@ import ScreenCaptureKit
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var picker: PickerController?
     /// The recording under way. Its own shortcuts (Pause, Draw, Finish) are global keys only while it is.
-    var rec: Recorder? { didSet { if (rec == nil) != (oldValue == nil) { applyCapabilityHotkeys() } } }
+    var rec: Recorder? {
+        didSet {
+            guard (rec == nil) != (oldValue == nil) else { return }
+            applyCapabilityHotkeys()
+            NotificationCenter.default.post(name: MicUse.changed, object: nil)
+        }
+    }
     var countdownWin: NSWindow?
     /// Ends a running countdown without starting the take (Finish or Discard pressed during it).
     var countdownCancel: (() -> Void)?
@@ -117,7 +123,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .pickEsc: picker?.finish(false); ScreenTextCopy.shared.cancel()
         case .pickFull: picker?.fullScreen()
         case .pickLast: picker?.useLast()
-        case .voice, .project, .voiceEsc, .cards, .cardsEsc, .dictationEsc, .reformat, .text, .translateText, .translateEsc: captureHotkey(k)     // K7 (P5, SnapApp.swift)
+        case .voice, .project, .voiceEsc, .cards, .cardsEsc, .dictationEsc, .reformat, .edit, .editApply, .editDiscard, .text, .translateText, .translateEsc: captureHotkey(k)     // K7 (P5, SnapApp.swift)
         }
         // voice input started or stopped: the menu-bar Peep follows now, not at the idle timer's next tick
         if k == .voice || k == .voiceEsc { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.refreshStatus() } }

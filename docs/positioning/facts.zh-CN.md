@@ -1,4 +1,4 @@
-# 口喷鸡（Blurt）定位事实表
+# Blurt 定位事实表
 
 [English](facts.md) · [中文](facts.zh-CN.md)
 
@@ -21,10 +21,10 @@
 
 ### 一段话
 
-口喷鸡是一个菜单栏 App，给每天和 AI Agent 打交道的人用，比如 Claude Code、Codex、Cursor、Claude、ChatGPT、豆包。它管的是
+Blurt 是一个菜单栏 App，给每天和 AI Agent 打交道的人用，比如 Claude Code、Codex、Cursor、Claude、ChatGPT、豆包。它管的是
 Agent 开始干活之前的那一段：把你想说的放进 Agent 的输入框。按 `Fn` 说话，文字打在任意 App 的光标处；截一块屏幕，说一句哪里不对，
 把图和备注拖进 Agent 所在的聊天框或终端；一边录屏一边讲，你的 Agent 把录屏整理成事项，带截图、复现步骤和最可能出问题的代码。
-语音在你自己的电脑上转成文字。口喷鸡配合你已经在用的 Agent 工作：它自己不做 Agent，也不重复做 Agent 已有的集成。
+语音在你自己的电脑上转成文字。Blurt 配合你已经在用的 Agent 工作：它自己不做 Agent，也不重复做 Agent 已有的集成。
 
 ### 三项能力
 
@@ -43,7 +43,7 @@ Agent 开始干活之前的那一段：把你想说的放进 Agent 的输入框�
 
 - `⌥⇧A` 截图：框一块区域，说一句（或打字）哪里不对，停约 2 秒就保存；可以在图上拖动圈出位置。`⌥⇧V` 语音备注：最长 10 分钟。
   （`docs/guide.md` §1）
-- 把卡片拖进 Claude、ChatGPT、Slack、Notion、飞书、微信：图片作为附件进去，口喷鸡再把备注贴进同一个输入框。拖进 Terminal、iTerm2、
+- 把卡片拖进 Claude、ChatGPT、Slack、Notion、飞书、微信：图片作为附件进去，Blurt 再把备注贴进同一个输入框。拖进 Terminal、iTerm2、
   Ghostty、Warp：Claude Code 或 Codex 拿到一行字，图片路径后面跟着备注，每张图都带着自己的那段话。（`docs/guide.md` §3）
 - 单击卡片复制，再 `⌘V`；按住 `⌘` 点几张，一起复制；`⌥⇧H` 放下卡片，用键盘操作。（`docs/guide.md` §3）
 - 拖走的卡片 7 天内还能找回；删除的卡片 5 秒内可以撤销。（`docs/guide.md` §3）
@@ -57,32 +57,32 @@ Agent 开始干活之前的那一段：把你想说的放进 Agent 的输入框�
 - 用键盘一条条过（`A` 要做、`X` 丢弃、`J/K` 下一条/上一条），然后导出成 Markdown/CSV 或交接包（`.zip`），让 Agent 用它自己的工具
   建到团队在用的地方（GitHub、Linear、飞书、Slack……），或者让 Agent 去改。（`README.zh-CN.md`、`skills/blurt/reference/export-other.md`）
 - 「复制指令给 Agent」（`⌘↩`）把一行指令复制到剪贴板，指向一份交接说明：事项、你说的话、步骤、可能有关的代码和截图。由你粘贴给
-  自己的 Agent（Claude Code、Codex、WorkBuddy、Cursor……），口喷鸡不为此启动或挑选 Agent。Agent 通过口喷鸡的 MCP 汇报进度；Agent 说「修好了」一律只算「待验证」。（`docs/guide.md` §5、`skills/blurt/SKILL.md` §7）
+  自己的 Agent（Claude Code、Codex、WorkBuddy、Cursor……），Blurt 不为此启动或挑选 Agent。Agent 通过 Blurt 的 MCP 汇报进度；Agent 说「修好了」一律只算「待验证」。（`docs/guide.md` §5、`skills/blurt/SKILL.md` §7）
 - 没有代码的同事也能用 App 录屏，把视频发过来，开发这边的 Agent 结合代码处理。（`README.zh-CN.md`）
 
 ---
 
-## 2. 对比：口喷鸡、Typeless、Wispr Flow、Superwhisper、Aqua Voice
+## 2. 对比：Blurt、Typeless、Wispr Flow、Superwhisper、Aqua Voice
 
 **对比日期：2026-10-25。**
 
 先看这几条：
-- 口喷鸡的数字来自自己的测试，**只在一台机器上测过：Apple M5 Max、128 GB 内存**；语音是 macOS `say` 生成的，当作麦克风实时输入。
+- Blurt 的数字来自自己的测试，**只在一台机器上测过：Apple M5 Max、128 GB 内存**；语音是 macOS `say` 生成的，当作麦克风实时输入。
   合成语音比真实麦克风干净，错误率偏乐观。更小内存的 Mac、真实麦克风、口音：**没测**。
-- 竞品的数字来自不同的人、机器和方法，和口喷鸡的数字、彼此之间都不能直接比。有几项来自竞争厂商，已经标出。
+- 竞品的数字来自不同的人、机器和方法，和 Blurt 的数字、彼此之间都不能直接比。有几项来自竞争厂商，已经标出。
 
 ### 2.1 听写延迟（说完 → 文字出现在光标处）
 
 | 产品 | 数字 | 出处 |
 |---|---|---|
-| **口喷鸡** | 说 3 秒一句后 0.29 秒；10 秒后 0.35–0.38 秒；30 秒后 0.52–0.54 秒；60 秒后 0.39 秒（每项 3 次取中位数，最后一个字后 0.1 秒松键，模型已预热）。松键前停顿 ≥ 0.5 秒时约 0.01 秒。 | `docs/design/dictation.md` §Streaming 延迟表 |
-| 口喷鸡，长段落，实时文字打开 | 42–54 秒的片段，松键到粘贴 0.51–1.55 秒（12 次中位数 0.64 秒）；一段 3 分钟中英混说：0.58 秒 | `promo/cases/v0.9-polish/livetext/results/summary-r3.txt`；`promo/cases/v0.9-dogfood/dictation/timeline.md` D46 |
+| **Blurt** | 说 3 秒一句后 0.29 秒；10 秒后 0.35–0.38 秒；30 秒后 0.52–0.54 秒；60 秒后 0.39 秒（每项 3 次取中位数，最后一个字后 0.1 秒松键，模型已预热）。松键前停顿 ≥ 0.5 秒时约 0.01 秒。 | `docs/design/dictation.md` §Streaming 延迟表 |
+| Blurt，长段落，实时文字打开 | 42–54 秒的片段，松键到粘贴 0.51–1.55 秒（12 次中位数 0.64 秒）；一段 3 分钟中英混说：0.58 秒 | `promo/cases/v0.9-polish/livetext/results/summary-r3.txt`；`promo/cases/v0.9-dogfood/dictation/timeline.md` D46 |
 | Typeless | 约 3.0 秒 | VoiceDash 的对比文章（竞争厂商），引用「2026 controlled benchmarks」：[voicedash.ai](https://voicedash.ai/wispr-flow-vs-typeless/) |
 | Wispr Flow | 约 1.5 秒 | 同一篇 VoiceDash 文章 |
 | Superwhisper | 未公开，没找到 | — |
 | Aqua Voice | 「about 450ms」（厂商自己的说法） | [Aqua 博客，2026-08-17](https://aquavoice.com/blog/wispr-flow-alternatives) |
 
-### 2.2 边说边显示文字（口喷鸡）
+### 2.2 边说边显示文字（Blurt）
 
 | 片段 | 第一次出字 | 平均落后语音 | 出处 |
 |---|---|---|---|
@@ -97,16 +97,16 @@ Agent 开始干活之前的那一段：把你想说的放进 Agent 的输入框�
 
 | 产品 | 中文 | 英文 | 中英混说 | 出处 |
 |---|---|---|---|---|
-| **口喷鸡**，只看识别模型（Qwen3-ASR 1.7B，MLX bf16），每种语言 7 句产品反馈 × 2 个声音 | CER 1.3 % | WER 1.9 % | 没有单独测 | `docs/design/asr-benchmark.md` |
-| **口喷鸡**，听写测试集，Qwen3-ASR 1.7B 8-bit，20 段中文和中英混说，含产品名 | CER 2.7 %（带上前文时 1.7 %）；名词对 90–97 % | — | （算在中文一栏） | `docs/design/dictation.md` §Qwen3-ASR 1.7B |
-| **口喷鸡**，同一模型，更难的测试集（6 个声音，加了房间噪声） | CER 26.7 %；名词对 38 % | — | — | 同上 |
-| **口喷鸡**，16–24 GB Mac 上的完整听写流程（Qwen3-ASR 0.6B + Gemma 4 E2B 润色，带自定义词；v0.8 时测的） | CER 10.8 %（中文和混说合计）；名词对 86 % | WER 0 %（10 段） | （算在中文一栏） | `docs/design/dictation.md` §Recognition model |
+| **Blurt**，只看识别模型（Qwen3-ASR 1.7B，MLX bf16），每种语言 7 句产品反馈 × 2 个声音 | CER 1.3 % | WER 1.9 % | 没有单独测 | `docs/design/asr-benchmark.md` |
+| **Blurt**，听写测试集，Qwen3-ASR 1.7B 8-bit，20 段中文和中英混说，含产品名 | CER 2.7 %（带上前文时 1.7 %）；名词对 90–97 % | — | （算在中文一栏） | `docs/design/dictation.md` §Qwen3-ASR 1.7B |
+| **Blurt**，同一模型，更难的测试集（6 个声音，加了房间噪声） | CER 26.7 %；名词对 38 % | — | — | 同上 |
+| **Blurt**，16–24 GB Mac 上的完整听写流程（Qwen3-ASR 0.6B + Gemma 4 E2B 润色，带自定义词；v0.8 时测的） | CER 10.8 %（中文和混说合计）；名词对 86 % | WER 0 %（10 段） | （算在中文一栏） | `docs/design/dictation.md` §Recognition model |
 | Typeless | 未公开 | WER 约 7.9 %（同一篇文章另一处写约 20 %） | 未公开 | VoiceDash，竞争厂商 |
 | Wispr Flow | 未公开 | WER 约 3.9 % | 未公开 | VoiceDash，竞争厂商 |
 | Superwhisper | 取决于选的模型；未公开 | 未公开 | 未公开 | — |
 | Aqua Voice | 未公开 | OpenASR 排行榜平均 WER 6.24（Avalon v1）；自家编程术语测试集 97 % | 未公开 | [Aqua 博客，2025-10-08](https://aquavoice.com/blog/avalon-openasr-leaderboard)（厂商） |
 
-润色保留了什么（口喷鸡，合成评测集）：
+润色保留了什么（Blurt，合成评测集）：
 - 「轻整理」在 68 次带改口的听写里，66 次保留了改口的每个字（97 %）；「结构化」68 次里 56 次只留下改过之后的版本（82 %）。
   `docs/design/dictation.md` §Self-corrections
 - Gemma 4 E2B：2.4 % 的输出退回原始转写，去掉 88 % 的语气词，「误删」测试集里的每个短语在修复后都保留，预热后每句约 0.11 秒。
@@ -114,7 +114,7 @@ Agent 开始干活之前的那一段：把你想说的放进 Agent 的输入框�
 
 ### 2.4 价格、隐私、平台、离线、自定义
 
-| | **口喷鸡** | Typeless | Wispr Flow | Superwhisper | Aqua Voice |
+| | **Blurt** | Typeless | Wispr Flow | Superwhisper | Aqua Voice |
 |---|---|---|---|---|---|
 | 价格 | 免费，MIT 协议，不限字数。录屏整理成事项用的是你自己的 coding agent；三段 7–20 分钟的真实录屏，按 API 价格每段约 2–2.6 美元（`README.md` FAQ）。 | 免费版每周有额度；Pro 按年付每月 12 美元，按月付 30 美元（[定价页](https://www.typeless.com/pricing)）。App Store 用户说免费额度从每周 8,000 字降到了 2,000 字。 | 免费版桌面端每周 2,000 词；Pro 每月 15 美元，按年付每月 12 美元（[定价页](https://wisprflow.ai/pricing)） | 免费版可用本地 Whisper 模型；Pro 每月 8.49 美元（[superwhisper.com](https://superwhisper.com/)）；第三方指南说按年 84.99 美元、买断 249.99 美元（[Voibe](https://www.getvoibe.com/resources/superwhisper-pricing/)，竞争厂商） | 免费 1,000 词；Pro 每月 12 美元，按年付每月 10 美元；Max 每月 24 美元（[定价页](https://aquavoice.com/pricing)） |
 | 语音在哪里处理 | 在你的电脑上。可选：录屏可以用你自己的 Groq、OpenAI 或 DashScope（阿里云百炼）密钥。写事项由你选的 Agent 完成，它会把转写文字和几帧截图发给这个 Agent 的模型服务商。 | 云端：「Transcription is performed on the cloud」（[数据说明](https://typeless.com/data-controls)，2026-10-13 更新） | 云端：「Transcription always occurs on the cloud」（[数据说明](https://wisprflow.ai/data-controls)，2026-08-18 更新） | 本地模型或云端模型，自己选（[文档](https://superwhisper.com/docs/llms-full.txt)） | 云端：「dictation runs in the cloud」（[Aqua 博客](https://aquavoice.com/blog/wispr-flow-alternatives)） |
@@ -128,14 +128,14 @@ Agent 开始干活之前的那一段：把你想说的放进 Agent 的输入框�
 
 ---
 
-## 3. 用户在抱怨什么，口喷鸡怎么做
+## 3. 用户在抱怨什么，Blurt 怎么做
 
 **计数方法。** 我们读了 App Store 美区的 Typeless iOS 评论（131 条，其中 3 星及以下 57 条）和 Wispr Flow iOS 评论（250 条，3 星及以下
-29 条），2026-10-24 通过 Apple 的 RSS 接口取得，按主题数了低分评论。一条评论可能算进几个主题。这两个是手机 App，口喷鸡是 Mac App，
+29 条），2026-10-24 通过 Apple 的 RSS 接口取得，按主题数了低分评论。一条评论可能算进几个主题。这两个是手机 App，Blurt 是 Mac App，
 有些主题不适用。其余的调研（r/macapps、V2EX、Product Hunt、少数派、爱范儿、极客公园、各家文档）见
 `docs/design/dictation-styles.md` §1。引用的用户原话都很短，保留原文。
 
-| 抱怨 | 大致多常见 | 口喷鸡的做法 | 状态 |
+| 抱怨 | 大致多常见 | Blurt 的做法 | 状态 |
 |---|---|---|---|
 | **改了我说的话**：改写、概括、硬排成清单。"now it just writes what it thinks I said"（akmeds301，Typeless iOS，2026-10-22） | `dictation-styles.md` 里排第一；Typeless 57 条低分里 4 条；Wispr 也因为同样的抱怨，在更新日志里加了整理程度档位 | 默认「轻整理」，从不重排、不概括。润色如果丢了或多了内容，就改打原始转写。「原话」打的就是识别模型听到的。只有按 `⇧` 才「结构化」，`⌥⇧L` 可以把上一条改回去。 | 已做 |
 | **说的内容丢了、中途断了**。「频繁中断、内容直接丢失」（Hao wang11，Typeless iOS，2026-07-22）；"everything i said was just eaten"（nerdhappy，Wispr Flow iOS，2026-10-11） | Typeless 57 条低分里 5 条；Wispr 29 条低分里 5 条 | 说话时就能看到识别出的文字。每条听写在「听写历史」里保存 30 天，可以复制。按下键的那一刻就开麦，开头的字不会被吞（实测：麦克风即开时，从按键后 5–6 毫秒就有音频）。「粘贴确认之前一直保留音频」还在计划里，没做。 | 部分做了 |
@@ -143,12 +143,12 @@ Agent 开始干活之前的那一段：把你想说的放进 Agent 的输入框�
 | **人名、语言、简繁**。"I spoke in Cantonese, but it showed the simplified Chinese"（plchan，Typeless iOS） | Typeless 57 条低分里约 6 条；V2EX、极客公园也提到名词和中英混说 | 有词库，识别模型会照着听；从你的修改里学（学的是词，不是替换规则）；参考光标前后的文字。简体用户得到简体字，繁体用户保留模型写的字。粤语没测。「听写只认你说的那几种语言」的设置：还没做。 | 部分做了 |
 | **后台一直开着麦克风，隐私**。"the microphone stays on even when not using the keyboard"（RichardS_23，Typeless iOS） | Typeless 57 条低分里约 8 条，多数是 iOS 键盘的问题；Wispr 曾为了上下文发送截图（`dictation-styles.md` §1） | 语音在 Mac 上处理。按下键才开麦，结束就关。为了拼对名词，会读光标前后约 500 个字符，只用于这一次听写；从不读密码框。听写不截屏。 | 已做 |
 | **慢**。一篇对比里 Typeless 约 3.0 秒 | r/macapps、V2EX 上常见（`dictation-styles.md` §1 第 6 条） | 测试机上从松键到粘贴约 0.3–0.5 秒（§2.1）。16 GB、8 GB 的 Mac 没测。 | 测试机上已做；其他机型没测 |
-| **发送前看不到识别结果**。"It doesn't add the punctuation in real time"（Karen Fanboy，Wispr Flow iOS，2026-10-17） | 口喷鸡自己的用户提过，内部试用也发现了 | 刘海下方显示实时文字：约 0.6 秒出第一批字，平均落后 0.9–1.3 秒（§2.2）。 | 已做（16 GB 及以上） |
-| **快捷键冲突**（占用表情键、和 macOS 自己的 Fn 功能冲突） | Product Hunt；Typeless 的帮助页让用户去关掉 macOS 的 Fn 设置 | 口喷鸡把 Fn 留给听写；macOS「按下地球仪键时」的设置也会响应时会提示，并打开对应的设置页；Typeless 或 Wispr Flow 也在用 Fn 时会说明。也可以改用右 Option 或任一 Option。 | 已做 |
+| **发送前看不到识别结果**。"It doesn't add the punctuation in real time"（Karen Fanboy，Wispr Flow iOS，2026-10-17） | Blurt 自己的用户提过，内部试用也发现了 | 刘海下方显示实时文字：约 0.6 秒出第一批字，平均落后 0.9–1.3 秒（§2.2）。 | 已做（16 GB 及以上） |
+| **快捷键冲突**（占用表情键、和 macOS 自己的 Fn 功能冲突） | Product Hunt；Typeless 的帮助页让用户去关掉 macOS 的 Fn 设置 | Blurt 把 Fn 留给听写；macOS「按下地球仪键时」的设置也会响应时会提示，并打开对应的设置页；Typeless 或 Wispr Flow 也在用 Fn 时会说明。也可以改用右 Option 或任一 Option。 | 已做 |
 | **长段听写在 Claude Code 里折叠成「[Pasted N lines]」** | Wispr 在更新日志里修过 | 终端和代码编辑器里，文字保持一行。 | 已做 |
 | **某些词拒绝转写或被审查** | Typeless 57 条低分里 3 条 | 润色在你的 Mac 上跑。模型如果拒绝，或者去回答而不是整理，检查会退回原始转写。没有专门的测试集测过。 | 设计上已做；没测 |
 | **学到的替换规则反复出现**（Typeless 把 "hot" 换成 "long"，`dictation-styles.md` §1） | 少数几条 | 学到的词只作提示，从不替换。每次学到都会显示“已把‘…’加入词库”并可撤销，“词库”页可以查看和删除。 | 已做 |
-| **耗电、不自动锁屏、iOS 键盘切换麻烦** | 最多的一类：Typeless 57 条低分里约 20 条，Wispr 29 条里约 10 条 | 不适用：口喷鸡没有手机 App。 | 不适用 |
+| **耗电、不自动锁屏、iOS 键盘切换麻烦** | 最多的一类：Typeless 57 条低分里约 20 条，Wispr 29 条里约 10 条 | 不适用：Blurt 没有手机 App。 | 不适用 |
 
 ---
 
@@ -176,16 +176,16 @@ Agent 开始干活之前的那一段：把你想说的放进 Agent 的输入框�
 
 ---
 
-## 5. 口喷鸡刻意不做什么，为什么
+## 5. Blurt 刻意不做什么，为什么
 
-- **不做连接器。** 你的 Agent 已经有飞书、Linear、Jira、Notion、Slack、GitHub 等的 MCP 和命令行工具。口喷鸡负责把你的话、截图和
-  录屏送进 Agent，投递交给 Agent。口喷鸡自己只写文件：Markdown、CSV，以及交接包（一个 `.zip`，有概要、每一条和它的截图，只用相对
+- **不做连接器。** 你的 Agent 已经有飞书、Linear、Jira、Notion、Slack、GitHub 等的 MCP 和命令行工具。Blurt 负责把你的话、截图和
+  录屏送进 Agent，投递交给 Agent。Blurt 自己只写文件：Markdown、CSV，以及交接包（一个 `.zip`，有概要、每一条和它的截图，只用相对
   路径），由 Agent 或你发到团队在用的地方。没有飞书导出，也没有导出设置；「把 A 模块的问题打包发给飞书群里的张三」是对 Agent 说的话。
   （`skills/blurt/SKILL.md` §6、`export_local.py bundle`、MCP `bundle_items`）
-- **不做自己的 Agent。** 装了口喷鸡 skill 的 Agent 都能整理录屏：在对话里说「处理我录的视频」，WorkBuddy、Cursor、CodeBuddy 这类
-  App 也行。口喷鸡 App 也能在后台整理，用你已经安装并登录的第一个命令行 Agent：先 Claude Code，然后 Codex、Kimi Code、OpenCode、
-  Gemini CLI、Grok。Agent 自己会变强，下一个新 Agent 出来，口喷鸡也能配合。
-- **不做云服务。** 没有口喷鸡的服务器，也不用注册账号。语音在你的电脑上转写。联网只有这几种情况：下载模型、检查更新、你自己加的云端语音密钥、
+- **不做自己的 Agent。** 装了 Blurt skill 的 Agent 都能整理录屏：在对话里说「处理我录的视频」，WorkBuddy、Cursor、CodeBuddy 这类
+  App 也行。Blurt App 也能在后台整理，用你已经安装并登录的第一个命令行 Agent：先 Claude Code，然后 Codex、Kimi Code、OpenCode、
+  Gemini CLI、Grok。Agent 自己会变强，下一个新 Agent 出来，Blurt 也能配合。
+- **不做云服务。** 没有 Blurt 的服务器，也不用注册账号。语音在你的电脑上转写。联网只有这几种情况：下载模型、检查更新、你自己加的云端语音密钥、
   你的 Agent 发给它的服务商的内容。
 - **听写不改写。** 不概括、不翻译、不回答、不改语气。想要更整齐的版本，按 `⇧` 或 `⌥⇧L`。
 - **不认口头指令。** 「帮我列个清单」「make a list」照原样打出来，因为你常常是在给 Agent 口述指令。
@@ -199,7 +199,7 @@ Agent 开始干活之前的那一段：把你想说的放进 Agent 的输入框�
 30 天。截图、语音备注和录屏留在你的文件夹里，直到你删除。Agent 把录屏整理成事项时，转写文字和几帧截图会发给这个 Agent 的服务商，
 和你交给这个 Agent 的其他内容一样。
 
-**要花钱吗？** 口喷鸡免费，MIT 协议，不限字数。录屏整理成事项用的是你自己的 Agent：三段 7–20 分钟的真实录屏，按 API 价格每段约
+**要花钱吗？** Blurt 免费，MIT 协议，不限字数。录屏整理成事项用的是你自己的 Agent：三段 7–20 分钟的真实录屏，按 API 价格每段约
 2–2.6 美元（`README.md` FAQ）。
 
 **用哪些模型，多大？**（`skills/blurt/scripts/asr_models.json`、`polish_models.json`）
@@ -219,7 +219,7 @@ Agent 开始干活之前的那一段：把你想说的放进 Agent 的输入框�
 **支持哪些平台？** 听写、截图、语音备注和卡片：macOS，推荐的模型需要 Apple 芯片。录屏、本地转写、截帧、审核页和导出：macOS、
 Windows、Linux（X11）。Windows 和 Linux 上的听写在计划中，还没做（`TODO.md`）。没有手机 App。
 
-**支持哪些语言？** 听写测过中文、英文和中英混说。口喷鸡的模型清单里 Qwen3-ASR 列了 30 种语言，其他语言没有测过听写。录屏：SenseVoice
+**支持哪些语言？** 听写测过中文、英文和中英混说。Blurt 的模型清单里 Qwen3-ASR 列了 30 种语言，其他语言没有测过听写。录屏：SenseVoice
 支持中、英、日、韩、粤语；Whisper 支持 99 种语言。事项用你说的语言写。App 界面有英文和简体中文。
 
 **会取代我的 Agent 吗？** 不会。它配合你在用的 Agent：Claude Code、Codex、Cursor、Claude、ChatGPT、豆包，或者任何聊天框。
@@ -238,6 +238,6 @@ Windows、Linux（X11）。Windows 和 Linux 上的听写在计划中，还没�
 - Aqua 的 Avalon 1.5 WER（5.55）和一次 965 毫秒的延迟测试：只在搜索摘要里看到，没在能读到的页面上看到。
 - Typeless 目前免费版的字数：定价页只写「Limited, reset weekly」；2,000 这个数来自用户评论。
 - Superwhisper 的年付和买断价格：只有第三方指南。
-- 口喷鸡在 8 GB、16 GB Mac 上，用真实麦克风、带口音时的表现：没测。
-- 口喷鸡断网时的听写：没测。
-- 口喷鸡在 16 GB 以下 Mac 上的实时文字延迟：不适用（那里不显示灰色实时文字）；口喷鸡的粤语准确率：没测。
+- Blurt 在 8 GB、16 GB Mac 上，用真实麦克风、带口音时的表现：没测。
+- Blurt 断网时的听写：没测。
+- Blurt 在 16 GB 以下 Mac 上的实时文字延迟：不适用（那里不显示灰色实时文字）；Blurt 的粤语准确率：没测。

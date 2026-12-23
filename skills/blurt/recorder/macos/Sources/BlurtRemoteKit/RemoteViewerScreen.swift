@@ -10,6 +10,7 @@ public final class RemoteViewerScreen {
     private let link: RemoteViewerLink
     private var receiver = RemoteVideoReceiver(nack: false, ltr: false)
     private let decoder = RemoteScreenDecoder()
+    private var stall = RemoteDecoderStall()
     private var repairTimer: DispatchSourceTimer?
     private var reportTimer: DispatchSourceTimer?
     private var on = false
@@ -79,6 +80,7 @@ public final class RemoteViewerScreen {
         receiver.rtt = link.rtt ?? 0.01
         reportDropped = 0
         decoder.reset()
+        stall.clear()
     }
 
     private func handle(_ out: [RemoteVideoReceiver.Output]) {
@@ -92,25 +94,31 @@ public final class RemoteViewerScreen {
     }
 
     private func decode(_ f: RemoteVideoAssembler.Frame) {
-        decoder.decode(f) { [weak self] st, image, crop in
+        stall.went(now: CACurrentMediaTime())
+        let took = decoder.decode(f) { [weak self] st, image, crop in
             guard let self else { return }
             guard st == noErr, let image else {
-                if st != noErr {
-                    self.q.async {
-                        self.decoder.reset()
-                        self.receiver.decoderFailed(now: CACurrentMediaTime())
-                    }
-                }
+                if st != noErr { self.q.async { self.startOver() } }
                 return
             }
             let now = CACurrentMediaTime()
             self.q.async {
+                self.stall.came()
                 self.reportFrames += 1
                 self.decoded += 1
                 self.handle(self.receiver.decoded(f, now: now))
             }
             self.onFrame?(image, crop)
         }
+        // no decoder, or it wouldn't take the frame: the ones after it refer to it
+        if !took { startOver() }
+    }
+
+    /// Nothing from here on can be decoded: again from a keyframe.
+    private func startOver() {
+        decoder.reset()
+        stall.clear()
+        receiver.decoderFailed(now: CACurrentMediaTime())
     }
 
     /// Every 4 ms: pieces asked for again, frames given up, a keyframe when nothing arrives. Every second: what arrived, for the host's rate.
@@ -120,6 +128,7 @@ public final class RemoteViewerScreen {
         t.schedule(deadline: .now() + 0.004, repeating: 0.004, leeway: .milliseconds(1))
         t.setEventHandler { [weak self] in
             guard let self, self.on else { return }
+            if self.stall.stuck(now: CACurrentMediaTime()) { self.startOver() }
             self.handle(self.receiver.tick(now: CACurrentMediaTime()))
         }
         t.resume()

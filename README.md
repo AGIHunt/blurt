@@ -15,13 +15,13 @@ It isn't an agent and doesn't replace yours.
 ## Highlights
 
 - **Dictation that's free and runs on your Mac.** Tap `Fn` in any app, talk, and tap again. With the local speech model, the text is
-  ready 0.39 s after a minute of speech (on our M5 Max). No word limit, no account. In a terminal it goes in as one line; double-tap `Fn` to send it.
+  ready 0.39 s after a minute of speech. No word limit, no account. Double-tap `Fn` to send it.
 - **Show it instead of describing it.** Press `⌥A`, drag over the screen and say what's wrong. Drag the card into Claude Code or a chat, and
   the picture and your words go in together.
 - **A walkthrough becomes items for your agent.** Press `⌥R`, use your product and talk. Your agent writes the items, each with a
-  screenshot, the steps and the code likely at fault, for about $2–2.6 of its usage per session.
-- **Your phone controls the computer.** Use it as the trackpad, keyboard and microphone of a Mac, Windows or Linux computer, with the screen on
-  the phone, on the same network or from another network.
+  screenshot, the steps and the related code. About $2 a session, billed to your agent.
+- **Your phone controls the computer.** Use it as the trackpad, keyboard and microphone of a Mac, Windows or Linux computer, and see the screen
+  on the phone, even across networks.
 
 ## Platforms
 
@@ -31,7 +31,12 @@ It isn't an agent and doesn't replace yours.
 | **Windows** 10 (1903 or later) and 11 | Dictation, snaps, voice notes, copy and translate text from screen, recording, Remote Control. Polish uses a cloud model. | [Releases](https://github.com/AGIHunt/blurt/releases), updates itself. The installer isn't signed yet: when SmartScreen asks, choose More info → Run anyway. |
 | **Linux** (Ubuntu 24.04 or later, Debian 13 or later) | The same as Windows | `.deb` or AppImage on [Releases](https://github.com/AGIHunt/blurt/releases), updates itself |
 | **Android** 8 or later | Remote Control | APK on [Releases](https://github.com/AGIHunt/blurt/releases), updates itself |
-| **iPhone, iPad** (iOS 17 or later) | Remote Control | Not in the App Store yet: [build it with Xcode](apps/ios/README.md#build-it-yourself) |
+| **iPhone, iPad** (iOS 17 or later) | Remote Control | Blurt Remote on the [App Store](https://apps.apple.com/app/blurt-remote/id6837930182), not available in mainland China |
+
+<table align="center"><tr>
+<td align="center"><a href="https://apps.apple.com/app/blurt-remote/id6837930182"><img src="site/assets/qr/ios.svg" width="132" alt="QR code: the iPhone and iPad app on the App Store"></a><br><sub>Download for iPhone and iPad</sub></td>
+<td align="center"><a href="https://blurt.work/android"><img src="site/assets/qr/android.svg" width="132" alt="QR code: the Android APK"></a><br><sub>Download for Android</sub></td>
+</tr></table>
 
 On a Mac you can also install from a terminal, or ask your agent to run it:
 
@@ -39,8 +44,8 @@ On a Mac you can also install from a terminal, or ask your agent to run it:
 curl -fsSL https://blurt.work/install.sh | sh
 ```
 
-On macOS 26 dictation works right away with the Mac's own speech recognition (macOS may fetch its speech files once, about 400 MB). For better accuracy and offline use, download a speech model
-(2.5 GB) in Settings → Models. On macOS 13–15, download a model or add a cloud model key first. Local models
+On macOS 26 dictation works right away with the Mac's own speech recognition. For better accuracy and offline use, download a speech model
+(2.5 GB) in Settings → Models & API. On macOS 13–15, download a model or add a cloud model key first. Local models
 need Apple silicon; Macs with 8 GB use a smaller speech model and don't polish locally.
 
 ## What it does
@@ -68,15 +73,14 @@ In Settings → Agents, click Connect…, and Blurt adds its skill and MCP to yo
 OpenCode and WorkBuddy. Then start a session and say "start blurt", or ask about your items.
 
 - Reviewed items become one instruction to paste into your agent (`⌘↩`). The agent reports progress over MCP, and an item is done when you say so.
-- Organising a recording uses your own agent. Three real 7–20 minute sessions came to about $2–2.6 each at API prices; with a subscription it
-  counts toward your plan.
+- Organizing a recording uses your own agent, about $2 a session.
 - Blurt only writes files and has no Slack, Linear or GitHub connectors. To file or post something there, ask your agent.
 
 Without the app, the skill works on its own: `npx skills add AGIHunt/blurt -g`.
 
 ## Remote Control
 
-On the computer you want to control, open Settings → Remote Control → Add Device…. Scan the code with your phone, or paste the pairing link on
+On the computer you want to control, open Remote Control → Add Device…. Scan the code with your phone, or paste the pairing link on
 another computer. When both show the same digits, click Allow on the computer.
 
 - **Phone to computer**: an iPhone, iPad, or Android phone or tablet controls a Mac, Windows or Linux computer. The phone's talk key dictates on
@@ -115,7 +119,7 @@ More:
 
 ## Community
 
-Questions, feedback and release news are in the WeChat group 口喷鸡狂喷群. To join, reply 口喷 to the WeChat account AGI Hunt. Bugs and ideas
+Questions, feedback and release news are in the WeChat group Blurt 用户群. To join, reply blurt to the WeChat account AGI Hunt. Bugs and ideas
 are welcome as [GitHub issues](https://github.com/AGIHunt/blurt/issues).
 
 <p align="center"><sub>MIT · Made by <a href="https://github.com/AGIHunt">AGI Hunt</a></sub></p>

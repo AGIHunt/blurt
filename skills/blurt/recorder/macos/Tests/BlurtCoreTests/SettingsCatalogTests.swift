@@ -1,9 +1,10 @@
-// BlurtCore/SettingsCatalog.swift: the Settings window's rows as data. Every text exists in both languages, every id is
+// BlurtCore/SettingsCatalog.swift: the settings as data. Every text exists in both languages, every id is
 // rendered exactly once by the panes (BlurtApp/Settings/*.swift, App/HotkeySettings.swift: SettingRow / SettingToggle /
 // SettingMenuToggle / SettingMenuPicker / SettingsPageButton / SettingsGroup with that id) and nothing is rendered that the catalogue — and so search — doesn't know; search finds
 // rows by title, keyword or the other language.
-// v1.0.23: the panes are arranged by capability (Capabilities.swift). A capability that is off has no pane, no rows in
-// the Shortcuts pane and nothing in search; a link to it lands on its switch in General. The search tests pass `off`
+// 2026-12-11: each section says which page it is on, Settings' own or a feature page's tab (SettingsPlace), and every link,
+// old ones too, lands there (testEveryLink…). A capability that is off has no page, no rows on the Shortcuts page and
+// nothing in search; a link to it lands on its switch in General. The search tests pass `off`
 // themselves (the default reads the config of whoever runs the tests).
 import XCTest
 @testable import BlurtCore
@@ -14,7 +15,6 @@ final class SettingsCatalogTests: XCTestCase {
     func testEveryTextExistsInBothLanguages() {
         var texts: [(String, SettingsText)] = []
         for p in SettingsCatalog.panes { texts += [(p.id, p.title), (p.id + " keywords", p.keywords)] }
-        for g in SettingsCatalog.groups { texts.append((g.id, g.title)) }
         for s in SettingsCatalog.sections { texts.append((s.id, s.title)) }
         for e in SettingsCatalog.entries {
             texts.append((e.id, e.title))
@@ -41,7 +41,6 @@ final class SettingsCatalogTests: XCTestCase {
         let sectionIDs = Set(SettingsCatalog.sections.map(\.id))
         XCTAssertEqual(SettingsCatalog.entries.filter { $0.kind == .row && sectionIDs.contains($0.id) }.map(\.id), [])
         let panes = Set(SettingsCatalog.panes.map(\.id))
-        XCTAssertEqual(Set(SettingsCatalog.panes.map(\.group)).subtracting(SettingsCatalog.groups.map(\.id)), [])
         for s in SettingsCatalog.sections { XCTAssertTrue(panes.contains(s.pane), s.id) }
         for e in SettingsCatalog.entries {
             XCTAssertTrue(panes.contains(e.pane), e.id)
@@ -63,26 +62,25 @@ final class SettingsCatalogTests: XCTestCase {
         XCTAssertEqual(generated("general.feature."), Set(Capability.allCases.map(\.rawValue)))
     }
 
-    /// The sidebar: Features (a pane per capability, named and ordered as everywhere else, Projects after the
-    /// Recording & Items they belong to) · App · This Mac.
-    func testThePanesAreArrangedByCapability() {
-        XCTAssertEqual(SettingsCatalog.groups.map(\.id), ["features", "app", "mac"])
-        func panes(_ g: String) -> [String] { SettingsCatalog.panes.filter { $0.group == g }.map(\.id) }
-        XCTAssertEqual(panes("features"), ["dictation", "cards", "screentext", "recording", "projects", "remote"])
-        XCTAssertEqual(panes("app"), ["general", "speech", "shortcuts", "agents"])
-        XCTAssertEqual(panes("mac"), ["privacy", "storage"])
-        // every pane under Features is a capability's and goes with it; the others are always there
-        for p in SettingsCatalog.panes {
-            XCTAssertEqual(SettingsCatalog.capability(ofPane: p.id) != nil, p.group == "features", p.id)
-        }
-        // every capability has its pane, named as the capability is (Home.strings), in the capabilities' order
+    /// Settings keeps what is global; a feature's options are on its own page, named and drawn as the feature is.
+    func testSettingsKeepsWhatIsGlobal() {
+        XCTAssertEqual(SettingsCatalog.settingsPanes.map(\.id), ["general", "speech", "shortcuts", "recording", "agents", "privacy", "storage"])
+        XCTAssertEqual(SettingsCatalog.panes.compactMap(\.feature), [.dictation, .cards, .screenText, .phone])
+        // every capability has its page, in the capabilities' order; a feature's is named as the capability is
         let own = ["dictation": "dictation", "cards": "cards", "screen_text": "screentext", "recording": "recording", "phone": "remote"]
         for c in Capability.allCases {
-            let pane = SettingsCatalog.pane(own[c.rawValue] ?? "")
-            XCTAssertEqual(pane.flatMap { SettingsCatalog.capability(ofPane: $0.id) }, c, c.rawValue)
-            XCTAssertEqual(pane?.title, SettingsText("feature.\(c.rawValue)", "Home"), c.rawValue)
+            let pane = SettingsCatalog.pane(of: c)
+            XCTAssertEqual(pane?.id, own[c.rawValue], c.rawValue)
+            if pane?.feature != nil { XCTAssertEqual(pane?.title, SettingsText("feature.\(c.rawValue)", "Home"), c.rawValue) }
         }
-        XCTAssertEqual(SettingsCatalog.panes.filter { own.values.contains($0.id) }.map(\.id), Capability.allCases.map { own[$0.rawValue]! })
+        // a page of Settings has no second tab; a feature's own tab has what its content holds
+        for s in SettingsCatalog.sections where SettingsCatalog.pane(s.pane)?.feature == nil { XCTAssertEqual(s.place.tab, .options, s.id) }
+        XCTAssertEqual(SettingsCatalog.sections.filter { $0.place.tab == .main }.map(\.id), ["cards.history_section", "dictation.history", "screentext.history_section", "remote.devices"])
+        XCTAssertEqual(SettingsCatalog.sections.filter { $0.place.tab == .words }.map(\.id), ["dictation.words"])
+        XCTAssertEqual(SettingsCatalog.entry("dictation.learn")?.place, SettingsPlace("dictation", .words))
+        XCTAssertEqual(SettingsCatalog.entry("dictation.history_keep")?.place, SettingsPlace("dictation", .main))
+        XCTAssertEqual(SettingsCatalog.entry("dictation.keep_audio")?.place, SettingsPlace("dictation", .options))
+        XCTAssertEqual(SettingsCatalog.entry("projects.list")?.place, SettingsPlace("recording"))
         // General leads with the five switches, in the capabilities' order, each saying what the capability does
         XCTAssertEqual(SettingsCatalog.sections.filter { $0.pane == "general" }.first?.id, "general.features")
         let switches = SettingsCatalog.entries.filter { $0.section == "general.features" && $0.kind == .row }
@@ -95,15 +93,99 @@ final class SettingsCatalogTests: XCTestCase {
         XCTAssertEqual(Set(SettingsCatalog.entries.filter { $0.pane == "general" }.compactMap(\.section)),
                        ["general.features", "general.app", "general.about"])
         // Cards: in the order a card is made and used
-        XCTAssertEqual(SettingsCatalog.sections.filter { $0.pane == "cards" }.map(\.id), ["cards.snaps", "cards.voice", "cards.drag"])
-        XCTAssertEqual(SettingsCatalog.sections.filter { $0.pane == "recording" }.map(\.id), ["recording.capture", "recording.items"])
+        XCTAssertEqual(SettingsCatalog.sections.filter { $0.pane == "cards" }.map(\.id), ["cards.snaps", "cards.voice", "cards.drag", "cards.history_section"])
+        XCTAssertEqual(SettingsCatalog.sections.filter { $0.pane == "recording" }.map(\.id),
+                       ["recording.capture", "recording.items", "projects.list", "projects.capture"])
+    }
+
+    /// Every link there ever was lands where the setting is now: blurt://settings/<page>, /<page>/<row> with the row's whole
+    /// id or its last part, the same under the page it was on before, and the pages and rows that are gone.
+    func testEveryLinkLandsWhereTheSettingIs() {
+        func at(_ link: String?, off: Set<Capability> = []) -> SettingsDestination? { SettingsCatalog.destination(link, off: off) }
+        // each page as it is named now
+        for p in SettingsCatalog.panes { XCTAssertEqual(at(p.id), SettingsDestination(SettingsPlace(p.id)), p.id) }
+        // each row and section, by page/id, and by the page its id names (where it was made: blurt://settings/projects/list)
+        for id in SettingsCatalog.entries.map(\.id) + SettingsCatalog.sections.map(\.id) {
+            let place = SettingsCatalog.place(of: id)!, was = String(id.prefix { $0 != "." }), last = String(id.dropFirst(was.count + 1))
+            for link in ["\(place.pane)/\(id)", "\(was)/\(id)"] + (last.contains(".") ? [] : ["\(was)/\(last)"]) {
+                XCTAssertEqual(at(link), SettingsDestination(place, row: id), link)
+            }
+        }
+        // the rows that moved, then the pages that are gone
+        for (old, new) in SettingsCatalog.movedRows {
+            let was = String(old.prefix { $0 != "." }), place = SettingsCatalog.place(of: new)!
+            XCTAssertEqual(at("\(was)/\(old)"), SettingsDestination(place, row: new), old)
+            XCTAssertEqual(at("\(was)/\(old.dropFirst(was.count + 1))"), SettingsDestination(place, row: new), old)
+        }
+        XCTAssertEqual(at("projects"), SettingsDestination(SettingsPlace("recording"), row: "projects.list"))
+        XCTAssertEqual(at("export"), SettingsDestination(SettingsPlace("agents"), row: "agents.ask"))
+        // what moved on 2026-12-11
+        XCTAssertEqual(at("dictation/dictation.enable"), SettingsDestination(SettingsPlace("general"), row: "general.feature.dictation"))
+        XCTAssertEqual(at("dictation/history_keep"), SettingsDestination(SettingsPlace("dictation", .main), row: "dictation.history_keep"))
+        XCTAssertEqual(at("dictation/mic"), SettingsDestination(SettingsPlace("dictation"), row: "dictation.mic"))
+        XCTAssertEqual(at("remote/devices"), SettingsDestination(SettingsPlace("remote", .main), row: "remote.devices"))
+        // a row a page has that isn't a setting of its own (Models' download): still that page, at it
+        XCTAssertEqual(at("speech/speech.download"), SettingsDestination(SettingsPlace("speech"), row: "speech.download"))
+        // no link: the caller's last page; a name that is no page: General
+        XCTAssertNil(at(nil))
+        XCTAssertNil(at(""))
+        XCTAssertEqual(at("nonsense/row"), SettingsDestination(SettingsPlace("general")))
+        // off: its switch, whatever of it was asked for
+        for c in Capability.allCases {
+            for e in SettingsCatalog.entries where SettingsCatalog.capability(ofPane: e.pane) == c && SettingsCatalog.capability(ofRow: e.id) == nil {
+                XCTAssertEqual(at("\(e.pane)/\(e.id)", off: [c]), SettingsDestination(SettingsPlace("general"), row: SettingsCatalog.featureRow(c)), e.id)
+            }
+        }
+    }
+
+    /// Every link in the app's own code names something that is there.
+    func testEveryLinkInTheAppIsOneThatLands() throws {
+        let app = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/BlurtApp")
+        let pattern = try NSRegularExpression(pattern: #"show\(pane: "([a-z_./]+)""#)
+        var seen = 0
+        for case let f as URL in FileManager.default.enumerator(at: app, includingPropertiesForKeys: nil)! where f.pathExtension == "swift" {
+            let code = try String(contentsOf: f, encoding: .utf8)
+            for m in pattern.matches(in: code, range: NSRange(code.startIndex..., in: code)) {
+                let link = String(code[Range(m.range(at: 1), in: code)!])
+                if link.hasSuffix("/") { continue }              // the rest is put in as it runs
+                seen += 1
+                let page = String(link.prefix { $0 != "/" })
+                XCTAssertNotNil(SettingsCatalog.pane(page), "\(f.lastPathComponent): \(link)")
+                guard link != page, link != "speech/speech.download" else { continue }
+                let row = SettingsCatalog.destination(link, off: [])?.row
+                XCTAssertNotNil(row.flatMap(SettingsCatalog.place(of:)), "\(f.lastPathComponent): \(link)")
+            }
+        }
+        XCTAssertGreaterThan(seen, 15)
+    }
+
+    /// The search finds what moved to a feature's page and says where it is.
+    func testSearchSaysWhichPageAFeaturesOptionIsOn() {
+        for (lang, q, id, place) in [("zh-Hans", "双击发送", "dictation.double_tap", SettingsPlace("dictation")),
+                                     ("en", "shutter", "cards.snap_sound", SettingsPlace("cards")),
+                                     ("zh-Hans", "听写历史保留时间", "dictation.history_keep", SettingsPlace("dictation", .main)),
+                                     ("en", "clear history", "dictation.history_saved", SettingsPlace("dictation", .main)),
+                                     ("zh-Hans", "词库", "dictation.word_list", SettingsPlace("dictation", .words)),
+                                     ("en", "trash", "cards.history", SettingsPlace("cards", .main)),
+                                     ("zh-Hans", "历史保留时间", "screentext.history_keep", SettingsPlace("screentext", .main)),
+                                     ("zh-Hans", "添加设备", "remote.devices", SettingsPlace("remote", .main)),
+                                     ("en", "relay", "remote.relay.address", SettingsPlace("remote"))] {
+            Loc.setting = lang
+            let g = SettingsCatalog.results(q, off: []).first { $0.hits.contains { $0.entry.id == id } }
+            XCTAssertEqual(g?.place, place, "\(lang) \(q)")
+        }
+        // a feature's name: its options as a whole, then what its page holds
+        Loc.setting = "zh-Hans"
+        let r = SettingsCatalog.results("听写", off: [])
+        XCTAssertEqual(r.prefix(2).map(\.place), [SettingsPlace("dictation"), SettingsPlace("dictation", .main)])
+        XCTAssertEqual(r.prefix(2).map(\.paneHit), [true, false])
     }
 
     /// Off means gone: no pane, no shortcut rows, nothing found — except the switch that brings it back.
     func testAnOffCapabilityHasNoPaneNoRowsAndNoResults() {
         XCTAssertTrue(SettingsCatalog.paneShown("cards", off: []))
         XCTAssertFalse(SettingsCatalog.paneShown("cards", off: [.cards]))
-        XCTAssertFalse(SettingsCatalog.paneShown("projects", off: [.recording]))      // projects are for items
         XCTAssertFalse(SettingsCatalog.paneShown("recording", off: [.recording]))
         XCTAssertFalse(SettingsCatalog.paneShown("remote", off: [.phone]))
         XCTAssertTrue(SettingsCatalog.paneShown("general", off: Set(Capability.allCases)))
@@ -121,7 +203,7 @@ final class SettingsCatalogTests: XCTestCase {
         }
         XCTAssertFalse(SettingsCatalog.rowShown("shortcuts.dictation_key", off: [.dictation]))
         XCTAssertTrue(SettingsCatalog.rowShown("shortcuts.restore", off: Set(Capability.allCases)))
-        // where new snaps and voice notes go is Cards', in the Projects pane
+        // where new snaps and voice notes go is Cards', among the projects
         XCTAssertFalse(SettingsCatalog.rowShown("projects.capture_into", off: [.cards]))
         XCTAssertFalse(SettingsCatalog.rowShown("projects.capture_into", off: [.recording]))
         XCTAssertTrue(SettingsCatalog.rowShown("projects.list", off: [.cards]))
@@ -145,12 +227,12 @@ final class SettingsCatalogTests: XCTestCase {
             XCTAssertEqual(SettingsCatalog.search("卡片", off: [.cards]).first?.entry.id, "general.feature.cards", lang)
             XCTAssertEqual(SettingsCatalog.search("cards", off: [.cards]).first?.entry.id, "general.feature.cards", lang)
             XCTAssertEqual(SettingsCatalog.search("recording", off: [.recording]).first?.entry.id, "general.feature.recording", lang)
-            XCTAssertFalse(SettingsCatalog.results("project", off: [.recording]).contains { $0.pane == "projects" }, lang)
+            XCTAssertFalse(SettingsCatalog.results("project", off: [.recording]).contains { $0.pane == "recording" }, lang)
             XCTAssertFalse(SettingsCatalog.search("shortcut", off: [.recording]).contains { ["shortcuts.record", "shortcuts.pause", "shortcuts.project"].contains($0.entry.id) }, lang)
             XCTAssertTrue(SettingsCatalog.search("shortcut", off: [.recording]).contains { $0.entry.id == "shortcuts.snap" }, lang)
-            // with everything off the Features group has no pane left and search still works
+            // with everything off no feature's page is left and search still works
             let all = Set(Capability.allCases)
-            XCTAssertTrue(SettingsCatalog.results("a", off: all).allSatisfy { SettingsCatalog.pane($0.pane)?.group != "features" }, lang)
+            XCTAssertTrue(SettingsCatalog.results("a", off: all).allSatisfy { SettingsCatalog.capability(ofPane: $0.pane) == nil }, lang)
         }
     }
 
@@ -193,7 +275,7 @@ final class SettingsCatalogTests: XCTestCase {
         XCTAssertEqual(SettingsCatalog.landing("cards", off: [.cards]), "general/general.feature.cards")
         XCTAssertEqual(SettingsCatalog.landing("cards/cards.snap_sound", off: [.cards]), "general/general.feature.cards")
         XCTAssertEqual(SettingsCatalog.landing("screentext/translate", off: [.screenText]), "general/general.feature.screen_text")
-        XCTAssertEqual(SettingsCatalog.landing("projects", off: [.recording]), "general/general.feature.recording")
+        XCTAssertEqual(SettingsCatalog.landing(SettingsCatalog.redirect("projects"), off: [.recording]), "general/general.feature.recording")
         XCTAssertEqual(SettingsCatalog.landing("recording/recording.countdown", off: [.recording]), "general/general.feature.recording")
         XCTAssertEqual(SettingsCatalog.landing("remote", off: [.phone]), "general/general.feature.phone")
         XCTAssertEqual(SettingsCatalog.landing("dictation/dictation.key", off: [.dictation]), "general/general.feature.dictation")
@@ -217,6 +299,9 @@ final class SettingsCatalogTests: XCTestCase {
         var files = try FileManager.default.contentsOfDirectory(at: app.appendingPathComponent("Settings"), includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "swift" }
         files.append(app.appendingPathComponent("App/HotkeySettings.swift"))
+        // what is on a feature page's own tab: `.settingAnchor("id", …)` there
+        for f in ["DictationKeep.swift", "HistoryKeep.swift", "DictationWords.swift", "PhonePageViews.swift"] { files.append(app.appendingPathComponent("MainWindow/\(f)")) }
+        let anchors = try NSRegularExpression(pattern: #"\.settingAnchor\(([^)]*)\)"#)
         // a setting in a row's menu (SettingMenuToggle / SettingMenuPicker) is rendered there, once, like a row
         let pattern = try NSRegularExpression(pattern: #"\b(SettingRow|SettingToggle|SettingMenuToggle|SettingMenuPicker|SettingsPageButton|SettingsGroup)\(\s*"([a-z0-9_.]+)""#)
         var rows: [String: Int] = [:], groups: [String: Int] = [:]
@@ -226,6 +311,13 @@ final class SettingsCatalogTests: XCTestCase {
             for m in pattern.matches(in: code, range: NSRange(code.startIndex..., in: code)) {
                 let kind = String(code[Range(m.range(at: 1), in: code)!]), id = String(code[Range(m.range(at: 2), in: code)!])
                 if kind == "SettingsGroup" { groups[id, default: 0] += 1 } else { rows[id, default: 0] += 1 }
+            }
+            for m in anchors.matches(in: code, range: NSRange(code.startIndex..., in: code)) {
+                for arg in code[Range(m.range(at: 1), in: code)!].split(separator: ",") where arg.contains("\"") {
+                    let id = arg.trimmingCharacters(in: CharacterSet(charactersIn: " \""))
+                    XCTAssertNotEqual(SettingsCatalog.place(of: id)?.tab, .options, "\(id) is anchored on a page's own tab")
+                    if SettingsCatalog.section(id) != nil { groups[id, default: 0] += 1 } else { rows[id, default: 0] += 1 }
+                }
             }
         }
         XCTAssertFalse(rows.isEmpty, "no rows found: the scan looks in the wrong place")
@@ -237,6 +329,14 @@ final class SettingsCatalogTests: XCTestCase {
         }
         for id in rows.keys { XCTAssertEqual(SettingsCatalog.entry(id)?.kind, .row, "\(id) is rendered but not in the catalogue") }
         for id in groups.keys { XCTAssertNotNil(SettingsCatalog.section(id), "group \(id) is not a catalogue section") }
+    }
+
+    /// Someone looking for the API key they typed days ago (2026-12-10): the services list leads, not the rows that only use a model.
+    func testTheServicesListLeadsForAKey() {
+        for (lang, words) in [("zh-Hans", ["API", "API Key", "密钥", "DeepSeek", "key", "大模型 API", "网址"]), ("en", ["API", "api key", "DeepSeek", "base url"])] {
+            Loc.setting = lang
+            for w in words { XCTAssertEqual(SettingsCatalog.search(w).first?.entry.id, "speech.services", "\(lang): \(w)") }
+        }
     }
 
     func testSearchFindsByTitleKeywordAndTheOtherLanguage() {
@@ -278,14 +378,17 @@ final class SettingsCatalogTests: XCTestCase {
         XCTAssertEqual(ids("快捷").first, "shortcuts.record")
         XCTAssertEqual(ids("short").first, "shortcuts.record")
         XCTAssertEqual(top("codex"), "agents.list")
-        XCTAssertEqual(SettingsCatalog.title(SettingsCatalog.entry("general.login")!), "登录时打开口喷鸡")
+        XCTAssertEqual(SettingsCatalog.title(SettingsCatalog.entry("general.login")!), "登录时打开 Blurt")
     }
 
     /// Links to rows that moved (v0.9: Projects got its own pane, the Lab went to Dictation, the drag switches became one
     /// choice, About a closing line) land where the row is now; every target exists.
     func testMovedRowsRedirect() {
-        XCTAssertEqual(SettingsCatalog.redirect("general/general.capture_into"), "projects/projects.capture_into")
-        XCTAssertEqual(SettingsCatalog.redirect("general/capture_into"), "projects/projects.capture_into")
+        XCTAssertEqual(SettingsCatalog.redirect("general/general.capture_into"), "recording/projects.capture_into")
+        XCTAssertEqual(SettingsCatalog.redirect("general/capture_into"), "recording/projects.capture_into")
+        XCTAssertEqual(SettingsCatalog.redirect("projects/capture_into"), "recording/projects.capture_into")
+        XCTAssertEqual(SettingsCatalog.redirect("projects"), "recording/projects.list")
+        XCTAssertEqual(SettingsCatalog.redirect("dictation/enable"), "general/general.feature.dictation")
         XCTAssertEqual(SettingsCatalog.redirect("general/general.dictation_lab"), "dictation/dictation.lab")
         XCTAssertEqual(SettingsCatalog.redirect("general/smart_paste"), "cards/cards.card_drag")
         // v1.0.23: the recording, voice-note and card settings left General for their capabilities' panes
@@ -327,8 +430,8 @@ final class SettingsCatalogTests: XCTestCase {
             XCTAssertEqual(r.first?.hits.first?.entry.id, "shortcuts.record", lang)
             XCTAssertFalse(r.first?.hits.contains { $0.entry.id == "shortcuts.restore" } ?? true, lang)
             XCTAssertEqual(r.first?.hits.map { $0.entry.section }.filter { $0 == "shortcuts.capture" }.count, 5, lang)   // record, snap, text, translate, voice
-            // the other panes' hits follow, each pane once; the page's order is the search's
-            XCTAssertEqual(Set(r.map(\.pane)).count, r.count, lang)
+            // the other pages' hits follow, each place once; the page's order is the search's
+            XCTAssertEqual(Set(r.map(\.place)).count, r.count, lang)
             XCTAssertTrue(r.dropFirst().allSatisfy { !$0.paneHit }, lang)
             XCTAssertEqual(SettingsCatalog.search("short", off: []).map(\.entry.id), r.flatMap(\.hits).map(\.entry.id), lang)
             // why a pane matched is said in the UI's language only: its own name needs no reason, and its name or a
@@ -357,7 +460,8 @@ final class SettingsCatalogTests: XCTestCase {
         let login = SettingsCatalog.entry("general.login")!
         XCTAssertEqual(SettingsCatalog.reason(login, query: "login"), nil)
         XCTAssertTrue(SettingsCatalog.reason(login, query: "short")?.localizedCaseInsensitiveContains("shortcuts") == true)
-        XCTAssertEqual(SettingsCatalog.reason(login, query: "startup"), "startup")
+        // found by a keyword: its own description, never the keyword
+        XCTAssertEqual(SettingsCatalog.reason(login, query: "startup"), SettingsCatalog.detail(login))
         // the sentence that holds the words, whole from its start, without its parentheses (cut at the row's end only)
         XCTAssertEqual(SettingsCatalog.excerpt(["Blurt tells you when a shortcut clashes with another Blurt action"], ["another"]),
                        "Blurt tells you when a shortcut clashes with another Blurt action")

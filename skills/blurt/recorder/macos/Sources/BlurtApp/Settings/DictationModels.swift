@@ -5,7 +5,7 @@
 // to run on (`dictationReady`: the dictation key waits on it), the choice, the recommended pair with its total size, and
 // their names (the Dictation page's history shows names, not ids). Settings → Speech picks them in its "Dictation" and
 // "Dictation polish" rows (automatic while Choose automatically is on and nothing is pinned), offers the recommended
-// pair in its one recommendation, and lists them in the model library sheet; Settings → Dictation shows the current
+// pair in its one recommendation, and lists them in the model library sheet; Dictation → Settings shows the current
 // choice with a link there (show(pane: "speech/dictation")). Sizes come from the catalogues' size_mb, formatted by
 // `modelSize`. Strings: Resources/*.lproj/Speech.strings.
 import AppKit
@@ -60,10 +60,13 @@ struct DictationASRState: Decodable {
     var missing: [String]?
     /// the selected model is a cloud service (first-minute-speech.md §2.4)
     var selectedCloud: Bool?
+    /// the 1.7B's real-time factor in dictation's own requests on this Mac (nil: too few yet)
+    var seenRTF: Double?
     enum CodingKeys: String, CodingKey {
         case configured, recommended, selected, models, ready, missing
         case selectedInstalled = "selected_installed", configuredInstalled = "configured_installed"
         case selectedCloud = "selected_cloud"
+        case seenRTF = "seen_rtf"
     }
 
     /// The CLI's shape again, for Dictation (BlurtCore's DictationSpeechModels reads it).
@@ -228,7 +231,8 @@ final class DictationModels: ObservableObject {
         DictationTier.recommended(ramGB: (Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824 * 10).rounded() / 10,
                                   rtf: SpeechModel.shared.model(DictationTier.large)?.bench?.rtf,
                                   hasCloudKey: DictationCloud.ready, slowChip: DictationTier.slowChip(Self.chip),
-                                  languages: SpeechModel.shared.languages.isEmpty ? Locale.preferredLanguages : SpeechModel.shared.languages)
+                                  languages: SpeechModel.shared.languages.isEmpty ? Locale.preferredLanguages : SpeechModel.shared.languages,
+                                  seen: asr?.seenRTF)
     }
     /// "Apple M5 Max" (machdep.cpu.brand_string), as transcribe.py's probe reads it
     static let chip: String? = {
@@ -259,7 +263,7 @@ final class DictationModels: ObservableObject {
         if !jobs.isEmpty { dl.download(jobs, via: "settings") }
     }
 
-    // MARK: what dictation still needs (Settings → Dictation's Models row: one Download for all of it)
+    // MARK: what dictation still needs (Dictation → Settings's Models row: one Download for all of it)
 
     /// The models dictation can't run without yet, as the download manager's jobs: the recogniser
     /// (`dictationJob`: the configured or recommended one, or only the VAD) and — when a style polishes — the polish

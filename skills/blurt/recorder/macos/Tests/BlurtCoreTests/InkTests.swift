@@ -189,11 +189,11 @@ final class InkTests: XCTestCase {
 
     func testTheChipListsRecentProjectsAndFilters() {
         let all = [p("a", "Atlas Web", key: "AW", used: 1), p("b", "billing-api", key: "BA", used: 3),
-                   p("c", "口喷鸡 iOS", key: "IOS", used: 2), p("inbox", "Inbox", key: "IN", used: 9, inbox: true)]
+                   p("c", "泡泡机 iOS", key: "IOS", used: 2), p("inbox", "Inbox", key: "IN", used: 9, inbox: true)]
         XCTAssertEqual(ProjectPick.rows(all, query: "").map(\.id), ["b", "c", "a"], "most recent first, never the inbox")
         XCTAssertEqual(ProjectPick.rows(all, query: "  ").map(\.id), ["b", "c", "a"])
         XCTAssertEqual(ProjectPick.rows(all, query: "ios").map(\.id), ["c"], "by key too, any case")
-        XCTAssertEqual(ProjectPick.rows(all, query: "口喷").map(\.id), ["c"])
+        XCTAssertEqual(ProjectPick.rows(all, query: "泡泡").map(\.id), ["c"])
         XCTAssertEqual(ProjectPick.rows(all, query: "b").map(\.id), ["b", "a"], "the ones that start with it first (\"Atlas Web\" has a b too)")
         XCTAssertEqual(ProjectPick.rows(all, query: "ＡＷ").map(\.id), ["a"], "full-width letters match")
         XCTAssertEqual(ProjectPick.rows(all, query: "zzz"), [])

@@ -35,6 +35,7 @@ import dev.blurt.remote.core.PairEnd
 import dev.blurt.remote.core.PhoneHandshake
 import dev.blurt.remote.core.PublicRelayOffer
 import dev.blurt.remote.core.RemotePublicRelay
+import dev.blurt.remote.core.VoiceEdit
 import dev.blurt.remote.core.VoiceWay
 import dev.blurt.remote.core.RemoteBlurtCommand
 import dev.blurt.remote.core.RemoteDictationPhase
@@ -125,6 +126,11 @@ class Link(private val c: Context, private val vault: KeyVault) {
     /** the words so far: what's final, then what's still being said */
     val live = MutableStateFlow("" to "")
     val level = MutableStateFlow(0f)
+    /** the voice edit: whether the take in hand is one, and what to say of the last (docs/design/voice-edit.md) */
+    val edit = MutableStateFlow(VoiceEdit.State())
+    private val edits = VoiceEdit()
+    /** the computer can change text by voice. Until it has said, it's taken to: the keys are dimmed meanwhile anyway */
+    val canEdit = MutableStateFlow(true)
     var rtt: Double? = null
         private set
     val route = MutableStateFlow(LinkRoute.LOCAL)
@@ -527,6 +533,7 @@ class Link(private val c: Context, private val vault: KeyVault) {
         // a file half sent waits for this computer (Continue); its features aren't the next one's
         _current.value?.let { Remote.transfers.dropped(it.id) }
         hostFeatures.value = emptyList()
+        canEdit.value = true
         Remote.sticky.clear()
         send(ToMac.Mods(0))
         send(ToMac.ReleaseAll)
@@ -1026,6 +1033,7 @@ class Link(private val c: Context, private val vault: KeyVault) {
         hostLocked.value = false
         // the talk key is still held: the microphone goes on, and what it hears waits for the session
         if (talkHeld && !parked) holdTake() else dropTake()
+        edits { lost(held = talkHeld && heldEdit && !parked) }
         Remote.screen.connectionLost()
         dictation.value = RemoteDictationPhase.IDLE
         sessionDue?.let { main.removeCallbacks(it) }
@@ -1055,6 +1063,7 @@ class Link(private val c: Context, private val vault: KeyVault) {
         meeting.value = false
         hostLocked.value = false
         dropTake()
+        edits { reset() }
         Remote.screen.connectionLost()
         unpark()      // another device took it, say: there's nothing left to keep
     }
@@ -1077,7 +1086,14 @@ class Link(private val c: Context, private val vault: KeyVault) {
         if (talkHeld && Remote.prefs.micOnPhone && !voice.carries) {
             talkHeld = false
             dropTake()
+            edits { reset() }
             sayNoVoice()
+        }
+        // the Edit key held on the way to a computer that can't
+        if (talkHeld && heldEdit && !canEdit.value) {
+            talkHeld = false
+            dropTake()
+            edits { reset() }
         }
         if (talkHeld) {
             if (Remote.mic.usable) {
@@ -1085,7 +1101,7 @@ class Link(private val c: Context, private val vault: KeyVault) {
                 Remote.mic.start()
             }
             downAt = now()
-            send(ToMac.DictationKey(true))
+            send(voiceKey(true))
         }
     }
 
@@ -1113,6 +1129,7 @@ class Link(private val c: Context, private val vault: KeyVault) {
                 displayAspect.value = i.displayAspect
                 lastInfo = i
                 hostFeatures.value = i.features.orEmpty()
+                canEdit.value = RemoteFeature.EDIT in hostFeatures.value
                 noteRelay(i.relay)
                 replacing?.let { send(ToMac.Replaces(it)); replacing = null }
                 // one relay serves all of them: a computer with none of its own (or only the go-between) takes the one the others use
@@ -1137,9 +1154,14 @@ class Link(private val c: Context, private val vault: KeyVault) {
                 } else if (ch?.isRelay == true) lookForDirect(i) else ch?.openUDP(i.udpPort, i.udpSession)
             }
             is ToPhone.CanControl -> canControl.value = m.on
-            is ToPhone.Front -> front.value = m.front
+            is ToPhone.Front -> {
+                val was = front.value?.bundle
+                front.value = m.front
+                if (was != null && was != m.front?.bundle) edits { movedOn() }
+            }
             is ToPhone.Legends -> legends.value = m.legends
             is ToPhone.Dictation -> {
+                edits { phase(m.phase) }
                 dictation.value = m.phase
                 if (m.phase == RemoteDictationPhase.LISTENING) heardTake()
                 if (m.phase != RemoteDictationPhase.LISTENING) level.value = 0f
@@ -1162,9 +1184,18 @@ class Link(private val c: Context, private val vault: KeyVault) {
                 }
             }
             is ToPhone.Level -> level.value = m.level
-            is ToPhone.Typed -> {}
-            // the computer's own words for this user (a new device paired there)
-            is ToPhone.Notice -> android.widget.Toast.makeText(c, m.text, android.widget.Toast.LENGTH_LONG).show()
+            is ToPhone.Typed -> edits { typed(m.text) }
+            is ToPhone.Edited -> {
+                // it couldn't start: nobody listens, however long the key is held
+                if (edits.state.stage == VoiceEdit.Stage.ASKED) Remote.mic.stop(dev.blurt.remote.app.talk.MicStream.Holder.TALK)
+                edits { edited(m.outcome, m.changes, m.text) }
+            }
+            // the computer's own words for this user (a new device paired there). Why an edit came to nothing goes where its words are
+            is ToPhone.Notice -> {
+                var edits = false
+                edits { edits = notice(m.text) }
+                if (!edits) android.widget.Toast.makeText(c, m.text, android.widget.Toast.LENGTH_LONG).show()
+            }
             is ToPhone.Pong -> {
                 lastPong = now()
                 if (dev.blurt.remote.app.BuildConfig.DEBUG && cameBack > 0 && active && _state.value == State.CONNECTED) {
@@ -1284,6 +1315,7 @@ class Link(private val c: Context, private val vault: KeyVault) {
     fun send(m: ToMac) {
         if (!ready && acts(m)) return
         channel?.send(m)
+        if (edits.state.offer > 0 && VoiceEdit.sends(m)) edits { movedOn() }
     }
 
     private fun acts(m: ToMac): Boolean = when (m) {
@@ -1291,15 +1323,18 @@ class Link(private val c: Context, private val vault: KeyVault) {
         is ToMac.Mods -> m.mods != 0
         is ToMac.Button -> m.down
         is ToMac.DictationKey -> m.down
+        is ToMac.EditKey -> m.down
         is ToMac.Screen -> m.request != null
         is ToMac.Run, is ToMac.Text, is ToMac.Blurt, is ToMac.System, is ToMac.Activate, is ToMac.PointerTo, is ToMac.ShowDisplay, is ToMac.ScreenCrop,
         ToMac.DragBegin -> true
         else -> false
     }
 
-    /** The talk key held while the session isn't up (it went under the thumb, or the app is just coming back): it starts dictation once the
+    /** The talk key, or the Edit key, held while the session isn't up (it went under the thumb, or the app is just coming back): it starts dictation once the
      *  session opens, if it's still held, with what was said meanwhile (HeldAudio). Let go of before that, nothing of it goes, like any key. */
     @Volatile private var talkHeld = false
+    /** which of the two it is (or was, the last time) */
+    private var heldEdit = false
     private val heldAudio = HeldAudio()
     /** when the key went down on the computer, the last time it was pressed there for a key held here already */
     private var downAt = 0L
@@ -1307,15 +1342,66 @@ class Link(private val c: Context, private val vault: KeyVault) {
     /** let go of while the computer had yet to say it listens: the key comes up there behind what was held */
     private var upWaits: Runnable? = null
 
-    fun dictationKey(down: Boolean) {
-        if (down) {
-            upWaits?.let { main.removeCallbacks(it) }
-            upWaits = null
-            talkHeld = true
-            heldAudio.hold(_state.value != State.CONNECTED)
-            send(ToMac.DictationKey(true))
-            return
+    private fun voiceKey(down: Boolean) = if (heldEdit) ToMac.EditKey(down) else ToMac.DictationKey(down)
+
+    private fun edits(f: VoiceEdit.() -> Unit) {
+        val offer = edits.state.offer
+        edits.f()
+        edit.value = edits.state
+        val now = edits.state.offer
+        if (now == offer) return
+        offerOver?.let { main.removeCallbacks(it) }
+        offerOver = if (now == 0) null else Runnable { edits { overdue(now) } }.also { main.postDelayed(it, VoiceEdit.OFFERED) }
+    }
+
+    /** the Edit button's time is up */
+    private var offerOver: Runnable? = null
+
+    /** the Edit key was let go of, and the computer has yet to say it listens */
+    private var editWait: Runnable? = null
+
+    /** The Edit key. Down: false when it isn't its turn (VoiceEdit.press). The microphone, a lost session and the rest go as for the talk key. */
+    fun editKey(down: Boolean): Boolean {
+        if (!down) {
+            dictationKey(false)
+            // pressed for nothing: the talk key is free again
+            editWait = Runnable { edits { gaveUp() } }.also { main.postDelayed(it, if (ready) 5000 else 0) }
+            return true
         }
+        if (!edits.press()) return false
+        editWait?.let { main.removeCallbacks(it) }
+        edit.value = edits.state
+        voiceDown(edit = true)
+        return true
+    }
+
+    fun editApply() = answer(RemoteBlurtCommand.EDIT_APPLY) { applied() }
+    fun editDiscard() = answer(RemoteBlurtCommand.EDIT_DISCARD) { discarded() }
+    fun editUndo() = answer(RemoteBlurtCommand.EDIT_UNDO) { undone() }
+    private fun answer(c: RemoteBlurtCommand, f: VoiceEdit.() -> Boolean) {
+        if (!ready) return
+        var goes = false
+        edits { goes = f() }
+        if (goes) send(ToMac.Blurt(c))
+    }
+    /** what it said has been up long enough */
+    fun editSeen(s: VoiceEdit.Said) = edits { seen(s) }
+    /** a result's buttons are over the computer's picture, not beside it (PadScreen) */
+    var editOver = false
+    fun editGlanced() {
+        val s = edits.state.said ?: return
+        if (s is VoiceEdit.Said.Applied && !editOver) return // its buttons are in nobody's way
+        edits { glanced() }
+    }
+
+    /** Cancel, over the live words. */
+    fun cancelTake() {
+        edits { cancelled() }
+        send(ToMac.Blurt(RemoteBlurtCommand.DICTATION_CANCEL))
+    }
+
+    fun dictationKey(down: Boolean) {
+        if (down) return voiceDown(edit = false)
         if (!talkHeld) return       // ended already (micTaken)
         talkHeld = false
         if (_state.value != State.CONNECTED) return dropTake()
@@ -1325,9 +1411,18 @@ class Link(private val c: Context, private val vault: KeyVault) {
         } else keyUp()
     }
 
+    private fun voiceDown(edit: Boolean) {
+        upWaits?.let { main.removeCallbacks(it) }
+        upWaits = null
+        talkHeld = true
+        heldEdit = edit
+        heldAudio.hold(_state.value != State.CONNECTED)
+        send(voiceKey(true))
+    }
+
     private fun keyUp() {
         upAt = now()
-        send(ToMac.DictationKey(false))
+        send(voiceKey(false))
     }
 
     private fun upSoon(ms: Long) {
@@ -1372,7 +1467,8 @@ class Link(private val c: Context, private val vault: KeyVault) {
 
     private fun tapIfListening() {
         if (!ready || talkHeld || dictation.value != RemoteDictationPhase.LISTENING) return
-        send(ToMac.DictationKey(true))
+        heldEdit = edits.state.stage == VoiceEdit.Stage.LISTENING
+        send(voiceKey(true))
         keyUp()
     }
 

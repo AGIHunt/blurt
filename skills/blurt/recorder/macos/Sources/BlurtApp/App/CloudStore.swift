@@ -233,6 +233,12 @@ enum CloudStore {
         return (CuratedModels.list.option(job, on: s, model: model)?.name ?? model, name(s))
     }
 
+    /// The job's service is a server on this Mac: its text goes nowhere.
+    static func onThisMac(_ job: CloudJob) -> Bool {
+        guard case .cloud(let id, _) = route(job), let s = setup.service(id) else { return false }
+        return CloudCustom.onThisMac(s.effectiveBaseURL)
+    }
+
     // MARK: the key (login Keychain)
 
     enum Key {

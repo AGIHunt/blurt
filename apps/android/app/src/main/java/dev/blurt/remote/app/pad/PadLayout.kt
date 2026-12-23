@@ -2,7 +2,7 @@
 // sizes are chosen, and a user who wants more keys adds them and scrolls.
 //
 //  Phone, portrait: the pad on top. Below it a top row with settings, the tabs, the screen controls and the arrow key, four rows of keys six
-//  across, and the dock: the modifiers, the keys that end things, space, and the talk key in the corner by the thumb.
+//  across, and the dock in two rows: the modifiers and ⇥ over esc, space, ⌫ and ↩, the talk key beside both in the corner by the thumb.
 //
 //  Phone, landscape: the end with the camera cutout holds what's rarely needed (settings, find the pointer, the screen, the system keyboard);
 //  the other end holds what's always needed, for the thumb that's there: the keys' switch, ⌘Tab, esc, the arrow key, delete, return and the
@@ -24,6 +24,7 @@ import dev.blurt.remote.core.FullTier
 import dev.blurt.remote.core.RemoteHost
 import dev.blurt.remote.core.KeyAction
 import dev.blurt.remote.core.KeySlot
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -53,7 +54,14 @@ class PadLayout(
     private val withBoard: Boolean = false,
     /** the computer's screen, width ÷ height */
     private val aspect: Float = 1.6f,
+    /** … shows on the stage */
+    showing: Boolean = false,
+    /** what each key of the dock is to its width upright: `dockKeys(deck.dock)` */
+    private val dockKeys: List<DockKey> = dockKeys(Deck.standard().dock),
 ) {
+    /** What decides a dock key's width upright. It goes with the key, wherever its owner has put it: ↩ is wide, space takes what's left. */
+    enum class DockKey { PLAIN, SPACE, DELETE, ENTER }
+
     /** The computer keyboard: where, how many keys across, how tall each row. `bandsArePad`: the stage beside the picture is the trackpad.
      *  `quick`: a big screen's shortcuts, in the row of controls over it. */
     data class Board(val frame: Frame, val tier: FullTier, val heights: List<Float>, val bandsArePad: Boolean = false, val quick: List<Frame> = emptyList())
@@ -61,7 +69,7 @@ class PadLayout(
     var board: Board? = null; private set
 
     /** Dock slots by index: esc, delete and return. */
-    data class Thumbs(val esc: Int = Deck.DOCK_COUNT - 3, val delete: Int = Deck.DOCK_COUNT - 2, val enter: Int = Deck.DOCK_COUNT - 1) {
+    data class Thumbs(val esc: Int = Deck.DOCK_COUNT - 4, val delete: Int = Deck.DOCK_COUNT - 2, val enter: Int = Deck.DOCK_COUNT - 1) {
         fun has(i: Int) = i == esc || i == delete || i == enter
     }
 
@@ -99,7 +107,7 @@ class PadLayout(
     var drawerButton = Frame(); private set
     /** the keys' block */
     var drawer = Frame(); private set
-    /** where a picture smaller than the stage sits, top to bottom: near the thumb in portrait */
+    /** where a picture smaller than the stage sits, top to bottom: in the middle, or on a big screen upright near the keys */
     var alignY = 0.5f; private set
     /** the system's gesture areas the keys need back (dp): Android allows 200 dp per side */
     val exclusions = mutableListOf<Frame>()
@@ -121,9 +129,10 @@ class PadLayout(
             Mode.PORTRAIT -> {
                 val bottom = max(safeBottom - 6, 12f)
                 val top = max(safeTop - 6, 16f)
-                val block = column(SIDE, w - SIDE * 2, h - bottom, maxHeight = h - bottom - top - MIN_PAD)
+                val block = upright(SIDE, w - SIDE * 2, h - bottom, maxHeight = h - bottom - top - MIN_PAD)
                 pad = Frame(SIDE, top, w - SIDE, block.top - 2)
-                alignY = 1f
+                // in the middle of the stage, as on the iPhone: at the bottom it left one big black band over it (docs/design/remote.md §Layout)
+                alignY = if (showing) 0.5f else 1f
             }
             Mode.LANDSCAPE -> landscape(w, h, safeLeft, safeRight, drawerOpen)
             Mode.SPLIT -> {
@@ -180,15 +189,79 @@ class PadLayout(
     }
 
     /**
-     * The phone's portrait block: the top row, four rows six across, the dock with the talk key. Anchored at its bottom (`bottomY`), in
-     * a column at `x` of `width`. Keys are 48 dp tall unless the room is less than that. `big`: a big screen's panel, whose top row is
-     * taller where that costs the keys nothing, so the arrow key is 88 dp square and each edge 44 dp deep.
+     * The phone's portrait block, anchored at its bottom (`bottomY`): the top row, four rows six across, and the dock in two rows with the talk
+     * key beside both (docs/design/remote.md §Layout: in one row of nine the keys were 30 dp wide, and mis-hit). In a window too short for that
+     * the keys give up a little, then the dock goes back to one row.
+     */
+    private fun upright(x: Float, width: Float, bottomY: Float, maxHeight: Float): Frame {
+        if (withBoard) return boardColumn(x, width, bottomY, maxHeight, TOP_H + GAP)
+        val gap = GAP
+        val rows = VISIBLE_ROWS
+        val rest = TOP_H + gap * (rows + 1) + SLIP_GAP
+        val fits = min(1f, (maxHeight - rest) / (rows * UPRIGHT_KEY_H + 2 * KEY_H))
+        val h = floor(UPRIGHT_KEY_H * fits)
+        if (h < UPRIGHT_KEY_MIN) return column(x, width, bottomY, maxHeight)
+        val dockH = floor(KEY_H * fits)
+        val listH = rows * h + (rows - 1) * gap
+        val under = dockH * 2 + gap
+        val block = Frame(x, bottomY - (TOP_H + gap + listH + SLIP_GAP + under), x + width, bottomY)
+        drawer = block
+        keyW = keys(width)
+        keyH = h
+        topRow(block, TOP_H)
+        list = Frame(block.left, block.top + TOP_H + gap, block.right, block.top + TOP_H + gap + listH)
+
+        val n = DOCK_SPLIT
+        val talkW = max(keyW, min(keyW * TALK_COLUMNS, width - n * (UPRIGHT_DOCK_KEY_MIN + gap)))
+        val beside = width - talkW - gap
+        val unit = (beside - (n - 1) * gap) / n
+        val y = block.bottom - under
+        // left-handed it's a mirror, so the same keys are by the thumb
+        fun at(from: Float, w: Float, top: Float, h: Float) = if (lefty) Frame(block.right - from - w, top, block.right - from, top + h) else Frame(block.left + from, top, block.left + from + w, top + h)
+        talk = at(beside + gap, talkW, y, under)
+        dock = listOf(dockKeys.take(n), dockKeys.drop(n)).flatMapIndexed { row, kinds ->
+            dockWidths(kinds, beside, unit).map { (from, w) -> at(from, w, y + row * (dockH + gap), dockH) }
+        }
+        return block
+    }
+
+    /** One row of the upright dock: where each key starts, from the outer edge in, and its width. `unit`: what a key has in a row of five even ones. */
+    private fun dockWidths(kinds: List<DockKey>, width: Float, unit: Float): List<Pair<Float, Float>> {
+        val gap = GAP
+        val n = kinds.size
+        // the wide gap, after this one: between ↩ and ⌫, or the key on the side away from the talk key
+        val enter = kinds.indexOf(DockKey.ENTER)
+        val slip = if (enter < 0) null else if (enter == 0 || kinds.getOrNull(enter + 1) == DockKey.DELETE) enter else enter - 1
+        val room = width - (n - 1) * gap - if (slip == null) 0f else SLIP_GAP - gap
+        val more = kinds.map {
+            when (it) {
+                DockKey.ENTER -> max(20f, 64f - unit)
+                DockKey.DELETE -> unit * 0.1f
+                DockKey.PLAIN, DockKey.SPACE -> 0f
+            }
+        }
+        val extra = more.sum()
+        val space = kinds.indexOf(DockKey.SPACE)
+        val left = room - (n - 1) * unit - extra
+        val widths = if (space >= 0 && left >= unit) more.mapIndexed { i, m -> if (i == space) left else unit + m } else {
+            // no space bar here, or no room for one: even keys, ↩ and ⌫ wider by as much as leaves the others wide enough
+            val part = if (extra > 0) ((room - n * UPRIGHT_DOCK_KEY_MIN) / extra).coerceIn(0f, 1f) else 0f
+            more.map { (room - extra * part) / n + it * part }
+        }
+        var x = 0f
+        return widths.mapIndexed { i, w -> (x to w).also { x += w + if (i == slip) SLIP_GAP else gap } }
+    }
+
+    private fun keys(width: Float) = (width - GAP * (Deck.COLUMNS - 1)) / Deck.COLUMNS
+
+    /**
+     * A big screen's panel of a phone's keys, in a column at `x` of `width`: the top row, four rows six across, the dock in one row with the talk
+     * key. Keys are 48 dp tall unless the room is less than that; the top row is taller where that costs the keys nothing, so the arrow key is
+     * 88 dp square and each edge 44 dp deep. A phone's window too short for two rows of dock has it too (`big` false).
      */
     private fun column(x: Float, width: Float, bottomY: Float, maxHeight: Float, big: Boolean = false): Frame {
-        if (withBoard) return boardColumn(x, width, bottomY, maxHeight)
+        if (withBoard) return boardColumn(x, width, bottomY, maxHeight, STRIP_H)
         val gap = GAP
-        val cols = Deck.COLUMNS
-        val w = (width - gap * (cols - 1)) / cols
         val rows = VISIBLE_ROWS.toFloat()
         val drop = 6f
         val tall = big && maxHeight >= BIG_BLOCK_H
@@ -199,81 +272,69 @@ class PadLayout(
         val total = t + listH + drop + h
         val block = Frame(x, bottomY - total, x + width, bottomY)
         drawer = block
-        keyW = w
+        keyW = keys(width)
         keyH = h
-        appsKey = Frame()
-        if (tall) topRowTall(block, t, width) else {
-            // the top row: settings first, the arrow key by the thumb. Left-handed it comes in from the edge, past settings, so a slide to the
-            // left has room
-            // since Transfer came (2026-11-26) the four by the arrow key are 4 dp narrower each, so the tabs lose 16 dp instead of 36, as on
-            // the iPhone. Settings keeps its width, the room a slide to the left needs left-handed
-            val settingsW = if (width < 390) 32f else 36f
-            val iconW = settingsW - 4
-            val arrowW = 82f
-            settingsButton = Frame(block.left, block.top, block.left + settingsW, block.top + t - 2)
-            arrowKey = if (lefty) Frame(settingsButton.right + 4, block.top, settingsButton.right + 4 + arrowW, block.top + t - 2)
-                else Frame(block.right - arrowW, block.top, block.right, block.top + t - 2)
-            val rowEnd = if (lefty) block.right else arrowKey.left - 4
-            keyboardButton = Frame(rowEnd - iconW, block.top, rowEnd, block.top + t - 2)
-            screenButton = Frame(rowEnd - iconW * 2, block.top, rowEnd - iconW, block.top + t - 2)
-            transferButton = Frame(rowEnd - iconW * 3, block.top, rowEnd - iconW * 2, block.top + t - 2)
-            findButton = Frame(rowEnd - iconW * 4, block.top, rowEnd - iconW * 3, block.top + t - 2)
-            displayButton = if (displays) Frame(rowEnd - iconW * 5, block.top, rowEnd - iconW * 4, block.top + t - 2) else Frame()
-            val stripX = if (lefty) arrowKey.right else settingsButton.right
-            strip = Frame(stripX, block.top, if (displays) displayButton.left else findButton.left, block.top + t - 2)
-        }
+        if (tall) topRowTall(block, t, width) else topRow(block, t - 2)
         list = Frame(block.left, block.top + t, block.right, block.top + t + listH)
-        // the dock: ten even parts, the last the talk key
-        val dockY = block.bottom - h
-        val n = Deck.DOCK_COUNT + 1
-        val unit = (width - gap * (n - 1)) / n
-        fun spot(c: Int) = Frame(block.left + c * (unit + gap), dockY, block.left + c * (unit + gap) + unit, dockY + h)
-        talk = spot(if (lefty) 0 else n - 1)
-        // left-handed it's a mirror, so the same keys are by the thumb
-        dock = (0 until Deck.DOCK_COUNT).map { spot(if (lefty) Deck.DOCK_COUNT - it else it) }
-        rail = null
-        drawerButton = Frame()
+        dockRow(block, h)
         return block
     }
 
-    /** The computer keyboard on a phone upright: five rows of ten in the pages' place, the dock and the top row as they are. */
-    private fun boardColumn(x: Float, width: Float, bottomY: Float, maxHeight: Float): Frame {
+    /** The top row: settings first, the arrow key by the thumb. Left-handed it comes in from the edge, past settings, so a slide to the left has
+     *  room. */
+    private fun topRow(block: Frame, h: Float) {
+        // since Transfer came (2026-11-26) the four by the arrow key are 4 dp narrower each, so the tabs lose 16 dp instead of 36, as on
+        // the iPhone. Settings keeps its width, the room a slide to the left needs left-handed
+        val settingsW = if (block.width < 390) 32f else 36f
+        val iconW = settingsW - 4
+        val arrowW = 82f
+        val top = block.top
+        val bottom = top + h
+        settingsButton = Frame(block.left, top, block.left + settingsW, bottom)
+        arrowKey = if (lefty) Frame(settingsButton.right + 4, top, settingsButton.right + 4 + arrowW, bottom) else Frame(block.right - arrowW, top, block.right, bottom)
+        val rowEnd = if (lefty) block.right else arrowKey.left - 4
+        keyboardButton = Frame(rowEnd - iconW, top, rowEnd, bottom)
+        screenButton = Frame(rowEnd - iconW * 2, top, rowEnd - iconW, bottom)
+        transferButton = Frame(rowEnd - iconW * 3, top, rowEnd - iconW * 2, bottom)
+        findButton = Frame(rowEnd - iconW * 4, top, rowEnd - iconW * 3, bottom)
+        displayButton = if (displays) Frame(rowEnd - iconW * 5, top, rowEnd - iconW * 4, bottom) else Frame()
+        strip = Frame(if (lefty) arrowKey.right else settingsButton.right, top, if (displays) displayButton.left else findButton.left, bottom)
+    }
+
+    /** The dock along the block's bottom: even keys, and the talk key about [TALK_SPAN] of them wide, gap included, by the thumb. */
+    private fun dockRow(block: Frame, h: Float) {
+        val gap = GAP
+        val y = block.bottom - h
+        val n = Deck.DOCK_COUNT
+        val pageKey = (block.width - gap * (Deck.COLUMNS - 1)) / Deck.COLUMNS
+        val unit = min(max((block.width - gap * (n + TALK_SPAN - 1)) / (n + TALK_SPAN), DOCK_KEY_MIN), (block.width - pageKey) / n - gap)
+        val talkW = block.width - n * (unit + gap)
+        talk = if (lefty) Frame(block.left, y, block.left + talkW, y + h) else Frame(block.right - talkW, y, block.right, y + h)
+        // left-handed it's a mirror, so the same keys are by the thumb
+        dock = (0 until Deck.DOCK_COUNT).map {
+            val from = it * (unit + gap)
+            val x = if (lefty) block.right - from - unit else block.left + from
+            Frame(x, y, x + unit, y + h)
+        }
+    }
+
+    /** The computer keyboard on a phone upright: five rows of ten in the pages' place, the dock in one row under them. `t`: the top row and the
+     *  gap under it. */
+    private fun boardColumn(x: Float, width: Float, bottomY: Float, maxHeight: Float, t: Float): Frame {
         val gap = GAP
         val drop = 6f
-        val t = STRIP_H
         val h = KEY_H
         val key = min(BOARD_KEY_H, max(34f, floor((maxHeight - t - drop - h - 4 * gap) / 5)))
         val heights = List(5) { key }
         val listH = FullKeys.height(heights)
         val block = Frame(x, bottomY - (t + listH + drop + h), x + width, bottomY)
         drawer = block
-        keyW = (width - gap * (Deck.COLUMNS - 1)) / Deck.COLUMNS
+        keyW = keys(width)
         keyH = KEY_H
-        appsKey = Frame()
-        val settingsW = if (width < 390) 32f else 36f
-        val iconW = settingsW - 4
-        val arrowW = 82f
-        settingsButton = Frame(block.left, block.top, block.left + settingsW, block.top + t - 2)
-        arrowKey = if (lefty) Frame(settingsButton.right + 4, block.top, settingsButton.right + 4 + arrowW, block.top + t - 2)
-            else Frame(block.right - arrowW, block.top, block.right, block.top + t - 2)
-        val rowEnd = if (lefty) block.right else arrowKey.left - 4
-        keyboardButton = Frame(rowEnd - iconW, block.top, rowEnd, block.top + t - 2)
-        screenButton = Frame(rowEnd - iconW * 2, block.top, rowEnd - iconW, block.top + t - 2)
-        transferButton = Frame(rowEnd - iconW * 3, block.top, rowEnd - iconW * 2, block.top + t - 2)
-        findButton = Frame(rowEnd - iconW * 4, block.top, rowEnd - iconW * 3, block.top + t - 2)
-        displayButton = if (displays) Frame(rowEnd - iconW * 5, block.top, rowEnd - iconW * 4, block.top + t - 2) else Frame()
-        val stripX = if (lefty) arrowKey.right else settingsButton.right
-        strip = Frame(stripX, block.top, if (displays) displayButton.left else findButton.left, block.top + t - 2)
+        topRow(block, TOP_H)
         list = Frame(block.left, block.top + t, block.right, block.top + t + listH)
         board = Board(list, FullTier.TEN, heights)
-        val dockY = block.bottom - h
-        val n = Deck.DOCK_COUNT + 1
-        val unit = (width - gap * (n - 1)) / n
-        fun spot(c: Int) = Frame(block.left + c * (unit + gap), dockY, block.left + c * (unit + gap) + unit, dockY + h)
-        talk = spot(if (lefty) 0 else n - 1)
-        dock = (0 until Deck.DOCK_COUNT).map { spot(if (lefty) Deck.DOCK_COUNT - it else it) }
-        rail = null
-        drawerButton = Frame()
+        dockRow(block, h)
         return block
     }
 
@@ -402,13 +463,27 @@ class PadLayout(
 
         // the thumb's end: clear of the round corners, the talk key where the thumb rests, a little taller than the keys above it
         val far = 12f
-        val thumbW = 56f
         val top = 14f
         val tall = h - top * 2
         val arrow = 74f
         val toggle = 30f
         val talkExtra = 8f
+
+        // the keys beside it: pages, then the rest of the dock, as tall as the screen allows while a key stays key-shaped
+        val narrow = 56f
+        val bw = min(WIDE_KEYS_W, floor((w - ctrlEnd - far - narrow - 6) * 0.5f))
+        val tabs = 30f
+        val drop = 6f
+        val edge = 8f
+        val rows = VISIBLE_ROWS.toFloat()
+        val kh = min(WIDE_KEY_H, min(floor(keys(bw) * WIDE_KEY_SHAPE), floor((h - edge * 2 - tabs - drop - gap * rows) / (rows + 1))))
+
         val unit = floor((tall - toggle - arrow - talkExtra - gap * 6) / 5)
+        // … and the talk key no smaller than one of those: it's the biggest key this way up too. The column gets wider for it; taller, it would
+        // take the others below what a thumb can hit
+        val talkH = tall - toggle - arrow - unit * 4 - gap * 6
+        val thumbW = min(68f, max(narrow, ceil(keys(bw) * kh / talkH)))
+        val inner = far + thumbW + 6
         var y = top
         fun next(hh: Float): Frame { val r = fromFar(far, thumbW, y, hh); y += hh + gap; return r }
         drawerButton = next(toggle)
@@ -419,14 +494,6 @@ class PadLayout(
         val enter = next(unit)
         talk = fromFar(far, thumbW, y, top + tall - y)
 
-        // the keys, beside that: pages, then the rest of the dock, as tall as the screen allows while a key stays key-shaped
-        val inner = far + thumbW + 6
-        val bw = min(WIDE_KEYS_W, floor((w - ctrlEnd - inner) * 0.5f))
-        val tabs = 30f
-        val drop = 6f
-        val edge = 8f
-        val rows = VISIBLE_ROWS.toFloat()
-        val kh = min(WIDE_KEY_H, min(floor(keys(bw) * WIDE_KEY_SHAPE), floor((h - edge * 2 - tabs - drop - gap * rows) / (rows + 1))))
         val listH = rows * kh + (rows - 1) * gap
         val total = tabs + listH + drop + kh
         val blockY = (h - total) / 2
@@ -460,7 +527,7 @@ class PadLayout(
     }
 
     /** Back from the system's edge gestures: where a slide starts on a key at the screen's side (a cycle key, the arrow key, the dock's ends),
-     *  the lower 200 dp of each side, where the thumb is. */
+     *  200 dp of each side, all the system gives: the lowest, where the thumb is, or in a phone's portrait where the keys that slide are. */
     private fun exclude(w: Float, h: Float) {
         exclusions.clear()
         val band = 28f
@@ -472,9 +539,14 @@ class PadLayout(
             return
         }
         val b = drawer
-        val from = max(b.top, b.bottom - budget)
-        if (b.left < band) exclusions += Frame(0f, from, band, b.bottom)
-        if (b.right > w - band) exclusions += Frame(w - band, from, w, b.bottom)
+        // upright, what slides is over the two rows of dock: the pages (⌘Tab at one side, ⌃Tab at the other), and the arrow key where it's at the edge
+        val two = mode == Mode.PORTRAIT && dock.last().top > dock.first().top
+        fun strip(left: Float, right: Float): Frame {
+            val from = if (!two) max(b.top, b.bottom - budget) else if (arrowKey.left < right && left < arrowKey.right) b.top else list.top
+            return Frame(left, from, right, if (two) from + budget else b.bottom)
+        }
+        if (b.left < band) exclusions += strip(0f, band)
+        if (b.right > w - band) exclusions += strip(w - band, w)
     }
 
     /** a dock key that stays out in landscape with the keys put away */
@@ -493,8 +565,31 @@ class PadLayout(
     companion object {
         const val GAP = 5f
         const val SIDE = 8f
-        /** tall enough for the arrow key's four edges */
-        const val STRIP_H = 52f
+        /** The edit card's button, its size only: never wider or taller than the talk key it's near, or it would look like the main one
+         *  (docs/design/voice-edit.md §Where 修改 is on the phone). No talk key in sight: as on a phone. */
+        fun editButton(talk: Frame) = if (talk.isEmpty) Frame(right = EDIT_W, bottom = EDIT_H) else Frame(right = min(EDIT_W, talk.width), bottom = min(EDIT_H, talk.height))
+        private const val EDIT_W = 72f
+        private const val EDIT_H = 44f
+        /** Upright the dock is two rows, the modifiers and ⇥ over the rest, and the talk key stands beside both, this many of the pages' keys
+         *  wide (docs/design/remote.md §Layout) */
+        const val DOCK_SPLIT = 5
+        const val TALK_COLUMNS = 1.5f
+        /** … and no key there narrower than this where the room allows it: in 320 dp the talk key gives up a little */
+        const val UPRIGHT_DOCK_KEY_MIN = 42f
+        /** a slip from the talk key onto the key above it, or from ⌫ onto ↩, which sends: these stand this far apart */
+        const val SLIP_GAP = 10f
+        /** the pages give 4 dp a row to a dock of two rows, and in a short window down to this, before the dock goes back to one */
+        const val UPRIGHT_KEY_H = 44f
+        const val UPRIGHT_KEY_MIN = 36f
+        /** Where the dock is one row (under the computer keyboard, in a big screen's panel) the talk key is this many of its keys: 72 dp in 402 */
+        const val TALK_SPAN = 2.2f
+        /** … and where that would squeeze the rest of the dock below this (a 320 dp window), it takes what they leave, though never less than a
+         *  key of the pages */
+        const val DOCK_KEY_MIN = 23f
+        /** the top row: tall enough for the arrow key's four edges */
+        const val TOP_H = 50f
+        /** … and 2 dp under it, in a big screen's panel */
+        const val STRIP_H = TOP_H + 2
         /** a big screen's: the arrow key 88 dp square, each edge 44 dp deep. On a phone ↑ and ↓ get 25 dp each, and in a terminal they're the
          *  arrows used most */
         const val BIG_STRIP_H = 90f
@@ -525,18 +620,29 @@ class PadLayout(
         /** the pad never goes below this before the keys give way */
         const val MIN_PAD = 120f
 
+        private fun plainKey(s: KeySlot): String? = (s.action as? KeyAction.Chord)?.takeIf { !it.cycle && it.chord.mods == 0 }?.chord?.key
+
+        /** What each key of a dock is to its width upright, by what it does. */
+        fun dockKeys(dock: List<KeySlot>): List<DockKey> = dock.map {
+            when (plainKey(it)) {
+                "Space" -> DockKey.SPACE
+                "Delete" -> DockKey.DELETE
+                "Return" -> DockKey.ENTER
+                else -> DockKey.PLAIN
+            }
+        }
+
         /**
          * Where the dock's esc, delete and return are, found by what they do: in landscape these stay out by the thumb with the keys put
          * away, wherever the user moved them. One that isn't in the dock leaves its place as shipped to whatever key is there.
          */
         fun thumbs(dock: List<KeySlot>): Thumbs {
-            fun find(key: String) = dock.indexOfFirst { val a = it.action; a is KeyAction.Chord && !a.cycle && a.chord.mods == 0 && a.chord.key == key }
-            val found = listOf("Escape", "Delete", "Return").map(::find)
-            val taken = found.filter { it >= 0 }.toMutableSet()
             val n = Deck.DOCK_COUNT
-            val at = found.mapIndexed { k, i ->
-                if (i >= 0) i else (if (n - 3 + k !in taken) n - 3 + k else (n - 1 downTo 0).first { it !in taken }).also { taken += it }
-            }
+            val found = listOf("Escape", "Delete", "Return").map { key -> dock.indexOfFirst { plainKey(it) == key } }
+            // esc ships before the space bar on a phone, after it on a tablet: whichever of the two places hasn't got the space bar
+            val places = listOf(if (dock.getOrNull(n - 3)?.let(::plainKey) == "Space") n - 4 else n - 3, n - 2, n - 1)
+            val taken = found.filter { it >= 0 }.toMutableSet()
+            val at = found.mapIndexed { k, i -> (if (i >= 0) i else if (places[k] !in taken) places[k] else (n - 1 downTo 0).first { it !in taken }).also { taken += it } }
             return Thumbs(at[0], at[1], at[2])
         }
     }

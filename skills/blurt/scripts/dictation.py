@@ -143,6 +143,39 @@ def prune_orphan_audio(entries: list[dict], path: Path = HISTORY, min_age: float
     return gone
 
 
+INTERRUPTED = "asr_failed:interrupted"      # DictationHistory.interruptedReason
+WAV_SECOND = 32_000                         # bytes: 16 kHz mono 16-bit
+
+
+def recover_interrupted(started: float, days: int, path: Path = HISTORY, now: float | None = None) -> list[str]:
+    """Takes' own recordings with no entry from before the app started (`started`, epoch seconds): it quit, crashed or
+    lost power between the key-down and the paste. Each becomes an entry that says so, with its recording and Retry.
+    Not one under a second long, nor older than `days` ("Don't keep", 0: a day). The Windows / Linux app asks for it at
+    launch; the Mac's is DictationHistory.recoverInterrupted. Returns the ids."""
+    audio = path.parent / "audio"
+    if not audio.is_dir():
+        return []
+    entries = load(path)
+    have = {e["id"] for e in entries}
+    cutoff = (now or time.time()) - max(1, days) * 86400
+    out = []
+    for f in sorted(audio.glob("d-*.wav")):
+        if not TAKE_WAV.fullmatch(f.name) or f.stem in have:
+            continue
+        try:
+            at = datetime.strptime(f.stem[2:17], "%Y%m%d-%H%M%S").astimezone()      # the id says when, in local time
+        except ValueError:
+            continue
+        size = f.stat().st_size - 44
+        if not cutoff <= at.timestamp() < int(started) or size < WAV_SECOND:
+            continue
+        append({"id": f.stem, "t": at.isoformat(timespec="seconds"), "app": None, "bundle": None,
+                "duration": round(size / WAV_SECOND, 2), "raw": "", "polished": None, "text": "", "model": None,
+                "fell_back": False, "reason": INTERRUPTED, "insert": "none", "audio": f"audio/{f.name}"}, path)
+        out.append(f.stem)
+    return out
+
+
 def prune(days: int, path: Path = HISTORY, now: datetime | None = None) -> int:
     purge_deleted(path)             # a delete's Undo doesn't outlive the app (DictationHistory.prune)
     with exclusive(path):
@@ -301,6 +334,8 @@ def main(argv: list[str] | None = None) -> None:
     s.add_argument("--lang", choices=["en", "zh", "zh-Hans"])
     s = sub.add_parser("prune")
     s.add_argument("--days", type=int)
+    s = sub.add_parser("recover", help="takes the app quit or crashed on before --started: back in the history, with Retry")
+    s.add_argument("--started", type=float, required=True)
     s = sub.add_parser("delete")
     s.add_argument("ids", nargs="+")
     sub.add_parser("restore")
@@ -336,6 +371,8 @@ def main(argv: list[str] | None = None) -> None:
         elif a.cmd == "clear":
             clear()
             out = {"ok": True}
+        elif a.cmd == "recover":
+            out = {"ok": True, "recovered": recover_interrupted(a.started, retention_days())}
         else:
             out = {"ok": True, "removed": prune(a.days if a.days is not None else retention_days())}
     except Fail as e:

@@ -115,7 +115,7 @@ public enum DictationLearn {
         return n == 0 ? 1 : 1 - Double(lev(x, y)) / Double(n)
     }
 
-    /// Mandarin → toneless pinyin, no spaces ("口喷鸡" → "koupenji"); Latin stays (lower case).
+    /// Mandarin → toneless pinyin, no spaces ("登机牌" → "dengjipai"); Latin stays (lower case).
     public static func pinyin(_ s: String) -> String {
         let m = NSMutableString(string: s) as CFMutableString
         CFStringTransform(m, nil, kCFStringTransformMandarinLatin, false)
@@ -141,7 +141,7 @@ public enum DictationLearn {
         // pinyin against pinyin, or against the Latin spelling; c and k sound alike across the two (克劳德 → Claude)
         let p = pinyin(heard).replacingOccurrences(of: "c", with: "k"), q = pinyin(fixed).replacingOccurrences(of: "c", with: "k")
         guard !p.isEmpty, !q.isEmpty else { return nil }
-        if p == q || ratio(p, q) >= 0.6 { return .sound }                            // 口喷机 → 口喷鸡, 克劳德 → Claude
+        if p == q || ratio(p, q) >= 0.6 { return .sound }                            // 登鸡牌 → 登机牌, 克劳德 → Claude
         if skeleton(p).count >= 2 && skeleton(p) == skeleton(q) { return .sound }
         return nil
     }
@@ -243,7 +243,7 @@ public enum DictationLearn {
         let words = xs.filter { !$0.cjk }.count, chars = xs.filter(\.cjk).count
         let fwords = ys.filter { !$0.cjk }.count, fchars = ys.filter(\.cjk).count
         if words > maxWords || chars > maxCJK || fwords > maxFixedWords || fchars > maxFixedCJK { return nil }
-        // one Chinese character alone means nothing as a term: take the unchanged characters before it (口喷 + 机→鸡)
+        // one Chinese character alone means nothing as a term: take the unchanged characters before it (体验 + 管→馆)
         if cjk && ys.count < 2 {
             var lo = xi, lj = yi
             while lo > 0, lj > 0, xs.count < 3, a[lo - 1].cjk, b[lj - 1].cjk, a[lo - 1].text == b[lj - 1].text,

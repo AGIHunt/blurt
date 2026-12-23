@@ -42,6 +42,7 @@ pub mod keys;
 pub mod mic;
 pub mod opus;
 pub mod packets;
+pub mod pace;
 pub mod pairing;
 pub mod phone;
 pub mod public;

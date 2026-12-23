@@ -8,7 +8,7 @@ import XCTest
 
 final class AssignmentTests: XCTestCase {
     struct P { let name, key: String }
-    let ps = [P(name: "billing-api", key: "BA"), P(name: "Atlas Web", key: "AW"), P(name: "口喷鸡 iOS 客户端", key: "IOS"),
+    let ps = [P(name: "billing-api", key: "BA"), P(name: "Atlas Web", key: "AW"), P(name: "泡泡机 iOS 客户端", key: "IOS"),
               P(name: "Café Notes", key: "CN"), P(name: "web-tools", key: "WT")]
     func names(_ q: String) -> [String] { ProjectPick.filter(ps, q, name: \.name, key: \.key).map(\.name) }
 
@@ -18,10 +18,10 @@ final class AssignmentTests: XCTestCase {
         XCTAssertEqual(names(""), ps.map(\.name))                                    // nothing typed: all, as given
         XCTAssertEqual(names("aw"), ["Atlas Web"])                                   // the key, exactly
         XCTAssertEqual(names("web"), ["web-tools", "Atlas Web"])                     // name prefix before a later word
-        XCTAssertEqual(names("ios"), ["口喷鸡 iOS 客户端"])                               // key and a word, CJK names too
-        XCTAssertEqual(names("口喷"), ["口喷鸡 iOS 客户端"])
+        XCTAssertEqual(names("ios"), ["泡泡机 iOS 客户端"])                               // key and a word, CJK names too
+        XCTAssertEqual(names("泡泡"), ["泡泡机 iOS 客户端"])
         XCTAssertEqual(names("cafe"), ["Café Notes"])                                // accents ignored
-        XCTAssertEqual(names("i"), ["口喷鸡 iOS 客户端", "billing-api"])                  // a word starting with it, then anywhere
+        XCTAssertEqual(names("i"), ["泡泡机 iOS 客户端", "billing-api"])                  // a word starting with it, then anywhere
         XCTAssertEqual(names("  BILL "), ["billing-api"])                            // case and spaces around ignored
         XCTAssertEqual(names("zzz"), [])
     }

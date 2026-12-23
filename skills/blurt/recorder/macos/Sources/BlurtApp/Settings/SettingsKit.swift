@@ -1,6 +1,6 @@
-// Shared pieces of the Settings panes and the setup assistant: the one look of every pane — SettingsPage (the page under
-// the pane's name in the toolbar: an optional lead line, its groups, scrolling to a row a search or a link asked for,
-// kept in view while the page still grows), SettingsGroup (a section: a secondary heading over its rows in one rounded
+// Shared pieces of the settings and the setup assistant: the one look of every page of them — SettingsPage (the page
+// under its name, or under a feature page's tabs: an optional lead line, its groups, scrolling to a row a search or a
+// link asked for, kept in view while the page still grows), SettingsGroup (a section: a secondary heading over its rows in one rounded
 // box, System Settings' grouped form), SettingsLine (one line of a box, hairlines between lines), SettingRow /
 // SettingToggle (a setting: title, ⓘ for a longer explanation and a one-line description from SettingsCatalog on the
 // left, one control on the right), ChoicePopup (every pop-up, one width: the page's one control column), RowMenu (a
@@ -134,12 +134,12 @@ enum SettingsMetrics {
     /// the box on the page's ground: a few percent of ink, so it holds in light, dark and Increase Contrast alike
     static let boxFill = Color.clear
     static let boxStroke = Color.clear
-    static let topFade: CGFloat = 10            // under the titlebar: rows scrolled up fade out instead of being cut
+    static let topFade: CGFloat = 16            // under the titlebar: rows scrolled up fade out instead of being cut
     static let bottomFade: CGFloat = 18
-    /// Where every page's first thing starts under the toolbar — a lead line, a notice, a heading or a box alike: clear
-    /// of the toolbar's own fade, so nothing is washed out at rest. Each group adds its gap above itself, so the page
-    /// pads the rest.
-    static let firstTop: CGFloat = 26
+    /// Where every page's first thing starts under the page's title (or its tabs) — a lead line, a notice, a heading or a
+    /// box alike: clear of the fade there, so nothing is washed out at rest. Each group adds its gap above itself, so the
+    /// page pads the rest.
+    static let firstTop: CGFloat = 20
     static var pageTop: CGFloat { firstTop - groupGap }
     /// a list of even rows: one height for a one-line row and a row with a description line
     static let evenRow: CGFloat = 46
@@ -153,8 +153,8 @@ extension Color {
 }
 
 extension View {
-    /// A page's ground (a pane, the search results), and under the window's transparent titlebar a band of it that
-    /// fades out downwards: rows scrolled up go under it softly instead of being cut by the window's top edge.
+    /// A page's ground (its settings, the search results), and at its top a band of it that fades out downwards: rows
+    /// scrolled up go under the page's title softly instead of being cut by it.
     func settingsPageGround() -> some View {
         frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(SettingsMetrics.ground)
@@ -174,8 +174,9 @@ extension View {
     }
 }
 
-/// A pane's page: its title (and an optional lead line under it), then its groups, scrolling. It scrolls to the row or
-/// the section a search, a link or `show(pane: "speech/dictation")` asked for and flashes it (SettingsFlash.request).
+/// A page of settings: its title (and an optional lead line under it), then its groups, scrolling — on Settings, or in
+/// a feature page's Settings tab, which has the title (`settingsLayout`, FeaturePage.swift). It scrolls to the row or the
+/// section a search, a link or `show(pane: "speech/dictation")` asked for and flashes it (SettingsFlash.request).
 struct SettingsPage<Content: View>: View {
     let pane: SettingsPane
     var lead: AnyView?
@@ -186,6 +187,8 @@ struct SettingsPage<Content: View>: View {
     /// It lets go after 8 s (2 s more after each change), 20 s at most, or as soon as the user scrolls, clicks or
     /// types: never a page that jumps back under the user.
     @State private var hold: Hold?
+    @Environment(\.settingsLayout) private var layout
+    @State private var edges = ScrollerEdges()
     private struct Hold { let id: String; let anchor: UnitPoint; let since: Date; var until: Date }
     /// `subtitle`: the page's one lead line (what the page does) — the same place and inset on every page.
     init(_ pane: SettingsPane, subtitle: String? = nil, @ViewBuilder content: () -> Content) {
@@ -201,29 +204,45 @@ struct SettingsPage<Content: View>: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+            if layout == .page { SettingsPageTitle(title: pane.title) }
+            groups
+        }
+        .background(SettingsMetrics.ground)
+        .environment(\.settingsPaneID, pane.rawValue)
+        .background { if SettingsTestKeyLook.on { SettingsTestKeyLook.Reader() } }
+    }
+
+    private var groups: some View {
         ScrollViewReader { proxy in
             ScrollView(.vertical) {
-                // the pane's name is the window's title (in the toolbar): the page starts with its lead or first group,
-                // at SettingsMetrics.firstTop on every page
+                // the page starts with its lead or first group, at SettingsMetrics.firstTop on every page
                 VStack(alignment: .leading, spacing: 0) {
                     if let l = lead { l }
                     content
                         // every row button outlined, as the pop-ups (a button that sets its own style keeps it)
                         .buttonStyle(SettingsOutlinedButtonStyle())
                 }
-                .padding(.horizontal, SettingsMetrics.gutter).padding(.top, SettingsMetrics.pageTop).padding(.bottom, 24)
-                .frame(maxWidth: SettingsMetrics.pageWidth, alignment: .leading)
-                .frame(maxWidth: .infinity)
+                .padding(.leading, layout.leading).padding(.trailing, layout.leading)
+                .padding(.top, SettingsMetrics.pageTop).padding(.bottom, 24)
+                // (held to the top: a row that takes another height than it first asked for never moves the page's start)
+                .frame(maxWidth: layout.width, alignment: .topLeading)
+                .padding(.trailing, edges.spare)
+                .frame(maxWidth: .infinity, alignment: layout.alignment)
+                .scrollerInnerEdge($edges)
                 .coordinateSpace(name: SettingsGrid.space)
                 // (a preference doesn't come out of a ScrollView: the height is watched in place)
-                .background(GeometryReader { g in Color.clear.onChange(of: g.size.height) { _ in keep(proxy) } })
+                .background(GeometryReader { g in
+                    Color.clear.onChange(of: g.size.height) { _ in keep(proxy) }
+                        .onAppear { SettingsGrid.origin[pane.rawValue] = g.frame(in: .global).minX }
+                        .onChange(of: g.frame(in: .global).minX) { SettingsGrid.origin[pane.rawValue] = $0 }
+                })
             }
+            .scrollerOuterEdge($edges)
             .onAppear { go(proxy) }
             .onReceive(flash.$request) { _ in go(proxy) }
         }
         .settingsPageGround()
-        .environment(\.settingsPaneID, pane.rawValue)
-        .background { if SettingsTestKeyLook.on { SettingsTestKeyLook.Reader() } }
     }
 
     /// The page grew or shrank: the row a request landed on goes back where it was put, while the hold lasts.
@@ -240,7 +259,7 @@ struct SettingsPage<Content: View>: View {
     /// until that settles; a repeat where it already is moves nothing. A row that isn't shown (its condition is off)
     /// leaves the page at its section.
     private func go(_ proxy: ScrollViewProxy) {
-        guard let r = flash.request, r.pane == pane.rawValue else { return }
+        guard let r = flash.request, r.place == SettingsPlace(pane.rawValue) else { return }
         let section = SettingsCatalog.entry(r.id)?.section
         let anchor = section == r.id || SettingsCatalog.section(r.id) != nil ? UnitPoint.top : UnitPoint(x: 0.5, y: 0.25)
         UserInput.shared.watch()
@@ -326,6 +345,8 @@ final class SettingsGrid {
     struct Mark { var kind: Kind; var frame: CGRect; var label: String }
     /// pane → probe id → its last frame
     static var marks: [String: [UUID: Mark]] = [:]
+    /// pane → its column's left edge in the window, to compare the pages with each other
+    static var origin: [String: CGFloat] = [:]
     static func note(_ pane: String, _ id: UUID, _ m: Mark?) {
         guard on else { return }
         marks[pane, default: [:]][id] = m
@@ -334,7 +355,7 @@ final class SettingsGrid {
     static func report(_ pane: String) -> [[String: Any]] {
         (marks[pane] ?? [:]).values.filter { $0.frame.width > 0 }.map { m in
             ["kind": m.kind.rawValue, "x": Double(m.frame.minX), "y": Double(m.frame.minY), "max_x": Double(m.frame.maxX),
-             "w": Double(m.frame.width), "label": m.label]
+             "w": Double(m.frame.width), "h": Double(m.frame.height), "label": m.label]
         }
     }
 }
@@ -675,7 +696,7 @@ struct InfoButton: View {
 }
 
 /// A switch drawn here, in the brand accent, instead of by AppKit. The native `.switch` paints its ON track with the
-/// window's accent only while the window is key: Blurt is a menu-bar app and SettingsWindow shows without taking focus
+/// window's accent only while the window is key: Blurt is a menu-bar app and its window can show without taking focus
 /// (orderFrontRegardless), so macOS drew an ON switch as the same neutral grey as OFF — it read as off while it was on,
 /// and `.tint` does not change the inactive appearance. This style draws the track itself: the brand accent when on, a
 /// neutral grey when off, the same in a key or a background window. Footprint and knob match the native small switch.
@@ -800,6 +821,8 @@ struct ChoicePopup<Value: Hashable>: NSViewRepresentable {
     var width: CGFloat = SettingsMetrics.controlWidth
     /// a separator before these choices (by index: "Automatic", then the rest)
     var dividers: Set<Int> = []
+    /// the choice only follows another setting: its title in secondary (the apps on the default style)
+    var quiet = false
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -851,6 +874,7 @@ struct ChoicePopup<Value: Hashable>: NSViewRepresentable {
         }
         b.menu = menu
         if let i = choices.firstIndex(where: { $0.value == selection.wrappedValue }) { b.selectItem(withTag: i) }
+        (b.cell as? DownChevronPopUpCell)?.quiet = quiet
         b.isEnabled = context.environment.isEnabled
         b.setAccessibilityLabel(label)
     }
@@ -873,7 +897,14 @@ struct ChoicePopup<Value: Hashable>: NSViewRepresentable {
 /// over the right edge.
 final class DownChevronPopUpCell: NSPopUpButtonCell {
     static let inset: CGFloat = 10
+    var quiet = false { didSet { if quiet != oldValue { controlView?.needsDisplay = true } } }
     override func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in view: NSView) -> NSRect {
+        var title = title
+        if quiet {
+            let t = NSMutableAttributedString(attributedString: title)
+            t.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: NSRange(location: 0, length: t.length))
+            title = t
+        }
         var f = frame
         let x = DownChevronPopUpCell.inset
         if f.minX < x { f.origin.x = x }
@@ -1360,6 +1391,71 @@ struct ClosesOnOutsideClick: ViewModifier {
             }
             .onDisappear { if let m = monitor { NSEvent.removeMonitor(m) }; monitor = nil }
     }
+}
+
+/// The table of a sheet that is as tall as its rows. Rows added while it is open make the sheet grow; when it doesn't (seen once on a
+/// busy Mac; not reproduced), the whole sheet was cut at both ends, its title and Done with it (feedback on 1.4.0). Then the rows
+/// scroll in the height there is, and the rest stays in view.
+struct SheetList<Content: View>: View {
+    @ObservedObject var fit: SheetFit
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        if let room = fit.room {
+            ScrollView(.vertical) { rows }.frame(height: room)
+        } else {
+            rows
+        }
+    }
+
+    private var rows: some View {
+        content
+            .fixedSize(horizontal: false, vertical: true)
+            .background(GeometryReader { g in
+                Color.clear.onAppear { fit.rows = g.size.height }.onChange(of: g.size.height) { fit.rows = $0; fit.look() }
+            })
+    }
+}
+
+/// How tall a sheet and its table want to be, against the window they got (`SheetList`, `fitsSheet`).
+@MainActor final class SheetFit: ObservableObject {
+    /// the rows' height when the sheet is shorter than they need; nil: it fits
+    @Published private(set) var room: CGFloat?
+    var rows: CGFloat = 0
+    /// the whole sheet as it is laid out now, whatever its window's height
+    var whole: CGFloat = 0
+    weak var window: NSWindow?
+
+    /// Once the window has had time to follow.
+    func look() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in self?.settle() }
+    }
+
+    private func settle() {
+        guard let w = window, w.isVisible, let view = w.contentView else { return }
+        if SettingsTestSheet.stuck { w.setContentSize(NSSize(width: view.frame.width, height: min(view.frame.height, 260))) }
+        // the sheet's height with every row showing
+        let needs = whole - (room ?? rows) + rows
+        let short = needs - view.frame.height
+        let fits = short < 1 ? nil : max(60, rows - short)
+        if fits != room { room = fits }
+    }
+}
+
+extension View {
+    /// On a sheet whose table is a `SheetList`, around everything in it.
+    func fitsSheet(_ fit: SheetFit) -> some View {
+        fixedSize(horizontal: false, vertical: true)
+            .background(GeometryReader { g in
+                Color.clear.onAppear { fit.whole = g.size.height }.onChange(of: g.size.height) { fit.whole = $0 }
+            })
+            .background(WindowReader { fit.window = $0 })
+    }
+}
+
+/// Tests: BLURT_TEST_SHEET_STUCK=1 keeps a sheet at its first height, as if it hadn't followed its rows.
+enum SettingsTestSheet {
+    static let stuck = ProcessInfo.processInfo.environment["BLURT_TEST_SHEET_STUCK"] != nil
 }
 
 /// The window a view is in, once it is in one.

@@ -4,14 +4,16 @@
 // the item it became, its time and the text in two lines. The detail: one dictation — where and when, the text
 // (polished, heard, or the changes polish made marked in one text) with Copy and Correct on hover, Retry for a take
 // that wasn't recognised, Turn into Item, the rest in "⋯", and the facts under it; several selected: Copy All and
-// Delete. Delete has Undo (the toast, Ctrl+Z); the list's foot holds how long dictations are kept and Clear History.
+// Delete. Delete has Undo (the toast, Ctrl+Z). Over the rows, at their right: how long dictations are
+// kept, with Clear History… last in its menu.
 //
-// Keys (outside a field): ↑↓ (Shift/Ctrl-click for more), Del / Backspace deletes, Ctrl+Z puts it back, Ctrl+C
-// copies, E or Enter corrects, Ctrl+Enter turns into an item, / or Ctrl+F searches (Esc clears it).
+// Keys (outside a field): ↑↓ (Shift/Ctrl-click for more), Space plays the recording (DictationPlayer.tsx), Del /
+// Backspace deletes, Ctrl+Z puts it back, Ctrl+C copies, E or Enter corrects, Ctrl+Enter turns into an item, / or Ctrl+F searches (Esc clears it).
 //
-// Send Feedback… is in the header (FeedbackSheet.tsx); 历史 · 词库 under the title (the Words tab: DictationWords.tsx).
+// The page's head (PageHead.tsx): 历史 · 词库 · 设置 — the Words tab is DictationWords.tsx, the options FeatureOptions.tsx
+// — and Send Feedback… (FeedbackSheet.tsx) across from them.
 // The rows show the app's icon (a tile with its initial where there is none). Not here (Mac-only): the Lab tab, the
-// Accessibility banner. The recording has no player here, as on the Mac: Show Recording is in ⋯.
+// Accessibility banner.
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '@blurt/icons';
 import { api, inTauri, listen, type DictationEntry, type DictationHistory } from '../api';
@@ -19,11 +21,17 @@ import * as D from '../dictation';
 import { i18n, plural, t } from '../i18n';
 import { isImeKey } from '../ime';
 import { inField, nextSelection } from '../util';
-import { S } from '../settings/kit';
+import { S, useFlash } from '../settings/kit';
+import { openSettings } from '../settings/open';
 import { FeedbackSheet } from './FeedbackSheet';
 import { EmptyState } from './EmptyState';
 import { Menu, MenuItem } from './DictMenu';
 import { DictationWords } from './DictationWords';
+import { PageHead } from './PageHead';
+import { stem } from '../appstyles';
+import { dictationKeyName } from '../dictkey';
+import { AppStylePopup, useApps } from './AppStyles';
+import { DictationPlayer } from './DictationPlayer';
 
 type Mode = 'polished' | 'raw' | 'compare';
 type Undo = { msg: string; run: () => Promise<void> };
@@ -110,7 +118,7 @@ function Read({ text }: { text: string }) {
 /** The app's icon as Windows shows it (the Mac's rows show the app's icon), the app's initial on a tile where there is
  *  none. One request per executable (cached here and in Rust). */
 const ICONS = new Map<string, Promise<string | null>>();
-function AppTile({ name, exe, size = 16 }: { name: string; exe?: string | null; size?: number }) {
+export function AppTile({ name, exe, size = 16 }: { name: string; exe?: string | null; size?: number }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     if (!exe || !inTauri) return;
@@ -128,31 +136,18 @@ function AppTile({ name, exe, size = 16 }: { name: string; exe?: string | null; 
 /** What the icon is looked up by: the executable's path when the take kept it, else its file name. */
 const exeOf = (e: DictationEntry) => (typeof e.exe_path === 'string' && e.exe_path) || e.bundle || null;
 
-/** Settings → Dictation's Manage… (the Mac's: opens this page on its Words tab) — taken by the next mount, or by the
- *  page that is already showing through the `blurt:words` event. */
-let wordsNext = false;
-export function openWordsTab() {
-  wordsNext = true;
-  window.dispatchEvent(new Event('blurt:words'));
-}
-
-export function DictationView({ project, onShowItem, onSettings, onToast }: {
+export function DictationView({ tab, onTab, project, onShowItem, onToast }: {
+  tab: 'history' | 'words';
+  onTab: (tab: string) => void;
   /** the current project (items go there), "auto" or null: Unassigned */
   project: string | null;
   onShowItem: (uid: string) => void;
-  onSettings: () => void;
   onToast: (msg: string) => void;
 }) {
   const [data, setData] = useState<DictationHistory | null>(null);
-  // 历史 / 词库 (the Mac's two tabs in the list header)
-  const [tab, setTab] = useState<'history' | 'words'>(() => (wordsNext ? ((wordsNext = false), 'words') : 'history'));
-  useEffect(() => {
-    const go = () => ((wordsNext = false), setTab('words'));
-    window.addEventListener('blurt:words', go);
-    return () => window.removeEventListener('blurt:words', go);
-  }, []);
+  const root = useRef<HTMLDivElement>(null);
+  useFlash(root);
   const [cfg, setCfg] = useState<Record<string, any>>({});
-  const [wordsN, setWordsN] = useState<number | null>(null);
   const [query, setQuery] = useState('');
   const [sel, setSel] = useState<Set<string>>(new Set());
   // Send Feedback… (the Mac's History → Send Feedback: FeedbackSheet.tsx)
@@ -182,6 +177,7 @@ export function DictationView({ project, onShowItem, onSettings, onToast }: {
   const [draft, setDraft] = useState('');
   const [copied, setCopied] = useState<string | null>(null);
   const [undo, setUndo] = useState<Undo | null>(null);
+  useEffect(() => setUndo(null), [tab]);
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   // a shorter period (or Don't keep) that would delete saved dictations asks first (the Mac's chooseRetention)
@@ -440,7 +436,19 @@ export function DictationView({ project, onShowItem, onSettings, onToast }: {
     return () => window.removeEventListener('keydown', onKey);
   });
 
-  const keyName = cfg.record?.dictation?.key === 'either_option' ? t('dictation.key.either_alt') : t('dictation.key.right_alt');
+  const dict = cfg.record?.dictation ?? {};
+  const keyName = dictationKeyName(dict);
+  // the app the selected dictation went into, for the style it gets there: not Blurt's own window
+  const into = current?.bundle && !/^blurt(-desktop)?(\.exe)?$/i.test(current.bundle) ? current.bundle : null;
+  const intoApp = useApps(into ? [into] : [])?.find((a) => into && a.app === stem(into));
+  const setDict = async (patch: Record<string, unknown>) => {
+    try {
+      setCfg(await api.setSettings({ record: { dictation: { ...dict, ...patch } } }));
+    } catch (e) {
+      onToast(String(e));
+    }
+  };
+  const chooseModel = () => openSettings('speech/speech.dictation');
   const blocked = data ? (!data.enabled ? 'off' : data.ready === false ? 'no_model' : null) : null;
 
   // what stands in dictation's way, in one line: the fact, then the one way out (off: neutral, a ring; no model: the
@@ -449,7 +457,7 @@ export function DictationView({ project, onShowItem, onSettings, onToast }: {
     <div className={`dict-banner ${blocked === 'off' ? 'off' : 'warn'}`} role="status">
       <Icon name={blocked === 'off' ? 'power' : 'warning'} size={16} />
       <span className="nm grow">{t(blocked === 'off' ? 'dictation_page.off' : 'dictation_page.banner.no_model')}</span>
-      <button onClick={blocked === 'off' ? turnOn : onSettings}>{t(blocked === 'off' ? 'dictation_page.banner.turn_on' : 'dictation_page.banner.choose')}</button>
+      <button onClick={blocked === 'off' ? turnOn : chooseModel}>{t(blocked === 'off' ? 'dictation_page.banner.turn_on' : 'dictation_page.banner.choose')}</button>
     </div>
   );
 
@@ -479,7 +487,7 @@ export function DictationView({ project, onShowItem, onSettings, onToast }: {
             <MenuItem label={t('dictation_page.make_item')} keys="Ctrl+Enter" disabled={failed || working.has(e.id)} onClick={() => makeItem(e)} />
           ))}
         {e.audio_path && <MenuItem label={t('dictation_page.reveal_audio')} onClick={() => api.reveal(e.audio_path!)} />}
-        <MenuItem label={t('dictation_page.settings')} onClick={onSettings} />
+        <MenuItem label={t('home.row.options', { a: t('feature.dictation') })} onClick={() => onTab('options')} />
         <div className="dict-sep" />
         <MenuItem label={t('dictation_page.delete')} keys="Del" danger onClick={() => remove([e])} />
       </>
@@ -499,46 +507,21 @@ export function DictationView({ project, onShowItem, onSettings, onToast }: {
       : plural('dictation_page.count', entries.length)
     : '';
 
-  // ---- the list column: the title, then 历史 · 词库 with Send Feedback across from them (the Mac's list header)
-  const header = (
-    <>
-      <header className="project-head">
-        <div className="txt">
-          <h1>{t('dictation_page.title')}</h1>
-          {count && tab === 'history' && <div className="sub dim small" data-testid="dictation-count">{count}</div>}
-          {tab === 'words' && wordsN !== null && <div className="sub dim small">{plural('dictation_words.count', wordsN)}</div>}
-        </div>
-      </header>
-      <div className="dict-tabs">
-        <div className="seg" role="tablist" aria-label={t('dictation_page.title')}>
-          {(['history', 'words'] as const).map((k) => (
-            <button key={k} role="tab" aria-selected={tab === k} aria-checked={tab === k} className={tab === k ? 'on' : ''} data-testid={`dictation-tab-${k}`}
-              onClick={() => { setTab(k); setUndo(null); }}>
-              {t(`dictation_page.tab.${k}`)}
-            </button>
-          ))}
-        </div>
-        <span className="grow" />
-        {entries.length > 0 && tab === 'history' && (
-          <>
-            <button className="link dict-feedback" title={S('dictation.feedback.button.tip')} data-testid="dictation-feedback" onClick={() => setFeedback(true)}>
-              <Icon name="send" size={13} />
-              {S('dictation.feedback.button')}
-            </button>
-            {/* how long dictations are kept, and Clear History…: the history's own housekeeping, behind ⋯ (the Mac
-                keeps them in Settings → Dictation; the list column holds only the takes) */}
-            <button className="icon-btn dict-ghost" aria-label={t('dictation_page.history_menu')} title={t('dictation_page.history_menu')} data-testid="dictation-history-menu"
-              onClick={(ev) => { const b = ev.currentTarget.getBoundingClientRect(); setKeepMenu({ x: b.right, y: b.bottom + 4, right: true }); }}>
-              <Icon name="more" size={15} />
-            </button>
-          </>
-        )}
-      </div>
-    </>
+  const keepText = !data ? '' : data.retention_days === 0 ? t('dictation_page.not_kept') : t('dictation_page.keep.now', { days: plural('dictation_page.days', data.retention_days ?? 30) });
+
+  const head = (
+    <PageHead page="dictation" tab={tab} onTab={onTab}>
+      {entries.length > 0 && tab === 'history' && (
+        <button className="link dict-feedback" title={S('dictation.feedback.button.tip')} data-testid="dictation-feedback" onClick={() => setFeedback(true)}>
+          <Icon name="send" size={13} />
+          {S('dictation.feedback.button')}
+        </button>
+      )}
+    </PageHead>
   );
+  // ---- the list column
   const list = (
     <section className={`dict-list ${undo ? 'has-undo' : ''}`} data-testid="dictation-list">
-      {header}
       {feedback && <FeedbackSheet entries={entries} selected={sel} close={() => setFeedback(false)} />}
       {entries.length > 0 && (
         <div className="dict-search">
@@ -566,6 +549,19 @@ export function DictationView({ project, onShowItem, onSettings, onToast }: {
           </div>
         </div>
       )}
+      {data && (
+        // the list's own line: how many, and how long they are kept (Clear History… last in its menu)
+        <div className="dict-bar">
+          <span data-testid="dictation-count">{count}</span>
+          <span className="grow" />
+          <button className="dict-keep" aria-haspopup="menu" aria-expanded={!!keepMenu} title={t('dictation_page.keep')} data-setting="dictation.history_saved" data-testid="dictation-keep"
+            aria-label={`${t('dictation_page.keep')}: ${keepText}`}
+            onClick={(ev) => { const b = ev.currentTarget.getBoundingClientRect(); setKeepMenu({ x: b.right, y: b.bottom + 4, right: true }); }}>
+            {keepText}
+            <Icon name="chevron-down" size={12} />
+          </button>
+        </div>
+      )}
       {entries.length > 0 && banner}
       {error && <p className="warn small dict-error">{error}</p>}
       {!data ? (
@@ -581,7 +577,7 @@ export function DictationView({ project, onShowItem, onSettings, onToast }: {
                 {blocked === 'off' ? <span className="dict-dot off" /> : <Icon name="warning" size={13} />}
                 {t(blocked === 'off' ? 'dictation_page.off' : 'dictation_page.banner.no_model')}
               </span>
-              <button className="primary" onClick={blocked === 'off' ? turnOn : onSettings}>{t(blocked === 'off' ? 'dictation_page.banner.turn_on' : 'dictation_page.banner.choose')}</button>
+              <button className="primary" onClick={blocked === 'off' ? turnOn : chooseModel}>{t(blocked === 'off' ? 'dictation_page.banner.turn_on' : 'dictation_page.banner.choose')}</button>
             </div>
           ) : (
             <span className="dict-pill"><span className="dict-dot ok" />{t('dictation_page.ready')}</span>
@@ -643,8 +639,12 @@ export function DictationView({ project, onShowItem, onSettings, onToast }: {
             <MenuItem key={d} label={plural('dictation_page.days', d)} checked={(data?.retention_days ?? 30) === d} onClick={() => chooseKeep(d)} />
           ))}
           <MenuItem label={t('dictation_page.dont_keep')} checked={data?.retention_days === 0} onClick={() => chooseKeep(0)} />
-          <div className="dict-sep" />
-          <MenuItem label={t('dictation_page.clear')} danger testId="dictation-clear" onClick={() => setConfirmClear(true)} />
+          {entries.length > 0 && (
+            <>
+              <div className="dict-sep" />
+              <MenuItem label={t('dictation_page.clear')} danger testId="dictation-clear" onClick={() => setConfirmClear(true)} />
+            </>
+          )}
         </Menu>
       )}
       {undo && (
@@ -760,6 +760,9 @@ export function DictationView({ project, onShowItem, onSettings, onToast }: {
           )}
         </div>
 
+        {/* its recording, there while correcting too (nothing at all without one) */}
+        {e.audio_path && <DictationPlayer entry={e} speed={cfg.app?.dictation_play_speed} blocked={!!menu || !!keepMenu || confirmClear} />}
+
         {failed ? (
           // a take that wasn't recognised: the failure where the text would be, then the one way out (the Mac's
           // failed take and the island's line: why, and that the recording is kept)
@@ -789,7 +792,6 @@ export function DictationView({ project, onShowItem, onSettings, onToast }: {
                   setEditing(null);
                 }
               }} />
-            <p className="dim small dict-caption">{t('dictation_page.correct.caption')}</p>
             <div className="dict-acts">
               <button className="primary" disabled={!draft.trim()} onClick={() => saveCorrection(e)}>{t('dictation_page.correct.save')}</button>
               <button onClick={() => setEditing(null)}>{t('dictation_page.correct.cancel')}</button>
@@ -823,7 +825,7 @@ export function DictationView({ project, onShowItem, onSettings, onToast }: {
           <div className="dict-acts dict-main-acts">
             {failed ? (
               e.reason === 'asr_failed:model_missing' ? (
-                <button className="primary" onClick={onSettings}>{t('dictation_page.banner.choose')}</button>
+                <button className="primary" onClick={chooseModel}>{t('dictation_page.banner.choose')}</button>
               ) : data?.can_retry && e.audio_path ? (
                 <button className="primary" disabled={retrying.has(e.id)} title={t('dictation_page.retry.tip')} onClick={() => retry(e)}>
                   {retrying.has(e.id) ? t('dictation_page.retrying') : t('dictation_page.retry')}
@@ -863,13 +865,19 @@ export function DictationView({ project, onShowItem, onSettings, onToast }: {
                 <dt>{t('dictation_page.info.asr')}</dt>
                 <dd>
                   {modelName(e.asr_model)}
-                  {asrGone && <span className="dim"> · {t('dictation_page.info.gone')} </span>}
-                  {asrGone && <button className="link" onClick={onSettings}>{t('dictation_page.info.choose')}</button>}
+                  {asrGone && <> <span className="dict-gone"><span className="dim">· {t('dictation_page.info.gone')} </span><button className="link" onClick={chooseModel}>{t('dictation_page.info.choose')}</button></span></>}
                 </dd>
               </>
             )}
             {polishInfo && <><dt>{t('dictation_page.info.polish')}</dt><dd>{polishInfo}</dd></>}
             {styleName && <><dt>{t('dictation_page.info.style')}</dt><dd>{styleName}</dd></>}
+            {intoApp && (
+              // the app's style for the dictations to come: the setting Settings → Dictation → Style by app has
+              <>
+                <dt>{t('dictation_page.info.app_style')}</dt>
+                <dd><AppStylePopup app={intoApp} d={dict} label={t('dictation_page.info.app_style')} set={setDict} /></dd>
+              </>
+            )}
             {language && <><dt>{t('dictation_page.info.language')}</dt><dd>{language}</dd></>}
             {!!e.terms_applied?.length && <><dt>{t('dictation_page.info.terms')}</dt><dd>{i18n().formatList(e.terms_applied)}</dd></>}
             {e.context_used === true && <><dt>{t('dictation_page.info.context')}</dt><dd>{t('dictation_page.info.context.value')}</dd></>}
@@ -879,12 +887,13 @@ export function DictationView({ project, onShowItem, onSettings, onToast }: {
     );
   }
 
-  if (tab === 'words') return <DictationWords header={header} onToast={onToast} onCount={setWordsN} />;
+  const page = (body: React.ReactNode) => <div className="dict-page" ref={root}>{head}{body}</div>;
+  if (tab === 'words') return page(<DictationWords d={dict} set={setDict} onToast={onToast} />);
   const menuEntries = menu ? entries.filter((e) => menu.ids.includes(e.id)) : [];
   // nothing dictated yet: the list column stands alone; a search that found nothing keeps both columns (the field
   // doesn't stretch across the window, nothing jumps)
   const solo = !!data && !entries.length;
-  return (
+  return page(
     <div className={`dict-split ${solo ? 'solo' : ''}`} data-testid="dictation">
       {list}
       {!solo && <aside className="detail dict-detail">{detail}</aside>}
@@ -923,7 +932,7 @@ export function DictationView({ project, onShowItem, onSettings, onToast }: {
           </div>
         </div>
       )}
-    </div>
+    </div>,
   );
 }
 

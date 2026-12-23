@@ -247,6 +247,15 @@ public enum CaptureRestore {
         }.sorted()
     }
 
+    /// A picture's spoken note cut off the same way: its shots/NNN.wav is there, its line has a picture and no `voice`
+    /// (a note that was kept says so; one that wasn't leaves no wav).
+    public static func cutOffNotes(files: [String], jsonl raw: String) -> [Int] {
+        let have = Set(files)
+        return fold(raw).filter { n, o in
+            have.contains(String(format: "%03d.wav", n)) && !(o["voice"] is String) && o["file"] is String && o["deleted"] as? Bool != true
+        }.keys.sorted()
+    }
+
     /// The highest n a batch already uses, on disk or in shots.jsonl (a new capture never writes over a cut-off one).
     public static func highestN(files: [String], known: Set<Int>) -> Int {
         let onDisk = files.compactMap { f -> Int? in f.count >= 3 ? Int(f.prefix(3)) : nil }

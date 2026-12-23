@@ -2,8 +2,8 @@
 // 1–4 GB each between takes so the next dictation starts at once; on a Mac that is already compressing and swapping
 // that warmth costs more than it saves (a 24 GB Mac with 17 GB of swap stuttered everywhere, the notch included). On a
 // warning or critical pressure event each idle server is asked to "exit" — ending the process is what returns MLX's
-// memory — and the next key-down starts it again. A take in progress keeps its servers; the check runs again on the
-// next event.
+// memory — and the next key-down starts it again. A take in progress keeps its servers, and so does a warning on a Mac
+// with room (BlurtCore WarmServerRoom); the check runs again on the next event.
 import BlurtCore
 import Foundation
 
@@ -22,8 +22,13 @@ final class MemoryPressure {
         let s = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .global(qos: .utility))
         s.setEventHandler { [weak self, weak s] in
             guard let ev = s?.data else { return }
+            let critical = ev.contains(.critical)
+            let level = DictationMachine.now().memory
+            if WarmServerRoom.keeps(critical: critical, gigabytes: Double(ProcessInfo.processInfo.physicalMemory) / 1_073_741_824, level: level) {
+                return emit(["event": "memory_pressure", "level": "warning", "ended": [], "kept": "room", "memory": level ?? NSNull()])
+            }
             self?.lock.lock(); self?.last = Date(); self?.lock.unlock()
-            self?.relieve(critical: ev.contains(.critical))
+            self?.relieve(critical: critical)
         }
         s.resume()
         source = s
@@ -38,6 +43,11 @@ final class MemoryPressure {
             return []
         }
         let ended = Self.servers.filter { WarmServer.running($0) && WarmServer.call($0, ["cmd": "exit"], timeout: 2) != nil }
+        // a process that takes its time to go is not one that is starting: the next key-down starts a fresh one
+        VoiceInput.onMain {
+            if ended.contains("asr-serve") { VoiceInput.slot.toldToExit() }
+            if ended.contains("polish-serve") { Dictation.shared.polishSlot.toldToExit() }
+        }
         emit(["event": "memory_pressure", "level": critical ? "critical" : "warning", "ended": ended])
         return ended
     }

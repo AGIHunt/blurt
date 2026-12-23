@@ -80,6 +80,24 @@ final class DictationVocabularyTests: XCTestCase {
         XCTAssertTrue(DictationVocabulary.retiredSeed.isDisjoint(with: d))
     }
 
+    /// A word that has left the built-in list goes from a file that was seeded with it, unless the user used it.
+    func testAWordNoLongerBuiltInGoesUnlessUsed() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        func t(_ term: String, _ state: String = "active", hits: Int = 0) -> [String: Any] {
+            ["term": term, "sounds_like": [String](), "source": "default", "state": state, "hits": hits, "seen": 0, "added": "2026-11-01T10:00:00Z"]
+        }
+        try JSONSerialization.data(withJSONObject: ["schema": 2, "terms": [
+            t("旧名字"), t("用过的旧名字", hits: 3), t("删掉的旧名字", "removed"), t("Claude"),
+        ]] as [String: Any]).write(to: v.url)
+        v.seed(projects: [])
+        let all = v.load()
+        XCTAssertFalse(all.contains { $0.term == "旧名字" })
+        XCTAssertEqual(all.first { $0.term == "用过的旧名字" }?.source, .learned)
+        XCTAssertEqual(all.first { $0.term == "用过的旧名字" }?.hits, 3)
+        XCTAssertEqual(all.first { $0.term == "删掉的旧名字" }?.state, .removed)
+        XCTAssertEqual(all.first { $0.term == "Claude" }?.source, .builtIn)
+    }
+
     /// An install seeded by schema 1 (the long seed with people's names and shipped sounds-likes) is migrated once:
     /// untouched retired words go, the user's own words and what they taught stay.
     func testSchemaOneIsMigrated() throws {
@@ -125,34 +143,49 @@ final class DictationVocabularyTests: XCTestCase {
         XCTAssertEqual(all.first { $0.term == "Codex" }?.soundsLike, [])
         XCTAssertEqual(all.first { $0.term == "Typeless" }?.soundsLike, [])
         let o = try JSONSerialization.jsonObject(with: Data(contentsOf: v.url)) as? [String: Any]
-        XCTAssertEqual(o?["schema"] as? Int, 2)
+        XCTAssertEqual(o?["schema"] as? Int, DictationVocabulary.schema)
         // once: a sounds-like learned after the migration stays
         _ = v.learn(heard: "codec", fixed: "Codex")
         v.seed(projects: [])
         XCTAssertEqual(v.load().first { $0.term == "Codex" }?.soundsLike, ["codec"])
     }
 
-    func testASavedCorrectionSuggestsAndAnExplicitOneIsUsedAtOnce() {
-        // the Dictation page's "Save correction": the words found are offered (its note adds them with one click)
-        let r = v.learnCorrection(typed: "后来他去了Tipless做产品", corrected: "后来他去了Typeless做产品")
-        XCTAssertEqual(r.map(\.fix.heard), ["Tipless"])
-        XCTAssertEqual(r.first?.result, .suggested("Typeless"))
-        XCTAssertFalse(v.active().map(\.term).contains("Typeless"))
-        XCTAssertEqual(v.suggestions().map(\.term), ["Typeless"])
-        // the note's "Add": in use at once
-        XCTAssertEqual(v.learnCorrection(typed: "后来他去了Tipless做产品", corrected: "后来他去了Typeless做产品", activate: true)
-            .first?.result, .learned("Typeless"))
-        XCTAssertTrue(v.active().map(\.term).contains("Typeless"))
-        XCTAssertEqual(v.learn(heard: "Asopic", fixed: "Anthropic", explicit: true), .learned("Anthropic"))
-        XCTAssertEqual(v.active().first { $0.term == "Anthropic" }?.soundsLike, ["Asopic"])
+    private func fixes(_ typed: String, _ edited: String) -> [DictationLearn.Fix] { DictationLearn.fixes(typed: typed, edited: edited) }
+
+    // 2026-12-20: 但她, 派子, 模型和 filled the founder's review list: a fix adds a word only as the whole name confirmed for it
+    func testOnlyAConfirmedNameIsSuggestedAndWhole() {
+        let f = fixes("你派几个人接空中语汇", "你派子个人接空中云汇")
+        XCTAssertEqual(f.map(\.fixed), ["你派子", "空中云"])                    // how the program cuts them
+        XCTAssertEqual(v.learn(f, names: [:]).map(\.result), [nil, nil])
+        XCTAssertTrue(v.load().isEmpty)                                          // not confirmed: nothing learned
+        let r = v.learn(f, names: [1: DictationLearn.Fix(heard: "空中语汇", fixed: "空中云汇", kind: .sound)])
+        XCTAssertEqual(r.map(\.result), [nil, .suggested("空中云汇")])
+        XCTAssertEqual(r.last?.fix.fixed, "空中云汇")
+        XCTAssertTrue(v.active().isEmpty)                                        // it waits for the user
+        XCTAssertEqual(v.suggestions().first?.soundsLike, ["空中语汇"])
+        // a word in use needs no confirming: it gains what was heard
+        v.add("Claude")
+        XCTAssertEqual(v.learn(fixes("问 clawed 吧", "问 Claude 吧"), names: [:]).map(\.result), [.known("Claude")])
+        XCTAssertEqual(v.active().first?.soundsLike, ["clawed"])
         // a rewrite teaches nothing
-        XCTAssertTrue(v.learnCorrection(typed: "今天下午开会", corrected: "明天上午我们一起去公司吃饭然后开会").isEmpty)
-        // a suggestion waiting for its second sighting is taken by an explicit one
+        XCTAssertTrue(fixes("今天下午开会", "明天上午我们一起去公司吃饭然后开会").isEmpty)
+        // a suggestion is taken by an explicit fix; a word the user rejected stays rejected
         XCTAssertEqual(v.learn(heard: "Kimmi", fixed: "Kimi"), .suggested("Kimi"))
         XCTAssertEqual(v.learn(heard: "Kimmi", fixed: "Kimi", explicit: true), .learned("Kimi"))
-        // a word the user rejected stays rejected
         v.reject("Kimi")
         XCTAssertNil(v.learn(heard: "Kimmy", fixed: "Kimi", explicit: true))
+    }
+
+    /// The suggestions from before schema 3 go once; what the user took, turned down or added stays.
+    func testOldSuggestionsGoOnce() throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        func t(_ term: String, _ state: String) -> [String: Any] { ["term": term, "sounds_like": ["x"], "source": "learned", "state": state] }
+        try JSONSerialization.data(withJSONObject: ["schema": 2, "terms": [t("派子", "suggested"), t("Qoder", "active"), t("以便", "rejected")]] as [String: Any]).write(to: v.url)
+        v.seed(projects: [])
+        XCTAssertEqual(Set(v.load().filter { $0.source == .learned }.map(\.term)), ["Qoder", "以便"])
+        _ = v.learn(heard: "extra", fixed: "Astra")
+        v.seed(projects: [])
+        XCTAssertEqual(v.suggestions().map(\.term), ["Astra"])
     }
 
     func testTheWordsTabsEdits() {
@@ -178,10 +211,7 @@ final class DictationVocabularyTests: XCTestCase {
 
     func testTwoFixesSideBySideAreTwoWordsNeverOneWithAComma() {
         // dogfood d54: 绘画 BA 三 → 会话，BA-3 learned "会话，BA-3" as one active word
-        let r = v.learnCorrection(typed: "我们先看绘画 BA 三的进度", corrected: "我们先看会话，BA-3的进度", activate: true)
-        XCTAssertFalse(r.contains { DictationVocabulary.hasSentencePunctuation($0.fix.fixed) })
-        XCTAssertEqual(r.map(\.fix.fixed), ["会话"])
-        XCTAssertFalse(v.load().contains { $0.term.contains("，") })
+        XCTAssertEqual(fixes("我们先看绘画 BA 三的进度", "我们先看会话，BA-3的进度").map(\.fixed), ["会话"])
         // and the store refuses one whatever asks
         XCTAssertNil(v.learn(heard: "a b", fixed: "Alpha, Beta", explicit: true))
         XCTAssertTrue(DictationVocabulary.hasSentencePunctuation("会话，BA-3"))
@@ -280,7 +310,7 @@ final class DictationLearnTests: XCTestCase {
 
     func testChineseFixes() {
         // one changed character is learned with the unchanged ones before it
-        XCTAssertEqual(fixes("口喷机现在支持了", "口喷鸡现在支持了"), [.init(heard: "口喷机", fixed: "口喷鸡", kind: .sound)])
+        XCTAssertEqual(fixes("泡泡鸡现在支持了", "泡泡机现在支持了"), [.init(heard: "泡泡鸡", fixed: "泡泡机", kind: .sound)])
         XCTAssertEqual(fixes("我用克劳德写代码", "我用Claude写代码").first?.fixed, "Claude")
     }
 
@@ -316,8 +346,8 @@ final class DictationLearnTests: XCTestCase {
         XCTAssertEqual(DictationLearn.similarity("claude", "Claude"), .caseOrSpacing)
         XCTAssertEqual(DictationLearn.similarity("kodex", "Codex"), .spelling)
         XCTAssertNil(DictationLearn.similarity("table", "desk"))
-        XCTAssertEqual(DictationLearn.pinyin("口喷鸡"), "koupenji")
-        XCTAssertEqual(DictationLearn.similarity("口喷机", "口喷鸡"), .sound)
+        XCTAssertEqual(DictationLearn.pinyin("泡泡机"), "paopaoji")
+        XCTAssertEqual(DictationLearn.similarity("泡泡鸡", "泡泡机"), .sound)
     }
 
     func testLocateTheTypedText() {
@@ -337,8 +367,8 @@ final class DictationLearnTests: XCTestCase {
     }
 
     func testLongChineseProjectNamesAreNotSeeded() {
-        XCTAssertTrue(DictationVocabulary.seedable(project: "口喷鸡"))
+        XCTAssertTrue(DictationVocabulary.seedable(project: "泡泡机"))
         XCTAssertTrue(DictationVocabulary.seedable(project: "Bug Agent"))
-        XCTAssertFalse(DictationVocabulary.seedable(project: "口喷鸡 iOS 客户端（第二版重构和设计稿整理）"))
+        XCTAssertFalse(DictationVocabulary.seedable(project: "泡泡机 iOS 客户端（第二版重构和设计稿整理）"))
     }
 }

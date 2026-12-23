@@ -24,16 +24,25 @@
 | `flow.rs` 的 `speech_models`、`CloudReminder` | DictationSpeechModels、DictationCloudReminder | 「下载…」拿什么（云端模型缺 Key → 设置）、较弱模型提醒、云端润色提醒 |
 | `dictation/style_learn.rs` | DictationStyleLearn、DictationReformat.reverted | 从用户的操作学风格，问一次 |
 | `cloud.rs` 的 `volc_split` | VolcengineSpeech.split | 火山的 App ID + Access Token |
+| `dictation/hurry.rs` | DictationHurry | 停下之后一共最多等多久（没有第二识别器） |
+| `dictation/machine.rs` | DictationMachine | 每条听写记下当时的电脑状况 |
+| `dictation/sections.rs` | DictationStream.Section | 很长的一段边说边分批送去润色 |
+| `dictation/layout.rs` | DictationStyleVariant | 终端一行、编辑器留换行、聊天去空行 |
+| `dictation/saved.rs` | DictationSavedInfo | 常用信息：找名称、填内容、外发前遮住 |
+| `web/…/appstyles.ts` | DictationStyleApps、DictationStyleChoice | 单个 App 的风格：列哪些、怎么存 |
+| `web/…/playback.ts` | DictationPlayback | 历史里的播放器 |
+
+两边同一条规则用同一份用例：`tests/fixtures/dictation_{hurry,saved,layout,style_apps,playback}.json`，Swift、Rust、TypeScript 都读它。
 
 ## 键与开始 / 结束
 
 | # | Mac | Windows 之前 | 处理 | 结果 |
 |---|-----|-------------|------|------|
-| 1 | 键：Fn / 右 Option / 任一 Option | 右 Alt / 任一 Alt，只在启动时读 | 保留不同：Windows 读不到 Fn，键是右 Alt / 任一 Alt（同一个配置值 `right_option` / `either_option`）。对齐：设置改了立刻生效（`prefs.rs`，配置文件变了就重读；Mac 的 `reloadIfChanged`），正在听的那段键变了就当键抬起结束（`keyChangeEndsTake`），方式变了等这段结束再换 | 已做 |
+| 1 | 键：Fn / 右 Option / 任一 Option | 右 Alt / 任一 Alt，只在启动时读 | 保留不同：Windows 读不到 Fn，键是右 Alt / 任一 Alt（同一个配置值 `right_option` / `either_option`），2026-12-11 起还有右 Ctrl、组合键和功能键（见文末）。对齐：设置改了立刻生效（`prefs.rs`，配置文件变了就重读；Mac 的 `reloadIfChanged`），正在听的那段键变了就当键抬起结束（`keyChangeEndsTake`），方式变了等这段结束再换 | 已做 |
 | 2 | 方式：自动 / 按一下 / 按住 | 有 | 对齐（同上，热更新） | 已做 |
 | 3 | 按两下发送（`double_tap_send`），只在刚输入过一段、且还是那个 App 时按回车（DictationSendRule，60 s） | 写死开；任何时候都按回车 | 对齐 | 已做 |
 | 4 | Esc 取消正在听的一段，听的时候 Esc 不传给前台 App（系统热键） | 取消，但 Esc 也传给了 App | 对齐：听的时候钩子吞掉 Esc（`keys_win::ESC_DICTATION`），停了就还给 App | 已做 |
-| 5 | 取消键：Esc / ⌃Esc / ⇧Esc（`cancel_key`） | 只有 Esc | 对齐：Esc / Ctrl+Esc / Shift+Esc；不是取消键的 Esc 对触发器只是普通键，钩子也不吞 | 已做 |
+| 5 | 取消键：Esc / ⌃Esc / ⇧Esc（`cancel_key`） | 只有 Esc | 对齐：Esc / Ctrl+Esc / Shift+Esc，2026-12-11 起可自定义；不是取消键的 Esc 对触发器只是普通键，钩子也不吞 | 已做 |
 | 6 | 路上的一段（识别 / 润色中）按 Esc 停下，不输入，「已取消 · 撤销」5 秒，录音留到那时 | 直接丢掉，wav 永远留着 | 对齐：撤销 = 整段录音重听再输入（Mac 的 retry）；还在粘贴队列里的直接放回；5 s + 1 s 后删 wav | 已做 |
 | 7 | 正在润色时 Esc：不等润色，按原话输入（「还在润色… Esc 不润色直接输入」） | 无 | 对齐（润色请求的 give_up） | 已做 |
 | 8 | 按住说话的第一秒里别的键加入 = 快捷键，安静取消（`joinedEarly`） | 有「已取消」 | 对齐 | 已做 |
@@ -41,7 +50,7 @@
 | 10 | ⇧ 双击结构化、⌘ 双击翻译，单击 / 双击可设（`modifier_tap*`） | 写死双击（⇧ / Ctrl） | 对齐（读设置）；⌘ 对应 Ctrl（Windows 快捷键在 Ctrl 上） | 已做 |
 | 11 | Fn 不让 macOS 抢（`fn_capture`） | — | 做不到：没有 Fn | 不变 |
 | 12 | 权限：输入监控 / 辅助功能引导，岛上每天提醒 | 无 | 保留不同：低级键盘钩子不需要权限，装不上只记日志 | 不变 |
-| 13 | 两个口喷鸡同时运行时只有一个听键 | 未查 | 未做（Windows 版是否允许多开没查） | 待查 |
+| 13 | 两个 Blurt 同时运行时只有一个听键 | 未查 | 未做（Windows 版是否允许多开没查） | 待查 |
 
 **单按 Alt 进菜单（2026-11-17，用户反馈）。** 现象：光标已在输入框里，按 Alt 开始听写，录音一开始输入框的光标就没了，识别出的字贴不进去，
 只能自己粘贴。原因：Windows 上单独按下再松开 Alt 会让前台 App 进入菜单栏（Electron / Chromium 的 App 也是），焦点离开输入框；到贴字时
@@ -72,7 +81,7 @@
 | 17 | 开始音等第一帧声音到了才响 | 键一按就响 | 对齐 | 已做 |
 | 18 | 没听到：说用的哪个麦克风；麦克风一直没声音时说「X 没有声音」；「换麦克风…」 | 「未检测到语音」 | 对齐（`nothing_heard`；按钮打开 设置 → 听写 → 麦克风，`nav` 的 `dictation/mic`） | 已做 |
 | 19 | 麦克风打不开：「麦克风不可用」/「未获得麦克风权限 · 打开设置」 | 「无法打开麦克风」 | 对齐：读 Windows 隐私开关，拒绝时按钮打开 `ms-settings:privacy-microphone`，否则「麦克风不可用 · 声音设置」（`ms-settings:sound`） | 已做 |
-| 20 | 免手持没人停：20 s 没说话「还在听 · 按 键 结束 · Esc 取消」，4:30 起时钟倒数（注意色），5 分钟到点说出来，之后 4 s 内那一下是停止 | 只有 5 分钟上限 | 对齐（`flow::Runaway`；岛上的倒数在 `island.ts` 的 `dictClock`） | 已做 |
+| 20 | 免手持没人停：20 s 没说话「还在听 · 按 键 结束 · Esc 取消」，最后一分钟时钟倒数（注意色），1 小时到点说出来，之后 4 s 内那一下是停止；3 分钟没说话自动结束（2026-12-11 前是 5 分钟，从 4:30 倒数） | 只有 5 分钟上限 | 对齐（`flow::Runaway`；岛上的倒数在 `island.ts` 的 `dictClock`） | 已做 |
 | 21 | 录屏时、语音备注时听写不可用 | 只拦录屏 | 对齐 | 已做 |
 | 22 | 只听我的声音（声纹） | 无 | 对齐：识别服务按 `record.dictation.only_my_voice` 自己读（请求带 `purpose: dictation`），所以设置一开就生效；录声纹的界面归设置页那位；声纹模型在 Windows 上能不能跑没验证 | 未验证 |
 
@@ -87,7 +96,7 @@
 | 27 | 云端识别（Qwen3-ASR Flash 整段、火山流式） | 无 | 对齐 Qwen3-ASR Flash、OpenAI 兼容服务、火山 Seed-ASR 2.0：同一个 `transcribe.py serve`，Key 从凭据管理器进识别服务的环境变量（只给 transcribe.py，`cloud::speech_env`；火山存成一条 `<App ID>:<Access Token>`，和 Mac 同；连 / 断服务时服务重启）。Qwen / OpenAI：不切片、不重听，抬键后整段一次，带光标前的字。火山：说话时就把麦克风的 PCM 推给服务的 `stream`（`server::Stream`，开头一行等光标前的字最多 0.4 s），抬键只剩最后一块；连不上就退回整段一次。保留不同：说话时没有字——`stream` 的协议只在最后回一行（Mac 的实时字来自它自带的识别器，Windows 没有） | 已做（火山预设由设置那位加，未在 VM 上验证） |
 | 28 | 光标前的字：识别拿 300 字，润色拿前后 500 字 + 窗口标题；密码框从不读 | 无 | 对齐：UI Automation（TextPattern，退而 ValuePattern）在开始时读，`record.dictation.context` 可关；历史里不存 | 已做 |
 | 29 | 终端变体（命令还是命令）、聊天变体 | 无 | 对齐：按 exe 认 Windows Terminal、PowerShell、cmd、conhost、WezTerm、Alacritty…；微信、QQ、企业微信、钉钉、飞书、Slack、Teams… 是聊天 | 已做 |
-| 30 | 风格：原话 / 轻整理 / 结构化 / 自动，按 App > 类别 > 默认（`styles`），⇧ 切到结构化再切回 | 只有润色开关 + ⇧ | 对齐（`prefs::Styles`；结构化走云端的 structure，自动只在排成清单时用）；Windows 没有本机润色模型，所以结构化 / 自动 / 轻整理都要连了云端服务 | 已做 |
+| 30 | 风格：原话 / 轻整理 / 结构化 / 自动，按 App > 类别 > 默认（`styles`），⇧ 切到结构化再切回 | 只有润色开关 + ⇧ | 对齐（`prefs::Styles`；结构化走云端的 structure，自动原来只在排成清单时用，2026-12-11 起是默认，由云端模型决定分段或列表）；Windows 没有本机润色模型，所以结构化 / 自动 / 轻整理都要连了云端服务 | 已做 |
 | 31 | 按 App 记住 ⇧ / ⌘ 的切换（`learn_styles`），前三次说一句；隔一小时再用时提醒「沿用上次的设置」；换了 App 的那段不记。学风格：⇧ / 岛上切换、重排保留或撤销、清单被拆开、「这条像清单」没理会，各算一次；同一 App 最近 10 次里 ≥ 3 次且 ≥ 70 % 一致 → 问一次「以后在 X 里自动排成清单？」（12 s，不答 = 不） | 无 | 对齐（`prefs::remember`、`style_learn.rs`）。保留不同：Mac 从历史记录的风格字段读这些信号，Windows 单独存 `dictation/style_signals.json`（历史行的 `style` 在 Windows 的听写页是个字符串） | 已做 |
 | 32 | ⌥L 换风格重排刚输入的一段：原话 → 轻整理 → 结构化，原文没动过就在输入框里替换（5 分钟内），否则复制；撤销；路上的那段按了就等它输入完；提示 | 无 | 对齐：Alt+Shift+L（`hotkeys.rs` 的 `reformat`；UIA TextPattern 选中原文——选中后读回必须一字不差，否则复制）；首几次提示里的这一条回来了。「这条像清单 · 排成清单」：按轻整理输入、可能含清单的一段，粘贴后在后台跑结构化，排出 ≥ 2 行清单才出（`suggest_lists`）。用户改过原文：照 Mac 的规则——找得到改后的那段就按新风格重新过一遍（轻整理：润色；结构化：结构化；原话：原样）再复制，输入框不动（「已按 X 复制修改后的文字」）；找不到就复制原听写的那个风格（「文字已修改，已按原始听写排成 X 并复制」） | 已做 |
 | 33 | 本机润色模型（MLX） | — | 做不到（docs/design/windows-models.md） | 不变 |
@@ -210,7 +219,7 @@ dogfood 的发现在 `promo/cases/dogfood-win-2026-11-02/dictation/`（修复前
 | 终端里的短命令不润色（「git status」→「get status」） | 一样不润色：`DictationStitch.nothingToPolish`（少于 3 个词 / 字）直接跳过，和 polish.py 的 `short` 同一条规则。但 Mac 给识别模型的请求带 `app`（前台 App 的名字，排在词表最前）和 `hint`（窗口标题 + 光标前后 300 字，只用来决定词表里哪些词排前面） | 照做：跳过的规则不变；识别请求补上 `app`（Windows 的显示名，如「Windows PowerShell」）和 `hint`（`Context::hint`，标题 + 光标前后 300 字），火山流式的 `app` 也改成显示名。保留不同：Fun-ASR-Nano（CPU）的热词是建识别器时定死的，换一组词就要重建（CPU 上约 3 s），所以它不把 App 名放进词表（`app_hint = False`），否则每换一个 App 就要等一次 | 单元测试 `the_speech_models_hint`；终端里的识别结果没在 VM 上重测（TTS 的 git status 本来就念得像 get） |
 | 「用云端…」第二个按钮 | 完全没有语音模型时：「下载（大小）」+「用云端…」两个按钮，10 s（`DictationTakes.noSpeechModel`，`Toast.second`） | 岛上的一行可以有第二个按钮（`second`：安静的在左，主按钮填色在右，和 Mac 的排法一样）；只在一个本机模型都没有、也不是失败那段的「已保留」时出 | 新的 BLURT_HOME：「听写需要语音模型 · 用云端… · 下载（950 MB）」，点「用云端…」打开 设置 → 模型 的云端模型 |
 | 听写页没有「词库」标签 | 历史 / 词库两个标签（`DictationWords.swift`）：一个输入框边找边加（回车添加，逗号分开一次加多个，已有的说出来），待确认的词一行一行（添加 / ×），你的词、来自项目的词（每个项目一个：名字 + 缩写）、内置词（折叠）都是小圆片；圆片能用键盘（← → 选，Delete 删，Enter / 双击改拼写），删 / 加 / 忽略都能撤销（⌘Z）；右边只讲这个词：来源、用到几次、常被识别成什么、添加时间 | `DictationWords.tsx` 照 Mac 移植，数据走已有的 `dictation_words` / `dictation_words_edit`（加了 `suggest`：撤销「添加 / 忽略」时让词回到待确认）。Ctrl+Z 在这个标签里只撤销词库的改动 | 待确认的「王晓明」（常被识别为 王小明，改正 2 次）；输入「Kubernetes, tmux」提示「按 Enter 添加 Kubernetes、tmux」，回车后两个都在；添加 → 「已加入 王晓明 · 撤销」；选中圆片 Delete → 「已移除 Kubernetes」，Ctrl+Z 回来 |
-| 详情里的原生 `<audio controls>` | Mac 的详情里没有播放器，录音只在 ⋯ 里「在访达中显示」 | 去掉播放器，⋯ 里的「显示录音文件」保留 | — |
+| 详情里的原生 `<audio controls>` | Mac 的详情里没有播放器，录音只在 ⋯ 里「在访达中显示」 | 去掉播放器，⋯ 里的「显示录音文件」保留（2026-12-11 两边都有了一行播放器，见文末） | — |
 | 经典滚动条（▲▼） | Mac 是叠在内容上的细滚动条 | 全应用的滚动条已改成只有滑块、没有箭头（packages/ui 的 base.css，归外壳）；听写页不再单独设（`scrollbar-width` 会让 Chromium 退回带箭头的样式） | — |
 | 每行都是字母方块 | 每行是 App 的图标 | 新命令 `app_icon`：exe 的图标（`SHGetFileInfoW`，32 px，转成 PNG）；历史里新存 `exe_path`，旧记录按 exe 名在 Windows 目录、App Paths、正在运行的进程里找；找不到才用字母方块。`SHGetFileInfo` 要在有 COM 的线程上、一次一个调用（一起请求时有的会空着回来） | 资源管理器、记事本、Edge、终端、cmd 都有图标 |
 | 「已删除 · 撤销」盖住列表底部 | Mac 用岛上的一行 | 放在列表上方、底栏之上（不再挡「听写记录保留」和「清空历史…」） | 截图 |
@@ -230,7 +239,7 @@ dogfood 的发现在 `promo/cases/dogfood-win-2026-11-02/dictation/`（修复前
   把它的录音换成循环的那段，点「撤销」重听，再马上双击——字打进去了（139 字），没有发送（`sent=0`），岛上出这一行。
 - 用麦克风回放那段录音（5 种停的时机）在 app 里没有循环：切片和前后的静音和原来那一段不完全一样，循环对这些很敏感。
 
-还没做的：识别服务挂起时 ping 不检查卡死（要等 45 s，P3）。设置 → 听写 里通往「词库」的「管理…」归设置页。
+还没做的：识别服务挂起时 ping 不检查卡死（要等 45 s，P3）。「参考光标附近的文字」和「从我的改正中学习」在词库标签的 ⋯ 里（2026-12-12）。
 
 
 ## 视觉门 r1（11-03）：听写页、词库
@@ -261,4 +270,42 @@ dogfood 的发现在 `promo/cases/dogfood-win-2026-11-02/dictation/`（修复前
   或键盘选中的词上，删掉后不立刻出现在下一个上；内置词更淡、没有 ×、展开时有一句说明；改拼写就在词片里（同样的胶囊、品牌色细边、
   宽度跟字）；⋯ 菜单对齐按钮右边、不再同时出浏览器的「更多」提示、带 F2 / Del；详情去掉了给段落留的空白、「听写里用到 2 次」、
   项目词显示「项目」和「缩写」两行；「发现于」用相对时间。没有词时：列表里一句「还没有词」+ 怎么加，详情空着。
-- 仍不同：内置词表里只有 Blurt（没有中文名「口喷鸡」，词表来自 Python 的默认词）；词库的「加入词库」提示和 Mac 一样只说一次。
+- 仍不同：内置词表里只有 Blurt（词表来自 Python 的默认词）；词库的「加入词库」提示和 Mac 一样只说一次。
+
+
+## 12-11 这一轮（Mac 的 claude/dictation-round-1211）
+
+| Mac | Windows / Linux | 处理 |
+|---|---|---|
+| **停下后只有一个总时限**（DictationHurry）：3 s 就输入已有的文字，要了结构化 +1.5 s，长的云端听写最多再 +1.5 s，字来得晚的至少给润色 1 s；识别太慢时用 macOS 识别器顶上 | `hurry.rs`，`type_by_ms` 同一个键（0 = 不限）。时限从停下算，润色服务没起来、请求还没回，到点都按已有的输入，历史写「润色超时」；翻译没有更短的形式，照旧等 | 对齐；**没有第二识别器**，识别照旧等（`TakeDeadline`） |
+| 按下键就把润色服务也预热 | 连了云端润色才有润色服务，以前停下后才启动它；现在按下键就启动（`arm`） | 对齐 |
+| 每条听写记 `machine` | 同名的键：`memory`、`swap_mb`（Linux）、`load`、`low_power`（Windows 的节电模式）、`idle_s`、`asr_warm`、`polish_warm`。Windows 没有 load average，`load` 是最近一两分钟处理器的忙碌比例 | 对齐；`pressure`、`thermal` 没有对应 |
+| 模型在内存够时常驻 | CPU 识别服务本来就空闲一小时才退（`CPU_SERVE_IDLE`，pro / standard）。看过了，没有新的测量，不改；`room_idle` 只在 macOS 生效 | 不变 |
+| **默认「自动」**，终端除外；自动和结构化是一个请求，同时做轻度润色（`layout: "auto"`、`light: true`），带光标前后的字和同一 App 最近的听写 | 同样的请求，另带 `local_fallback: false`。最近的听写（`history.rs` 的 `recent`：30 分钟内最多 3 条）以前没有带，现在和 Mac 一样，只在「参考光标附近的文字」开着时带。结构化被检查拦下时再做一次轻度润色；服务本身失败就不再问 | 对齐；没有第二份转写。没连云端服务时「自动」和以前的轻度润色一样：按原话输入 |
+| 列表后面还有散行就不用（frayed）；⇧ 两次回到「自动」 | `prefs.rs` | 对齐 |
+| **终端**有自己的提示词，拿到窗口标题和光标前那一行 | 同一个 `variant: "terminal"`。终端按程序名认（Git Bash 是 mintty；Linux 加了 Guake、Yakuake、COSMIC 等），再加窗口类（python.exe 自己开的控制台）和 AT-SPI 的终端角色；终端的文字去掉光标下面的空行再给。输出压成一行，从不自己按回车。被判定不是命令的，再按普通句子润色一次 | 对齐 |
+| **1 小时**，边录边存，3 分钟没说话结束，长听写分批送 | `flow::Runaway`、`sections.rs`、`recording.rs`（每秒写一次文件；崩溃后下次启动由 `dictation.py recover` 放回历史，可以重试）。一批在重听窗口关闭处结束（这里窗口 ≤ 20 s），攒够 150 s 且一句话说完，或到 225 s | 对齐 |
+| **常用信息** | `saved.rs`，同一个 `saved.json`（Linux 0600；Windows 用用户目录本身的权限）。只说名称时直接填，别的由云端模型判断（`cmd: saved`）。外发的内容都先遮住：光标附近的字、最近的听写、改写上一条时的原文、语音修改前后的字（要改的那段本身不遮，和 Mac 一样）。名称进识别和润色的词表 | 对齐；**没连云端服务时只有「只说名称」能填** |
+| **更多按键** | 右 Ctrl：和别的键或鼠标一起按就是快捷键（鼠标只在它按着时监听）；组合键和功能键用系统注册的快捷键（`hotkeys.rs` 的 `dictation_key`），按下和松开都报，前台 App 收不到；和其他快捷键互查、可互换。取消键任意。没有右 Win：单独按会打开开始菜单 | Windows 对齐 |
+| | **Linux**：直接读键盘（evdev）时有右 Ctrl 和自定义取消键，没有组合键作听写键，因为它拦不住按键；走 GNOME 快捷键（portal）时键在 GNOME 里改，没有取消键 | 做不到 |
+| **历史播放录音** | `DictationPlayer.tsx`：播放 / 暂停、拖动、1× / 1.5×、空格；Blurt 开麦或录屏时暂停（`mic://use`、`capture://status`）。WebKitGTK 放不了应用自己的地址，就把文件读进来放（`dictation_audio`） | 对齐 |
+| **单个 App 的风格**，详情里也能改 | `AppStyles.tsx`；App 按程序名。「添加 App…」选 .exe（Linux 从 /usr/bin 选） | 对齐 |
+
+**润色服务一次只答一个请求的问题。** 没有本机模型时，`polish.py serve` 只是等云端回话，却占着唯一的循环：长听写的一批还没回来，结尾就得排队；
+应用的 ping 也没人答，等网络又不耗 CPU，于是被当成「卡死」结束掉（`server.rs` 的 `health`、`hung`）。现在没有本机模型时，这类请求各用一个线程
+（`answer_beside`），`hung` 也不看等云端的请求。有本机模型的 Mac 不受影响。
+
+**没做的：** 聊天里一句话的句号 Mac 会去掉，这里一直没有，这一轮也没加。
+
+**检查过的：** `cargo test`（Mac 上，平台无关的模块）；Windows 目标整个应用 `cargo check`（C 部分用假编译器）；Linux 目标同样，但
+`blurt-remote` 的 PipeWire / GStreamer 后端没有编译；界面在浏览器里用模拟数据看过中英文、深浅色。
+
+**要在真机上验证的：**
+1. 右 Ctrl：单按、按住、双击；Ctrl+C、Ctrl+单击；在 Blurt 自己的窗口里按。
+2. Ctrl+Space、F5 作听写键：按住说话松开就停（松开最多晚 50 ms 报）；和输入法切换键冲突时的提示。
+3. 自定义取消键（F6、Ctrl+.）不传给前台 App；Linux 上会传。
+4. 停下到输入的时间：服务慢于 3 s 时应在 3 s 左右输入原话；空闲十多分钟后的第一段。
+5. 五分钟以上的听写：日志里的「a part of … s」，各批之间分段，没有丢字、重字。
+6. Windows Terminal、PowerShell、cmd、Git Bash、GNOME 终端、Ptyxis：说命令得到命令；窗口标题和当前行读得到。
+7. 历史里播放：WebView2 直接放；Ubuntu 上走读文件那条路；播放中按听写键会停。
+8. 历史行的 `machine`：Windows 的 `memory`、`load`、`low_power`。

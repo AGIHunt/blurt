@@ -18,6 +18,13 @@ pub mod ocr_win;
 #[cfg(any(windows, target_os = "linux"))]
 pub use flow::start;
 
+/// The cloud model that reads a copied picture again, while Settings → Text & Translation → More accurate recognition
+/// is on (record.screen_text.refine). Off, the default, the job's model isn't even looked up: no picture leaves here.
+pub fn second_reader(cfg: &serde_json::Value, model: impl FnOnce() -> Option<serde_json::Value>) -> Option<serde_json::Value> {
+    let v = &cfg["record"]["screen_text"]["refine"];
+    (v == "on" || v == true).then(model).flatten()
+}
+
 /// A line read whole (RapidOCR: its text and box) as the rules' words: split at its spaces, each word's box its share
 /// of the line by characters — a space keeps its width, so the rules see the gap and put the space back.
 pub fn line_from_text(text: &str, r: rules::Rect) -> rules::Line {
@@ -65,6 +72,22 @@ pub fn compose(lines: &[Vec<ocr_win::Word>], grab: &ocr_win::Grab) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    /// a model picked for Copy Text from Screen never turns the second reading on
+    #[test]
+    fn no_picture_is_sent_while_the_switch_is_off() {
+        let jobs = json!({"jobs": {"vision": {"service": "dashscope", "model": "qwen3.6-flash"}}});
+        for st in [json!(null), json!({}), json!({"refine": "off"}), json!({"refine": false}), json!({"history_days": 7})] {
+            let cfg = json!({"record": {"cloud": jobs, "screen_text": st}});
+            assert_eq!(second_reader(&cfg, || panic!("asked for the model")), None);
+        }
+        assert_eq!(second_reader(&json!({}), || panic!("asked for the model")), None);
+        let on = json!({"record": {"cloud": jobs, "screen_text": {"refine": "on"}}});
+        assert_eq!(second_reader(&on, || Some(json!({"model": "qwen3.6-flash"}))), Some(json!({"model": "qwen3.6-flash"})));
+        // on, with no service that reads pictures: the first reading stays
+        assert_eq!(second_reader(&on, || None), None);
+    }
 
     /// Three lines as RapidOCR reads them off Notepad (2026-11-02, the VM), on a blank page with ink where the text is.
     #[test]

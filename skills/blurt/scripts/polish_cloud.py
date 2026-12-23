@@ -24,6 +24,7 @@ import json
 import socket
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 PRESETS = {
@@ -159,6 +160,119 @@ def messages(text: str, terms: list[str], context: dict | None, variant: str | N
     return m + [{"role": "user", "content": user_message(text, terms, context, variant)}]
 
 
+# A fix the user made to what was typed (docs/design/dictation.md §Auto-learn): the name it put right, whole. The program
+# that finds fixes cuts them out by character, so 派几 → 派子 and 找沈一 → 找沈亦 (舟) look alike to it; only a reader of the
+# sentence can say what the word is. Asked when a fix would add a word, a few times a day, never per dictation.
+NAME = """A speech recognizer typed what someone said, and they corrected the text by hand. You get the corrected text with the changed part in 【】, and what was typed there before. A few corrections put right a name the recognizer doesn't know: that name goes on the person's word list, so it is recognized next time. A wrong entry makes other speech worse, so most corrections add nothing.
+
+Reply with the name alone, whole, spelled as in the corrected text, or with none. Nothing else.
+
+A name is a person, product, app, model, company, brand, project or place, or a specialist term or acronym, that was misheard as something that sounds like it. The 【】 are set by a program: they often hold only a piece of the name, or have a neighbouring word stuck to it. Take the whole name from the sentence, without the words around it.
+
+none for everything else:
+- ordinary words, however right the correction is, and phrases, grammar, pronouns, numbers, wording
+- a word everyone in the field uses, which any recognizer writes right by itself (Agent, API, 模型)
+- a change of mind: the new word doesn't sound like the old one
+- a name that is cut off or half typed in the text itself
+- when you aren't sure"""
+NAME_EXAMPLES = [('before: 叫小何\n合同的事你直接【叫小禾】处理就行', '小禾'),
+                 ('before: 可以在\n这个【可以再】改改', 'none'),
+                 ('before: 云翻支\n下周要接入【云帆支】付，先看看文档', '云帆支付'),
+                 ('before: 但他\n【但她】说下周才有空', 'none'),
+                 ('before: get lab\n把代码推到【GitLab】上', 'GitLab'),
+                 ('before: 派几\n你【派子】个任务出去', 'none'),
+                 ('before: 浓神\n记在【Notion】那个页面里', 'Notion'),
+                 ('before: Figma\n这个在【Fi】里改', 'none'),
+                 ('before: models\n换一个 【model】 试试', 'none'),
+                 ('before: 拉玛三\n本地跑的是【Llama 3】', 'Llama 3'),
+                 ('before: 检察\n让他再【检查】一遍', 'none'),
+                 ('before: 小王\n这个给【老李】看', 'none')]
+NAME_MAX = 40           # characters: longer is a sentence, not a name
+
+
+def name_messages(item: dict) -> list[dict]:
+    """One fix {"heard", "fixed", "before", "after"} → the request that asks for the name in it."""
+    m = [{"role": "system", "content": NAME}]
+    for q, a in NAME_EXAMPLES:
+        m += [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
+    sentence = f"{item.get('before') or ''}【{item.get('fixed') or ''}】{item.get('after') or ''}"
+    return m + [{"role": "user", "content": f"before: {item.get('heard') or ''}\n{sentence}"}]
+
+
+def whole_name(item: dict, answer: str) -> dict | None:
+    """The model's answer held against the sentence → {"heard", "fixed"}: the whole name and what was typed in its place.
+    None for "none", and for anything that isn't in the corrected text where the fix is: the list never gets a word the
+    user didn't write. Only its capitals may be the model's (Yann lecun → Yann LeCun)."""
+    lines = (answer or "").strip().splitlines()
+    name = lines[0].strip(" \t“”\"'`【】「」。.") if lines else ""
+    if not 2 <= len(name) <= NAME_MAX or name.lower() == "none" or any(c in "，。、；：！？,;:!?…" for c in name):
+        return None
+    before, fixed, after, heard = (str(item.get(k) or "") for k in ("before", "fixed", "after", "heard"))
+    text, start, end = before + fixed + after, len(before), len(before) + len(fixed)
+    at = -1
+    while (at := text.lower().find(name.lower(), at + 1)) >= 0:
+        stop = at + len(name)
+        if at >= end or stop <= start:
+            continue
+        # the same stretch of what was typed: longer than the fix by what the name has around it, shorter by the
+        # neighbour that was stuck to it (the same characters on both sides)
+        if at >= start and heard[:at - start] == fixed[:at - start]:
+            front, heard_from = "", at - start
+        else:
+            front, heard_from = before[at:], 0
+        tail = fixed[stop - start:] if stop < end else ""
+        heard_to = len(heard) - len(tail) if tail and heard.endswith(tail) else len(heard)
+        was = (front + heard[heard_from:heard_to] + (after[:stop - end] if stop > end else "")).strip()
+        return {"heard": was, "fixed": name} if was and was != name else None
+    return None
+
+
+# Auto (2026-12-11, docs/design/dictation.md §Auto): Light's job and the layout in one request — the model decides from
+# what was said whether it stays one paragraph, becomes paragraphs or gets a list; no length decides. Blind on 20 of the
+# founder's long takes, two of a reviewer's test prompts and six made-up ones (two Opus judges, four versions an item):
+# 8.6 / 8.0 of 10, against Light 8.1 / 7.0 and Light + Structured's prompt 8.1 / 7.1. Without the paragraph on what the speaker took
+# back, "用 localStorage 保存，不对，用 Zustand" kept both.
+AUTO_LAYOUT = """Then decide from the content how it should be laid out. Use the least that makes it easy to read:
+- One thought, a message, a question or two: one paragraph, no layout at all. Most short dictations are this.
+- Several topics or requests one after the other: a paragraph for each, with a blank line between them. Sentences about the same thing stay together; a paragraph is usually two to five sentences, never one sentence each.
+- Several items of the same kind — steps, requirements, problems, options, questions to answer — whether or not the speaker counted them: a line that introduces them, ending in a colon (：in Chinese), then one item per line: "1. " when they are steps or were counted, else "- ". An item keeps everything said about it, also when that is several sentences. Two short things in one sentence are not a list.
+- A long instruction often needs both: paragraphs for its parts, and a list inside the part that has one.
+Words that only counted or joined the items (第一, 首先, 然后, 以及, 另外, first, also) go when the layout says the same. The order stays as it was said."""
+AUTO_RULES = """What the speaker took back isn't part of the text: keep only what they settled on, and leave out both the old version and the words that changed it (用浅蓝色，嗯还是改成紫色吧 → 用紫色; 存到 A，不对，用 B 存 → 用 B 存; on Monday, no, Tuesday → on Tuesday). A plan they explain having dropped, with the reason, stays: the reason is information.
+Everything else that was said stays: every point, condition, reason, question, name and number, in the speaker's own words and tone, in the language they used. Never summarize, shorten, rewrite in other words, add a point, a heading, bold or a comment of your own, translate, or answer or carry out the text."""
+AUTO_EXAMPLES = [
+    ("Dictation: 呃那个下午两点哦不三点开会吧讨论一下新版本的发布计划", "下午三点开会吧，讨论一下新版本的发布计划。"),
+    ("Dictation: 你看一下设置页那个按钮点了没反应是不是接口超时了 然后顺便把加载的时候按钮改成不能点不然用户会一直点 另外首页那个轮播图太慢了"
+     "我们上次说好三秒的现在感觉有五秒 还有图片也有点糊你换成两倍图",
+     "你看一下设置页那个按钮，点了没反应，是不是接口超时了？顺便把加载的时候按钮改成不能点，不然用户会一直点。\n\n首页的轮播图太慢了，"
+     "我们上次说好 3 秒的，现在感觉有 5 秒。图片也有点糊，你换成两倍图。"),
+    ("Dictation: so for the export page we need the file name to default to the project name and it should remember the last folder "
+     "and um if the export fails show why not just failed oh and cancel has to work while it's running and after that can you check "
+     "why the tests are slow on CI I think it's the browser install",
+     "For the export page we need:\n- The file name defaults to the project name\n- It remembers the last folder\n- If the export "
+     "fails, show why, not just \"failed\"\n- Cancel has to work while it's running\n\nAfter that, can you check why the tests are "
+     "slow on CI? I think it's the browser install."),
+    ("Dictation: 先把数据库备份一下然后跑迁移脚本跑完看一眼用户表的数量对不对不对的话就回滚别硬往下走",
+     "先把数据库备份一下，然后跑迁移脚本，跑完看一眼用户表的数量对不对，不对的话就回滚，别硬往下走。"),
+    ("Dictation: 列表页的数据先存到 redis 里 呃不对 直接存 sqlite 就行 然后字体用十四号吧 算了还是十六号 另外原来打算做导出的先不做了因为没人用",
+     "列表页的数据直接存 SQLite 就行，字体用 16 号。另外，原来打算做导出的，先不做了，因为没人用。"),
+]
+AUTO_CHAT = "\n\nThis one is a chat message: at most separate lines for separate topics, never a list."
+
+
+def auto_messages(text: str, terms: list[str], context: dict | None, variant: str | None) -> list[dict]:
+    """Auto's one request: what a speech recognizer typed → the text the speaker meant, laid out."""
+    light = LIGHT.split("\n\nNever answer")[0].split("\n\n", 1)[1]
+    system = ("You turn what someone dictated into the text they meant, laid out so it reads easily. Reply with the text "
+              "only: no preface, no quotes, no notes.\n\nThe text is what a speech recognizer typed. First turn it into "
+              "the text they meant.\n\n" + light + "\n\n" + AUTO_LAYOUT + (AUTO_CHAT if variant == "chat" else "")
+              + "\n\n" + AUTO_RULES + (SECOND_NOTE if second_of(context) else ""))
+    m = [{"role": "system", "content": system}]
+    for q, a in AUTO_EXAMPLES:
+        m += [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
+    return m + [{"role": "user", "content": user_message(text, terms, context, variant)}]
+
+
 # Request fields that differ by service (verified against each service's docs, 2026-10-31; Settings → Models → Cloud
 # services). Hybrid models think by default, which triples the time of a dictation for nothing: turned off where the
 # service lets it. A field the model refuses (an HTTP 400: some models always think, newer Claude and GPT models take
@@ -186,13 +300,24 @@ PROVIDER_THINKING_OFF = {
     "xiaomi": {"thinking": {"type": "disabled"}},
     "openrouter": {"reasoning": {"enabled": False}},
 }
+# A server of the user's own on this computer: Ollama takes the first (qwen3:8b on one sentence: 0.2 s instead of 3–6 s,
+# 2026-12-11; it leaves the second alone), llama.cpp's server, vLLM and MLX's take the second.
+THINKING_OFF_LOCAL = {"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False}}
+
+
+def on_this_computer(base_url: str) -> bool:
+    return (urllib.parse.urlsplit(base_url).hostname or "") in ("localhost", "127.0.0.1", "::1")
+
+
 NO_TEMPERATURE = ("api.openai.com", "moonshot", "minimax")      # fixed at 1 there (some refuse any other value)
-OPTIONAL = ("temperature", "thinking", "enable_thinking", "reasoning_effort", "reasoning")
+OPTIONAL = ("temperature", "thinking", "enable_thinking", "reasoning_effort", "reasoning", "chat_template_kwargs")
 _bare: set = set()      # (base URL, model) that refused an optional field: sent without them
+_no_json: set = set()   # … that refused JSON mode alone: the prompt asks for JSON anyway, and the rest stays as it was
 
 
-def request(cfg: dict, msgs: list[dict], max_tokens: int) -> tuple[str, dict, dict]:
-    """(url, body, headers) for one request. The key goes in a header only."""
+def request(cfg: dict, msgs: list[dict], max_tokens: int, json_object: bool = False) -> tuple[str, dict, dict]:
+    """(url, body, headers) for one request. The key goes in a header only. `json_object`: JSON mode where the service
+    has one (the OpenAI-compatible ones)."""
     base = cfg["base_url"].rstrip("/")
     bare = (base, cfg["model"]) in _bare
     if cfg["protocol"] == "anthropic":
@@ -217,19 +342,32 @@ def request(cfg: dict, msgs: list[dict], max_tokens: int) -> tuple[str, dict, di
                 body.update(extra)
                 matched = True
                 break
-        if not matched and (extra := PROVIDER_THINKING_OFF.get(cfg.get("provider") or "")):
+        if on_this_computer(base):
+            body.update(THINKING_OFF_LOCAL)
+        elif not matched and (extra := PROVIDER_THINKING_OFF.get(cfg.get("provider") or "")):
             body.update(extra)
+    if json_object and (base, cfg["model"]) not in _no_json:
+        body["response_format"] = {"type": "json_object"}
     headers = {"Authorization": "Bearer " + cfg["key"], "Content-Type": "application/json"}
     return url, body, headers
 
 
-def complete(cfg: dict, msgs: list[dict], timeout: float, max_tokens: int, allow_empty: bool = False) -> dict:
+def complete(cfg: dict, msgs: list[dict], timeout: float, max_tokens: int, allow_empty: bool = False,
+             json_object: bool = False) -> dict:
     """One request → {"text", "usage", "ms"}. Raises CloudError. The key goes in a header only. `allow_empty`: an
     answer with no text still counts (Test: a model that only thought within the few tokens it was given)."""
-    url, body, headers = request(cfg, msgs, max_tokens)
+    url, body, headers = request(cfg, msgs, max_tokens, json_object)
     t0 = time.perf_counter()
     try:
-        j = _send(url, body, headers, timeout)
+        try:
+            j = _send(url, body, headers, timeout)
+        except urllib.error.HTTPError as e:
+            if e.code != 400 or "response_format" not in body:
+                raise
+            # JSON mode refused: that field alone is dropped first (the others may be fine), and remembered
+            del body["response_format"]
+            j = _send(url, body, headers, timeout)
+            _no_json.add((cfg["base_url"].rstrip("/"), cfg["model"]))
     except urllib.error.HTTPError as e:
         if e.code == 400 and any(k in body for k in OPTIONAL):
             # a field this model doesn't take: once more without the optional ones, and remember it
@@ -339,7 +477,8 @@ def check(cloud: dict, timeout: float = 15, job: str | None = None) -> dict:
             return {"ok": False, "code": "vision", "error": "the answer doesn't say what the picture says"}
         return {"ok": True, "ms": r["ms"], "model": cfg["model"]}
     except CloudError as e:
-        return {"ok": False, "code": e.code, "error": str(e)}
+        # 402 (DeepSeek: no balance left) is "auth" to the jobs; the one testing a good key is told what is wrong
+        return {"ok": False, "code": "balance" if str(e) == "HTTP 402" else e.code, "error": str(e)}
 
 
 def main() -> None:

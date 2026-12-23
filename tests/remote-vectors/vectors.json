@@ -560,6 +560,30 @@
     },
     {
       "json" : {
+        "editKey" : {
+          "down" : true
+        }
+      },
+      "name" : "edit_key"
+    },
+    {
+      "json" : {
+        "blurt" : {
+          "_0" : "editApply"
+        }
+      },
+      "name" : "edit_apply"
+    },
+    {
+      "json" : {
+        "blurt" : {
+          "_0" : "editUndo"
+        }
+      },
+      "name" : "edit_undo"
+    },
+    {
+      "json" : {
         "system" : {
           "_0" : "missionControl"
         }
@@ -1271,6 +1295,25 @@
         }
       },
       "name" : "typed"
+    },
+    {
+      "json" : {
+        "edited" : {
+          "changes" : 3,
+          "outcome" : "applied"
+        }
+      },
+      "name" : "edited_applied"
+    },
+    {
+      "json" : {
+        "edited" : {
+          "changes" : 1,
+          "outcome" : "preview",
+          "text" : "方便的话，今天能发我吗？\n谢谢"
+        }
+      },
+      "name" : "edited_preview"
     },
     {
       "json" : {

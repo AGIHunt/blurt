@@ -744,6 +744,15 @@ final class ItemRowView: BrandRowView {
 
 /// The selection blurt draws in its own lists (§3.3): a rounded `BrandColor.tint` wash (r 6), a neutral 6 % wash when the
 /// window isn't key; never emphasized, so the text on it stays `labelColor`.
+/// The same selection in a source list (the main sidebar): macOS 27 draws a source list's own grey highlight and never
+/// asks `drawSelection`, so the list's highlight is off (`selectionHighlightStyle = .none`) and the row paints it.
+final class BrandSourceRowView: BrandRowView {
+    override var isSelected: Bool { didSet { if isSelected != oldValue { needsDisplay = true } } }
+    override func drawBackground(in dirtyRect: NSRect) {
+        if isSelected { paintSelection() }
+    }
+}
+
 class BrandRowView: NSTableRowView {
     /// The table still tells us when its window gains or loses key (it sets this): redraw the selection then.
     override var isEmphasized: Bool { get { false } set { if isSelected { needsDisplay = true } } }
@@ -760,6 +769,10 @@ class BrandRowView: NSTableRowView {
 
     override func drawSelection(in dirtyRect: NSRect) {
         guard selectionHighlightStyle != .none else { return }
+        paintSelection()
+    }
+
+    func paintSelection() {
         let key = window?.isKeyWindow == true && NSApp.isActive || BrandRowView.testKeyLook
         (key ? BrandColor.tint : NSColor.labelColor.withAlphaComponent(0.06)).setFill()
         // the inset / source-list styles inset the row itself; a row as wide as its table keeps a margin like theirs

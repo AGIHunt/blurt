@@ -49,17 +49,41 @@ PORTRAIT (402×874)            LANDSCAPE, keys open (956×440)           LANDSCA
 [ ][ ][ ][ ][ ][ ]
 [ ][ ][ ][ ][ ][ ]
 [ ][ ][ ][ ][ ][ ]
-[⌃][⌥][⌘][⇧][⇥][esc][⌫][↩][␣][🎤]
+[⌃][⌥][⌘][⇧][⇥] ┌ 🎤 ┐
+[esc][ ␣ ][⌫] [↩] └────┘
 ```
 
-- Portrait: a top row (settings, tabs, Transfer (since 2026-11-26), the screen, the system keyboard, the arrow key), six across for four rows of 48 pt, and the
-  dock under them: ten even keys, the last the talk key. 311 pt in all. The top row is 52 pt so the arrow key has 25 pt for each of up and down. The
-  dock runs from the modifiers to what's used most, so esc, delete, return and space are by the thumb. Left-Handed mirrors the dock; settings stays
-  first in the top row and the arrow key comes in past it, so a slide to the left has room (founder, 2026-11-08: at the edge it had none). At the
-  screen's edge a slide keeps repeating anyway. The talk key was twice as wide; the founder found it wasteful and wanted the space bar always there.
-  With the picture showing, the stage only needs the picture's height, and the keys take some of what's left: up to 56 pt, never taller than
-  1.25 times their width, with the picture in the middle of the rest (1.0.14 testers: picture at the bottom left a big black band above it;
-  72 pt keys looked like a toy, so the founder chose 56 pt and a centred picture, 2026-11-10). The pad stays 8 pt clear of the arrow key's row.
+- Portrait: a top row (settings, tabs, Transfer (since 2026-11-26), the screen, the system keyboard, the arrow key), six across for four rows of 44 pt,
+  10 pt, and the dock in two rows of 48 pt with the talk key beside both. 357 pt in all, with the picture or without. The top row is 50 pt so the arrow
+  key has 25 pt for each of up and down, and 5 pt off the keys under it. Left-Handed mirrors the dock; settings stays first in the top row and the arrow
+  key comes in past it, so a slide to the left has room (founder, 2026-11-08: at the edge it had none). At the screen's edge a slide keeps repeating
+  anyway. The picture sits in the middle of the pad (1.0.14 testers: at the bottom it left a big black band above it). The pad stays 8 pt clear of the
+  arrow key's row.
+- **The dock upright, since 2026-12-10** (`Parts.portrait`, `dockRow`). ⌃ ⌥ ⌘ ⇧ ⇥ over esc, space, ⌫ and ↩:
+
+  | Screen | ⌃ ⌥ ⌘ ⇧ ⇥, each | esc | space | ⌫ | ↩ | Talk | Keys of the pages |
+  |---|---|---|---|---|---|---|---|
+  | 440 | 60 | 60 | 94 | 66 | 80 | 100×101 | 66×44 |
+  | 402 | 54 | 54 | 83 | 60 | 74 | 90×101 | 60×44 |
+  | 375 | 50 | 50 | 75 | 55 | 70 | 84×101 | 56×44 |
+  | 320 | 42 | 42 | 58 | 46 | 64 | 69×101 | 47×44 |
+
+  Gaps are 5 pt, and 10 in two places: between ⌫ and ↩, since a slip there sends, and between the pages and the dock, since a thumb
+  slipping up off the talk key pressed the key above it. esc has the outer corner, found without looking.
+  **The widths go with the keys, not the places** (`PadLayout.DockKey`): ↩ is wide, space takes what's left, the 10 pt is at ↩'s side towards ⌫, or else the
+  side away from the talk key. A dock its owner rearranged keeps its order, the first five over the last four; one never touched takes this order.
+  No key is under 42 pt as it ships (on a 320 pt phone, five keys in one row with ↩ among them are 41).
+  - Why: in one row of nine the keys were 30 pt wide (27 at 375, 23 at 320), and they were mis-hit. The talk key's width came out of
+    theirs: twice as wide as the rest (wasteful, said the founder), then a tenth like them (34 pt, and testers found it small), then 72 pt.
+  - How it was chosen: two blind rounds by simulated users, then a check. In the first, 4 of 4 put the one-row dock behind every version with two rows. In the
+    second each of three put a different one first: a coder the one with space, esc, ⌫, ↩ in the order they had; someone chatting and watching video
+    the one with esc in the corner and a very wide space bar; a left-handed writer the one with a talk key one column wide. Their complaints fit in one
+    layout, and this is it: the second's, with space giving width to ↩ and ⌫. (In the coder's, esc between space and ⌫ was hit by mistake from both
+    sides.) In the check all three preferred it to their own first choice. What they still miss: esc is far for one hand, and ⇧⇥, which Claude Code
+    users press often, is right above the talk key. **Nobody real has tried it yet.**
+  - What it costs: 44 pt of pad without the picture (an iPhone SE has 274 pt left), 4 with it. Keys no longer grow with the picture on (they were up to
+    56 pt); at 320×568 the picture is about 8 % smaller.
+  - The computer keyboard keeps the dock in one row, the talk key 72 pt and the rest 30 at 402, in the deck's order.
 - A pad nobody has used yet says what it's for: "Slide here to move the pointer / Tap [display] to show the screen" (在这里滑动，移动指针 /
   点 [display] 显示屏幕), in faint grey in the middle. The first touch takes it away, and it never comes back once the picture has been on
   (1.0.14 testers: the top of the pad was empty on first open). The picture comes back by itself on connecting if it was on when the app was
@@ -97,7 +121,7 @@ Find Pointer is about the whole screen, not the Mac's keys. It was a control by 
 goes at once (1.0.14 testers saw one left on the screen). The tabs share one font size, shrunk together when a language's names don't fit. 更多 and 字母 hold what only a computer has: F1–F12, Home, End,
 Page Up and Down, and forward delete. The space bar is in the dock.
 
-The **dock** stays put wherever the list is: ⌃ ⌥ ⌘ ⇧ ⇥ esc ⌫ ↩ space, and the talk key: what a phone's keyboard has no key for, and all four modifiers
+The **dock** stays put wherever the list is: ⌃ ⌥ ⌘ ⇧ ⇥ esc space ⌫ ↩, and the talk key: what a phone's keyboard has no key for, and all four modifiers
 side by side, because their state has to stay in sight. Esc Esc has no key of its own: tapping Esc twice does it. A key shows an icon and the key's
 name, never what it's for; a few icons are drawn here (Keys/KeyMarks.swift) because they say it better: ⌘Tab is the Mac's row of apps with one
 picked out, ⌘T ⌘W ⌃Tab a window with a tab bar, so they read as one family, ⌘A selected text with a phone's handles. The screen button stays a
@@ -170,14 +194,17 @@ keys, and the arrow key turns slides. Decided:
   (an eighth key would have made them 35 pt). esc and ↩ never side by side (one stops an agent, the other sends a half-written prompt); ⌫ not
   against the talk key. The three are found in the dock by what they are (`Deck.thumbSlots`), so a rearranged dock keeps them by the thumb.
 - **Dock**: ⌃ ⌥ ⌘ ⇧ ⇥ space esc ⌫ ↩, then talk: ↩ by the talk key, where a phone's keyboard has return, and the same esc ⌫ ↩ order in portrait,
-  the landscape column and the iPad's right half (space esc ⌫ ↩ talk there; the split stays five and four).
+  the landscape column and the iPad's right half (space esc ⌫ ↩ talk there; the split stays five and four). Since 2026-12-10 esc comes before
+  space on an iPhone, the Duo open included (§Layout); an iPad keeps this order, in its narrow windows too (`Deck.lastFour`).
 - **常用's last row**: Snap · Copy Text · Translate · Cards · ⌘R · ⇧Tab. ⇧Tab is a field back and Claude Code's next mode, two taps a time
   before; reload three of six asked for. Record and Voice Note moved to 更多: hardly anyone reached for them from the first page. The other three
   rows stay (on Windows, Snip leaves 更多 for the picker to keep it four rows; Blurt's Snap does the same): ⌘K, ⌃C and ⌘` are dead keys to the writer, designer and reader and daily ones to the developer, and no one set suits all.
 - **Pages to start from** (Edit Keys → … → Add Section): Writing (⇧⌘V, ⌥⌫, ⌘S, ⌘B, ⌘I, ⌘U), Design (⌘D, ⌘G, ⇧⌘G, ⌘S, ⇧1, ⇧0), Presenting
   (⌥⌘P or F5 and ⇧F5, PgUp, PgDn, B, Home, End, zoom in, out, actual size, Win+P on Windows), Spreadsheet (F2, ⌦, save, sheet back and on,
   fill). Each computer's own keys. What the lecturer needs is a dozen keys they would never add one by one.
-- Untouched decks take the new dock and 常用 (`Deck.modernise`); a dock or page its owner changed stays as it is.
+- Untouched decks take the new dock and 常用 (`Deck.modernise`); a dock or page its owner changed stays as it is. Since 2026-12-10 this happens once
+  for each saved deck, which then carries `dockOrder: 2`: before, every start compared it with the orders that had shipped, so space dragged
+  back before esc would have been undone at the next one, and Find Pointer taken off 更多 did come back.
 Left for later: on an iPad with the pages put away, back / close tab / next tab are out of reach; space in full screen for a video; the arrow
 key as two big ← → in landscape for slides. Not checked on a phone in the hand.
 
@@ -194,7 +221,7 @@ and real holding. A low-vision user wants fewer, larger keys instead, which this
 
 | Room | Keys across | Key | What gives way |
 |---|---|---|---|
-| A phone upright, a narrow window | 10 (symbols on the top row, then 1–0 and the letters; the dock below as it is) | 33–35×44 | the pages. Pad and picture stay, 346 pt of keys for 313 |
+| A phone upright, a narrow window | 10 (symbols on the top row, then 1–0 and the letters; the dock below as it is) | 33–35×44 | the pages. Pad and picture stay, 349 pt of keys for 357 |
 | A phone on its side | 13, between the two columns, which stay | 52×40 (iPhone 17 Pro) | height: the stage keeps 155 of 390 pt. The picture widens to it around the pointer (`ViewPort.fillWidth`) and goes back after |
 | A tablet under 779 pt across, the Duo | 15 | 36–44 | as below; Home and the like on fn |
 | A tablet | 16, with a Home–End column | 70 (11" on its side), 46 (upright) | the halves and the pad between them. Deck 351 pt, as before |

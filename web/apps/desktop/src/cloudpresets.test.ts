@@ -1,7 +1,7 @@
 // Settings → Models → a job's Advanced → Custom Model…: the presets' addresses (the Mac's CloudPreset.all and cloud.rs
 // PRESETS), a pasted key naming its service, the region a new service starts on.
 import { describe, expect, it } from 'vitest';
-import { detectKey, endpointOf, hostOf, isCustom, isRegional, systemRegion, TEXT_PRESETS, textPreset } from './settings/cloudPresets';
+import { detectKey, endpointOf, hostOf, isCustom, isRegional, onThisComputer, systemRegion, TEXT_PRESETS, textPreset } from './settings/cloudPresets';
 
 describe('custom model presets', () => {
   it('a preset with two addresses keeps a region; the user’s own has none', () => {
@@ -39,5 +39,6 @@ describe('custom model presets', () => {
     expect(hostOf('https://opencode.ai/zen/go/v1')).toBe('opencode.ai');
     expect(hostOf('http://localhost:11434/v1')).toBe('localhost:11434');
     expect(hostOf('not a url')).toBe('not a url');
+    expect(['http://localhost:11434/v1', 'http://127.0.0.1:1234/v1', 'https://localhost.example.com/v1', 'nope'].map(onThisComputer)).toEqual([true, true, false, false]);
   });
 });

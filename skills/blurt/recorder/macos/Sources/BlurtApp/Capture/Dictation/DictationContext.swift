@@ -21,6 +21,10 @@ final class DictationField {
     private weak var textView: NSTextView?
     let app: String?
     let pid: pid_t?
+    /// "line": a one-line text field (a name, an address, a form's field); "search": a search field; "": a text area,
+    /// a document, or not known. Polish writes a value, not a sentence, into a one-line field and the fit drops its
+    /// final full stop (the founder's "谷歌邮箱。" in Blurt's own Saved Info name field, 2026-12-12).
+    var kind = ""
 
     private init(element: AXUIElement?, textView: NSTextView?, app: String?, pid: pid_t?) {
         self.element = element; self.textView = textView; self.app = app; self.pid = pid
@@ -36,8 +40,13 @@ final class DictationField {
     static func focused() -> DictationField? {
         if DictationInsert.testMode {
             guard let tv = DictationTestPad.textView else { return nil }
-            return DictationField(element: nil, textView: tv, app: "Blurt", pid: ProcessInfo.processInfo.processIdentifier)
+            let f = DictationField(element: nil, textView: tv, app: "Blurt", pid: ProcessInfo.processInfo.processIdentifier)
+            if tv.isFieldEditor { f.kind = "line" }
+            return f
         }
+        // one of our own windows (Settings' Saved Info, the pages' search fields): its first responder, read on the main
+        // thread — Accessibility asked of this process from itself only waits for its own main thread
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier { return own() }
         guard AXIsProcessTrusted(), !IsSecureEventInputEnabled() else { return nil }
         let sys = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(sys, 0.25)
@@ -51,7 +60,24 @@ final class DictationField {
         let role = string(el, kAXRoleAttribute), sub = string(el, kAXSubroleAttribute)
         if role == "AXSecureTextField" || sub == "AXSecureTextField" { return nil }
         let app = NSRunningApplication(processIdentifier: pid)?.localizedName
-        return DictationField(element: el, textView: nil, app: app, pid: pid)
+        let f = DictationField(element: el, textView: nil, app: app, pid: pid)
+        f.kind = sub == "AXSearchField" ? "search" : role == "AXTextField" || role == "AXComboBox" ? "line" : ""
+        return f
+    }
+
+    /// The text view with the keyboard in this app's key window (a text field's field editor: "line", or "search").
+    private static func own() -> DictationField? {
+        let read = { () -> DictationField? in
+            guard let tv = NSApp.keyWindow?.firstResponder as? NSTextView, tv.isEditable else { return nil }
+            let f = DictationField.of(tv)
+            if tv.isFieldEditor { f.kind = tv.delegate is NSSearchField ? "search" : "line" }
+            return f
+        }
+        if Thread.isMainThread { return read() }
+        final class Box: @unchecked Sendable { var f: DictationField? }
+        let box = Box(), done = DispatchSemaphore(value: 0)
+        DispatchQueue.main.async { MainActor.assumeIsolated { box.f = read() }; done.signal() }
+        return done.wait(timeout: .now() + 0.25) == .success ? box.f : nil
     }
 
     /// Electron apps (Claude, Slack, VS Code, Notion, Obsidian…) build their Accessibility tree only once a client asks
@@ -83,6 +109,19 @@ final class DictationField {
         return FileManager.default.fileExists(atPath: u.appendingPathComponent("Contents/Frameworks/Electron Framework.framework").path)
     }
 
+    /// Test builds: the text box called `label` in the app `pid`, wherever the focus is (a browser the test started, behind everything).
+    static func labelled(_ label: String, pid: pid_t) -> DictationField? {
+        guard DictationInsert.testMode else { return nil }
+        func look(_ e: AXUIElement, _ depth: Int) -> AXUIElement? {
+            if string(e, kAXRoleAttribute) == kAXTextAreaRole, string(e, kAXDescriptionAttribute) == label { return e }
+            var v: CFTypeRef?
+            guard depth < 40, AXUIElementCopyAttributeValue(e, kAXChildrenAttribute as CFString, &v) == .success else { return nil }
+            for c in v as? [AXUIElement] ?? [] { if let f = look(c, depth + 1) { return f } }
+            return nil
+        }
+        return look(AXUIElementCreateApplication(pid), 0).map { DictationField(element: $0, textView: nil, app: label, pid: pid) }
+    }
+
     /// The focused element has a text value (a field), not just a window or a web area around one.
     var readable: Bool { textView != nil || element.map { DictationField.string($0, kAXValueAttribute) != nil } ?? false }
 
@@ -92,31 +131,140 @@ final class DictationField {
     }
 
     /// The whole value and the selection (UTF-16), or nil when the field doesn't expose them.
-    func read() -> (text: String, selection: NSRange)? {
-        if let tv = textView { return (tv.string, tv.selectedRange()) }
+    /// `selection` is in `text`, also where the field counts otherwise (`positions`).
+    func read() -> (text: String, selection: NSRange)? { counted().map { ($0.text, $0.selection) } }
+
+    private func counted() -> (text: String, selection: NSRange, positions: FieldPositions?, markers: DictationMarkers?)? {
+        if let tv = textView { return (tv.string, tv.selectedRange(), nil, nil) }
         guard let el = element else { return nil }
         guard let text = DictationField.string(el, kAXValueAttribute) else { return nil }
-        var v: CFTypeRef?
-        var range = CFRange(location: (text as NSString).length, length: 0)
-        if AXUIElementCopyAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, &v) == .success, let val = v,
-           CFGetTypeID(val) == AXValueGetTypeID() {
-            AXValueGetValue(val as! AXValue, .cfRange, &range)   // swiftlint:disable:this force_cast
-        }
-        return (text, NSRange(location: range.location, length: range.length))
+        let end = NSRange(location: (text as NSString).length, length: 0)
+        if let m = DictationMarkers(el, text: text) { return (text, m.selection() ?? end, nil, m) }
+        let p = positions(text), s = selection() ?? end
+        return (text, p?.inText(s) ?? s, p, nil)
     }
 
-    /// Selects `range` (UTF-16) — reformat-last's replacement; true only when the field then reports that selection.
-    func select(_ range: NSRange) -> Bool {
+    /// What became of a selection asked for: the field says so; it was asked and never said so (it may well have it); it won't be asked.
+    enum Selected { case yes, unsaid, no }
+
+    /// Selects `range` (UTF-16) for a write over it (reformat-last, a voice edit). `done`, on the main queue.
+    /// Chromium takes a selection in its page's own process: it has it within 60 ms (24 of 24) and says so 3–16 ms later when it keeps its
+    /// Accessibility tree fresh. At times it doesn't: then more than half of the selections were never reported within 0.6 s, the one before was.
+    /// Asked the same again every 40 ms, 159 of 160 were (2026-12-10). Reading back once, at once, refused every first edit in Claude, Lark and
+    /// VS Code and left the words selected. Where the field can say which words it has selected, those must be the words of `range`.
+    func select(_ range: NSRange, patience: CFTimeInterval = 0.5, done: @escaping (Selected) -> Void) {
+        guard let was = counted(), NSMaxRange(range) <= (was.text as NSString).length else { return done(.no) }
+        let text = was.text as NSString
+        if let m = was.markers { return select(range, by: m, patience: patience, done: done) }
+        guard was.selection != range || !has(text.substring(with: range)) else { return done(.yes) }
+        let whole = was.positions?.inField(range) ?? range
+        let short = shortOfTheEnd(range, in: was.text, was.positions)
+        let first = short.map { was.positions?.inField($0) ?? $0 } ?? whole
+        guard ask(first) else { return done(.no) }
+        // another app's field may be slow to answer: not on the main queue
+        let queue = textView == nil ? DispatchQueue.global(qos: .userInitiated) : DispatchQueue.main
+        func wait(_ at: NSRange, _ words: String, askAgain: Bool, until: CFTimeInterval, _ then: @escaping (Selected) -> Void) {
+            var asked = CACurrentMediaTime()
+            func look() {
+                if selection() == at, has(words) { return then(.yes) }
+                let now = CACurrentMediaTime()
+                guard now < until else { return then(.unsaid) }
+                if askAgain, now - asked > 0.04, textView == nil { _ = ask(at); asked = now }
+                queue.asyncAfter(deadline: .now() + 0.005, execute: look)
+            }
+            queue.async(execute: look)
+        }
+        let finish = { (r: Selected) in DispatchQueue.main.async { done(r) } }
+        wait(first, text.substring(with: short ?? range), askAgain: true, until: CACurrentMediaTime() + patience) { r in
+            guard short != nil else { return finish(r) }
+            // once, and only after the rest is there: one press more would reach into the next paragraph, and the field couldn't tell
+            DictationInsert.press(kVK_RightArrow, range.length == 0 ? [] : .maskShift)
+            wait(whole, text.substring(with: range), askAgain: false, until: CACurrentMediaTime() + 0.25, finish)
+        }
+    }
+
+    /// Safari's rich text boxes: the markers say what is really selected.
+    private func select(_ range: NSRange, by m: DictationMarkers, patience: CFTimeInterval, done: @escaping (Selected) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let finish = { (r: Selected) in DispatchQueue.main.async { done(r) } }
+            if m.has(range) { return finish(.yes) }
+            guard m.select(range) else { return finish(.no) }
+            let until = CACurrentMediaTime() + patience
+            while !m.has(range) {
+                guard CACurrentMediaTime() < until else { return finish(.unsaid) }
+                usleep(5_000)
+            }
+            finish(.yes)
+        }
+    }
+
+    /// The cursor (or a selection) put somewhere, unchecked: back where it was after a write that can't be done.
+    func put(cursor range: NSRange) {
+        guard let now = counted() else { return }
+        if let m = now.markers { _ = m.select(range); return }
+        let short = shortOfTheEnd(range, in: now.text, now.positions)
+        guard ask(now.positions?.inField(short ?? range) ?? range), short != nil else { return }
+        usleep(20_000)
+        DictationInsert.press(kVK_RightArrow, range.length == 0 ? [] : .maskShift)
+    }
+
+    /// At the end of a paragraph one place is, as a web page counts, also the start of the next, and the next is where it goes: a paste over the
+    /// last words of a paragraph would join the two. So: one character short of it, then the arrow key, which stays in the paragraph. nil: not there.
+    private func shortOfTheEnd(_ range: NSRange, in text: String, _ p: FieldPositions?) -> NSRange? {
+        guard let p = p, NSMaxRange(range) > 0, p.endsParagraph(NSMaxRange(range)) else { return nil }
+        let last = (text as NSString).rangeOfComposedCharacterSequence(at: NSMaxRange(range) - 1).location
+        let start = range.length == 0 ? last : min(range.location, last)
+        return NSRange(location: start, length: last - start)
+    }
+
+    /// The words selected are `words`, as far as the field can say. Breaks between paragraphs are told in its own way.
+    private func has(_ words: String) -> Bool {
+        guard let el = element, let s = DictationField.string(el, kAXSelectedTextAttribute) else { return true }
+        return DictationEditTarget.sameWords(s, words)
+    }
+
+    /// Test builds: the test pad takes a selection this much later, as a web page does (`BLURT_TEST_SELECT_LAG`, milliseconds).
+    private static let testLag = DictationInsert.testMode ? Double(ProcessInfo.processInfo.environment["BLURT_TEST_SELECT_LAG"] ?? "") ?? 0 : 0
+
+    private func ask(_ range: NSRange) -> Bool {
         if let tv = textView {
             guard NSMaxRange(range) <= (tv.string as NSString).length else { return false }
-            tv.setSelectedRange(range)
-            return tv.selectedRange() == range
+            guard DictationField.testLag > 0 else { tv.setSelectedRange(range); return true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + DictationField.testLag / 1000) { tv.setSelectedRange(range) }
+            return true
         }
         guard let el = element else { return false }
         var cf = CFRange(location: range.location, length: range.length)
-        guard let v = AXValueCreate(.cfRange, &cf),
-              AXUIElementSetAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, v) == .success else { return false }
-        return read()?.selection == range
+        guard let v = AXValueCreate(.cfRange, &cf) else { return false }
+        return AXUIElementSetAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, v) == .success
+    }
+
+    /// The selection as the field counts it.
+    private func selection() -> NSRange? {
+        if let tv = textView { return tv.selectedRange() }
+        var v: CFTypeRef?
+        var range = CFRange()
+        guard let el = element, AXUIElementCopyAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, &v) == .success, let val = v,
+              CFGetTypeID(val) == AXValueGetTypeID(), AXValueGetValue(val as! AXValue, .cfRange, &range) else { return nil }   // swiftlint:disable:this force_cast
+        return NSRange(location: range.location, length: range.length)
+    }
+
+    /// How the field counts, when that isn't as `text` does (FieldPositions). Only a text of several lines can differ.
+    private func positions(_ text: String) -> FieldPositions? {
+        guard let el = element, text.contains(where: \.isNewline) else { return nil }
+        func at(_ n: Int) -> String? {
+            var cf = CFRange(location: 0, length: n), out: CFTypeRef?
+            guard let v = AXValueCreate(.cfRange, &cf),
+                  AXUIElementCopyParameterizedAttributeValue(el, kAXStringForRangeParameterizedAttribute as CFString, v, &out) == .success else { return nil }
+            return out as? String
+        }
+        let n = (text as NSString).length
+        if let all = at(n) { return all == text ? nil : FieldPositions(text: text, own: all) }
+        // longer than the field counts: the longest it has
+        guard at(1) != nil else { return nil }
+        var lo = 1, hi = n
+        while lo + 1 < hi { let m = (lo + hi) / 2; if at(m) != nil { lo = m } else { hi = m } }
+        return at(lo).flatMap { FieldPositions(text: text, own: $0) }
     }
 
     /// Where the caret is (global Cocoa points), for the live transcript to stay off it: the selection's bounds, else
@@ -128,6 +276,7 @@ final class DictationField {
             return r.isEmpty && r.origin == .zero ? nil : r.insetBy(dx: 0, dy: -2)
         }
         guard let el = element else { return nil }
+        if let r = DictationMarkers.caret(el) { return toNS(CGRect(x: r.minX, y: r.minY, width: max(r.width, 2), height: r.height)) }
         var v: CFTypeRef?
         if AXUIElementCopyAttributeValue(el, kAXSelectedTextRangeAttribute as CFString, &v) == .success, let range = v,
            CFGetTypeID(range) == AXValueGetTypeID() {
@@ -177,9 +326,23 @@ final class DictationField {
 struct DictationContext {
     static let chars = 500
     var before = "", after = "", selection = "", title = "", app = ""
+    /// DictationField.kind
+    var field = ""
 
-    var isEmpty: Bool { before.isEmpty && after.isEmpty && selection.isEmpty && title.isEmpty && app.isEmpty }
-    var payload: [String: Any] { ["before": before, "after": after, "selection": selection, "title": title, "app": app] }
+    /// Saved info out of it, its name instead (DictationSavedInfo.mask): the context goes to models, some of them a
+    /// cloud service's, and into the history.
+    var masked: DictationContext {
+        let items = DictationSavedInfoStore.shared.load()
+        guard !items.isEmpty else { return self }
+        var c = self
+        c.before = DictationSavedInfo.mask(before, items)
+        c.after = DictationSavedInfo.mask(after, items)
+        c.selection = DictationSavedInfo.mask(selection, items)
+        return c
+    }
+
+    var isEmpty: Bool { before.isEmpty && after.isEmpty && selection.isEmpty && title.isEmpty && app.isEmpty && field.isEmpty }
+    var payload: [String: Any] { ["before": before, "after": after, "selection": selection, "title": title, "app": app, "field": field] }
     /// For the speech model's request: the title and 300 characters each side of the cursor. Only which custom words
     /// appear in it is used (their order in the model's word list, the near-miss pass); none of it goes to the model.
     var hint: String {
@@ -206,6 +369,7 @@ struct DictationContext {
         var c = DictationContext()
         c.app = f.app ?? ""
         c.title = f.windowTitle ?? ""
+        c.field = f.kind
         if let (text, sel) = f.read() {
             let ns = text as NSString
             let lo = min(max(0, sel.location), ns.length), hi = min(ns.length, lo + max(0, sel.length))
@@ -317,11 +481,16 @@ final class DictationWatch {
         if DictationReformat.reverted(typed: typed, edited: edited) { onReverted?() }
         let fixes = DictationLearn.fixes(typed: typed, edited: edited, isCommonWord: DictationLearn.isCommonWord)
         emit(["event": "dictation_watch", "state": "learn", "fixes": fixes.count])
+        let found = DictationVocabulary.shared
+        Dictation.confirmNames(fixes, in: edited) { [weak self] names in self?.keep(found.learn(fixes, names: names)) }
+    }
+
+    /// The words the fixes gave: said on the island (a new one waits there, and in the Words tab, for the user's Add).
+    private func keep(_ results: [(fix: DictationLearn.Fix, result: DictationVocabulary.Learned?)]) {
         var suggested: [String] = []
-        for fx in fixes {
-            let r = DictationVocabulary.shared.learn(heard: fx.heard, fixed: fx.fixed)
+        for (fx, r) in results {
             emit(["event": "dictation_learn", "heard": fx.heard, "fixed": fx.fixed, "kind": fx.kind.rawValue,
-                  "result": r.map { "\($0)" } ?? "ignored"])
+                  "result": r.map { "\($0)" } ?? "plain"])
             if case .learned(let t)? = r { onLearned?(t) }
             if case .suggested(let t)? = r, !suggested.contains(t) { suggested.append(t) }
         }

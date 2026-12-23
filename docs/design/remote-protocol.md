@@ -61,6 +61,10 @@ The session, as the host runs it (reference: `RemoteServer.swift` `opened`, `gre
 `dictation`, `clock` → the phone probes UDP (pointer `scrollStop` packets sealed on channel 1); the host answers `udpOK` on TCP once one opens.
 Quiet for 2 s: the host lets go of everything held (keys, buttons, dictation key). `ping` ↔ `pong` every second from the phone.
 
+**Voice edit** (feature `edit` in `session.features`; docs/design/voice-edit.md). Phone → computer: `editKey(down:)`, handled as `dictationKey` is (the microphone, the
+2 s rule: a phone that goes quiet with the key held drops the edit), and `blurt(editApply | editDiscard | editUndo)`. Computer → phone: `edited(outcome:changes:text:)` and
+`typed`, the words of a dictation that went in and wasn't sent. `edited.text` on `applied` is one change as it reads (“三点 → 四点”); absent, the phone shows the count.
+
 ### Joining: the joining side says yes too (2026-11-26, security review F1)
 
 A pairing code proves nothing about who answers it: anyone with a photo of the QR or the copied link (good for 10 minutes) can join its
@@ -107,7 +111,7 @@ key does stays in its hint; the key shows the key's own name. `W` = command bit 
 | Between things | ⌘Tab⟳ ⌘\`⟳ ⌘[ ⌘] ⌃⇧Tab⟳ ⌃Tab⟳ | A+Tab⟳ W+Tab A+Left A+Right C+S+Tab⟳ C+Tab⟳ | A+Tab⟳ A+\`⟳ A+Left A+Right C+S+Tab⟳ C+Tab⟳ |
 | Acting | ⌘F ⌘K ⌘Space ⌃C ⌘T ⌘W | C+F C+K W (alone: Start) C+S+C C+T C+W | C+F C+K W (alone: Activities) C+S+C C+T C+W |
 | Blurt | Snap Record VoiceNote CopyText Translate Cards | same | same |
-| Dock | ⌃ ⌥ ⌘ ⇧ ⇥ esc ⌫ ↩ ␣ 🎤 | Ctrl Win Alt Shift ⇥ esc ⌫ ↩ ␣ 🎤 | Ctrl Super Alt Shift ⇥ esc ⌫ ↩ ␣ 🎤 |
+| Dock (a tablet: ␣ before esc) | ⌃ ⌥ ⌘ ⇧ ⇥ esc ␣ ⌫ ↩ 🎤 | Ctrl Win Alt Shift ⇥ esc ␣ ⌫ ↩ 🎤 | Ctrl Super Alt Shift ⇥ esc ␣ ⌫ ↩ 🎤 |
 
 ⟳ = a cycle key (hold and slide). On Windows and Linux, copy and Interrupt are both Ctrl+C in most apps, so the third row's slot that is
 ⌃C on a Mac is Ctrl+Shift+C there (copy in terminals: GNOME Terminal, Windows Terminal), with Ctrl+C already on the first row; the key

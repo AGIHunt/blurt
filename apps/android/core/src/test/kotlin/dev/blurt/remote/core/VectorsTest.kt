@@ -61,7 +61,7 @@ class VectorsTest {
     @Test
     fun everyToMacMessageDecodesAndEncodesTheSame() {
         val list = v["toMac"]!!.jsonArray
-        assertEquals(60, list.size)
+        assertEquals(63, list.size)
         for (e in list) {
             val name = e.jsonObject["name"]!!.jsonPrimitive.content
             val json = e.jsonObject["json"]!!
@@ -74,7 +74,7 @@ class VectorsTest {
     @Test
     fun everyToPhoneMessageDecodesAndEncodesTheSame() {
         val list = v["toPhone"]!!.jsonArray
-        assertEquals(44, list.size)
+        assertEquals(46, list.size)
         for (e in list) {
             val name = e.jsonObject["name"]!!.jsonPrimitive.content
             val json = e.jsonObject["json"]!!
@@ -102,6 +102,9 @@ class VectorsTest {
         assertEquals(ToMac.DragBegin, mac("drag_begin"))
         assertEquals(ToMac.DictationKey(true), mac("dictation_key"))
         assertEquals(ToMac.Blurt(RemoteBlurtCommand.VOICE_NOTE), mac("blurt"))
+        assertEquals(ToMac.EditKey(true), mac("edit_key"))
+        assertEquals(ToMac.Blurt(RemoteBlurtCommand.EDIT_APPLY), mac("edit_apply"))
+        assertEquals(ToMac.Blurt(RemoteBlurtCommand.EDIT_UNDO), mac("edit_undo"))
         assertEquals(ToMac.System(RemoteSystemMove.MISSION_CONTROL), mac("system"))
         assertEquals(ToMac.Activate("com.apple.Terminal"), mac("activate"))
         assertEquals(ToMac.Hud("常用"), mac("hud"))
@@ -165,6 +168,12 @@ class VectorsTest {
         assertEquals(ToPhone.Live("你好", " wor"), phone("live"))
         assertEquals(ToPhone.Level(0.5f), phone("level"))
         assertEquals(ToPhone.Typed("hello"), phone("typed"))
+        assertEquals(ToPhone.Edited(RemoteEditOutcome.APPLIED, 3), phone("edited_applied"))
+        assertEquals(ToPhone.Edited(RemoteEditOutcome.PREVIEW, 1, "方便的话，今天能发我吗？\n谢谢"), phone("edited_preview"))
+        // what the vectors don't show: Swift's names for the rest
+        assertEquals(listOf("applied", "preview", "copied", "undone", "nothing", "failed"), RemoteEditOutcome.entries.map { it.raw })
+        assertEquals("editDiscard", RemoteBlurtCommand.EDIT_DISCARD.raw)
+        assertEquals("edit", RemoteFeature.EDIT)
         assertEquals(ToPhone.Notice("Copied"), phone("notice"))
         assertEquals(ToPhone.Pong(12.5), phone("pong"))
         assertEquals(ToPhone.UdpOK, phone("udp_ok"))

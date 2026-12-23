@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import dev.blurt.remote.core.ScreenQuality
+import androidx.window.layout.WindowMetricsCalculator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -24,6 +25,13 @@ enum class ScreenTurn {
         /** A phone's. On a tablet or an open foldable Android 16 ignores what an app asks for. */
         fun applies(c: Context) = c.resources.configuration.smallestScreenWidthDp < 600
     }
+}
+
+/** A tablet, in a narrow window too. A foldable is a phone, open or shut: the same keys both ways. */
+fun isTablet(c: Context): Boolean {
+    if (c.packageManager.hasSystemFeature("android.hardware.sensor.hinge_angle")) return false
+    val b = WindowMetricsCalculator.getOrCreate().computeMaximumWindowMetrics(c).bounds
+    return minOf(b.width(), b.height()) / c.resources.displayMetrics.density >= 600
 }
 
 class Prefs(c: Context) {

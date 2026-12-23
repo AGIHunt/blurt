@@ -3,20 +3,22 @@
 // ones); scripts/dictation_vocab.py reads it. The words are hints to the models — the speech model's context / prompt /
 // hotwords and polish's word list — never rules: nothing replaces one string with another.
 //
-//   {"schema": 2, "terms": [{"term", "sounds_like": [...], "source": manual|learned|project|default,
+//   {"schema": 3, "terms": [{"term", "sounds_like": [...], "source": manual|learned|project|default,
 //                            "state": active|suggested|rejected|removed, "added", "hits", "seen"}]}
 //
 //   sounds_like what a speech model wrote instead (learned from the user's fixes): it only says when a word is
 //               relevant (dictation_vocab.ranked / relevant), so it is one the models are told about
 //   active      used (the models get it)
-//   suggested   learned once from a fix (the after-typing watch, or a saved correction); accepted by the user, or by
-//               itself the second time the same fix is seen. A term never has sentence punctuation in it.
+//   suggested   a name in a fix the user made, confirmed by the cloud model (Dictation.confirmNames); accepted by the user,
+//               or by itself the second time the same fix is seen. A term never has sentence punctuation in it.
 //   rejected    a learned word the user turned down: never suggested again
 //   removed     a seeded word the user removed: never seeded again
 //
 // Schema 2 (`migrate`, run once by `seed`): the seed is a short list of product names; a word of the older, longer seed
 // the user never touched goes (people's names among them; one they used or corrected stays as theirs), and the
 // sounds-likes the old seed shipped are dropped.
+//
+// Schema 3: the suggestions made before (2026-12-20) go once: nobody had judged them, and most were pieces of ordinary text.
 import Foundation
 
 public struct VocabTerm: Equatable, Identifiable, Hashable {
@@ -52,7 +54,7 @@ public struct VocabTerm: Equatable, Identifiable, Hashable {
         soundsLike = (o["sounds_like"] as? [String]) ?? []
         source = Source(rawValue: o["source"] as? String ?? "") ?? .manual
         state = State(rawValue: o["state"] as? String ?? "") ?? .active
-        added = (o["added"] as? String).flatMap { DictationEntry.iso.date(from: $0) } ?? Date(timeIntervalSince1970: 0)
+        added = (o["added"] as? String).flatMap(DictationEntry.date) ?? Date(timeIntervalSince1970: 0)
         hits = o["hits"] as? Int ?? 0
         seen = o["seen"] as? Int ?? 0
     }
@@ -72,11 +74,11 @@ public final class DictationVocabulary {
     /// names (docs/design/dictation.md §Custom words). Removable: a removed one is never seeded again.
     public static let builtIn: [String] = [
         "Claude Code", "Claude", "Codex", "Cursor", "Typeless", "MCP", "GitHub", "worktree", "tmux",
-        "OpenAI", "Anthropic", "ChatGPT", "DeepSeek", "Qwen", "Gemini", "Kimi", "Ollama", "blurt", "口喷鸡",
+        "OpenAI", "Anthropic", "ChatGPT", "DeepSeek", "Qwen", "Gemini", "Kimi", "Ollama", "blurt",
     ]
 
     /// The file format this code writes; an older file is migrated once by `seed`.
-    public static let schema = 2
+    public static let schema = 3
 
     /// What the schema-1 seed added that `builtIn` no longer has, and the sounds-likes it shipped. Migration data
     /// only: an untouched retired word goes, a shipped sounds-like is dropped.
@@ -86,7 +88,7 @@ public final class DictationVocabulary {
     ]
     static let retiredSoundsLikes: [String: [String]] = [
         "Claude Code": ["cloud code", "clock code", "claude co"], "Codex": ["codec", "codecs", "kodex"],
-        "blurt": ["blurred", "blurr"], "口喷鸡": ["口喷机", "口碰鸡"], "ChatGPT": ["chat gpt"],
+        "blurt": ["blurred", "blurr"], "ChatGPT": ["chat gpt"],
         "Typeless": ["type less", "TypePlus"], "OpenClaw": ["open claw"], "tmux": ["t mux"], "GitHub": ["git hub"],
         "worktree": ["work tree"],
     ]
@@ -101,9 +103,21 @@ public final class DictationVocabulary {
     private func read() -> [VocabTerm] { readFile().terms }
 
     /// The file's schema (nil: no file yet) and its terms.
+    /// The file as last read, by its inode, size and modification time: the words are read on every take and every
+    /// visit to the Words tab; an unchanged file is not parsed again (~10 ms for 170 words, 2026-12-12).
+    private var lastRead: (stamp: [Int], schema: Int?, terms: [VocabTerm])?
+    private let readLock = NSLock()
+
     private func readFile() -> (schema: Int?, terms: [VocabTerm]) {
+        readLock.lock(); defer { readLock.unlock() }
+        var st = stat()
+        guard stat(url.path, &st) == 0 else { lastRead = nil; return (nil, []) }
+        let stamp = [Int(st.st_ino), Int(st.st_size), st.st_mtimespec.tv_sec, st.st_mtimespec.tv_nsec]
+        if let r = lastRead, r.stamp == stamp { return (r.schema, r.terms) }
         guard let d = try? Data(contentsOf: url), let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] else { return (nil, []) }
-        return (o["schema"] as? Int ?? 1, (o["terms"] as? [[String: Any]] ?? []).compactMap(VocabTerm.init(json:)))
+        let r = (o["schema"] as? Int ?? 1, (o["terms"] as? [[String: Any]] ?? []).compactMap(VocabTerm.init(json:)))
+        lastRead = (stamp, r.0, r.1)
+        return r
     }
 
     private func write(_ terms: [VocabTerm], schema: Int) {
@@ -192,6 +206,41 @@ public final class DictationVocabulary {
         }
     }
 
+    /// A list's words (the Words tab's Import), in one write: each as `add` does. → the ones that are new here.
+    public func add(_ list: [(term: String, soundsLike: [String])]) -> [String] {
+        var added: [String] = []
+        _ = edit { all in
+            var changed = false
+            for w in list {
+                let t = w.term.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !t.isEmpty else { continue }
+                let sounds = w.soundsLike.filter { $0 != t }
+                if let i = DictationVocabulary.index(all, t) {
+                    let new = sounds.filter { !all[i].soundsLike.contains($0) }
+                    if all[i].state != .active {
+                        all[i].state = .active
+                        all[i].source = .manual
+                        added.append(all[i].term)
+                    } else if new.isEmpty { continue }
+                    all[i].soundsLike += new
+                } else {
+                    all.append(VocabTerm(term: t, soundsLike: sounds, source: .manual))
+                    added.append(t)
+                }
+                changed = true
+            }
+            return changed
+        }
+        return added
+    }
+
+    /// The words as a file other apps and spreadsheets read: a CSV of one column, a word a line.
+    public static func csv(_ terms: [VocabTerm]) -> String {
+        terms.map { t in
+            t.term.contains(where: { ",\"\n".contains($0) }) ? "\"" + t.term.replacingOccurrences(of: "\"", with: "\"\"") + "\"" : t.term
+        }.joined(separator: "\n") + "\n"
+    }
+
     /// Removes a word: a manual one goes; a seeded one is remembered as removed (never seeded again); a learned one as
     /// rejected (never suggested again).
     public func remove(_ term: String) {
@@ -277,7 +326,11 @@ public final class DictationVocabulary {
         lock.lock(); defer { lock.unlock() }
         let file = readFile()
         var all = file.terms
-        if let s = file.schema, s < DictationVocabulary.schema { DictationVocabulary.migrate(&all) }
+        if let s = file.schema {
+            if s < 2 { DictationVocabulary.migrate(&all) }
+            if s < 3 { all.removeAll { $0.state == .suggested } }
+        }
+        DictationVocabulary.dropRetired(&all)
         var added: [String] = []
         for (t, source) in want where DictationVocabulary.index(all, t) == nil && !added.contains(t) {
             all.append(VocabTerm(term: t, source: source))
@@ -314,6 +367,18 @@ public final class DictationVocabulary {
         }
     }
 
+    /// A built-in word this version no longer has goes from the file, unless the user removed it (remembered) or used
+    /// it: then it stays as their own word. (The app's Chinese name was one until 2026-12.)
+    static func dropRetired(_ all: inout [VocabTerm]) {
+        all = all.compactMap { t in
+            guard t.source == .builtIn, t.state == .active, !builtIn.contains(t.term) else { return t }
+            guard t.hits > 0 || !t.soundsLike.isEmpty else { return nil }
+            var kept = t
+            kept.source = .learned
+            return kept
+        }
+    }
+
     // MARK: learning (DictationLearn decides what a fix is)
 
     public enum Learned: Equatable {
@@ -325,17 +390,15 @@ public final class DictationVocabulary {
         case known(String)
     }
 
-    /// The user saved a corrected version of a dictation (the Dictation page's "Save correction"): every recognition
-    /// fix in it (DictationLearn.fixes — small spans that sound or look alike, never a rewrite, never two fixes run
-    /// together) is offered. A new word is a suggestion that the page's note adds with one click (and takes back); a
-    /// word already on the list gains what was heard. This is how a name gets learned where the after-typing watch
-    /// can't see the field (WeChat). It learns words, never replacements. `activate`: in use at once. The same rules
-    /// as `dictation_vocab.py learn`.
+    /// The user's fixes of a dictation (DictationLearn.fixes: the after-typing watch, the Dictation page's Save Correction).
+    /// A word in use gains what was heard. Any other fix adds only the whole name confirmed for it (`names`, by the fix's
+    /// index: Dictation.confirmNames), as a suggestion; without one it is fixed where it is and nothing is learned (nil): the
+    /// fixes are cut out by character and most are pieces of ordinary text. The same rules as `dictation_vocab.py learn`.
     @discardableResult
-    public func learnCorrection(typed: String, corrected: String, activate: Bool = false,
-                                isCommonWord: (String) -> Bool = DictationLearn.isCommonWord) -> [(fix: DictationLearn.Fix, result: Learned?)] {
-        DictationLearn.fixes(typed: typed, edited: corrected, isCommonWord: isCommonWord).map {
-            ($0, learn(heard: $0.heard, fixed: $0.fixed, explicit: activate))
+    public func learn(_ fixes: [DictationLearn.Fix], names: [Int: DictationLearn.Fix]) -> [(fix: DictationLearn.Fix, result: Learned?)] {
+        fixes.enumerated().map { i, fx in
+            guard let f = isActive(fx.fixed) ? fx : names[i] else { return (fx, nil) }
+            return (f, learn(heard: f.heard, fixed: f.fixed))
         }
     }
 
@@ -348,7 +411,7 @@ public final class DictationVocabulary {
     /// The user changed `heard` into `fixed` in a dictation. A known word gets `heard` as a sounds-like (a hint that the
     /// word is relevant when it is heard; nothing rewrites it); a new one is a suggestion, used at once when the fix is
     /// only case or spacing ("claude" → "Claude") or the second time the same fix is seen. `explicit`: the user saved
-    /// this correction themselves (the Dictation page, the lab) — a new word is used at once. nil = nothing to learn
+    /// this correction themselves (the lab) — a new word is used at once. nil = nothing to learn
     /// (a word the user rejected or removed). scripts/dictation_vocab.py `learn` is the same rules for tools outside
     /// the app.
     public func learn(heard: String, fixed: String, explicit: Bool = false) -> Learned? {

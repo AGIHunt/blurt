@@ -3,7 +3,7 @@
 // left, its shortcut on the right as small keycaps that are the recorder: click (or Tab to it and press Space) and it
 // listens. Four short sections (SettingsCatalog.shortcutSections):
 // Capture (record, snap, voice note), While recording (pause, the pen — its hold key, record.draw_key, is the
-// pen row's second line, a menu), Dictation (its key, set in Settings → Dictation, where its row's link leads; reformat)
+// pen row's second line, a menu), Dictation (its key, set in Dictation → Settings, where its row's link leads; reformat)
 // and Open and switch (project, cards, the menu-bar menu, the main window). Restore Defaults closes the page.
 //
 // A capability that is turned off (BlurtCore Capabilities.swift) has no keys: its rows are not drawn
@@ -29,6 +29,9 @@
 // Swap exchanges the two actions' keys, or, when this one had none, Move takes them and leaves the other without;
 // never a silent duplicate. Every change (set, clear, swap, restore) can be undone with ⌘Z. The recorder works from the keyboard: Tab reaches it (focus ring), Space or Return starts recording,
 // Delete clears it.
+//
+// Dictation's two keys (its key, its cancel key) are chosen in Dictation → Settings from a pop-up (KeyPopup) whose last
+// choice, Custom…, is this same recorder in the pop-up's place, with the same refusals and the same swap question.
 
 import AppKit
 import BlurtCore
@@ -111,8 +114,12 @@ enum Keycaps {
 /// macOS took for itself, then off to another app to try it, left every Blurt key dead until a relaunch). The whole
 /// well is the click target.
 final class ShortcutField: NSView {
-    let action: HotAction
+    let slot: Hotkeys.Slot
     var onSet: ((Shortcut?) -> Void)?
+    /// it stopped listening, whatever came of it (before `onSet`)
+    var onStop: (() -> Void)?
+    /// it listens as soon as it is on screen (Custom… was chosen)
+    var listensAtOnce = false
     /// the row's swap question answered from the keyboard (Return: yes, Esc: no)
     var onAnswer: ((Bool) -> Void)?
     /// a refusal's reason, for the line under the action's name (nil: clear it)
@@ -140,8 +147,8 @@ final class ShortcutField: NSView {
     static let size = NSSize(width: 140, height: 24)
     static let clearWidth: CGFloat = 20
 
-    init(_ a: HotAction) {
-        action = a
+    init(_ a: Hotkeys.Slot) {
+        slot = a
         super.init(frame: NSRect(origin: .zero, size: Self.size))
         setAccessibilityRole(.button)
         setAccessibilityLabel(a.title)
@@ -153,7 +160,7 @@ final class ShortcutField: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override var acceptsFirstResponder: Bool { true }
     override var canBecomeKeyView: Bool { true }
-    override func accessibilityValue() -> Any? { Hotkeys.shared.shortcut(action)?.label ?? Loc.t("capture.keys.record", table: "Capture") }
+    override func accessibilityValue() -> Any? { slot.combo?.label ?? Loc.t("capture.keys.record", table: "Capture") }
     override func accessibilityPerformPress() -> Bool { recording ? stop() : start(); return true }
 
     // the system focus ring, around what is drawn (Tab moves through the recorders)
@@ -167,6 +174,13 @@ final class ShortcutField: NSView {
         focused = false
         noteFocusRingMaskChanged()
         return true
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard listensAtOnce, window != nil else { return }
+        listensAtOnce = false
+        DispatchQueue.main.async { [weak self] in self?.start() }
     }
 
     override func updateTrackingAreas() {
@@ -193,12 +207,12 @@ final class ShortcutField: NSView {
         }
         if [kVK_Space, kVK_Return, kVK_ANSI_KeypadEnter].contains(code) { start() }
         else if [kVK_Delete, kVK_ForwardDelete].contains(code) {
-            if Hotkeys.shared.shortcut(action) != nil { onSet?(nil) } else { NSSound.beep() }
+            if slot.combo != nil { onSet?(nil) } else { NSSound.beep() }
         } else { super.keyDown(with: e) }
     }
 
     /// What rests in the well: the keycaps (right to left: the keys, the "!", the × under the pointer), or nothing set.
-    private var restingKeys: [String]? { Hotkeys.shared.shortcut(action).map(Keycaps.keys) }
+    private var restingKeys: [String]? { slot.combo.map(Keycaps.keys) }
     private static let warnD: CGFloat = 12
     private static let well: CGFloat = 6
     /// Where the keycaps start (they end at the well's right edge).
@@ -310,7 +324,7 @@ final class ShortcutField: NSView {
         let mods = Shortcut.carbonMods(e.modifierFlags)
         if Int(e.keyCode) == kVK_Escape && mods == 0 { stop(); return }
         if (Int(e.keyCode) == kVK_Delete || Int(e.keyCode) == kVK_ForwardDelete) && mods == 0 { stop(); onSet?(nil); return }
-        guard let s = Shortcut(mods: mods, code: Int(e.keyCode)) else { flash(Loc.t("capture.keys.bad_key", table: "Capture")); return }
+        guard let s = Shortcut(mods: mods, code: Int(e.keyCode)), !s.isEscape || slot == .cancelKey else { flash(Loc.t("capture.keys.bad_key", table: "Capture")); return }
         guard s.isAcceptable else { flash(Loc.t("capture.keys.needs_mod", table: "Capture")); return }
         // a macOS shortcut would go to macOS (⇧⌘3 is the screenshot, named as macOS's — checked first); ⌘C would take
         // Copy away from every app: say why, keep listening
@@ -332,7 +346,7 @@ final class ShortcutField: NSView {
         let g = refuseGeneration
         needsDisplay = true
         if let r = reason { onRefuse?(r) }
-        emit(["event": "shortcut_refused", "action": action.rawValue, "why": reason ?? msg])
+        emit(["event": "shortcut_refused", "action": slot.id, "why": reason ?? msg])
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in self?.refuse = nil; self?.needsDisplay = true }
         if reason != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
@@ -344,7 +358,7 @@ final class ShortcutField: NSView {
 
     private func focusLost(_ what: String) {
         guard recording else { return }
-        emit(["event": "shortcut_field_stopped", "action": action.rawValue, "why": "\(what)_resigned"])
+        emit(["event": "shortcut_field_stopped", "action": slot.id, "why": "\(what)_resigned"])
         stop()
     }
 
@@ -357,29 +371,46 @@ final class ShortcutField: NSView {
         if ShortcutField.active === self { ShortcutField.active = nil }
         Hotkeys.shared.suspended = false
         noteFocusRingMaskChanged()
+        onStop?()
     }
 
     static weak var active: ShortcutField?
 }
 
+extension Hotkeys.Slot {
+    /// Its keys now (nil: none, or a modifier alone — the dictation key's Fn).
+    var combo: Shortcut? {
+        switch self {
+        case .action(let a): return Hotkeys.shared.shortcut(a)
+        case .dictationKey: return Dictation.key.combo
+        case .cancelKey: return Dictation.cancelKey.combo
+        }
+    }
+}
+
 /// A ShortcutField in a SwiftUI form. The field registers itself in HotkeySettings.fields (the test hooks press it).
 struct ShortcutRecorder: NSViewRepresentable {
-    let action: HotAction
+    let slot: Hotkeys.Slot
     @ObservedObject var model: HotkeySettings
+    /// in a KeyPopup: it listens at once, and the pop-up comes back when it stops
+    var onStop: (() -> Void)?
+    var size = ShortcutField.size
 
     func makeNSView(context: Context) -> ShortcutField {
-        let f = ShortcutField(action)
-        f.onSet = { [weak model, weak f] s in model?.set(s, for: action, window: f?.window) }
-        f.onRefuse = { [weak model] why in model?.refusals[action] = why }
+        let f = ShortcutField(slot)
+        f.onSet = { [weak model, weak f] s in model?.set(s, for: slot, window: f?.window) }
+        f.onRefuse = { [weak model] why in model?.refusals[slot] = why }
         f.onAnswer = { [weak model] yes in model?.answerSwap(yes) }
-        model.fields[action] = f
+        f.listensAtOnce = onStop != nil
+        f.onStop = onStop
+        model.fields[slot] = f
         return f
     }
     func updateNSView(_ f: ShortcutField, context: Context) {
-        let note = model.note(action)
+        let note = model.note(slot)
         f.warn = note?.mark == true
         f.muted = note?.muted == true
-        f.pending = model.swap?.action == action ? model.swap.map { Keycaps.keys($0.keys) } : nil
+        f.pending = model.swap?.slot == slot ? model.swap.map { Keycaps.keys($0.keys) } : nil
         // why it doesn't work, or how the recorder works
         let why = note?.mark == true || note?.muted == true ? note?.text : nil
         f.toolTip = why ?? Loc.t("capture.keys.field_help", table: "Capture")
@@ -388,7 +419,39 @@ struct ShortcutRecorder: NSViewRepresentable {
     }
     /// Its own size, so the row stays one line high with the recorder beside the name.
     @available(macOS 13.0, *)
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ShortcutField, context: Context) -> CGSize? { ShortcutField.size }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: ShortcutField, context: Context) -> CGSize? { size }
+}
+
+/// One of dictation's two keys: a pop-up of the usual choices with Custom… at its end. Custom… puts the recorder in the
+/// pop-up's place, listening at once; the pop-up comes back with the new keys chosen, or as it was after Esc.
+struct KeyPopup<Value: Hashable>: View {
+    let slot: Hotkeys.Slot
+    var label: String
+    var choices: [(value: Value, title: String)]
+    var selection: Binding<Value>
+    var checks: [SettingMenuToggle] = []
+    var width: CGFloat = SettingsMetrics.controlWidth
+    @ObservedObject private var m = HotkeySettings.shared
+    /// which pop-up was asked: the setup and Settings can both be showing this key
+    @State private var id = UUID()
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if m.choosing == id || m.swap?.slot == slot {
+                let size = NSSize(width: max(width, ShortcutField.size.width), height: OutlinedPopUpButton.height)
+                ShortcutRecorder(slot: slot, model: m, onStop: m.choosing == id ? { if m.choosing == id { m.choosing = nil } } : nil, size: size)
+                    .frame(width: size.width, height: size.height)
+            } else {
+                if m.note(slot)?.mark == true { WarnDisc() }
+                ChoicePopup<Value?>(label: label, choices: choices.map { ($0.value, $0.title) } + [(nil, Loc.t("dictation.settings.key.custom", table: "Dictation"))],
+                                    selection: Binding(get: { selection.wrappedValue }, set: { v in
+                                        if let v { m.refusals[slot] = nil; selection.wrappedValue = v } else { m.choosing = id }
+                                    }), checks: checks, width: width, dividers: [choices.count])
+            }
+        }
+        .onAppear { m.popups[slot] = id }
+        .onDisappear { m.leave(slot, id) }
+    }
 }
 
 /// Keycaps as a SwiftUI view, drawn like the recorder's resting ones: one chip per key (`ink-2` text, a neutral 7 %
@@ -478,21 +541,34 @@ final class HotkeySettings: NSObject, ObservableObject, NSWindowDelegate {
     static let shared = HotkeySettings()
     var window: NSWindow?
     /// The recorder fields on screen now, by action (`shortcut` / `recordkey` test hooks).
-    var fields: [HotAction: ShortcutField] = [:]
+    var fields: [Hotkeys.Slot: ShortcutField] = [:]
     /// The window the pane shows in: Settings, or the standalone one in a build without it.
     var shortcutsWindow: NSWindow? { fields.values.compactMap(\.window).first ?? window }
     @Published var drawKey = "control"
     /// why the field just refused a key ("⌘C is Copy in every app — add ⌥ or ⌃"), shown under the action's name
-    @Published var refusals: [HotAction: String] = [:]
+    @Published var refusals: [Hotkeys.Slot: String] = [:]
+    /// The KeyPopup where Custom… was chosen: its recorder is in the pop-up's place
+    @Published var choosing: UUID?
+    /// the KeyPopup shown last for each of dictation's keys (the test hooks choose its Custom…)
+    var popups: [Hotkeys.Slot: UUID] = [:]
     /// Quit Other Copy was pressed: the banner's button waits for that copy to go
     @Published var quitting = false
     /// Keys another action has, waiting in the row for Swap / Cancel (`shortcutswap yes|no` answers it in tests).
     struct PendingSwap: Equatable {
-        var action: HotAction
+        var slot: Hotkeys.Slot
         var keys: Shortcut
-        var other: HotAction
-        /// what this action gives in exchange; nil: it had none, so the keys move and the other is left without
+        var other: Hotkeys.Slot
+        /// what this one gives in exchange; nil: it had none, so the keys move and the other is left without
         var mine: Shortcut?
+        /// what the other one uses then, by name; nil: nothing (dictation's two keys go back to Fn and Esc instead)
+        var after: String? {
+            if let mine { return mine.label }
+            switch other {
+            case .action: return nil
+            case .dictationKey: return Dictation.keyName(.fn)
+            case .cancelKey: return DictationCancelKey.esc.label
+            }
+        }
         var window: NSWindow?
     }
     @Published private(set) var swap: PendingSwap?
@@ -501,57 +577,88 @@ final class HotkeySettings: NSObject, ObservableObject, NSWindowDelegate {
 
     /// A field's new keys. Keys another action has: asked in the row whether to swap — never a silent duplicate, and
     /// no sheet over the list. Every change can be undone (⌘Z): the whole record.hotkeys as it was comes back.
-    func set(_ s: Shortcut?, for a: HotAction, window: NSWindow?) {
-        refusals[a] = nil
+    func set(_ s: Shortcut?, for slot: Hotkeys.Slot, window: NSWindow?) {
+        refusals[slot] = nil
         swap = nil
-        guard s != Hotkeys.shared.shortcut(a) || Hotkeys.shared.states[a]?.isConflict == true else { return }
-        if let s = s, let other = Hotkeys.shared.owner(of: s, except: a) {
-            // an exchange when this action has keys to give; otherwise the keys move here and the other one has none
-            let mine = Hotkeys.shared.shortcut(a).flatMap { $0.reserved == nil ? $0 : nil }
-            swap = PendingSwap(action: a, keys: s, other: other, mine: mine, window: window)
-            emit(["event": "shortcut_swap_ask", "action": a.rawValue, "keys": s.spec, "other": other.rawValue])
+        if s == nil, slot == .dictationKey || slot == .cancelKey { return }      // never without one: ⌫ leaves it as it is
+        guard s != slot.combo || note(slot)?.mark == true else { return }
+        if let s = s, let other = Hotkeys.shared.owner(of: s, except: slot) {
+            // an exchange when this one has keys to give; otherwise the keys move here and the other one has none
+            // (Esc is only ever the cancel key)
+            let mine = slot.combo.flatMap { $0.reserved == nil && !$0.isEscape ? $0 : nil }
+            swap = PendingSwap(slot: slot, keys: s, other: other, mine: mine, window: window)
+            emit(["event": "shortcut_swap_ask", "action": slot.id, "keys": s.spec, "other": other.id])
             return
         }
-        change(window) { Hotkeys.shared.set(s, for: a) }
-        emit(["event": "shortcut_set", "action": a.rawValue, "now": s?.spec ?? "off"])
+        change(window) { store(s, for: slot) }
+        emit(["event": "shortcut_set", "action": slot.id, "now": s?.spec ?? "off"])
+    }
+
+    /// nil: off, or dictation's own default.
+    private func store(_ s: Shortcut?, for slot: Hotkeys.Slot) {
+        switch slot {
+        case .action(let a): Hotkeys.shared.set(s, for: a); return
+        case .dictationKey: Dictation.set("key", s.map { DictationTrigger.Key.combo($0).rawValue } ?? DictationTrigger.Key.fn.rawValue)
+        case .cancelKey: Dictation.set("cancel_key", s.map { DictationCancelKey(combo: $0).rawValue })
+        }
+        Dictation.shared.apply()
     }
 
     /// "Swap with Voice note?" / "Move ⌥V from Voice note?"
     func swapQuestion(_ p: PendingSwap) -> String {
-        p.mine == nil ? Loc.t("capture.keys.move.ask", table: "Capture", p.keys.label, p.other.title)
+        p.after == nil ? Loc.t("capture.keys.move.ask", table: "Capture", p.keys.label, p.other.title)
             : Loc.t("capture.keys.swap.ask", table: "Capture", p.other.title)
     }
     /// What Swap / Move does, said whole (the question's tooltip).
     func swapOutcome(_ p: PendingSwap) -> String {
-        p.mine.map { Loc.t("capture.keys.swap.detail", table: "Capture", p.action.title, p.keys.label, p.other.title, $0.label) }
-            ?? Loc.t("capture.keys.move.detail", table: "Capture", p.action.title, p.keys.label, p.other.title)
+        p.after.map { Loc.t("capture.keys.swap.detail", table: "Capture", p.slot.title, p.keys.label, p.other.title, $0) }
+            ?? Loc.t("capture.keys.move.detail", table: "Capture", p.slot.title, p.keys.label, p.other.title)
     }
 
     /// The row's Swap (or Move) / Cancel, or Return / Esc in its recorder.
     func answerSwap(_ yes: Bool) {
         guard let p = swap else { return }
         swap = nil
-        emit(["event": "shortcut_swap", "action": p.action.rawValue, "other": p.other.rawValue, "swapped": yes])
-        if yes { change(p.window) { Hotkeys.shared.swap(p.keys, to: p.action) } } else { refresh() }
+        emit(["event": "shortcut_swap", "action": p.slot.id, "other": p.other.id, "swapped": yes])
+        guard yes else { return refresh() }
+        change(p.window) {
+            if case .action(let a) = p.slot, case .action = p.other { Hotkeys.shared.swap(p.keys, to: a); return }
+            store(p.mine, for: p.other)
+            store(p.keys, for: p.slot)
+        }
     }
 
     /// Another recorder started, or the page went: the question is dropped (nothing changed).
     func cancelSwap() { if swap != nil { answerSwap(false) } }
 
+    /// A KeyPopup went off the screen: its recorder stops, its question is dropped.
+    func leave(_ slot: Hotkeys.Slot, _ popup: UUID) {
+        if choosing == popup {
+            if ShortcutField.active?.slot == slot { ShortcutField.active?.stop() }
+            choosing = nil
+        }
+        if swap?.slot == slot { cancelSwap() }
+        refusals[slot] = nil
+    }
+
     /// Tests: answer the swap question as its buttons would.
     func testAnswerSwap(_ yes: Bool) { answerSwap(yes) }
 
-    /// Runs `apply`, with undo (⌘Z) back to record.hotkeys as it was before.
+    /// What a change here can touch, as config.json has it.
+    private static let saved = ["record.hotkeys", "record.dictation.key", "record.dictation.cancel_key"]
+    private func snapshot() -> [Any?] { Self.saved.map { Config.shared[$0] } }
+
+    /// Runs `apply`, with undo (⌘Z) back to the keys as they were before.
     private func change(_ window: NSWindow?, _ apply: () -> Void) {
-        let before = Config.shared["record.hotkeys"]
+        let before = snapshot()
         apply()
         registerUndo(window?.undoManager, restoring: before)
         refresh()
     }
 
-    private func registerUndo(_ um: UndoManager?, restoring config: Any?) {
+    private func registerUndo(_ um: UndoManager?, restoring config: [Any?]) {
         guard let um = um else { return }
-        let now = Config.shared["record.hotkeys"]
+        let now = snapshot()
         um.registerUndo(withTarget: self) { me in
             me.restoreConfig(config)
             me.registerUndo(um, restoring: now)       // redo
@@ -559,11 +666,12 @@ final class HotkeySettings: NSObject, ObservableObject, NSWindowDelegate {
         um.setActionName(Loc.t("capture.keys.undo_set", table: "Capture"))
     }
 
-    private func restoreConfig(_ c: Any?) {
+    private func restoreConfig(_ c: [Any?]) {
         ShortcutField.active?.stop()
-        Config.shared.set("record.hotkeys", c)
+        for (k, v) in zip(Self.saved, c) { Config.shared.set(k, v) }
         Hotkeys.shared.load()
         Hotkeys.shared.apply()
+        Dictation.shared.reloadIfChanged()
         emit(["event": "shortcut_undo"])
         refresh()
     }
@@ -616,11 +724,22 @@ final class HotkeySettings: NSObject, ObservableObject, NSWindowDelegate {
     static let solo = ProcessInfo.processInfo.environment["BLURT_TEST_COMMANDS"] == "1"
         && ProcessInfo.processInfo.environment["BLURT_TEST_SHORTCUTS_SOLO"] == "1"
 
-    func note(_ a: HotAction) -> Note? {
+    func note(_ slot: Hotkeys.Slot) -> Note? {
         let hk = Hotkeys.shared
-        if let why = refusals[a] { return Note(text: why, mark: false, line: true) }
+        if let why = refusals[slot] { return Note(text: why, mark: false, line: true) }
         // the keys another row asks to swap for
-        if let p = swap, p.other == a { return Note(text: swapOutcome(p), mark: true, line: false) }
+        if let p = swap, p.other == slot { return Note(text: swapOutcome(p), mark: true, line: false) }
+        let a: HotAction
+        switch slot {
+        case .action(let x): a = x
+        case .dictationKey:
+            let st = hk.dictationState
+            guard st.isConflict, let c = hk.dictationCombo else { return nil }
+            return Note(text: c.reserved?.reason(c) ?? st.text, mark: true, line: true)
+        case .cancelKey:
+            guard let o = hk.cancelCombo.flatMap({ hk.owner(of: $0, except: .cancelKey) }) else { return nil }
+            return Note(text: Loc.t("capture.keys.duplicate", table: "Capture", o.title), mark: true, line: true)
+        }
         if let bad = hk.invalid[a] { return Note(text: Loc.t("capture.keys.unreadable", table: "Capture", bad), mark: true, line: true) }
         let st = hk.states[a] ?? .ok
         // another Blurt: the page's notice says it once; the row's keys are quiet, with no "!" ("!" is for a key this
@@ -735,6 +854,7 @@ struct ShortcutsPane: View {
             if AppEnvironment.settings != nil, SettingsCatalog.rowShown("shortcuts.dictation_key", off: features.off) {
                 SettingsGroup("shortcuts.dictation") {
                     dictationRow
+                    row(.edit)
                     row(.reformat)          // ⌥L: the last dictation in another style
                 }
             }
@@ -774,31 +894,33 @@ struct ShortcutsPane: View {
     /// An action: its name (and, for a conflict of its own, why — in attention ink; its description otherwise) on the
     /// left, its keycaps on the right. The pen's row says its hold key on its second line.
     func row(_ a: HotAction) -> some View {
-        let note = m.note(a)
+        let note = m.note(.action(a))
         let line = note?.line == true ? note : nil
-        let asking = m.swap?.action == a ? m.swap : nil
+        let asking = m.swap?.slot == .action(a) ? m.swap : nil
         return SettingRow("shortcuts.\(a.rawValue)", title: a.title, detail: line?.text,
-                          detailColor: line?.mark == true || m.refusals[a] != nil ? Color.brandAttnInk : nil,
+                          detailColor: line?.mark == true || m.refusals[.action(a)] != nil ? Color.brandAttnInk : nil,
                           detailContent: asking.map { AnyView(SwapLine(m: m, p: $0)) }
                             ?? (a == .pen && line == nil ? AnyView(HoldKeyLine(m: m)) : nil)) {
-            ShortcutRecorder(action: a, model: m)
+            ShortcutRecorder(slot: .action(a), model: m)
                 .frame(width: ShortcutField.size.width, height: ShortcutField.size.height)
         }
     }
 
-    /// Dictation's key: set in Settings → Dictation; shown here as read-only keycaps, with the way there.
+    /// Dictation's key: set in Dictation → Settings; shown here as read-only keycaps, with the way there.
     var dictationRow: some View {
         // "Tap or hold · double-tap to send": the double tap presses Return, so it is said wherever the key is
         let mode = Loc.t("dictation.mode.\(Dictation.mode.rawValue)", table: "Dictation")
         let taken = m.dictationTaken
+        let conflict = m.note(.dictationKey).flatMap { $0.line ? $0.text : nil }
         return SettingRow("shortcuts.dictation_key",
-                          detail: Dictation.enabled ? (Dictation.doubleTapSend ? mode + " · " + Loc.t("dictation.mode.send_suffix", table: "Dictation") : mode) : nil) {
+                          detail: conflict ?? (Dictation.enabled ? (Dictation.doubleTapSend ? mode + " · " + Loc.t("dictation.mode.send_suffix", table: "Dictation") : mode) : nil),
+                          detailColor: conflict == nil ? nil : .brandAttnInk) {
             DictationKeyButton(taken: taken) { m.openDictation() }
         }
     }
 }
 
-/// The dictation key on the Shortcuts page: read-only keycaps (it is set in Settings → Dictation) in the same fixed well
+/// The dictation key on the Shortcuts page: read-only keycaps (it is set in Dictation → Settings) in the same fixed well
 /// as every recorder, flush with the trailing edge; the whole well is one button there, with the recorders' faint
 /// ground under the pointer. While another copy of Blurt hears the key: the keycaps quiet (the page's notice says why).
 struct DictationKeyButton: View {
@@ -811,7 +933,7 @@ struct DictationKeyButton: View {
                 Spacer(minLength: 0)
                 if Dictation.enabled {
                     // held by another copy: quiet, as the recorders' keys are (the page's notice says why)
-                    KeyCaps([Dictation.keyName]).opacity(taken ? 0.45 : 1)
+                    KeyCaps(Dictation.keyCaps).opacity(taken ? 0.45 : 1)
                 } else {
                     Text(Loc.t("capture.keys.off", table: "Capture")).font(.system(size: 12)).foregroundStyle(.secondary).padding(.trailing, 6)
                 }
@@ -850,7 +972,7 @@ struct SwapLine: View {
     var body: some View {
         HStack(spacing: 10) {
             Text(question).foregroundStyle(.secondary).help(m.swapOutcome(p))
-            Button(Loc.t(p.mine == nil ? "capture.keys.move.ok" : "capture.keys.swap.ok", table: "Capture")) { m.answerSwap(true) }
+            Button(Loc.t(p.after == nil ? "capture.keys.move.ok" : "capture.keys.swap.ok", table: "Capture")) { m.answerSwap(true) }
                 .buttonStyle(.plain).foregroundStyle(Color.brandInk).fontWeight(.semibold)
                 .accessibilityHint(m.swapOutcome(p))
             Button(Loc.t("capture.keys.swap.cancel", table: "Capture")) { m.answerSwap(false) }
@@ -860,7 +982,7 @@ struct SwapLine: View {
         .fixedSize(horizontal: false, vertical: true)
     }
     var question: String {
-        if let mine = p.mine { return Loc.t("capture.keys.swap.ask_outcome", table: "Capture", p.other.title, mine.label) }
+        if let after = p.after { return Loc.t("capture.keys.swap.ask_outcome", table: "Capture", p.other.title, after) }
         return Loc.t("capture.keys.move.ask_outcome", table: "Capture", p.keys.label, p.other.title)
     }
 }

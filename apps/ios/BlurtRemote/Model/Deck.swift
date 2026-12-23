@@ -1,7 +1,7 @@
 // The keys (docs/design/remote.md §Keys). Pages of the same shape, with tabs; a page that grows scrolls. Every key can be moved anywhere. A dock stays put below it, for what's needed wherever the list is. A key shows an icon and the name
 // of the key, never what it's for: the same shortcut does different things in different apps. Stored as JSON in the app's preferences.
 import BlurtRemoteKit
-import Foundation
+import UIKit
 
 /// How a key behaves on the phone.
 enum KeyAction: Codable, Hashable {
@@ -19,6 +19,8 @@ enum KeyAction: Codable, Hashable {
     case nextTab
     case blurt(RemoteBlurtCommand)
     case system(RemoteSystemMove)
+    /// Say what to change (docs/design/voice-edit.md). Not a `blurt` command: it listens, so the computer hears of it going down and coming up
+    case edit
 }
 
 struct KeySlot: Codable, Hashable, Identifiable {
@@ -62,6 +64,7 @@ struct KeySlot: Codable, Hashable, Identifiable {
         case let .text(t, _): return String(t.prefix(8))
         case .arrows: return "sf:arrow.up.and.down.and.arrow.left.and.right"
         case .blurt: return "sf:bird"
+        case .edit: return "mark:edit"
         case .system: return "sf:macwindow"
         case .sticky(.command) where h == .windows: return "mark:win"
         default:
@@ -108,10 +111,16 @@ struct Deck: Codable, Equatable {
     /// it needs room to slide all four ways, so it has its own place. In landscape esc, ⌫ and ↩ stay out when the keys are put away (Deck.thumbSlots)
     var dock: [KeySlot]
     var sections: [KeySection]
+    /// The order the dock shipped in when this was saved. None: saved before 2026-12-10, when esc changed places with the space bar, and not
+    /// brought up to date yet (`modernise`). An earlier version of the app skips it, and saves without it.
+    var dockOrder: Int? = Deck.dockOrderNow
 
+    static let dockOrderNow = 2
     static let columns = 6
-    /// the four modifiers, four that end or move things, and the space bar
+    /// the four modifiers and ⇥, three that end things, and the space bar
     static let dockCount = 9
+    /// On an iPad the dock's last four are a row of their own by the thumb, space first (Deck.lastFour)
+    static var onTablet = UIDevice.current.userInterfaceIdiom == .pad
     static let maxSections = 6
 
     private static let storeKey = "deck.v9"
@@ -184,6 +193,13 @@ private func blurt(_ c: RemoteBlurtCommand, _ symbol: String, _ caption: String)
 private func sticky(_ m: RemoteModifiers, _ name: String) -> KeySlot { KeySlot(.sticky(m), hint: name) }
 
 extension Deck {
+    /// The dock's lower row upright, from the outer edge to the talk key. esc has the corner, where a thumb finds it without looking; between
+    /// space and ⌫ it was hit by mistake from both sides (docs/design/remote.md §Layout, 2026-12-10). An iPad's is as it was, space first.
+    fileprivate static func lastFour(tablet: Bool) -> [KeySlot] {
+        let esc = chord([], "Escape", String(localized: "Stop"))
+        return (tablet ? [spaceBar, esc] : [esc, spaceBar]) + [chord([], "Delete", String(localized: "Delete")), chord([], "Return", String(localized: "Send"))]
+    }
+
     /// Few enough to remember: a row each for editing, moving between things, acting on them, and Blurt. What a tap on a modifier and a key
     /// already in view can do (⌥⌫, ⌘↩, ⌘⌫), and what's a tap on the picture away (⌘L), stays out of the way; every one is in the key picker.
     /// The dock is what a phone's own keyboard has no key for, what ends things, and the space bar. The keys that get used most sit by the
@@ -192,9 +208,7 @@ extension Deck {
         Deck(dock: [
             sticky(.control, "Control"), sticky(.option, "Option"), sticky(.command, "Command"), sticky(.shift, "Shift"),
             KeySlot(.chord(RemoteChord([], "Tab"), cycle: false), glyph: "sf:arrow.right.to.line", caption: "", hint: String(localized: "Complete")),
-            spaceBar,
-            chord([], "Escape", String(localized: "Stop")), chord([], "Delete", String(localized: "Delete")), chord([], "Return", String(localized: "Send")),
-        ], sections: [
+        ] + lastFour(tablet: onTablet), sections: [
             KeySection(String(localized: "Main"), editKeys + switchKeys + actionKeys + lastRow(.mac)),
             KeySection(String(localized: "Letters"), letterKeys, columns: 10),
             KeySection(String(localized: "Symbols"), symbolKeys, columns: 10),
@@ -251,6 +265,12 @@ extension Deck {
                 chord(.shift, "Tab", String(localized: "Back a Field"), icon: "arrow.left.to.line")]
     }
 
+    /// Voice edit as a key, for whoever wants one: only in the picker, since the button comes by itself beside what was dictated
+    /// (docs/design/voice-edit.md §Where 修改 is on the phone).
+    static var editKey: KeySlot {
+        let name = String(localized: "edit.key", defaultValue: "Edit")
+        return KeySlot(.edit, caption: name, hint: name)
+    }
     /// Record and Voice Note: on 更多, since hardly anyone reached for them from the first page.
     private static var rareBlurtKeys: [KeySlot] { [blurtKeys[1], blurtKeys[2]] }
 
@@ -349,7 +369,7 @@ extension Deck {
             (String(localized: "Browser"), [
                 chord(.command, "=", String(localized: "Zoom In"), icon: "plus.magnifyingglass"), chord(.command, "-", String(localized: "Zoom Out"), icon: "minus.magnifyingglass"),
             ]),
-            ("Blurt", blurtKeys),
+            ("Blurt", blurtKeys + [editKey]),
             (String(localized: "Letters"), letterKeys),
             (String(localized: "Symbols"), symbolKeys + functionKeys),
         ]
@@ -386,9 +406,7 @@ extension Deck {
         Deck(dock: [
             KeySlot(.sticky(C), hint: h.name(C)), KeySlot(.sticky(W), hint: h.name(W)), KeySlot(.sticky(A), hint: h.name(A)), KeySlot(.sticky(S), hint: h.name(S)),
             KeySlot(.chord(RemoteChord([], "Tab"), cycle: false), glyph: "sf:arrow.right.to.line", caption: "", hint: String(localized: "Complete")),
-            spaceBar,
-            chord([], "Escape", String(localized: "Stop")), chord([], "Delete", String(localized: "Delete")), chord([], "Return", String(localized: "Send")),
-        ], sections: [
+        ] + lastFour(tablet: onTablet), sections: [
             KeySection(String(localized: "Main"), pcEdit(h) + pcSwitch(h) + pcAction(h) + lastRow(h)),
             KeySection(String(localized: "Letters"), letterKeys, columns: 10),
             KeySection(String(localized: "Symbols"), symbolKeys, columns: 10),
@@ -500,7 +518,7 @@ extension Deck {
             (String(localized: "Browser"), [
                 chord(C, "=", String(localized: "Zoom In"), icon: "plus.magnifyingglass"), chord(C, "-", String(localized: "Zoom Out"), icon: "minus.magnifyingglass"),
             ]),
-            ("Blurt", blurtKeys),
+            ("Blurt", blurtKeys + [editKey]),
             (String(localized: "Letters"), letterKeys),
             (String(localized: "Symbols"), symbolKeys + functionKeys),
         ]
@@ -510,12 +528,10 @@ extension Deck {
 // MARK: - Bringing a deck up to date, and where the thumb's keys are
 
 extension Deck {
-    /// The dock as it shipped up to 2026-11-18: the space bar last, by the talk key.
-    private static func dockBefore(_ now: [KeySlot]) -> [KeySlot] {
-        var d = now
-        guard let i = d.firstIndex(where: { $0.action == spaceBar.action }) else { return d }
-        d.append(d.remove(at: i))
-        return d
+    /// The dock as it shipped before: up to 2026-11-18 with the space bar last, by the talk key; then, up to 2026-12-10, with space before esc.
+    private static func docksBefore(_ now: [KeySlot]) -> [[KeySlot]] {
+        let five = Array(now.prefix(dockCount - 4)), four = lastFour(tablet: true)
+        return [five + Array(four.dropFirst()) + [four[0]], five + four]
     }
 
     /// 常用 and 更多 as they shipped up to 2026-11-18: the Blurt row whole, and nothing of it on 更多.
@@ -523,28 +539,28 @@ extension Deck {
     private static func moreBefore(_ h: RemoteHost) -> [KeySlot] { functionKeys + (h == .mac ? macKeys : pcMore(h)) }
 
     /// What its owner never changed takes the new defaults: the dock's order, 常用's last row (Record and Voice Note go to 更多). Whatever
-    /// was changed stays as it is. True if anything changed.
+    /// was changed stays as it is. Once, for a deck saved before it carried `dockOrder`: after that, what looks like an older default is how its
+    /// owner left it (space dragged back before esc was undone at the next start, and Find Pointer taken off 更多 came back). True if it needs saving.
     @discardableResult
     static func modernise(_ d: inout Deck, for h: RemoteHost) -> Bool {
+        guard d.dockOrder == nil else { return false }
+        d.dockOrder = dockOrderNow
         let now = standard(for: h)
-        var changed = false
-        if d.dock.map(\.action) == dockBefore(now.dock).map(\.action) {
+        let dock = d.dock.map(\.action)
+        if dock != now.dock.map(\.action), docksBefore(now.dock).contains(where: { $0.map(\.action) == dock }) {
             d.dock = now.dock
-            changed = true
         }
         let main = mainBefore(h).map(\.action), more = moreBefore(h).map(\.action)
         if let i = d.sections.firstIndex(where: { $0.slots.map(\.action) == main }) {
             d.sections[i].slots = now.sections[0].slots
             if let j = d.sections.firstIndex(where: { $0.slots.map(\.action) == more }) { d.sections[j].slots = now.sections[3].slots }
-            changed = true
         }
         // 更多 as it was from 2026-11-18 to 11-27: Find Pointer joins it
         let moreUntouched = now.sections[3].slots.filter { $0.action != findPointer.action }.map(\.action)
         if moreUntouched != now.sections[3].slots.map(\.action), let j = d.sections.firstIndex(where: { $0.slots.map(\.action) == moreUntouched }) {
             d.sections[j].slots = now.sections[3].slots
-            changed = true
         }
-        return changed
+        return true
     }
 
     /// Where esc, ⌫ and ↩ are in a dock, for the thumb's column in landscape: found by what they do, so a dock rearranged keeps them there;
@@ -557,7 +573,22 @@ extension Deck {
             used.insert(i)
             return i
         }
-        return (pick("Escape", dockCount - 3), pick("Delete", dockCount - 2), pick("Return", dockCount - 1))
+        // (esc ships before the space bar on a phone, and did after it: whichever of the two places hasn't got the space bar)
+        let esc = dock.indices.contains(dockCount - 3) && dock[dockCount - 3].action == spaceBar.action ? dockCount - 4 : dockCount - 3
+        return (pick("Escape", esc), pick("Delete", dockCount - 2), pick("Return", dockCount - 1))
+    }
+
+    /// What each key of a dock is to its width upright (PadLayout.DockKey), by what it does.
+    static func dockKeys(_ dock: [KeySlot]) -> [PadLayout.DockKey] {
+        dock.map { s in
+            guard case let .chord(c, _) = s.action, c.mods.isEmpty else { return .plain }
+            return switch c.key {
+            case "Space": .space
+            case "Delete": .delete
+            case "Return": .enter
+            default: .plain
+            }
+        }
     }
 }
 

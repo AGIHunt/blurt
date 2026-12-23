@@ -192,34 +192,36 @@ body.mw-resizing * {
   font-weight: 600;
   color: var(--faint);
 }
+/* the foot: + Open Folder… and Settings, rows like the places above */
 .mw-side-foot {
   display: flex;
-  align-items: center;
-  padding: 6px 10px 10px 12px;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 10px 10px;
 }
-.app .mw-side-open {
-  background: none;
-  border: none;
-  box-shadow: none;
-  padding: 0 4px;
-  color: var(--mute);
+.app button.mw-side-row {
+  width: 100%;
+  min-height: 0;
+  padding: 0 6px 0 4px;
+  gap: 6px;
+  justify-content: flex-start;
   font-size: 13px;
-  gap: 5px;
+  border: none;
+  background: none;
+  box-shadow: none;
+  font-weight: inherit;
+  text-align: start;
 }
-.app .mw-side-open:hover:not(:disabled),
-.app .mw-side-gear:hover:not(:disabled) {
-  color: var(--ink);
+.app button.mw-side-row:hover:not(:disabled) {
   background: var(--hover);
 }
-.app .mw-side-gear {
-  background: none;
-  border: none;
-  box-shadow: none;
-  width: 28px;
-  min-height: 26px;
-  padding: 0;
-  justify-content: center;
-  color: var(--mute);
+.app button.mw-side-row.sel,
+.app button.mw-side-row.sel:hover:not(:disabled) {
+  background: var(--brand-tint);
+}
+.app button.mw-side-row:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--focus);
 }
 .app input:where(:not(.rv-root *)).mw-rename {
   flex: 1;
@@ -2274,12 +2276,14 @@ body.mw-resizing * {
   background: var(--bg-2);
   border-right: 1px solid var(--line);
   box-shadow: 8px 0 24px rgb(0 0 0 / 0.14);
+  /* none of it up over the title bar */
+  clip-path: inset(0 -40px 0 0);
 }
 .mw-peek-scrim {
   position: absolute;
   inset: 44px 0 0 0;
   z-index: 44;
-  background: rgb(0 0 0 / 0.06);
+  background: var(--scrim-peek, rgb(0 0 0 / 0.06));
 }
 .app .mw-tool.on {
   background: var(--hover);

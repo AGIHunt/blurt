@@ -1,5 +1,6 @@
 // Icons no symbol set has, drawn here as on the iPhone (Keys/KeyMarks.swift). Each is what the key looks like on the computer: ⌘Tab's row of
-// apps with one picked out, a tab bar with the tab you'd land on filled in, selected text with a phone's handles. Line weights match the
+// apps with one picked out, a tab bar with the tab you'd land on filled in, selected text with a phone's handles,
+// lines of text with a pencil at them (voice edit: a pencil alone is drawing, or renaming). Line weights match the
 // Material Symbols around them.
 package dev.blurt.remote.app.keys
 
@@ -9,12 +10,13 @@ import android.graphics.Path
 import android.graphics.RectF
 
 object KeyMarks {
-    val names = setOf("apps", "tabNext", "tabPrevious", "tabNew", "tabClose", "selectAll")
+    val names = setOf("apps", "tabNext", "tabPrevious", "tabNew", "tabClose", "selectAll", "edit")
 
     /** The mark's own size, in dp (it's drawn at `scale` dp per unit). */
     fun size(name: String): Pair<Float, Float> = when (name) {
         "apps" -> 36f to 18f
         "selectAll" -> 26f to 20f
+        "edit" -> 25f to 20f
         else -> 24f to 18f
     }
 
@@ -32,6 +34,7 @@ object KeyMarks {
             "tabNew" -> { window(c, p); line(c, p, 12f, 9f, 12f, 14.4f); line(c, p, 9.3f, 11.7f, 14.7f, 11.7f) }
             "tabClose" -> { window(c, p); line(c, p, 9.9f, 9.6f, 14.1f, 13.8f); line(c, p, 14.1f, 9.6f, 9.9f, 13.8f) }
             "selectAll" -> selectAll(c, p)
+            "edit" -> edit(c, p)
         }
         c.restore()
     }
@@ -74,6 +77,18 @@ object KeyMarks {
         p.strokeWidth = 1.5f
         val chevron = Path().apply { moveTo(x - 1.5f * d, y - 2.6f); lineTo(x + 1.5f * d, y); lineTo(x - 1.5f * d, y + 2.6f) }
         c.drawPath(chevron, p)
+    }
+
+    private fun edit(c: Canvas, p: Paint) {
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 1.6f
+        for ((y, x1) in listOf(3.5f to 18f, 8.5f to 13.5f, 13.5f to 8.5f)) c.drawLine(2f, y, x1, y, p)
+        // the pencil, lying along x from its point, then turned up to the right (inside `draw`'s save)
+        p.strokeWidth = 1.4f
+        c.translate(11.4f, 18.4f)
+        c.rotate(-45f)
+        c.drawPath(Path().apply { moveTo(0f, 0f); lineTo(3.4f, -2.1f); lineTo(14f, -2.1f); lineTo(14f, 2.1f); lineTo(3.4f, 2.1f); close() }, p)
+        c.drawLine(11f, -2.1f, 11f, 2.1f, p)
     }
 
     /** Text selected: the lines between the two handles a phone shows. */

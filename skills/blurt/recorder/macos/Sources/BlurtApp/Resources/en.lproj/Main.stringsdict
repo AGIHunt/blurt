@@ -333,9 +333,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>ld</string>
 			<key>one</key>
-			<string>Choose a project…</string>
+			<string>Choose…</string>
 			<key>other</key>
-			<string>Choose projects…</string>
+			<string>Choose…</string>
 		</dict>
 	</dict>
 	<key>main.captures.waiting</key>
@@ -349,9 +349,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>ld</string>
 			<key>one</key>
-			<string>%ld card without a project</string>
+			<string>%ld card needs a project</string>
 			<key>other</key>
-			<string>%ld cards without a project</string>
+			<string>%ld cards need a project</string>
 		</dict>
 	</dict>
 	<key>main.move.placeholder.many</key>

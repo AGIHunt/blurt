@@ -5,6 +5,9 @@
 //! the xdg-desktop-portal GlobalShortcuts interface (GNOME 48+, KDE), and where there's no portal the settings page
 //! guides the user to bind a system shortcut to `blurt blurt://record` (the deep link reaches this instance).
 //!
+//! Dictation's key, when it is a combination or an F-key (`record.dictation.key`, Windows), is registered and checked with
+//! the actions' (`KEY`), and its cancel key is checked here too (`CANCEL`); the engine hears that one while a take listens.
+//!
 //! Conflicts shown in Settings (C7's HotkeyResult): two of our actions on the same keys (`duplicate`), a known system
 //! shortcut (`system`), the OS refused it — usually another app holds it (`taken`).
 
@@ -26,9 +29,10 @@ use crate::settings;
 /// be opened from a key), the Mac's "Open the Blurt window". docs/design/windows-parity/settings.md.
 /// `reformat`: reformat the last dictation (Verbatim → Light → Structured, with Undo; the Mac's ⌥L, Alt+Shift+L here).
 /// `pen` (recording.md §4.6): latches the recording pen on / off, the Mac's ⌥D — registered only while recording.
-pub const ACTIONS: [&str; 12] = ["record", "menu", "pause", "snap", "stop", "pen", "voice", "project", "cards", "text", "translate", "reformat"];
+/// `edit`: say what to change in the selected text or before the cursor (docs/design/voice-edit.md): tapped, or held and let go.
+pub const ACTIONS: [&str; 13] = ["record", "menu", "pause", "snap", "stop", "pen", "voice", "project", "cards", "text", "translate", "reformat", "edit"];
 /// Registered whenever the app runs; the others only while recording (they'd steal keys from other apps otherwise).
-pub const RESIDENT: [&str; 9] = ["record", "menu", "snap", "voice", "project", "cards", "text", "translate", "reformat"];
+pub const RESIDENT: [&str; 10] = ["record", "menu", "snap", "voice", "project", "cards", "text", "translate", "reformat", "edit"];
 
 fn default_key(a: &str) -> &'static str {
     match a {
@@ -44,9 +48,14 @@ fn default_key(a: &str) -> &'static str {
         "translate" => "T",
         "cards" => "H",
         "reformat" => "L",
+        "edit" => "E",
         _ => "S",
     }
 }
+
+/// Dictation's two keys among the actions: the one that starts it, the one that cancels (Settings → Dictation).
+pub const KEY: &str = "dictation_key";
+pub const CANCEL: &str = "dictation_cancel";
 
 const MOD_ORDER: [&str; 4] = ["ctrl", "opt", "shift", "cmd"];
 
@@ -248,6 +257,47 @@ pub fn from_config(cfg: &Value) -> Vec<(&'static str, Option<Combo>)> {
             (*a, c)
         })
         .collect()
+}
+
+/// Dictation's keys that are a combination or an F-key, while dictation is on (a modifier alone, Esc: none of these).
+pub fn dictation_slots(cfg: &Value) -> Vec<(&'static str, Combo)> {
+    let d = cfg.pointer("/record/dictation").cloned().unwrap_or_default();
+    if d["enabled"] == json!(false) {
+        return vec![];
+    }
+    let combo = |k: &str| d[k].as_str().and_then(crate::dictation::prefs::dictation_combo).map(|(c, _)| c);
+    let cancel = || d["cancel_key"].as_str().and_then(parse); // also where a combination can't be the dictation key
+    [(KEY, combo("key")), (CANCEL, cancel())].into_iter().filter_map(|(s, c)| Some((s, c?))).collect()
+}
+
+/// Whoever has `c`, an action or one of dictation's keys, other than `except`.
+fn owner(cfg: &Value, c: &Combo, except: &str) -> Option<&'static str> {
+    let actions = from_config(cfg).into_iter().filter_map(|(a, x)| Some((a, x?)));
+    actions.chain(dictation_slots(cfg)).find(|(a, x)| *a != except && x == c).map(|(a, _)| a)
+}
+
+/// What every app already uses these for: as dictation's key they would be gone from all of them (the Mac's
+/// `KeyCombo.reserved`), by the name of its string (`capture.keys.std.…`).
+pub fn common(c: &Combo) -> Option<&'static str> {
+    if c.mods != ["ctrl"] {
+        return None;
+    }
+    Some(match c.key.as_str() {
+        "C" => "copy",
+        "X" => "cut",
+        "V" => "paste",
+        "Z" => "undo",
+        "Y" => "redo",
+        "A" => "select_all",
+        "S" => "save",
+        "F" => "find",
+        "N" => "new",
+        "O" => "open",
+        "P" => "print",
+        "W" => "close",
+        "T" => "new_tab",
+        _ => return None,
+    })
 }
 
 /// Shortcuts the OS (or the desktop) already uses; registering them would fail or break the system one.
@@ -480,6 +530,29 @@ fn apply_here(app: &AppHandle, recording: Option<bool>) -> Vec<Value> {
         fresh.push((a.to_string(), row.clone()));
         rows.push(row);
     }
+    // dictation's combination, by the actions' rules; the cancel key is only checked (the engine's hook hears it)
+    for (slot, c) in dictation_slots(&cfg) {
+        let mut row = json!({"action": slot, "spec": c.spec(), "label": c.label(), "result": "ok"});
+        if let Some(first) = seen.get(&c.spec()) {
+            row["result"] = json!("duplicate");
+            row["of"] = json!(first);
+        } else if let Some(name) = common(&c) {
+            row["result"] = json!("common");
+            row["name"] = json!(name);
+        } else if let Some(name) = system_conflict(&c) {
+            row["result"] = json!("system");
+            row["name"] = json!(name);
+        } else if slot == KEY && !wayland && !suspended {
+            match c.to_shortcut() {
+                Some(sc) if gs.register(sc).is_ok() => {
+                    h.registered.lock().unwrap().insert(KEY.into(), sc);
+                }
+                _ => row["result"] = json!("taken"),
+            }
+        }
+        seen.entry(c.spec()).or_insert(slot);
+        fresh.push((slot.to_string(), row));
+    }
     // every action gets its current row, "off" included (a cleared key must not keep showing its old one)
     *h.status.lock().unwrap() = fresh.into_iter().collect();
     let _ = app.emit("hotkeys://changed", json!(rows));
@@ -538,15 +611,29 @@ pub fn reset(app: &AppHandle) -> Result<Vec<Value>, String> {
     Ok(apply(app, None))
 }
 
+/// Dictation's two keys as they stand: {"key", "cancel"}, null where it isn't a combination (Settings → Dictation says a
+/// clash written into the config by hand under its row).
+pub fn dictation_rows(app: &AppHandle) -> Value {
+    let h = app.state::<Hotkeys>();
+    let st = h.status.lock().unwrap();
+    json!({"key": st.get(KEY), "cancel": st.get(CANCEL)})
+}
+
 pub fn rows(app: &AppHandle) -> Vec<Value> {
     let h = app.state::<Hotkeys>();
     let st = h.status.lock().unwrap();
     ACTIONS.iter().filter_map(|a| st.get(*a).cloned()).collect()
 }
 
-/// shortcut_set(action, combo) → HotkeyResult. A combo that is a duplicate / system / taken isn't saved.
+/// shortcut_set(action, combo) → HotkeyResult. A combo that is a duplicate / system / taken isn't saved (nor, for
+/// dictation, one every app uses: "common"). `action`: one of ACTIONS, or dictation's `KEY` / `CANCEL` ("off" there: back to its default, dictation is never left without a key).
 pub fn set(app: &AppHandle, action: &str, combo: &str) -> Value {
-    if !ACTIONS.contains(&action) {
+    let dictation = match action {
+        KEY => Some("key"),
+        CANCEL => Some("cancel_key"),
+        _ => None,
+    };
+    if dictation.is_none() && !ACTIONS.contains(&action) {
         return json!({"result": "invalid", "error": format!("unknown action {action}")});
     }
     let off = ["off", "none", "disabled", "-", ""].contains(&combo.trim().to_lowercase().as_str());
@@ -556,16 +643,17 @@ pub fn set(app: &AppHandle, action: &str, combo: &str) -> Value {
     }
     if let Some(c) = &parsed {
         let cfg = settings::read_config();
-        for (a, other) in from_config(&cfg) {
-            if a != action && other.as_ref() == Some(c) {
-                return json!({"result": "duplicate", "action": a, "spec": c.spec(), "label": c.label()});
-            }
+        if let Some(a) = owner(&cfg, c, action) {
+            return json!({"result": "duplicate", "action": a, "spec": c.spec(), "label": c.label()});
+        }
+        if let Some(name) = dictation.and_then(|_| common(c)) {
+            return json!({"result": "common", "name": name, "spec": c.spec(), "label": c.label()});
         }
         if let Some(name) = system_conflict(c) {
             return json!({"result": "system", "name": name, "spec": c.spec(), "label": c.label()});
         }
-        // probe: can we register it? (skip when it's what we already hold for this action)
-        if !is_wayland() {
+        // probe: can we register it? (skip when it's what we already hold for this action; the cancel key never is)
+        if !is_wayland() && action != CANCEL {
             let gs = app.global_shortcut();
             let held = app.state::<Hotkeys>().registered.lock().unwrap().get(action).copied();
             if let Some(sc) = c.to_shortcut() {
@@ -579,6 +667,13 @@ pub fn set(app: &AppHandle, action: &str, combo: &str) -> Value {
         }
     }
     let spec = parsed.as_ref().map_or("off".to_string(), Combo::spec);
+    if let Some(k) = dictation {
+        if let Err(e) = crate::dictation::commands::set_dictation(k, parsed.as_ref().map_or(Value::Null, |c| json!(c.spec()))) {
+            return json!({"result": "invalid", "error": e});
+        }
+        apply(app, None);
+        return json!({"result": "ok", "spec": spec, "label": parsed.as_ref().map(Combo::label).unwrap_or_default()});
+    }
     // record.hotkeys is replaced as a whole by the merge rule: carry the other actions over
     let mut hk = settings::read_config().pointer("/record/hotkeys").and_then(Value::as_object).cloned().unwrap_or_default();
     hk.insert(action.to_string(), json!(spec));
@@ -607,6 +702,7 @@ pub fn wayland_url(action: &str) -> &'static str {
         "marker" => "blurt://marker",
         "voice" => "blurt://voice",
         "project" => "blurt://project",
+        "edit" => "blurt://edit",
         _ => "blurt://record",
     }
 }
@@ -618,8 +714,8 @@ pub fn fire(app: &AppHandle, action: &str) {
 #[cfg(target_os = "linux")]
 pub mod portal {
     use super::*;
-    use ashpd::desktop::global_shortcuts::{BindShortcutsOptions, GlobalShortcuts, NewShortcut};
-    use ashpd::desktop::CreateSessionOptions;
+    use ashpd::desktop::global_shortcuts::{BindShortcutsOptions, GlobalShortcuts, ListShortcutsOptions, NewShortcut, Shortcut};
+    use ashpd::desktop::{CreateSessionOptions, ResponseError};
     use futures_util::StreamExt;
 
     /// shortcuts down now (the portal's auto-repeat sends Activated again and again while one is held)
@@ -642,6 +738,7 @@ pub mod portal {
             "text" => "Copy text from the screen",
             "translate" => "Translate text on the screen",
             "reformat" => "Reformat the last dictation",
+            "edit" => "Edit by voice",
             "cards" => "Show cards",
             "pen" => "Pen",
             // an action added later without a name here: its id, never another action's name
@@ -661,6 +758,10 @@ pub mod portal {
             }
         })
         .await;
+    }
+
+    fn labels(shortcuts: &[Shortcut]) -> HashMap<String, String> {
+        shortcuts.iter().map(|s| (s.id().to_string(), s.trigger_description().to_string())).collect()
     }
 
     pub fn start(app: AppHandle, combos: Vec<(&'static str, Option<Combo>)>) {
@@ -683,9 +784,22 @@ pub mod portal {
                     .iter()
                     .map(|(a, t)| NewShortcut::new(a.as_str(), describe(a)).preferred_trigger(t.as_deref()))
                     .collect();
-                let bound = gs.bind_shortcuts(&session, &new, None, BindShortcutsOptions::default()).await?.response()?;
-                let labels: HashMap<String, String> =
-                    bound.shortcuts().iter().map(|s| (s.id().to_string(), s.trigger_description().to_string())).collect();
+                let request = gs.bind_shortcuts(&session, &new, None, BindShortcutsOptions::default()).await?;
+                // xdg-desktop-portal-gnome 48.0 leaves `response` uninitialized on a successful bind, so GNOME
+                // answers 2 ("other") with the shortcuts in the payload. ashpd discards the payload on any code
+                // but 0 — reading it back is the only way to tell that bind worked and to show its keys. Treating
+                // 2 as fatal here made every global shortcut (Copy, Translate, …) silently do nothing on GNOME 48.
+                let labels = match request.response() {
+                    Ok(bound) => labels(bound.shortcuts()),
+                    Err(ashpd::Error::Response(ResponseError::Other)) => {
+                        let listed = gs.list_shortcuts(&session, ListShortcutsOptions::default()).await?.response()?;
+                        if listed.shortcuts().is_empty() {
+                            return Err(ashpd::Error::Response(ResponseError::Other));
+                        }
+                        labels(listed.shortcuts())
+                    }
+                    Err(e) => return Err(e),
+                };
                 *app.state::<Hotkeys>().mode.lock().unwrap() = "portal".into();
                 *DICTATE_LABEL.lock().unwrap() = labels.get("dictate").map(|l| pretty_trigger(l));
                 {
@@ -730,6 +844,11 @@ pub mod portal {
                             if a == "dictate" {
                                 #[cfg(dict)]
                                 crate::dictation::keys::portal_key(false);
+                            }
+                            // held to talk: letting go ends it
+                            #[cfg(dict)]
+                            if a == "edit" {
+                                crate::dictation::engine::edit_key(false);
                             }
                         }
                         else => break,
@@ -808,5 +927,28 @@ mod tests {
         assert!(m["snap"].is_none());
         assert_eq!(m["pause"].as_ref().unwrap().spec(), "ctrl+opt+P");
         assert_eq!(m["stop"].as_ref().unwrap().spec(), "opt+shift+S");
+    }
+
+    #[test]
+    fn dictations_keys_are_among_the_actions() {
+        let cfg = json!({"record": {"dictation": {"key": "ctrl+Space", "cancel_key": "F6"}, "hotkeys": {"snap": "opt+A"}}});
+        let c = |s: &str| parse(s).unwrap();
+        assert_eq!(owner(&cfg, &c("opt+A"), CANCEL), Some("snap"));
+        assert_eq!(owner(&cfg, &c("F6"), "snap"), Some(CANCEL));
+        assert_eq!(owner(&cfg, &c("F6"), CANCEL), None);
+        #[cfg(not(target_os = "linux"))]
+        assert_eq!(owner(&cfg, &c("ctrl+Space"), "voice"), Some(KEY));
+        // off: they are nobody's; a modifier alone and Esc never are
+        let off = json!({"record": {"dictation": {"enabled": false, "key": "ctrl+Space", "cancel_key": "F6"}}});
+        assert!(dictation_slots(&off).is_empty());
+        assert!(dictation_slots(&json!({"record": {"dictation": {"key": "right_control", "cancel_key": "ctrl_esc"}}})).is_empty());
+    }
+
+    #[test]
+    fn what_every_app_uses_is_not_dictations() {
+        assert_eq!(common(&parse("ctrl+C").unwrap()), Some("copy"));
+        assert_eq!(common(&parse("ctrl+shift+C").unwrap()), None);
+        assert_eq!(common(&parse("ctrl+Space").unwrap()), None);
+        assert_eq!(common(&parse("F5").unwrap()), None);
     }
 }

@@ -13,7 +13,7 @@ import ServiceManagement
 enum HK: UInt32 {
     case pause = 1, stop = 3, toggleRec = 4, menu = 5, pen = 6, penEsc = 7, snap = 8, pickEnter = 10, pickEsc = 11,
          pickFull = 12, voice = 13, project = 14, voiceEsc = 15, cards = 16, cardsEsc = 17, dictationEsc = 18, reformat = 19, pickLast = 20, text = 21, translateText = 22,
-         translateEsc = 23
+         translateEsc = 23, edit = 24, editApply = 25, editDiscard = 26
 }
 var hotkeyHandler: ((HK) -> Void)?
 
@@ -39,7 +39,10 @@ func installHotkeyHandler() {
         }
         if let k = a.hk { hotkeyHandler?(k) } else if a == .openMain { AppEnvironment.mainWindow?.show() }
     }
-    c.onRelease = { a in if a == .voice { VoiceInput.shared.released() } }
+    c.onRelease = { a in
+        if a == .voice { VoiceInput.shared.released() }
+        if a == .edit { Dictation.shared.editKey(down: false, phone: false) }
+    }
 }
 
 @discardableResult

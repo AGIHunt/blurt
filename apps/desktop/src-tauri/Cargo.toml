@@ -1,6 +1,6 @@
 [package]
 name = "blurt-desktop"
-version = "1.2.3"
+version = "1.4.1"
 description = "Blurt for Windows and Linux: what you say, snap and record becomes work, filed into projects and handed to agents"
 authors = ["Blurt"]
 license = "MIT"
@@ -49,6 +49,8 @@ qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 # Alt+Shift+T's direction (screen_text/direction.rs): the text's language identified first (a statistical model over
 # trigrams and scripts, not word lists), so the model is asked for one language
 whatlang = "0.18"
+# where a character as a person sees it ends (dictation/edit_target.rs): a voice edit never cuts one. Already in the tree
+unicode-segmentation = "1"
 
 [target.'cfg(windows)'.dependencies]
 # Dictation (src/dictation): the low-level keyboard hook, SendInput, the clipboard, PlaySound; the mic through WASAPI
@@ -59,6 +61,8 @@ windows = { version = "0.62", features = [
   "Win32_UI_Accessibility", "Win32_System_Com", "Win32_System_Variant",
   # dictation/insert_win.rs: an app's name as Windows shows it (the exe's FileDescription, in the user's language)
   "Win32_Storage_FileSystem",
+  # dictation/machine.rs: the battery saver
+  "Win32_System_Power",
   # onboarding.rs: "Open Blurt at login" (HKCU\…\Run) and the microphone's privacy switches
   "Win32_System_Registry",
   # capture/snap.rs: the windows a click in the picker takes (cloaked ones left out, their visible frame)

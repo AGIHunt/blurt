@@ -259,6 +259,18 @@ final class CaptureRulesTests: XCTestCase {
         XCTAssertEqual(CaptureRestore.highestN(files: [], known: []), 0)
     }
 
+    func testAPicturesCutOffNoteIsFound() {
+        let raw = """
+        {"n": 1, "file": "shots/001.png"}
+        {"n": 2, "file": "shots/002.png"}
+        {"n": 2, "voice": "shots/002.wav"}
+        {"n": 3, "file": null, "type": "voice"}
+        {"n": 4, "file": "shots/004.png", "deleted": true}
+        {"n": 5, "file": "shots/005.png"}
+        """
+        XCTAssertEqual(CaptureRestore.cutOffNotes(files: ["001.png", "001.wav", "002.wav", "003.wav", "004.wav", "005.retake.wav"], jsonl: raw), [1])
+    }
+
     func testAWavLeftOpenGetsItsHeaderBack() {
         // RIFF/WAVE, a 16-byte fmt chunk, a FLLR pad, then data — every size 0, as a writer that never closed leaves it
         var h = Data("RIFF".utf8) + le(0) + Data("WAVE".utf8)

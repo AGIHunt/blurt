@@ -3,12 +3,12 @@
 // ⌥H again while it is in front hides it, the keyboard back in the app the user was in (MainWindowController.toggleCards).
 // The cards under the notch (HangingCards) stay where cards are dragged from mid-work.
 //
-// One column (FullPageFrame): a row with the search field and, trailing, Voice Note ⌥V and Snap ⌥A (the user's own keys
-// as keycaps) — with several cards selected, "3 cards" and Copy / Delete in their place; then two sections —
+// Two tabs (FeaturePage.swift): All, the cards, and Settings (Settings/CardsPane.swift). At the end of the page's first line,
+// Voice Note ⌥V and Snap ⌥A (the user's own keys as keycaps). All is one column: a row with the search field — with several
+// cards selected, "3 cards" and Copy / Delete at its end —, then two sections:
 //   Current N    the cards under the notch, newest first (Snapper.cards), with Show Under the Notch at the heading's end
-//   History N    used in other apps, the last one used first (Snapper.recentlyTaken); how long they are kept
-//                (Settings → Cards → History: 7 days, 30 days, until deleted) once, quietly; a card on its last day
-//                says so in attention ink
+//   History N    used in other apps, the last one used first (Snapper.recentlyTaken); how long they are kept, in a
+//                quiet menu at the heading's end (HistoryKeep.swift); a card on its last day says so in attention ink
 // — a CardTile each, in rows of as many as fit, widened so a row fills the column. With no card at all: the app's one
 // empty state, saying the one next thing, with the two buttons. A search that finds nothing says so.
 //
@@ -33,7 +33,7 @@ import SwiftUI
 
 final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardPreviewHost, NSSearchFieldDelegate {
     /// The search field (⌘F; MainWindowController.searchField can hand it to Find).
-    let search = NSSearchField()
+    let search = SearchField()
     let board = CardsBoardView()
     private let root = CardsPageView()
     private let preview = CardPreview()
@@ -56,10 +56,18 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
         return v
     }()
 
+    private lazy var keepMenu: NSView = {
+        let v = NSHostingView(rootView: CardsKeepMenu())
+        v.frame.size = v.fittingSize
+        return v
+    }()
+
     var isEmpty: Bool { hangingCount == 0 && usedCount == 0 }
     var searching: Bool { !CardsPageRules.terms(query).isEmpty }
-    var hasFocusedCard: Bool { selected != nil }
-    var hasCards: Bool { !tiles.isEmpty }
+    var hasFocusedCard: Bool { selected != nil && onCards }
+    var hasCards: Bool { !tiles.isEmpty && onCards }
+    /// the tab with the cards is on show, not the page's options
+    private var onCards: Bool { MainActor.assumeIsolated { FeatureTab.cards.tab == .main } }
 
     private var tiles: [CardTile] { board.tiles }
     /// the selection (BlurtCore CardSelection: indices through both sections in order) and the keyboard's card in it
@@ -75,6 +83,11 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
     private var dragging = false
     private var reloadLater = false
     private var reloadQueued = false
+    /// the cards changed while the page was hidden (a notice came): showing it reads them again — else what it shows
+    /// is still right, and a visit rebuilds nothing (it rebuilt every tile twice: ~25 ms, 2026-12-12)
+    private var stale = true
+    /// the tile size the board was last filled at
+    private var shownTile: CGSize?
     private var observers: [NSObjectProtocol] = []
     private var findMonitor: Any?
     private var previewMonitor: Any?
@@ -98,7 +111,10 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
         preview.host = self
         // the column got another width (the window, the sidebar): the tiles at the size that fills it — once per
         // pass, and never while SwiftUI is laying the board out
-        board.onTileSize = { [weak self] in self?.reloadSoon() }
+        board.onTileSize = { [weak self] in
+            guard let self, self.board.tile != self.shownTile else { return }
+            self.reloadSoon()
+        }
         search.placeholderString = T("cards.search.placeholder")
         search.sendsSearchStringImmediately = true
         search.sendsWholeSearchString = false
@@ -138,7 +154,7 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
     func didShow() {
         shown = true
         watchFind(true)
-        reload()
+        if stale || board.tile != shownTile { reload() } else { restate() }
     }
 
     func didHide() {
@@ -154,7 +170,8 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
     /// The cards changed (or the column's width did): read them again on the next pass — once, however many notices
     /// came, and after whoever posted has finished (a delete says the count changed before it marks the card deleted).
     private func reloadSoon() {
-        guard shown, !reloadQueued else { return }
+        guard shown else { stale = true; return }
+        guard !reloadQueued else { return }
         reloadQueued = true
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
@@ -179,8 +196,8 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
         board.show([
             .init(title: T("cards.section.current"), count: current.count, note: nil, tiles: current,
                   empty: finding ? nil : T("cards.current.none"), accessory: notchButton),
-            .init(title: T("cards.section.history"), count: history.count, note: history.isEmpty ? nil : CardsPage.keptNote(), tiles: history,
-                  empty: finding ? nil : CardsPage.historyEmpty(expired: snapper.takenExpiredAny)),
+            .init(title: T("cards.section.history"), count: history.count, note: nil, tiles: history,
+                  empty: finding ? nil : CardsPage.historyEmpty(expired: snapper.takenExpiredAny), accessory: keepMenu, alwaysAccessory: true),
         ], tile: size)
         // the selection follows its cards; when they are all gone, the card that took the first one's place
         let now = tiles.map(\.shot)
@@ -198,6 +215,8 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
         usedCount = usedShots.count
         shownCount = tiles.count
         revision += 1
+        stale = false
+        shownTile = size
     }
 
     /// What the search reads of a card: its note (typed and said), its name ("Snap · 19:05"), the type chosen for it,
@@ -205,12 +224,6 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
     static func matches(_ s: Shot, _ query: String) -> Bool {
         CardsPageRules.matches(query, fields: [s.words, s.plainName, s.itemKind.map { KindChip.name($0) },
                                                s.ref.map { ($0 as NSString).lastPathComponent }])
-    }
-
-    /// History's heading note: how long its cards are kept (Settings → Cards → History).
-    static func keptNote() -> String {
-        let d = Snapper.historyDays
-        return d < 0 ? T("cards.history.kept_forever") : T("cards.history.kept", d)
     }
 
     /// History's line while it has no card.
@@ -301,6 +314,12 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
         if root.window?.firstResponder === search.currentEditor() { focusGrid() }
     }
 
+    /// A search or a link landed on how long History keeps cards.
+    func revealHistory() {
+        clearSearch()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.board.revealLast() }
+    }
+
     @objc private func searchSent() { setQuery(search.stringValue) }
     func controlTextDidChange(_ n: Notification) { setQuery(search.stringValue) }
 
@@ -323,7 +342,7 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
         findMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             guard let self, self.shown, let w = self.root.window, e.window === w, w.attachedSheet == nil,
                   e.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
-                  e.charactersIgnoringModifiers?.lowercased() == "f", !self.isEmpty else { return e }
+                  e.charactersIgnoringModifiers?.lowercased() == "f", !self.isEmpty, self.onCards else { return e }
             self.focusSearch()
             return nil
         }
@@ -334,6 +353,7 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
     /// A key with the keyboard on the grid (BlurtCore CardsPageRules.action; ⇧ with an arrow extends the selection);
     /// false: not one of the page's.
     func key(_ e: NSEvent) -> Bool {
+        guard onCards else { return false }
         let mods = e.modifierFlags.intersection([.command, .option, .control])
         let cmdC = mods == .command && e.keyCode == 8
         guard mods.isEmpty || cmdC, let k = CardPreview.panelKey(e) else { return typeToSearch(e) }
@@ -552,7 +572,7 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
     /// keyboard on it) · find (⌘F) · searchkey down|return|esc · key left|right|up|down|space|return|delete|esc|copy ·
     /// `key … shift` (an arrow with ⇧) · type TEXT (typed with the keyboard on the grid) · post KEYCODE [cmd|shift]
     /// [CHARS] (a real key event to the window) · editcopy / editall / editdelete (Edit ▸ Copy / Select All / Delete) ·
-    /// select N · click N · cmd N (⌘-click) · shift N (⇧-click) · all (⌘A) · toggle [key] (⌥H) · keep 7|30|-1 (Settings → Cards → History) · double N · hover [N] · copy N · copied N ·
+    /// select N · click N · cmd N (⌘-click) · shift N (⇧-click) · all (⌘A) · toggle [key] (⌥H) · keep 7|30|-1 (Cards → History) · double N · hover [N] · copy N · copied N ·
     /// copysel · deletesel (the row's buttons) · drag N PASTEBOARD [CLASS] (what dragging tile N out carries) · menu N ·
     /// delete N · preview [N] · previewclose · previewstep ±1 — N is a capture's number. Every one ends with a
     /// "cards_page" event: what shows, in order, and what is selected.
@@ -617,8 +637,8 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
         case "cmd": if let t = tile(1) { clicked(t, count: 1, modifiers: .command) }
         case "shift": if let t = tile(1) { clicked(t, count: 1, modifiers: .shift) }
         case "all": focusGrid(); selectAllInSection()
-        case "keep":                                    // keep 7|30|-1: Settings → Cards → History, as its popup sets it
-            if a.count > 1, let d = Int(a[1]) { MainActor.assumeIsolated { CardsModel().setHistoryDays(d) } }
+        case "keep":                                    // keep 7|30|-1: Cards → History, as its popup sets it
+            if a.count > 1, let d = Int(a[1]) { MainActor.assumeIsolated { CardsKeepMenu.keep(d) } }
         case "toggle":                                  // toggle [key]: ⌥H, with the window counted as in front (key) or not
             MainWindowController.shared.toggleCards(via: "test", assumeKey: a.contains("key"))
         case "copysel": copySelection()
@@ -648,7 +668,7 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
         let n0 = board.counts.first ?? 0
         emit(["event": "cards_page", "shown": shown, "current": tiles.prefix(n0).map(\.shot.n), "history": tiles.dropFirst(n0).map(\.shot.n),
               "hanging": hangingCount, "used": usedCount, "selected": selected.map { tiles[$0].shot.n } ?? -1,
-              "picked": selectedTiles.map(\.shot.n), "columns": board.columns, "kept": hangingCount + usedCount > 0 ? CardsPage.keptNote() : "",
+              "picked": selectedTiles.map(\.shot.n), "columns": board.columns, "kept": hangingCount + usedCount > 0 ? HistoryKeepMenu.state(Snapper.historyDays) : "",
               "query": query, "grid_focus": gridFocused, "search_focus": root.window?.firstResponder === search.currentEditor() && search.currentEditor() != nil,
               "preview": preview.shot?.n ?? -1, "labels": tiles.map { $0.accessibilityLabel() ?? "" },
               "board": [board.frame.width, board.frame.height]])
@@ -661,23 +681,28 @@ struct CardsPageContent: View {
     @ObservedObject var page: CardsPage
 
     var body: some View {
-        FullPageFrame(title: T("cards.title"), subtitle: T("cards.subtitle")) {
+        FeaturePage(pane: .cards, tab: .cards, reveal: { _ in page.revealHistory() }) {
             if page.isEmpty {
+                HStack(spacing: 8) {
+                    Text(T("cards.subtitle")).font(.system(size: 13)).foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    CardsKeepMenu()             // (with a card, at the end of History's heading)
+                }
+                .frame(minHeight: 22)
                 // no card anywhere: the one next thing, and the two ways to do it
                 EmptyStateContent(title: T("cards.empty.title"), message: emptyMessage) {
                     HStack(spacing: 8) {
-                        snapButton(primary: true)
-                        voiceButton
+                        Button { page.snap() } label: { CardsKeyedLabel(title: Look.menuCase(T("cards.action.snap")), key: hk(.snap), onBrand: true) }
+                            .buttonStyle(.brand).help(T("cards.action.snap.tip"))
+                        voiceButton(keyed: true)
                     }
                 }
-                .padding(.top, 36)
+                .padding(.top, 50)
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    // the search and, at the grid's right edge, the two ways to make a card — or, with several cards
-                    // selected, how many and what to do with all of them
+                    // the search and, with several cards selected, how many and what to do with all of them
                     HStack(spacing: 8) {
-                        CardsSearchField(field: page.search).frame(minWidth: 120, maxWidth: 280)
-                        Spacer(minLength: 4)
+                        CardsSearchField(field: page.search).frame(minWidth: 120)
                         if page.selectedCount > 1 {
                             Text(T("cards.selection.count", page.selectedCount))
                                 .font(.system(size: 13, weight: .medium)).monospacedDigit()
@@ -689,9 +714,6 @@ struct CardsPageContent: View {
                             Button { page.deleteSelection() } label: { CardsKeyedLabel(title: Look.menuCase(T("cards.selection.delete")), key: "⌫") }
                                 .buttonStyle(SettingsOutlinedButtonStyle())
                                 .help(T("cards.selection.delete.tip"))
-                        } else {
-                            voiceButton
-                            snapButton(primary: false)
                         }
                     }
                     if page.shownCount == 0, page.searching {
@@ -710,6 +732,12 @@ struct CardsPageContent: View {
                     }
                 }
             }
+        } actions: { keyed in
+            // the two ways to make a card (with none yet, they are in the middle of the page)
+            if !page.isEmpty {
+                voiceButton(keyed: keyed)
+                FeatureAction(title: T("cards.action.snap"), key: hk(.snap), help: T("cards.action.snap.tip"), keyed: keyed) { page.snap() }
+            }
         }
     }
 
@@ -719,18 +747,7 @@ struct CardsPageContent: View {
         return k.isEmpty ? T("cards.empty.message_nokey") : T("cards.empty.message", k)
     }
 
-    @ViewBuilder private func snapButton(primary: Bool) -> some View {
-        let label = CardsKeyedLabel(title: Look.menuCase(T("cards.action.snap")), key: hk(.snap), onBrand: primary)
-        if primary {
-            Button { page.snap() } label: { label }.buttonStyle(.brand).help(T("cards.action.snap.tip"))
-        } else {
-            Button { page.snap() } label: { label }.buttonStyle(SettingsOutlinedButtonStyle()).help(T("cards.action.snap.tip"))
-        }
-    }
-
-    private var voiceButton: some View {
-        Button { page.voiceNote() } label: { CardsKeyedLabel(title: Look.menuCase(T("cards.action.voice")), key: hk(.voice)) }
-            .buttonStyle(SettingsOutlinedButtonStyle())
-            .help(T("cards.action.voice.tip"))
+    private func voiceButton(keyed: Bool) -> some View {
+        FeatureAction(title: T("cards.action.voice"), key: hk(.voice), help: T("cards.action.voice.tip"), keyed: keyed) { page.voiceNote() }
     }
 }

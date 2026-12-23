@@ -21,8 +21,8 @@ enum JobLook {
         return detail.map { "\(what) · \($0)" } ?? what
     }
 
-    /// The quit alert's title for one organising run: "口喷鸡还在整理“Pricing walkthrough”。", or by when it was
-    /// captured ("口喷鸡还在整理今天 19:40 的内容。") — never the job's own title, which starts with "整理" again.
+    /// The quit alert's title for one organising run: "Blurt 还在整理“Pricing walkthrough”。", or by when it was
+    /// captured ("Blurt 还在整理今天 19:40 的内容。") — never the job's own title, which starts with "整理" again.
     static func quitTitle(_ j: Job) -> String {
         if let s = j.session, let t = batchTitle(s) { return T("app.quit.organizing.title", t) }
         if let s = j.session { return T("app.quit.organizing.title_at", sessionLabel(s, inSentence: true)) }

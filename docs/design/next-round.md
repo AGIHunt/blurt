@@ -1,6 +1,6 @@
 # 下一轮方案（v0.7，待 review）
 
-> 2026-11 更新：内嵌终端、tmux 会话（K5、`sessions.py`）、worktree、查看改动 / 合并、Claude 桌面端都已删除。口喷鸡只在后台无人值守地跑 Agent（整理、AI 补全、草稿）；事项交给用户自己的 Agent（`handoff.py` 交接说明 + blurt MCP）。下文里和会话有关的部分只是历史记录。
+> 2026-11 更新：内嵌终端、tmux 会话（K5、`sessions.py`）、worktree、查看改动 / 合并、Claude 桌面端都已删除。Blurt 只在后台无人值守地跑 Agent（整理、AI 补全、草稿）；事项交给用户自己的 Agent（`handoff.py` 交接说明 + blurt MCP）。下文里和会话有关的部分只是历史记录。
 
 2026-10-22，根据 v0.6 试用反馈和两轮讨论整理。各工作包按文末「v0.7 契约」实现（它和「决定」一起优先于正文）。
 
@@ -38,11 +38,11 @@
 
 ## 0. 定位
 
-Claude Code、Codex 是「干活的」：一个文件夹里跑各种会话。口喷鸡是「帮你整理要干什么活」：把你说的、截的、录的整理成一件件事，归到对应项目，再交给 agent 去做。
+Claude Code、Codex 是「干活的」：一个文件夹里跑各种会话。Blurt 是「帮你整理要干什么活」：把你说的、截的、录的整理成一件件事，归到对应项目，再交给 agent 去做。
 
 交出去有两条路，都要好用：
 
-- **在口喷鸡里做**：内嵌终端，在一个 tmux 会话里跑 Claude Code 或 Codex，状态实时可见。
+- **在 Blurt 里做**：内嵌终端，在一个 tmux 会话里跑 Claude Code 或 Codex，状态实时可见。
 - **交给你自己的 Claude Code / Codex 桌面端**：复制一段指令贴过去，状态由你手动标，接了 MCP 的也能自动回报。
 
 ---
@@ -88,23 +88,23 @@ Claude Code、Codex 是「干活的」：一个文件夹里跑各种会话。口
 | 维度 | 取值 | 谁来改 |
 |---|---|---|
 | 审核 | 待审 / 保留 / 丢弃 | 用户 |
-| 处理 | 待处理 → 已交出（交给谁：口喷鸡会话 / 外部复制）→ 进行中 → **待验证** → 已完成；也可以标「不处理」 | 见下 |
+| 处理 | 待处理 → 已交出（交给谁：Blurt 会话 / 外部复制）→ 进行中 → **待验证** → 已完成；也可以标「不处理」 | 见下 |
 
-- 在口喷鸡会话里跑的：自动推进到「待验证」。agent 说修好了不算数，**你确认才变「已完成」**。
-- 复制给外部 agent 的：停在「已交出」，你手动标后续状态。如果那边装了口喷鸡的 MCP，agent 调 `mark_fixed` 也会自动变成「待验证」。
+- 在 Blurt 会话里跑的：自动推进到「待验证」。agent 说修好了不算数，**你确认才变「已完成」**。
+- 复制给外部 agent 的：停在「已交出」，你手动标后续状态。如果那边装了 Blurt 的 MCP，agent 调 `mark_fixed` 也会自动变成「待验证」。
 - 列表上用一个状态小圆环表示（空心 / 半满 / 满 / 打勾），不画在蛋上。
 
 ---
 
-## 2. 在口喷鸡里做：内嵌终端 + tmux 会话
+## 2. 在 Blurt 里做：内嵌终端 + tmux 会话
 
-> 2026-11 更新：内嵌终端、tmux 会话（K5、`sessions.py`）、worktree、查看改动 / 合并、Claude 桌面端都已删除。口喷鸡只在后台无人值守地跑 Agent（整理、AI 补全、草稿）；事项交给用户自己的 Agent（`handoff.py` 交接说明 + blurt MCP）。下文里和会话有关的部分只是历史记录。
+> 2026-11 更新：内嵌终端、tmux 会话（K5、`sessions.py`）、worktree、查看改动 / 合并、Claude 桌面端都已删除。Blurt 只在后台无人值守地跑 Agent（整理、AI 补全、草稿）；事项交给用户自己的 Agent（`handoff.py` 交接说明 + blurt MCP）。下文里和会话有关的部分只是历史记录。
 
 - **会话**：每次派发（一条或勾选一批）= 一个 tmux 会话 `blurt-<项目>-<编号>`，里面跑**交互式**的 Claude Code 或 Codex（不是后台 `-p`），初始提示词已经填好。你随时能接手打字。
 - **内嵌终端**：
   - macOS 用 SwiftTerm，Windows/Linux 用 xterm.js。主窗口右侧 attach 到选中的会话。
   - 能新建会话（选项目、agent、要不要 worktree），也能「在系统终端打开」（Terminal / iTerm / Ghostty）。
-  - 关掉口喷鸡，会话照常在跑；再开时自动重新连上。
+  - 关掉 Blurt，会话照常在跑；再开时自动重新连上。
 - **worktree 可选**：项目设置里定默认值（默认开），派发时可以临时改。
   - 开：在 `<项目>/../.<项目>-worktrees/blurt-<编号>`（位置可配）建 worktree 和分支 `blurt/<条目简称>`。跑完给你看 diff，选合并、开 PR 或丢弃。
   - 关：直接在项目目录里改，同一项目同时只允许一个这样的会话。
@@ -115,9 +115,9 @@ Claude Code、Codex 是「干活的」：一个文件夹里跑各种会话。口
     - Notification（要权限 / 在问你问题）
     - SessionEnd（退出）
     
-    每个 hook 都通过 `blurt hook` 把事件告诉口喷鸡。
+    每个 hook 都通过 `blurt hook` 把事件告诉 Blurt。
   - **Codex**：用 `-c notify=[…]` 按次注入，拿到「这一轮完成」的事件。Codex 没有「在等你确认」这类事件（待实测），就用终端输出做兜底判断。
-  - 口喷鸡统一显示每个会话「运行中 / 等你回答 / 本轮完成 / 已退出 / 出错」，每条都标明项目和条目。会话多了也知道提醒来自哪里，点一下直接跳到对应终端。
+  - Blurt 统一显示每个会话「运行中 / 等你回答 / 本轮完成 / 已退出 / 出错」，每条都标明项目和条目。会话多了也知道提醒来自哪里，点一下直接跳到对应终端。
 - **agent 范围**：这轮先支持 Claude Code 和 Codex。国产的（Kimi Code 等）有交互式命令行的就接上，状态只有「运行中 / 已退出」。不好接的先不接，但保留「复制给它」。
 
 ## 3. 交给外部 agent：复制指令
@@ -552,7 +552,7 @@ projects.py migrate                        → {"ok","added":n,"current"}
 |---|---|---|---|
 | `new` | New | 新 | 刚捕获 / 整理出来，你还没看过 |
 | `todo` | To do | 要做 | 你留下了，要做 |
-| `handed_off` | Handed off | 已交给 Agent | 交给了 agent（口喷鸡里的会话，或复制给你自己的 agent），还没开始 |
+| `handed_off` | Handed off | 已交给 Agent | 交给了 agent（Blurt 里的会话，或复制给你自己的 agent），还没开始 |
 | `in_progress` | In progress | 进行中 | agent 在做 |
 | `to_verify` | To verify | 待验证 | agent 说做好了（或说不该做），等你确认 |
 | `done` | Done | 完成 | 你确认做好了 |
@@ -702,7 +702,7 @@ jobs/<id>.claude-settings.json / <id>.diff / <id>.prompt.md   会话用的附属
 
 ### K5 · agent 会话（tmux）
 
-> 2026-11 更新：内嵌终端、tmux 会话（K5、`sessions.py`）、worktree、查看改动 / 合并、Claude 桌面端都已删除。口喷鸡只在后台无人值守地跑 Agent（整理、AI 补全、草稿）；事项交给用户自己的 Agent（`handoff.py` 交接说明 + blurt MCP）。下文里和会话有关的部分只是历史记录。
+> 2026-11 更新：内嵌终端、tmux 会话（K5、`sessions.py`）、worktree、查看改动 / 合并、Claude 桌面端都已删除。Blurt 只在后台无人值守地跑 Agent（整理、AI 补全、草稿）；事项交给用户自己的 Agent（`handoff.py` 交接说明 + blurt MCP）。下文里和会话有关的部分只是历史记录。
 
 - **tmux**：私有 socket `tmux -L $BLURT_TMUX_SOCKET`（默认 `blurt`），绝不碰用户默认的 tmux 服务。服务启动时用 `-f $BLURT_HOME/tmux.conf`
   （sessions.py 生成）：`status off`、`mouse on`、`history-limit 50000`、`escape-time 10`、`focus-events on`、`set-clipboard on`、
@@ -790,7 +790,7 @@ sessions.py doctor                               → {"ok","tmux":{"path","versi
 
 - **没有 tmux / Windows**：`--runner app`（没有 tmux 时 auto 也选它）：sessions.py 照样建任务、交接单和 settings 文件，返回 `launch`，
   由应用在自己的 pty 里跑（macOS SwiftTerm 的 LocalProcess；Tauri 用 portable-pty，Windows 是 ConPTY），退出时调 `sessions.py event`；
-  hook 照常工作。界面上明确写「关掉口喷鸡会结束这个会话」。终端兜底检测由应用按同一份 `waiting_patterns` 做。
+  hook 照常工作。界面上明确写「关掉 Blurt 会结束这个会话」。终端兜底检测由应用按同一份 `waiting_patterns` 做。
 - **嵌入终端**：macOS SwiftTerm（P3，源码 vendored，见「所有权」），Tauri xterm.js（P8）。终端里执行 `attach-cmd` 的 argv。
   关掉应用会话照常在跑；再打开时主窗口的会话列表来自 `sessions.py list` 和任务文件。
 
@@ -871,7 +871,7 @@ sessions.py doctor                               → {"ok","tmux":{"path","versi
   `UNUserNotificationCenter` 的 delegate；谁接管 delegate 都要按 `job` / `uid` 路由。测试构建（非默认 `BLURT_HOME`）不发系统通知，
   只在 stdout 打 `session_notify`。
 - **app runner**：`dispatch` 返回 `launch` 时由 `AppRunner` 在应用自己的 pty 里跑，面板借用它的视图；退出时调 `sessions.py event`。
-  标题栏写明「退出口喷鸡会结束这个会话」。终端输出兜底（`waiting_patterns`）这一轮没做，只有 hook 的 agent 状态完整。
+  标题栏写明「退出 Blurt 会结束这个会话」。终端输出兜底（`waiting_patterns`）这一轮没做，只有 hook 的 agent 状态完整。
 - **FixWatcher**：监听每个 store 的 `items/*.md`，front-matter 的 `work.state` 变成 `to_verify` 时啄一下（`FixRunner.announceFixed`）。
   路径一律 `realpath`（FSEvents 给 `/private/tmp`，URL 给 `/tmp`）。
 - **G0 之外的公开 API**：`AgentInfo` 多了 `tmuxSocket statusSource statusMessage baseBranch finishAction finishResult`，
@@ -909,7 +909,7 @@ sessions.py doctor                               → {"ok","tmux":{"path","versi
 
 **细则（交接标题、Claude 桌面端，2026-10-25）**：
 - **标题在第一行**：交接提示词的第一行是给人看的标题，后面空一行才是指令——一条：`AW-12 · <条目标题> (Blurt hand-off)`（中文
-  `AW-12 · <标题>（口喷鸡交接）`），几条：`3 items · <项目> (Blurt hand-off)`（`3 个条目 · <项目>（口喷鸡交接）`）。一行、最多 120 字，
+  `AW-12 · <标题>（Blurt 交接）`），几条：`3 items · <项目> (Blurt hand-off)`（`3 个条目 · <项目>（Blurt 交接）`）。一行、最多 120 字，
   太长只截条目标题（`agents.work_title`）。Claude Code、Codex 的会话列表都拿第一条消息当预览，所以列表里看到的是这一行。
   标题另存为 `agent.title`。
 - **Codex 线程名**：拿到线程 id（hook 的 `session_id`，记为 `agent_session_id`）后，hook 在后台起 `sessions.py name-thread`：
@@ -918,7 +918,7 @@ sessions.py doctor                               → {"ok","tmux":{"path","versi
   `agent.thread_name = {name, ok, error?, at, tries}`，从不影响会话本身。agents.json `interactive.session.thread_name` 描述怎么做；
   别的 agent 没有就不做。2026-10-25 用 Codex 0.164 实测：`~/.codex/session_index.jsonl` 和 state 库 `threads.name` 都写上了这个名字
   （`title` 仍是整条首消息）。用户没信任 Blurt 的 hooks（选了「Continue without trusting」）时拿不到线程 id，就只有第一行的标题。
-- **在 Claude 桌面端运行**（P2 决定）：交接面板里「在口喷鸡终端运行（推荐）/ 在 Claude 桌面端运行」，按 agent 记住
+- **在 Claude 桌面端运行**（P2 决定）：交接面板里「在 Blurt 终端运行（推荐）/ 在 Claude 桌面端运行」，按 agent 记住
   （config `sessions.target = {"claude": "desktop"}`，设置 → Agent 里同一个键）；只在装了 Claude 桌面端（agents.json
   `interactive.desktop.app.macos` 的 bundle id）时出现。`sessions.py dispatch --runner desktop`：照常建 worktree 和交接单，然后每个
   任务返回 `url = claude://code/new?folder=<worktree>&q=<提示词>`——提示词带上交接单全文（桌面端在 worktree 里，读外面的文件要先问），
@@ -934,7 +934,7 @@ sessions.py doctor                               → {"ok","tmux":{"path","versi
   （`subscriptionType` 非空，或 `authMethod` 是 claude.ai / oauth）；只做这两个探测，查不清就不显示（结果在应用里留 10 分钟）。
   确认后 `sessions.py continue-desktop JOB`：先把任务改成 desktop（结束中的进程再发的 hook 一律忽略），给窗口发两次 C-c、最多等 4 秒、
   关窗口，再在会话目录里跑 `claude --desktop --resume <agent_session_id>`。8 秒内非 0 退出 = 失败：窗口已经关了，任务按终端会话
-  失败（`runner` 改回 `tmux`，`agent.continued.failed` 记原因），「重新开始会话」在口喷鸡终端里开新会话（不是再开一个桌面端链接）。
+  失败（`runner` 改回 `tmux`，`agent.continued.failed` 记原因），「重新开始会话」在 Blurt 终端里开新会话（不是再开一个桌面端链接）。
   之后同上：实时状态停止，进度由 Agent 回报；`agent.continued = {from: "tmux", at, tmux}`，`agent.tmux = null`。
   blurt MCP：终端会话可能是靠 `--mcp-config` 临时带上的，`--desktop --resume` 不会带过去。所以 desktop-check 也回 `mcp`
   （`mcp_installed`）；false 时确认框换成「那里没装 blurt MCP，Agent 没法回报进度：做完后要你自己标记条目，或者先装上」，多一个
@@ -1053,7 +1053,7 @@ uid 01JB… · issue · high · module auth
 Esc 或没说话只删重录（`VoiceRetake`；之前直接覆盖原文件，Esc 后原语音就没了）。⌥⇧V 的 Esc 只在前 10 秒有效（Esc 是全局快捷键，
 一直占着会让 Claude Code、vim 里的 Esc 失灵），取消后「语音备注已丢弃 · 撤销」5 秒，音频留到那时。截图的语音备注开始听时就拉起常驻语音服务，
 转写不再冷启动。拖进代码编辑器（VS Code、Cursor、Windsurf、Zed、Xcode、JetBrains…，`ComposerKind.editor`）只放图片，备注进剪贴板，
-口喷鸡不自己粘贴（落点可能是代码）。
+Blurt 不自己粘贴（落点可能是代码）。
 卡片交出去的文件写在批次的 `out/<NNN>/`：`截图-HHMMSS.png`（备注写进 PNG 的 iTXt Description）+ `截图-HHMMSS-备注.md`（v0.8.2：只有备注，不再有图片行），
 拖动 / 复制时是两个 pasteboard item：①图片文件 + PNG；②.md 文件 + 同一 item 上的备注文字（一行，`CardTransfer.dragText`）。
 原因：用户把截图卡片拖进 Claude 桌面版（Electron），角标是 2，但只附上了图片——网页应用有文件时就不看散落的文字。
@@ -1156,7 +1156,7 @@ Tauri `web/apps/overlays/src/island.ts` 同步）。线从岛下沿内 3 pt 出�
 - **气泡不会凭空消失**：每次打开有 generation，旧的淡出 / 「已记下」延时不会 orderOut 新开的气泡，也不抢焦点。
 - **屏幕录制**（`ScreenGrant`）：没授权 → 截图在选区前、录屏在开始前，都用刘海提示 +「去设置」进权限引导（录屏不再弹 NSAlert）；
   preflight 为真但 SCShareableContent 失败 = 旧版本授权失效 →「需要重新授权屏幕录制 · 重新授权…」，引导进入「删掉再加回来 + 重新打开」形态：
-  标题「选中口喷鸡，点 − 删掉」，拖拽卡片是第二步「再把口喷鸡拖回列表 · 拖到列表里，打开开关，再重新打开口喷鸡」，不再显示「不在列表里？」和重启脚注。
+  标题「选中 Blurt，点 − 删掉」，拖拽卡片是第二步「再把 Blurt 拖回列表 · 拖到列表里，打开开关，再重新打开 Blurt」，不再显示「不在列表里？」和重启脚注。
 - **语音备注保留**（`VoiceKeep`）：用户自己结束、≥ 1.5 s 且有高出环境的持续声音（`NoteEndpointer.soundSeconds`：5 帧里 3 帧比噪声底高 6 dB，累计 ≥ 0.4 s）
   → 保留并转写（吵的环境里 VAD 没听出也算；只有风扇 / 嗡嗡声不算——真麦克风的底噪远高于 −70 dBFS，峰值判断会把每次误按都留下）；
   没文字 = 卡片「没识别出文字 · 重试」（有项目时同样挂卡片并记住项目）；

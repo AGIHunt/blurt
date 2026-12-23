@@ -61,7 +61,7 @@ final class Spotlight {
         if !r.quote.isEmpty { desc += "\n“\(r.quote)”" }
         a.contentDescription = desc
         a.textContent = r.quote
-        a.keywords = ["blurt", "口喷鸡", r.kind, kind, ws]
+        a.keywords = ["blurt", r.kind, kind, ws]
         a.displayName = a.title
         if let f = r.primaryFrame, FileManager.default.fileExists(atPath: f) { a.thumbnailURL = URL(fileURLWithPath: f) }
         a.contentModificationDate = Date(timeIntervalSince1970: r.updated)

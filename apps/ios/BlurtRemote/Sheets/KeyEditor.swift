@@ -313,7 +313,8 @@ struct KeyPicker: View {
     @State private var query = ""
 
     private var groups: [(group: String, slots: [KeySlot])] {
-        let all = Deck.catalogue(for: .shown)
+        // a computer that can't edit by voice has no use for the key
+        let all = Deck.catalogue(for: .shown).map { g in (group: g.group, slots: g.slots.filter { $0.action != .edit || !Link.shared.lacksEdit }) }
         guard !query.isEmpty else { return all }
         return all.compactMap { g in
             let hits = g.slots.filter { $0.title.localizedCaseInsensitiveContains(query) || ($0.detail ?? "").localizedCaseInsensitiveContains(query) }

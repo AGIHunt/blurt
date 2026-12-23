@@ -1,7 +1,8 @@
 //! Dictation's trigger (docs/design/dictation.md §Trigger), ported from the Mac's
 //! `skills/blurt/recorder/macos/Sources/BlurtCore/DictationTrigger.swift` (its tests, `DictationTriggerTests.swift`, are
-//! ported below). A modifier key alone — right Alt (the default here: Windows has no Fn) or either Alt — which a
-//! registered hotkey can't be, read from a low-level keyboard hook (key down / up) and a mouse hook (button down). This
+//! ported below). A modifier key alone — right Alt (the default here: Windows has no Fn), either Alt or right Ctrl — which
+//! a registered hotkey can't be, read from a low-level keyboard hook (key down / up) and a mouse hook (button down); or a
+//! combination or an F-key (Ctrl+Space, F5), which comes as a registered hotkey's pressed / released (hotkeys.rs). This
 //! is the pure part: events with timestamps in, start / stop / cancel out. No Win32, no timers — the caller asks for a
 //! tick at `deadline` (hold's 250 ms, auto's 500 ms) — so every sequence is unit-testable.
 //!
@@ -35,7 +36,7 @@
 //!                       a tap starts the next take at once (the app pastes in order); within it, it is the double tap's
 //!                       second one and sends after the paste. Esc then cancels the take on its way (`Cancel`).
 //!   bounces             a tap within the double-tap window of a send does nothing (a third tap of a quick double tap
-//!                       never starts a take); for `LIMIT_GRACE` after a take ended by itself (the 5-minute limit,
+//!                       never starts a take); for `LIMIT_GRACE` after a take ended by itself (the 30-minute limit,
 //!                       `ended_by_itself`) the next tap does nothing either: it was meant as the stop.
 //!   misses              (`miss`) a clean press the mode doesn't use — hold mode let go before `hold_min`, tap mode held
 //!                       past `tap_max` — is reported, so the app can say how to start in that mode.
@@ -54,7 +55,12 @@
 //!                       app turns translation on or off for this take. Like Shift, it joins push-to-talk without
 //!                       cancelling it; Ctrl with a key (Ctrl+V) is a shortcut and cancels as before.
 //!                       `record.dictation.modifier_tap` puts both keys on a single tap instead (default: double).
+//!                       With right Ctrl as the dictation key only the left one counts.
 //!                       A click on the island's left half (`IslandTranslateClick`) is the same toggle.
+//!   combination         (`Press`) its own modifiers are part of the press, whatever order the fingers leave in: they
+//!                       never cancel push-to-talk or break a double tap. Between presses Shift and Ctrl still ask for
+//!                       their toggles, also when the combination has one of them. The hook hears its key too: that
+//!                       key-down is the press the hotkey reports (`own_key`).
 //!
 //! What the Mac's event tap gave for free and the hook layer must do here: drop its own injected events (LLKHF_INJECTED:
 //! Ctrl+V, Return, a menu-mask key), and drop the fake left Ctrl that AltGr layouts send just before right Alt — or
@@ -72,6 +78,36 @@ pub mod vk {
     pub const RCONTROL: u32 = 0xA3;
     pub const LMENU: u32 = 0xA4;
     pub const RMENU: u32 = 0xA5;
+
+    /// A shortcut's key (hotkeys.rs `Combo::key`) as a virtual-key code.
+    pub fn of(key: &str) -> Option<u32> {
+        let one = |c: char| match c {
+            'A'..='Z' | '0'..='9' => Some(c as u32),
+            ';' => Some(0xBA),
+            '=' => Some(0xBB),
+            ',' => Some(0xBC),
+            '-' => Some(0xBD),
+            '.' => Some(0xBE),
+            '/' => Some(0xBF),
+            '`' => Some(0xC0),
+            '[' => Some(0xDB),
+            '\\' => Some(0xDC),
+            ']' => Some(0xDD),
+            '\'' => Some(0xDE),
+            _ => None,
+        };
+        match key {
+            "Space" => Some(0x20),
+            "Tab" => Some(0x09),
+            "Return" => Some(0x0D),
+            "Left" => Some(0x25),
+            "Up" => Some(0x26),
+            "Right" => Some(0x27),
+            "Down" => Some(0x28),
+            _ if key.chars().count() == 1 => one(key.chars().next()?),
+            _ => key.strip_prefix('F')?.parse::<u32>().ok().filter(|n| (1..=24).contains(n)).map(|n| 0x6F + n),
+        }
+    }
 }
 
 // The modifiers held, one bit per physical key (the Mac's flags: device bits for the sides, device-independent masks
@@ -87,6 +123,7 @@ const B_RALT: u32 = 1 << 7;
 const M_SHIFT: u32 = B_LSHIFT | B_RSHIFT;
 const M_CTRL: u32 = B_LCTRL | B_RCTRL;
 const M_WIN: u32 = B_LWIN | B_RWIN;
+const M_ALT: u32 = B_LALT | B_RALT;
 
 fn mod_bit(code: u32) -> Option<u32> {
     match code {
@@ -102,6 +139,57 @@ fn mod_bit(code: u32) -> Option<u32> {
     }
 }
 
+/// A key with modifiers, or an F-key alone: its code as the key events name it, and which modifiers (either side).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ComboKey {
+    pub code: u32,
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+    pub win: bool,
+}
+
+impl ComboKey {
+    /// `mods`: hotkeys.rs's ("ctrl", "opt", "shift", "cmd")
+    pub fn new<S: AsRef<str>>(code: u32, mods: &[S]) -> ComboKey {
+        let has = |m: &str| mods.iter().any(|x| x.as_ref() == m);
+        ComboKey { code, ctrl: has("ctrl"), alt: has("opt"), shift: has("shift"), win: has("cmd") }
+    }
+
+    /// A key press (its code, and the modifiers held: Ctrl, Alt, Shift, Win) is exactly this one.
+    pub fn matches(&self, code: u32, held: [bool; 4]) -> bool {
+        code == self.code && held == [self.ctrl, self.alt, self.shift, self.win]
+    }
+
+    /// As the cancel key: Esc with at least its modifiers (Esc itself with any), another key with exactly its own.
+    pub fn cancels(&self, code: u32, held: [bool; 4]) -> bool {
+        if self.code != vk::ESCAPE {
+            return self.matches(code, held);
+        }
+        code == self.code && [self.ctrl, self.alt, self.shift, self.win].iter().zip(held).all(|(want, is)| !want || is)
+    }
+
+    /// In one number, for the keyboard hook's thread.
+    pub fn pack(&self) -> u32 {
+        self.code | (self.ctrl as u32) << 16 | (self.alt as u32) << 17 | (self.shift as u32) << 18 | (self.win as u32) << 19
+    }
+    pub fn unpack(n: u32) -> ComboKey {
+        let bit = |b: u32| n & (1 << b) != 0;
+        ComboKey { code: n & 0xFFFF, ctrl: bit(16), alt: bit(17), shift: bit(18), win: bit(19) }
+    }
+
+    /// The modifier `code` is one of its own, either side.
+    fn owns(&self, code: u32) -> bool {
+        match code {
+            vk::LCONTROL | vk::RCONTROL => self.ctrl,
+            vk::LMENU | vk::RMENU => self.alt,
+            vk::LSHIFT | vk::RSHIFT => self.shift,
+            vk::LWIN | vk::RWIN => self.win,
+            _ => false,
+        }
+    }
+}
+
 /// The dictation key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Key {
@@ -110,50 +198,67 @@ pub enum Key {
     RightAlt,
     /// either Alt — left or right, whichever is tapped alone
     EitherAlt,
+    /// right Ctrl (the Mac's right ⌃)
+    RightCtrl,
+    /// a combination, or an F-key alone
+    Combo(ComboKey),
 }
 
 impl Key {
-    /// Pickers list the default first.
-    pub const ALL: [Key; 2] = [Key::RightAlt, Key::EitherAlt];
+    /// The modifiers a picker lists, the default first.
+    pub const ALL: [Key; 3] = [Key::RightAlt, Key::EitherAlt, Key::RightCtrl];
 
     /// `record.dictation.key`, in the Mac's words so one settings file reads the same on both: `right_option`,
-    /// `either_option` (`right_alt` / `either_alt` too). `fn`, the Mac's default, is right Alt here.
+    /// `either_option` (`right_alt` / `either_alt` too), `right_control`. `fn`, the Mac's default, is right Alt here. (A
+    /// combination: prefs.rs `dictation_combo`, which knows the platform's key codes.)
     pub fn from_config(s: &str) -> Option<Key> {
         match s {
             "right_option" | "right_alt" | "fn" => Some(Key::RightAlt),
             "either_option" | "either_alt" => Some(Key::EitherAlt),
+            "right_control" | "right_ctrl" => Some(Key::RightCtrl),
             _ => None,
         }
     }
 
+    /// "" for a combination: its spec is hotkeys.rs's
     pub fn as_str(self) -> &'static str {
         match self {
             Key::RightAlt => "right_option",
             Key::EitherAlt => "either_option",
+            Key::RightCtrl => "right_control",
+            Key::Combo(_) => "",
         }
     }
 
-    /// VK_RMENU; VK_LMENU and VK_RMENU
+    /// VK_RMENU; VK_LMENU and VK_RMENU; VK_RCONTROL (a combination: none, its modifiers are not the key)
     pub fn codes(self) -> &'static [u32] {
         match self {
             Key::RightAlt => &[vk::RMENU],
             Key::EitherAlt => &[vk::LMENU, vk::RMENU],
+            Key::RightCtrl => &[vk::RCONTROL],
+            Key::Combo(_) => &[],
         }
     }
 
-    /// The bit that says the key `code` is down.
-    fn down_mask(code: u32) -> u32 {
-        mod_bit(code).unwrap_or(0)
+    pub fn combo(self) -> Option<ComboKey> {
+        match self {
+            Key::Combo(c) => Some(c),
+            _ => None,
+        }
     }
 
-    /// Other modifiers that make a press of `code` "not alone": Ctrl, Shift, Win and the other Alt.
+    /// The key going down or up as a keyboard would say it, for a press that came from somewhere else (the phone): the
+    /// same event, so the same tap, hold and double-tap rules apply.
+    pub fn event(self, down: bool, time: f64) -> Event {
+        match self.codes().last() {
+            Some(&code) => Event::Key { code, down, time },
+            None => Event::Press { down, time },
+        }
+    }
+
+    /// Other modifiers that make a press of `code` "not alone": every other one, the same one's other side included.
     fn other_mods(code: u32) -> u32 {
-        let common = M_CTRL | M_SHIFT | M_WIN;
-        if code == vk::LMENU {
-            common | B_RALT
-        } else {
-            common | B_LALT
-        }
+        (M_CTRL | M_SHIFT | M_WIN | M_ALT) & !mod_bit(code).unwrap_or(0)
     }
 }
 
@@ -247,6 +352,11 @@ pub enum Event {
         down: bool,
         time: f64,
     },
+    /// the dictation key went down or up, when it is a combination (a registered hotkey)
+    Press {
+        down: bool,
+        time: f64,
+    },
     MouseDown {
         time: f64,
     },
@@ -314,6 +424,9 @@ enum TapDid {
     Nothing,
     Sent,
 }
+
+/// The press of a combination, in `State::Down`.
+const COMBO: u32 = 0;
 
 /// The two modifiers that toggle while dictating.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -519,6 +632,11 @@ impl DictationTrigger {
         }
     }
 
+    /// The key is down, whatever its press will do or did.
+    pub fn key_held(&self) -> bool {
+        matches!(self.state, State::Down { .. } | State::Holding)
+    }
+
     /// The dictation ended or was started some other way (a menu, the island, a time limit), or the app couldn't start
     /// the one the trigger asked for. `keep_tap`: the tap that asked is still the first of a double tap (a start refused
     /// because a recording has the mic still lets the second tap send — Return needs no mic).
@@ -606,6 +724,8 @@ impl DictationTrigger {
                 }
                 self.key_down_other(code, t)
             }
+            Event::Press { down: true, time } => self.key_down(COMBO, true, time),
+            Event::Press { down: false, time } => self.key_up(time),
             Event::MouseDown { time } => self.other_input(time),
             Event::IslandClick { .. } => {
                 if self.active {
@@ -625,16 +745,46 @@ impl DictationTrigger {
         }
     }
 
+    /// This key-down is the combination's own (the hook hears it before the hotkey reports the press): not another key.
+    pub fn own_key(&self, code: u32) -> bool {
+        let down = |m: u32| self.held & m != 0;
+        self.key.combo().is_some_and(|c| c.matches(code, [down(M_CTRL), down(M_ALT), down(M_SHIFT), down(M_WIN)]))
+    }
+
+    /// One of the combination's own modifiers changed: part of its press, so it never spoils one, cancels push-to-talk or
+    /// comes between two taps. While a take listens hands-free, Shift and Ctrl between presses are the toggles they always
+    /// are.
+    fn own_modifier(&mut self, code: u32, t: f64) -> Vec<Output> {
+        if self.state != State::Idle {
+            return vec![];
+        }
+        let (tap, up) = (self.last_tap, self.start_tap_up);
+        let down = self.held & mod_bit(code).unwrap_or(0) != 0;
+        let out = match code {
+            vk::LSHIFT | vk::RSHIFT => self.shift_changed(self.held & M_SHIFT != 0, t),
+            vk::LCONTROL | vk::RCONTROL if self.active => self.command_changed(down, t),
+            _ => self.other_input(t),
+        };
+        self.last_tap = tap;
+        self.start_tap_up = up;
+        out
+    }
+
     /// A modifier changed: the Mac's flagsChanged.
     fn flags_changed(&mut self, code: u32, t: f64) -> Vec<Output> {
+        if self.key.combo().is_some_and(|c| c.owns(code)) {
+            return self.own_modifier(code, t);
+        }
+        let down = self.held & mod_bit(code).unwrap_or(0) != 0;
         if code == vk::LSHIFT || code == vk::RSHIFT {
             return self.shift_changed(self.held & M_SHIFT != 0, t);
         }
         if (code == vk::LCONTROL || code == vk::RCONTROL)
+            && !self.key.codes().contains(&code)
             && self.active
             && (self.state == State::Holding || self.state == State::Idle)
         {
-            return self.command_changed(self.held & M_CTRL != 0, t);
+            return self.command_changed(down, t);
         }
         if self.key.codes().contains(&code) {
             // either Alt: the other side going down or up while one is held is another key, not this one
@@ -646,8 +796,8 @@ impl DictationTrigger {
             if self.state == State::Holding && self.holding_code != code {
                 return self.other_input(t);
             }
-            return if self.held & Key::down_mask(code) != 0 {
-                self.key_down(code, t)
+            return if down {
+                self.key_down(code, self.held & Key::other_mods(code) == 0, t)
             } else {
                 self.key_up(t)
             };
@@ -670,10 +820,15 @@ impl DictationTrigger {
             self.last_tap = None;
             return vec![Output::Cancel];
         }
+        // the combination's own key, before its press is reported; held down, it repeats: the same press
+        if self.own_key(code) || self.state != State::Idle && self.key.combo().is_some_and(|c| c.code == code) {
+            return vec![];
+        }
         self.other_input(t)
     }
 
-    fn key_down(&mut self, code: u32, t: f64) -> Vec<Output> {
+    /// `alone`: no other modifier is held.
+    fn key_down(&mut self, code: u32, alone: bool, t: f64) -> Vec<Output> {
         if self.state == State::Holding || self.state == State::WaitRelease {
             return vec![]; // a repeat of what we know
         }
@@ -682,7 +837,6 @@ impl DictationTrigger {
                 return vec![]; // the same press reported again
             }
         }
-        let alone = self.held & Key::other_mods(code) == 0;
         self.state = State::Down {
             at: t,
             clean: alone,
@@ -1029,7 +1183,7 @@ impl DictationTrigger {
     /// "ralt-down@0 ralt-up@120", "ralt-down@0 tick@300 ralt-up@900", "ralt-down@0 key:65@50 ralt-up@90", "click@40",
     /// "island@40" (a click on Blurt's island), "island-translate@40" (on its left half), "esc@500",
     /// "shift-down@0 shift-up@10". Modifier tokens: ralt, lalt, shift, rshift, ctrl, rctrl, win, rwin. `key:N` is a
-    /// key-down of virtual-key code N (decimal).
+    /// key-down of virtual-key code N (decimal). hot-down / hot-up: the combination chosen as the key.
     pub fn parse(script: &str) -> Vec<Event> {
         let mut out = vec![];
         for tok in script.split(' ').filter(|s| !s.is_empty()) {
@@ -1047,6 +1201,7 @@ impl DictationTrigger {
                     down: true,
                     time: t,
                 }),
+                "hot-down" | "hot-up" => out.push(Event::Press { down: name == "hot-down", time: t }),
                 _ => {
                     if let Some(c) = name
                         .strip_prefix("key:")
@@ -1151,6 +1306,23 @@ mod tests {
             run("ralt-down@0 ralt-up@120 ralt-down@3000 ralt-up@3100"),
             [Arm, Start, Stop]
         );
+    }
+
+    /// The voice edit key (Alt+Shift+E) starts a take the trigger didn't ask for, with right Alt still down: letting go of it isn't
+    /// the dictation key's tap, and a tap afterwards finishes the take.
+    #[test]
+    fn a_take_started_by_the_edit_key_ends_with_a_tap() {
+        let mut t = DictationTrigger::new(Key::RightAlt, Mode::Tap);
+        assert_eq!(t.run("ralt-down@0 shift-down@40 key:69@90"), [Arm]);
+        t.reset(true, false);
+        assert_eq!(t.run("shift-up@180 ralt-up@200"), []);
+        assert_eq!(t.run("ralt-down@3000 ralt-up@3100"), [Stop]);
+        // finished with the edit key itself: the next tap starts a dictation
+        t.reset(true, false);
+        assert_eq!(t.run("ralt-down@9000 shift-down@9040 key:69@9090"), []);
+        t.reset(false, false);
+        assert_eq!(t.run("shift-up@9180 ralt-up@9200"), []);
+        assert_eq!(t.run("ralt-down@12000 ralt-up@12100"), [Arm, Start]);
     }
 
     #[test]
@@ -1260,6 +1432,9 @@ mod tests {
         assert_eq!(DictationTrigger::default().key, Key::RightAlt);
         assert_eq!(DictationTrigger::default().mode, Mode::Auto);
         assert_eq!(Key::ALL[0], Key::RightAlt); // the default first in every picker
+        for k in Key::ALL {
+            assert_eq!(Key::from_config(k.as_str()), Some(k));
+        }
         assert_eq!(Mode::ALL[0], Mode::Auto);
         assert_eq!(Key::from_config("either_option"), Some(Key::EitherAlt));
         assert_eq!(Key::from_config("right_option"), Some(Key::RightAlt)); // an explicit choice stays
@@ -2494,5 +2669,130 @@ mod tests {
         assert_eq!(t.run("ctrl-down@1000 ctrl-up@1080"), [Translate]);
         assert_eq!(t.run("shift-down@2000 shift-up@2080"), []);
         assert_eq!(t.run("shift-down@2200 shift-up@2280"), [Style]);
+    }
+
+    // MARK: right Ctrl, a combination, an F-key (DictationKeyChoiceTests.swift; right ⌘ → right Ctrl, ⌘ → Ctrl)
+
+    fn combo(code: u32, mods: &[&str]) -> Key {
+        Key::Combo(ComboKey::new(code, mods))
+    }
+    fn ctrl_space() -> Key {
+        combo(0x20, &["ctrl"])
+    }
+    fn shipped(script: &str, key: Key, mode: Mode, tap: ModifierTap) -> Vec<Output> {
+        let mut t = DictationTrigger::new(key, mode);
+        t.modifier_tap_shift = tap;
+        t.modifier_tap_command = tap;
+        t.run(script)
+    }
+    fn double(script: &str, key: Key) -> Vec<Output> {
+        shipped(script, key, Mode::Auto, ModifierTap::Double)
+    }
+
+    #[test]
+    fn every_key_taps_holds_and_sends() {
+        let kinds = [
+            (Key::RightAlt, "ralt"),
+            (Key::EitherAlt, "lalt"),
+            (Key::RightCtrl, "rctrl"),
+            (ctrl_space(), "hot"),
+            (combo(0x74, &[]), "hot"),
+            (combo(0x44, &["opt", "shift"]), "hot"),
+        ];
+        for (key, k) in kinds {
+            let run = |s: &str, mode: Mode| shipped(&s.replace('K', k), key, mode, ModifierTap::Double);
+            assert_eq!(run("K-down@0 K-up@120 K-down@3000 K-up@3100", Mode::Auto), [Arm, Start, Stop], "{key:?} tap");
+            assert_eq!(run("K-down@0 tick@510 K-up@2000", Mode::Auto), [Arm, Start, Stop], "{key:?} hold");
+            assert_eq!(run("K-down@0 K-up@120 K-down@400 K-up@500", Mode::Auto), [Arm, Start, Cancel, Send], "{key:?} double");
+            assert_eq!(run("K-down@0 K-up@120 K-down@3000 K-up@3100 K-down@3400 K-up@3500", Mode::Auto), [Arm, Start, Stop, Send], "{key:?} stop, then send");
+            assert_eq!(run("K-down@0 K-up@120 esc@900", Mode::Auto), [Arm, Start, Cancel], "{key:?} cancel");
+            assert_eq!(run("K-down@0 tick@260 K-up@900", Mode::Hold), [Arm, Start, Stop], "{key:?} hold mode");
+            assert_eq!(run("K-down@0 K-up@120 K-down@900 K-up@990", Mode::Tap), [Arm, Start, Stop], "{key:?} tap mode");
+            // the phone's press is every key's press
+            let mut t = DictationTrigger::new(key, Mode::Auto);
+            let out: Vec<Output> = [(true, 1.0), (false, 1.1), (true, 3.0), (false, 3.1)].into_iter().flat_map(|(d, at)| t.handle(key.event(d, at))).collect();
+            assert_eq!(out, [Arm, Start, Stop], "{key:?} phone");
+        }
+    }
+
+    #[test]
+    fn right_ctrl_as_a_shortcut_never_starts() {
+        let run = |s: &str| double(s, Key::RightCtrl);
+        assert_eq!(run("rctrl-down@0 key:67@60 rctrl-up@120"), [Arm]); // Ctrl+C
+        assert_eq!(run("rctrl-down@0 shift-down@30 key:90@60 shift-up@80 rctrl-up@100"), [Arm]); // Ctrl+Shift+Z
+        assert_eq!(run("rctrl-down@0 click@50 rctrl-up@100"), [Arm]); // Ctrl-click
+        assert_eq!(run("win-down@0 rctrl-down@20 rctrl-up@90 win-up@120"), []);
+        assert_eq!(run("ctrl-down@0 rctrl-down@20 rctrl-up@90 ctrl-up@120"), []); // both Ctrls
+        assert_eq!(run("ctrl-down@0 ctrl-up@90"), []); // the left one
+        // held long enough to be push-to-talk, then Tab: what it started is cancelled, and its release does nothing
+        assert_eq!(run("rctrl-down@0 tick@510 key:9@700 rctrl-up@900"), [Arm, Start, Cancel]);
+        assert_eq!(run("rctrl-down@0 key:67@600 rctrl-up@700"), [Arm, Start, Cancel]);
+        // a shortcut while a take listens doesn't stop it
+        assert_eq!(run("rctrl-down@0 rctrl-up@100 rctrl-down@2000 key:67@2050 rctrl-up@2100"), [Arm, Start]);
+    }
+
+    #[test]
+    fn only_the_left_ctrl_translates_with_right_ctrl_as_the_key() {
+        let start = "rctrl-down@0 rctrl-up@100 ";
+        let run = |s: &str| double(&format!("{start}{s}"), Key::RightCtrl);
+        assert_eq!(run("ctrl-down@2000 ctrl-up@2080 ctrl-down@2200 ctrl-up@2280"), [Arm, Start, Translate]);
+        // the key's own double tap is stop and send
+        assert_eq!(run("rctrl-down@2000 rctrl-up@2080 rctrl-down@2200 rctrl-up@2280"), [Arm, Start, Stop, Send]);
+        assert_eq!(run("shift-down@2000 shift-up@2080 shift-down@2200 shift-up@2280"), [Arm, Start, Style]);
+        // single taps too
+        let one = |s: &str| shipped(&format!("{start}{s}"), Key::RightCtrl, Mode::Auto, ModifierTap::Single);
+        assert_eq!(one("rctrl-down@2000 rctrl-up@2080"), [Arm, Start, Stop]);
+        assert_eq!(one("ctrl-down@2000 ctrl-up@2080"), [Arm, Start, Translate]);
+        // push-to-talk: right Ctrl held down all the while
+        assert_eq!(double("rctrl-down@0 tick@510 ctrl-down@900 ctrl-up@980 ctrl-down@1100 ctrl-up@1180 rctrl-up@3000", Key::RightCtrl), [Arm, Start, Translate, Stop]);
+        // another key: either Ctrl, as before
+        assert_eq!(double("ralt-down@0 ralt-up@100 rctrl-down@2000 rctrl-up@2080 rctrl-down@2200 rctrl-up@2280", Key::RightAlt), [Arm, Start, Translate]);
+    }
+
+    #[test]
+    fn a_combinations_modifiers_are_part_of_the_press() {
+        let run = |s: &str| double(s, ctrl_space());
+        // Ctrl goes down first and comes up last, or first; a double tap with Ctrl let go in between is still one. key:32:
+        // the hook hears Space before the hotkey reports the press
+        assert_eq!(run("ctrl-down@0 key:32@40 hot-down@40 hot-up@120 ctrl-up@160"), [Arm, Start]);
+        assert_eq!(run("ctrl-down@0 key:32@40 hot-down@40 ctrl-up@90 hot-up@120"), [Arm, Start]);
+        assert_eq!(
+            run("ctrl-down@0 key:32@40 hot-down@40 hot-up@120 ctrl-up@160 ctrl-down@300 key:32@340 hot-down@340 hot-up@420 ctrl-up@460"),
+            [Arm, Start, Cancel, Send]
+        );
+        // push-to-talk goes on until the key comes up, whatever happens to Ctrl
+        assert_eq!(run("ctrl-down@0 hot-down@40 tick@550 ctrl-up@900 ctrl-down@1000 hot-up@2000 ctrl-up@2100"), [Arm, Start, Stop]);
+        // the key held down repeats: the same press
+        assert_eq!(run("hot-down@0 key:32@100 key:32@200 tick@550 key:32@700 hot-up@2000"), [Arm, Start, Stop]);
+        // another key is another key, also Space alone between two presses
+        assert_eq!(run("hot-down@0 key:67@60 hot-up@120"), [Arm]);
+        assert_eq!(run("hot-down@0 tick@510 key:67@700 hot-up@900"), [Arm, Start, Cancel]);
+        assert_eq!(run("hot-down@0 hot-up@100 key:32@200 hot-down@300 hot-up@400"), [Arm, Start, Stop]);
+    }
+
+    #[test]
+    fn toggles_with_a_combination_that_has_the_same_modifier() {
+        let key = combo(0x44, &["opt", "shift"]);
+        let press = |t: u32| format!("shift-down@{t} lalt-down@{} key:68@{} hot-down@{} hot-up@{} lalt-up@{} shift-up@{} ", t + 10, t + 40, t + 40, t + 120, t + 140, t + 150);
+        for tap in [ModifierTap::Single, ModifierTap::Double] {
+            assert_eq!(shipped(&(press(0) + &press(3000)), key, Mode::Auto, tap), [Arm, Start, Stop], "{tap:?}");
+            assert_eq!(shipped(&(press(0) + &press(250)), key, Mode::Auto, tap), [Arm, Start, Cancel, Send], "{tap:?}");
+        }
+        // Shift alone, twice, between the presses: Structured as ever; Ctrl too
+        assert_eq!(double(&(press(0) + "shift-down@2000 shift-up@2080 shift-down@2200 shift-up@2280"), key), [Arm, Start, Style]);
+        assert_eq!(double(&(press(0) + "ctrl-down@2000 ctrl-up@2080 ctrl-down@2200 ctrl-up@2280"), key), [Arm, Start, Translate]);
+        // held for push-to-talk, its Shift wobbling is not a double tap
+        assert_eq!(double("shift-down@0 lalt-down@10 hot-down@40 tick@550 shift-up@700 shift-down@800 shift-up@900 shift-down@1000 hot-up@2000", key), [Arm, Start, Stop]);
+    }
+
+    #[test]
+    fn a_shortcuts_key_by_name() {
+        assert_eq!(vk::of("E"), Some(0x45));
+        assert_eq!(vk::of("F5"), Some(0x74));
+        assert_eq!(vk::of("Space"), Some(0x20));
+        assert_eq!(vk::of("."), Some(0xBE));
+        assert_eq!(vk::of("Nope"), None);
+        let k = ComboKey::new(0x7B, &["ctrl", "shift"]);
+        assert_eq!(ComboKey::unpack(k.pack()), k);
     }
 }

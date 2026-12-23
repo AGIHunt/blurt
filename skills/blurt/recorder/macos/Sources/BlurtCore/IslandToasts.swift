@@ -2,8 +2,8 @@
 // ToastQueue orders them; Capture/Dictation and Capture/Island/IslandContent.swift post these).
 //
 //  • dictation's toasts end with what they describe (DictationToastKeys). A new take drops what was said about the
-//    last one — its Undo, "copied", the tip after it (`tip`), "still listening" and the 5-minute limit
-//    (`listening`), "still recognizing" (`slow`) — so the island never says "Stopped at the 5-minute limit" over a
+//    last one — its Undo, "copied", the tip after it (`tip`), "still listening" and the 30-minute limit
+//    (`listening`), "still recognizing" (`slow`) — so the island never says "Stopped at the 30-minute limit" over a
 //    take that listens. A take that stops listening drops ⇧'s style line ("Structured · ⇧ to go back"): ⇧ does nothing once it has stopped. A failed
 //    take's Retry, "Cancelled · Undo", the model's Download… and the once-a-day notices with a button ("No polish
 //    model yet · Download…": `notice`) stay (their own keys): they are still true, and a notice dropped before it
@@ -27,7 +27,7 @@ public enum DictationToastKeys {
     public static let notice = "dictation.notice"
     /// the first takes' tips ("Double-tap ⌥ to send"): about the take just done
     public static let tip = "dictation.tip"
-    /// "still listening" and the 5-minute limit
+    /// "still listening" and the 30-minute limit
     public static let listening = "dictation.listening"
     /// "Still recognizing… Esc to cancel": up while a slow take is on its way, gone when it lands or is cancelled
     public static let slow = "dictation.slow"

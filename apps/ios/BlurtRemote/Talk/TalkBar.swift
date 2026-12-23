@@ -5,7 +5,7 @@ import UIKit
 
 final class TalkBar: UIView {
     private let fillLayer = CALayer()
-    private let levelLayer = CAGradientLayer()
+    private let levelLayer = LevelLayer()
     private let icon = UIImageView()
     private let label = UILabel()
     private let spinner = UIActivityIndicatorView(style: .medium)
@@ -21,9 +21,6 @@ final class TalkBar: UIView {
         fillLayer.backgroundColor = Theme.mint.cgColor
         fillLayer.opacity = 0
         layer.addSublayer(fillLayer)
-        levelLayer.colors = [UIColor(white: 1, alpha: 0).cgColor, UIColor(white: 1, alpha: 0.45).cgColor, UIColor(white: 1, alpha: 0).cgColor]
-        levelLayer.startPoint = CGPoint(x: 0, y: 0.5)
-        levelLayer.endPoint = CGPoint(x: 1, y: 0.5)
         layer.addSublayer(levelLayer)
         icon.image = UIImage(systemName: "mic.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular))
         icon.contentMode = .center
@@ -54,8 +51,13 @@ final class TalkBar: UIView {
         label.frame = CGRect(x: 2, y: top + 24, width: bounds.width - 4, height: 13)
     }
 
-    func show(_ p: RemoteDictationPhase) {
+    /// `edit`: where a voice edit is. What listens then isn't this key's take, and there's no second one to start beside it; while the edit
+    /// is being made this key is free again
+    func show(_ d: RemoteDictationPhase, edit: EditTake.Step = .idle) {
+        let p = edit == .listening || (edit == .working && d != .listening) ? .idle : d
         phase = p
+        isUserInteractionEnabled = edit != .listening
+        accessibilityTraits = edit == .listening ? [.button, .notEnabled] : .button
         let on = p == .listening
         CATransaction.begin()
         CATransaction.setAnimationDuration(0.12)
@@ -79,61 +81,20 @@ final class TalkBar: UIView {
     /// The level moves the fill a little, so a glance says the mic hears you.
     func level(_ l: Float) {
         guard phase == .listening else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        // from the middle outward, like a level
-        let w = bounds.width * CGFloat(max(0, min(1, l)))
-        levelLayer.frame = CGRect(x: (bounds.width - w) / 2, y: 0, width: w, height: bounds.height)
-        CATransaction.commit()
+        levelLayer.show(l, in: bounds)
     }
 
     override func touchesBegan(_ t: Set<UITouch>, with e: UIEvent?) {
-        down = true
         if phase != .listening { backgroundColor = Theme.slabPressed }
-        Haptics.grab()
-        // the system's question takes the touch away: the first press asks, the next one talks
-        if Prefs.shared.micOnPhone {
-            // the public relay with a computer that can't hear Opus: no microphone on this path, and why
-            if Link.shared.state == .connected, let why = Link.shared.voiceOffWords {
-                down = false
-                backgroundColor = Theme.talkRest
-                Link.shared.notice = why
-                return
-            }
-            switch MicStream.shared.access {
-            case .undetermined:
-                down = false
-                backgroundColor = Theme.talkRest
-                return MicStream.shared.ask()
-            case .denied: return denied()
-            case .granted:
-                if !MicStream.shared.start() {
-                    down = false
-                    backgroundColor = Theme.talkRest
-                    Link.shared.send(.hud(String(localized: "iPhone microphone unavailable")))
-                    return
-                }
-            @unknown default: return
-            }
-        }
-        Link.shared.dictationKey(down: true)
-    }
-
-    /// The mic is off for this app, and that isn't something to fail at silently while looking at another screen.
-    var onMicDenied: (() -> Void)?
-    private func denied() {
-        down = false
-        backgroundColor = Theme.talkRest
-        onMicDenied?()
+        down = VoicePress.down(.talk)
+        if !down { backgroundColor = Theme.talkRest }
     }
 
     private func up() {
         guard down else { return }
         down = false
         backgroundColor = Theme.talkRest
-        Haptics.release()
-        Link.shared.dictationKey(down: false)
-        MicStream.shared.released()
+        VoicePress.up(.talk)
     }
 
     override func touchesEnded(_ t: Set<UITouch>, with e: UIEvent?) { up() }

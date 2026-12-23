@@ -50,7 +50,7 @@ final class LabTake {
         v.device = device
         v.silenceToEnd = .infinity
         v.noSpeechTimeout = .infinity
-        v.maxLength = 300
+        v.maxLength = DictationRunaway.limit
         v.onLevel = { [weak self] l in self?.onLevel?(l) }
         v.onSpeech = { [weak self] in self?.heardSpeech = true }
         var opt = DictationStream.Options()
