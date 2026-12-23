@@ -601,6 +601,27 @@ class Notes(unittest.TestCase):
         self.assertFalse(T.SERVE_FILE.exists())
         self.assertIn("serve: exiting (asked)", out.getvalue())
 
+    def test_memory_pressure_exit_keeps_cloud_server_and_ends_local_server(self):
+        class FakeCloud:
+            def __init__(self, _a):
+                self.model = "volcengine-seedasr"
+        T.BACKENDS = {**T.BACKENDS, "volcengine": FakeCloud}
+        with config({"asr": {"auto": False, "backend": "volcengine"}}):
+            th, _ = self.serve_in_thread(Namespace(preload=True, idle=600, exit_after=1800, parent=None))
+            kept = T._server_call({"cmd": "exit", "reason": "memory_pressure"})
+            self.assertEqual((kept["ok"], kept.get("ended")), (True, False))
+            self.assertTrue(T._server_call({"cmd": "ping"})["ok"])
+            self.assertEqual(T._server_call({"cmd": "exit"}).get("ended"), True)
+            th.join(5)
+        self.assertFalse(th.is_alive())
+
+        with config({"asr": {"auto": False, "backend": "sensevoice"}}):
+            th, _ = self.serve_in_thread(Namespace(preload=True, idle=600, exit_after=1800, parent=None))
+            ended = T._server_call({"cmd": "exit", "reason": "memory_pressure"})
+            self.assertEqual((ended["ok"], ended.get("ended")), (True, True))
+            th.join(5)
+        self.assertFalse(th.is_alive())
+
     def test_warm_server_ends_with_its_app(self):
         # started by the app with --parent: once that process is gone (a quit, a crash), the server ends too
         child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])

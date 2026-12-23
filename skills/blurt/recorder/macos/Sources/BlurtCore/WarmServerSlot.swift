@@ -54,4 +54,11 @@ public enum WarmServerRoom {
     public static func keeps(critical: Bool, gigabytes gb: Double, level now: Int?) -> Bool {
         !critical && gb >= gigabytes && (now ?? 0) >= level
     }
+
+    /// Whether a server's reply to `{"cmd": "exit", "reason": "memory_pressure"}` means it actually ended
+    /// (`ended: false` when no local model weights were loaded, e.g. cloud-only polish / speech).
+    public static func ended(_ reply: [String: Any]?) -> Bool {
+        guard let r = reply, r["ok"] as? Bool == true else { return false }
+        return (r["ended"] as? Bool) ?? true
+    }
 }

@@ -2356,8 +2356,11 @@ def cmd_serve(a):
                                                            allowed, [t["term"] for t in terms], context_all(ctx) or None,
                                                            req.get("fallback"), bool(req.get("cloud")))}
                     elif req.get("cmd") == "exit":       # the app is quitting (or someone wants the memory back now)
-                        resp = {"ok": True, "pid": os.getpid()}
-                        why = "asked"
+                        if req.get("reason") == "memory_pressure" and eng.model is None and not eng.preloading:
+                            resp = {"ok": True, "pid": os.getpid(), "ended": False}
+                        else:
+                            resp = {"ok": True, "pid": os.getpid(), "ended": True}
+                            why = "asked"
                     else:
                         resp = {"ok": False, "error": "unknown cmd", "code": "usage"}
                 except Fail as e:
