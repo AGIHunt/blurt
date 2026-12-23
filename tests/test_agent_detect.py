@@ -253,6 +253,27 @@ def test_empty_mcp_config_file_is_no_config(home, monkeypatch, tmp_path):
     (home / ".gemini" / "antigravity" / "mcp_config.json").write_text("")
     out = agents.install("antigravity", skill=False)
     assert out["applied"], out
+    cfg = json.loads((home / ".gemini" / "antigravity" / "mcp_config.json").read_text())
+    assert "blurt" in cfg["mcpServers"]
+
+
+def test_antigravity_prefers_migrated_gemini_config_dir(home, monkeypatch, tmp_path):
+    """Newer Antigravity stores skills & mcp_config.json in ~/.gemini/config while keeping ~/.gemini/antigravity."""
+    uv = tmp_path / "uv"
+    uv.write_text("#!/bin/sh\n")
+    uv.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    (home / ".gemini" / "antigravity" / "skills").mkdir(parents=True)
+    (home / ".gemini" / "config" / "skills").mkdir(parents=True)
+    (home / ".gemini" / "config" / "mcp_config.json").write_text('{"mcpServers": {}}')
+
+    out = agents.install("antigravity")
+    assert out["applied"], out
+    assert (home / ".gemini" / "config" / "skills" / "blurt" / "SKILL.md").is_file()
+    assert not (home / ".gemini" / "antigravity" / "skills" / "blurt").exists()
+    cfg = json.loads((home / ".gemini" / "config" / "mcp_config.json").read_text())
+    assert cfg["mcpServers"]["blurt"]["args"][-1] == str(agents.MCP_SERVER)
+    assert agents.linked(agents.definitions()["antigravity"])
 
 
 def test_refuses_to_link_a_folder_without_skill_md(home, monkeypatch, tmp_path):
