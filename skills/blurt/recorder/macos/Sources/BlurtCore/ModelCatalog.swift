@@ -79,6 +79,23 @@ public enum ModelCatalog {
         return parts[1].isEmpty || parts[1] == "default" ? e.name : "\(e.name) · \(parts[1])"
     }
 
+    /// Splits a cloud polish model id (`"<provider>:<model>"`, as polish.py writes it: "deepseek:deepseek-flash",
+    /// "dashscope:deepseek-v4.1-flash", "custom-openai:my-model") when both sides are non-empty. Local polish ids
+    /// ("gemma4-e2b") have no colon and return nil.
+    public static func cloudModel(_ id: String) -> (provider: String, model: String)? {
+        let parts = id.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        guard parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty else { return nil }
+        return (parts[0], parts[1])
+    }
+
+    /// A cloud polish model's display name for people: its curated name when `curated` lists it (e.g.
+    /// "deepseek:deepseek-flash" → "DeepSeek V4.1 Flash"), else the model id without the provider prefix
+    /// ("deepseek:deepseek-v4.1-flash-new" → "deepseek-v4.1-flash-new"). nil when `id` isn't a cloud model id.
+    public static func cloudPolishName(_ id: String, curated: CuratedList) -> String? {
+        guard let c = cloudModel(id) else { return nil }
+        return curated.options(CuratedJob.polish).first { $0.service == c.provider && $0.model == c.model }?.name ?? c.model
+    }
+
     /// The window dictation hears the pieces again in with speech model `id` (seconds): the catalogue's
     /// rehear_window_s for it (Qwen3-ASR 1.7B 30, 0.6B 20: measured on 43 of the founder's takes), else
     /// DictationStitch.rehearWindow. The Dictation Lab's port is dictation_stitch.rehear_window.

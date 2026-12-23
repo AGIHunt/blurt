@@ -290,6 +290,16 @@ THINKING_OFF = {
     "api.openai.com": {"reasoning_effort": "none"},
     "openrouter.ai": {"reasoning": {"enabled": False}},
 }
+# Preset-level fallback when a service uses a custom base URL (third-party relay or enterprise gateway) whose host
+# doesn't match THINKING_OFF above. A relay that refuses the field gets one automatic retry without OPTIONAL fields.
+PROVIDER_THINKING_OFF = {
+    "deepseek": {"thinking": {"type": "disabled"}},
+    "dashscope": {"enable_thinking": False},
+    "volcengine": {"thinking": {"type": "disabled"}},
+    "zhipu": {"thinking": {"type": "disabled"}},
+    "xiaomi": {"thinking": {"type": "disabled"}},
+    "openrouter": {"reasoning": {"enabled": False}},
+}
 # A server of the user's own on this computer: Ollama takes the first (qwen3:8b on one sentence: 0.2 s instead of 3–6 s,
 # 2026-12-11; it leaves the second alone), llama.cpp's server, vLLM and MLX's take the second.
 THINKING_OFF_LOCAL = {"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False}}
@@ -326,12 +336,16 @@ def request(cfg: dict, msgs: list[dict], max_tokens: int, json_object: bool = Fa
     if not bare:
         if not any(h in host for h in NO_TEMPERATURE):
             body["temperature"] = 0.2
+        matched = False
         for h, extra in THINKING_OFF.items():
             if host == h or host.endswith("." + h) or (h == "dashscope" and h in host):
                 body.update(extra)
+                matched = True
                 break
         if on_this_computer(base):
             body.update(THINKING_OFF_LOCAL)
+        elif not matched and (extra := PROVIDER_THINKING_OFF.get(cfg.get("provider") or "")):
+            body.update(extra)
     if json_object and (base, cfg["model"]) not in _no_json:
         body["response_format"] = {"type": "json_object"}
     headers = {"Authorization": "Bearer " + cfg["key"], "Content-Type": "application/json"}

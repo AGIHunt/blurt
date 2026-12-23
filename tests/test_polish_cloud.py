@@ -389,6 +389,26 @@ def test_thinking_is_turned_off_where_the_service_allows_it(base, field, value):
     assert url == base + "/chat/completions" and body[field] == value and body["max_tokens"] == 50
 
 
+@pytest.mark.parametrize("provider, field, value", [
+    ("deepseek", "thinking", {"type": "disabled"}),
+    ("dashscope", "enable_thinking", False),
+    ("volcengine", "thinking", {"type": "disabled"}),
+    ("zhipu", "thinking", {"type": "disabled"}),
+    ("xiaomi", "thinking", {"type": "disabled"}),
+    ("openrouter", "reasoning", {"enabled": False}),
+])
+def test_thinking_is_turned_off_for_presets_on_custom_relay_urls(provider, field, value):
+    cfg = {"provider": provider, "base_url": "https://relay.example.com/v1", "model": "m", "protocol": "openai", "key": "k"}
+    url, body, _ = C.request(cfg, [], 50)
+    assert url == "https://relay.example.com/v1/chat/completions" and body[field] == value
+    # host match still takes precedence when a custom host isn't used
+    _, host_body, _ = C.request({**cfg, "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1"}, [], 50)
+    assert host_body["enable_thinking"] is False and ("thinking" not in host_body)
+    # a preset pointed at this computer gets the local servers' fields, not the preset's as well
+    _, local_body, _ = C.request({**cfg, "base_url": "http://localhost:8080/v1"}, [], 50)
+    assert local_body["reasoning_effort"] == "none" and "thinking" not in local_body and "enable_thinking" not in local_body
+
+
 def test_openai_and_fixed_temperature_services_get_no_temperature():
     _, body, _ = C.request({"base_url": "https://api.openai.com/v1", "model": "m", "protocol": "openai", "key": "k"}, [], 50)
     assert "temperature" not in body and body["max_completion_tokens"] == 50 and "max_tokens" not in body
