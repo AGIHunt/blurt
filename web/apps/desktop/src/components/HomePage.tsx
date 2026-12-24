@@ -164,7 +164,7 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
     }));
     const screenTexts: FeedEntry[] = lists.texts.filter((e) => found(q, e.text, e.source, e.app)).slice(0, 41).map((e) => ({
       kind: 'screen_text', key: e.id, time: e.time,
-      source: [t(e.translated ? 'home.entry.translation' : 'home.key.text'), e.app].filter(Boolean).join(' · '),
+      source: [t(e.translated ? 'home.entry.translation' : 'home.entry.copied'), e.app].filter(Boolean).join(' · '),
       text: D.preview(e.text),
     }));
     // "Recording · 3:12 · 2 items" over the first thing said in it
