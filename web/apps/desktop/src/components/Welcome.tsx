@@ -298,8 +298,10 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
     }
     if (step === 'try') {
       if (tryBlock === 'mic' && mic?.device) return openMic;
+      // (not enough space: downloading would only fail again)
+      if (tryBlock === 'no_model' && room && onSettings) return { title: t('models.show_storage'), run: () => onSettings('storage') };
       if (tryBlock === 'no_model' && rec) return { title: t('welcome.models.download', { size: mb(rec.size_mb) }), run: () => download(rec.id) };
-      if (tryBlock === 'tools') return { title: t('welcome.models.retry'), run: () => setIx(steps.indexOf('models')) };
+      if (tryBlock === 'tools') return { title: t('welcome.models.retry'), run: ms === 'list_failed' ? () => load() : retrySetup };
     }
     return null;
   })();
@@ -372,7 +374,6 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
             }
           },
         }}>
-        {block === 'no_model' && room && onSettings && <button type="button" className="wl-link" onClick={() => onSettings('storage')}>{t('models.show_storage')}</button>}
         {block === 'downloading' && dl && <div className="ks-field"><ModelProgress dl={dl} total={modelSize} wide /></div>}
       </KeyboardStep>
     );
@@ -507,7 +508,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
           load();
         }} />}
       <Row icon="cloud" first={!rec} title={t('welcome.cloud.title')}
-        detail={cloudOn ? `${t('welcome.cloud.detail')} ${t('welcome.cloud.on', { name: presetName(cloudOn.preset) })}` : t('welcome.cloud.detail')}
+        detail={cloudOn ? t('welcome.cloud.on', { name: presetName(cloudOn.preset) }) : t('welcome.cloud.detail')}
         testid="welcome-cloud">
         <button onClick={() => setCloudOpen(true)}>
           {t(cloudOn ? 'welcome.cloud.change' : 'welcome.cloud.add')}
@@ -527,12 +528,12 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
       case 'checking':
         return [t('welcome.models.checking'), ''];
       case 'installing':
-        return [t('welcome.tools.title'), t('welcome.tools.detail')];
+        return [t('welcome.tools.title'), t('welcome.try.installing_detail')];
       case 'downloading':
         return [t('welcome.try.downloading'), t('welcome.try.downloading_detail')];
       case 'no_model':
-        // (not enough space: the button does nothing until there is room, so the line says so, as on step 3)
-        return [t('welcome.try.no_model'), room ? roomLine(room) : t('welcome.try.no_model_detail')];
+        if (room) return [t('welcome.try.no_space'), t('welcome.try.no_space_detail', { size: mb(Math.max(room.need - room.free, 1)) })];
+        return [t('welcome.try.no_model'), t(ms === 'failed' ? 'welcome.models.failed' : 'welcome.try.no_model_detail')];
       default:
         return [t('welcome.tools.failed'), t('welcome.tools.failed_detail')];
     }
