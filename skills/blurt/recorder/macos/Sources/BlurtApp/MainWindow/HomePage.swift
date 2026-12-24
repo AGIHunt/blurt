@@ -323,7 +323,7 @@ final class HomeModel: ObservableObject {
                                    needsPermissions: Dictation.shared.needsSetup, ready: dm.dictationReady,
                                    readable: !dm.asrUnreadable, downloading: ModelDownloads.shared.active) {
         case .turnOn?:
-            return HomeTrouble(capability: c, text: T("main.dictation.banner.permission"), fix: T("dictation.menu.turn_on"), fixKind: "permission",
+            return HomeTrouble(capability: c, text: T("main.dictation.banner.permission"), fix: T("settings.perm.setup"), fixKind: "permission",
                                tip: T("dictation.menu.turn_on.tip", Dictation.keyInline))
         case .setUp?:
             return HomeTrouble(capability: c, text: T("dictation.menu.set_up.subtitle"), fix: T("dictation.menu.set_up"), fixKind: "speech")

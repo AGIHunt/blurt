@@ -42,12 +42,15 @@ final class ModelSetup: ObservableObject {
     var shown = false
     /// Free space where the models go (MB; nil: not read yet, or unreadable): said beside the size before Download.
     @Published private(set) var freeMB: Double?
-    /// macOS's language files for its recogniser (nil: not asked yet)
+    /// macOS's language files for its recogniser. nil: not asked yet, or macOS is still looking; downloading: a request is
+    /// running; supported: it ended without them (it failed), so "Downloading" is never said of nothing.
     @Published private(set) var system: AppleSpeech.Assets?
     /// Dictation works with nothing downloaded: macOS's recogniser, in a language the user speaks.
-    var startNow: Bool { AppleSpeech.available && AppleSpeech.locale() != nil && system != .unsupported }
+    var startNow: Bool { pretended != nil || AppleSpeech.available && AppleSpeech.locale() != nil && system != .unsupported }
     /// …and its files are here: the Try-it step works now.
-    var systemReady: Bool { startNow && system == .installed }
+    var systemReady: Bool { startNow && (pretended.map { $0 == .ready } ?? (system == .installed)) }
+    /// tests: macOS's recogniser at this point, on a Mac that has none (a virtual one)
+    @Published var pretended: SystemFiles?
     private var sub: AnyCancellable?
 
     init() {
@@ -164,10 +167,40 @@ final class ModelSetup: ObservableObject {
 
     /// macOS's language files asked for (nothing to fetch when they are here); dictation re-reads its model then.
     func prepareSystem() {
-        guard AppleSpeech.available, system != .installed else { return }
+        guard AppleSpeech.available, system != .installed, system != .downloading else { return }
+        askSystem()
+    }
+
+    private var asks = 0
+    private func askSystem() {
+        system = nil
+        asks += 1
+        let ask = asks
         AppleSpeech.prepare(via: "onboarding") { [weak self] a in
-            self?.system = a
+            guard let self = self, self.asks == ask else { return }
+            self.asks += 1
+            self.system = a
             Dictation.shared.refreshSpeechModels()
+        }
+        // files already on the disk take a blink: only a real fetch is called one
+        guard let l = AppleSpeech.locale() else { return }
+        Task {
+            let a = await AppleSpeech.assets(l)
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            if a == .supported || a == .downloading, asks == ask { system = .downloading }
+        }
+    }
+
+    /// Where macOS's files stand, in what can be said of them (`online`: NetworkWatch's answer).
+    enum SystemFiles: String { case checking, downloading, offline, failed, ready }
+    func systemFiles(online: Bool?) -> SystemFiles {
+        if let p = pretended { return p }
+        switch system {
+        case .installed?: return .ready
+        case _ where online == false: return .offline
+        case nil: return .checking
+        case .supported?: return .failed
+        default: return .downloading
         }
     }
 
@@ -184,11 +217,7 @@ final class ModelSetup: ObservableObject {
     func chooseLanguage(_ code: String) {
         SpeechModel.shared.setLanguage(code == AppleSpeech.code(AppleSpeech.automatic) ? "auto" : code)
         emit(["event": "onboarding_language", "language": code])
-        system = nil
-        AppleSpeech.prepare(via: "onboarding") { [weak self] a in
-            self?.system = a
-            Dictation.shared.refreshSpeechModels()
-        }
+        askSystem()
     }
 
     private func part(_ m: ASRModel, _ kind: ModelBundle.Kind) -> ModelBundle.Part {

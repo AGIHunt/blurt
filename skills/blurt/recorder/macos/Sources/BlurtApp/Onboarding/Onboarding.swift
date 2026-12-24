@@ -315,6 +315,7 @@ final class OnboardingModel: ObservableObject {
     /// The Mac is online again (NetworkWatch): a blocked or failed setup is tried again by itself.
     func backOnline() {
         guard wantsDictationSetup else { return }
+        if ModelSetup.shared.startNow { ModelSetup.shared.prepareSystem() }
         switch speechStep {
         case .blocked, .failed: retrySetup(via: "online")
         default: break
@@ -464,6 +465,8 @@ struct OnboardingView: View {
             case .noModel?: return StepAction(title: T("onboarding.try.download"), enabled: m.online != false) { models.start() }
             case .noTools?:
                 return StepAction(title: T("onboarding.install_uv"), enabled: !m.installingUV, help: OnboardingModel.uvInstallCommand) { m.installUV(via: "try") }
+            case .system? where models.systemFiles(online: m.online) == .failed:
+                return StepAction(title: T("onboarding.models.retry")) { models.prepareSystem() }
             case .tools?: return StepAction(title: T("onboarding.models.retry")) { m.step = 2; m.retrySetup(via: "try") }
             default: return nil
             }
@@ -604,9 +607,19 @@ struct OnboardingView: View {
         // "on this Mac, nothing uploaded" only while that is true (not with the cloud key dictating on macOS 13–15)
         // without macOS's recogniser the step leads with the cloud keys: the line says both ways, not "nothing is uploaded"
         // start now: "Dictation works now. Two optional extras…", the step's two boxes say which two
-        default: return (T("onboarding.models"), T(models.startNow ? (models.systemReady ? "onboarding.start.lead" : "onboarding.start.lead_soon")
+        default: return (T("onboarding.models"), T(models.startNow ? startLead
                                                   : speechKey && models.dictationReady ? "onboarding.start.detail"
                                                   : "onboarding.models.detail_cloud"))
+        }
+    }
+
+    /// The two options under macOS's recogniser; that dictation works, or will by itself, only while that is so.
+    private var startLead: String {
+        let files = models.systemFiles(online: m.online), allowed = !guide.missing(.dictation).contains { $0 != .fnKey }
+        switch files {
+        case .ready where allowed: return "onboarding.start.lead"
+        case .downloading where allowed: return "onboarding.start.lead_soon"
+        default: return "onboarding.start.lead_options"
         }
     }
 
@@ -630,7 +643,9 @@ struct OnboardingView: View {
         guard m.dictationOn else { return .look }
         if m.step == 0 {
             if hears { return .say }
-            return m.waitsForSystem && models.startNow ? .block(.system) : .look
+            // (only a wait is said here; offline or failed is the last step's, with its Try Again)
+            let files = models.systemFiles(online: m.online)
+            return m.waitsForSystem && models.startNow && (files == .downloading || files == .checking) ? .block(.system) : .look
         }
         if let b = tryBlock { return .block(b) }
         return m.tried ? .done : hears ? .say : .look
@@ -726,7 +741,13 @@ struct OnboardingView: View {
             return (T(m.installingUV ? "onboarding.uv.installing" : "onboarding.uv.title"), T(m.uvFailed ? "onboarding.uv.failed" : "onboarding.uv.needed"))
         case .checking: return (T("onboarding.models.checking"), "")
         case .tools: return (T("onboarding.try.blocked"), T(m.blockedCause == .offline ? "onboarding.try.blocked.detail" : "onboarding.setup.blocked_error"))
-        case .system: return (T("onboarding.start.assets.title"), T("onboarding.start.assets.detail"))
+        case .system:
+            switch models.systemFiles(online: m.online) {
+            case .checking, .ready: return (T("onboarding.models.checking"), "")
+            case .downloading: return (T("onboarding.start.assets.title"), T("onboarding.start.assets.detail"))
+            case .offline: return (T("onboarding.models.offline.title"), T("onboarding.start.assets.offline"))
+            case .failed: return (T("onboarding.start.assets.failed"), T("onboarding.try.blocked.detail"))
+            }
         }
     }
 
@@ -756,7 +777,7 @@ struct OnboardingView: View {
 
     var keyGesture: String {
         let send = Dictation.doubleTapSend ? T("onboarding.key.gesture_send") : ""
-        return (m.dictationMode == .hold ? T("onboarding.key.gesture_hold") : T("onboarding.key.gesture")) + send
+        return (m.dictationMode == .hold ? T("onboarding.key.gesture_hold") : m.dictationMode == .tap ? T("onboarding.key.gesture_tap") : T("onboarding.key.gesture")) + send
     }
 
     /// The pop-up's width: its longest choice and the chevron, no wider (the step's one bordered control stays small).
@@ -911,14 +932,19 @@ struct OnboardingView: View {
         let now = AppleSpeech.code(AppleSpeech.locale())
         let mixed = now.map { AppleSpeech.mixed.contains($0) } ?? false
         let line: (mark: OnbMark, text: String) = {
-            switch models.system {
-            case .installed?: return (.state(.good), T(mixed ? "onboarding.start.ready.mixed" : "onboarding.start.ready.one"))
-            case nil: return (.working, T("onboarding.models.checking"))
-            default: return (.working, T("onboarding.start.assets.line"))
+            switch models.systemFiles(online: m.online) {
+            case .ready: return (.state(.good), T(mixed ? "onboarding.start.ready.mixed" : "onboarding.start.ready.one"))
+            case .checking: return (.working, T("onboarding.models.checking"))
+            case .downloading: return (.working, T("onboarding.start.assets.line"))
+            case .offline: return (.state(.warn), T("onboarding.models.offline.title"))
+            case .failed: return (.state(.warn), T("onboarding.start.assets.failed.line"))
             }
         }()
         return OnbRow(image: GlyphTile.brand(.waveform), title: T("onboarding.start.ready.title"), detail: line.text, first: true,
                       help: T(mixed ? "onboarding.start.language.mixed" : "onboarding.start.language.one"), mark: line.mark) {
+            if models.systemFiles(online: m.online) == .failed {
+                Button(T("onboarding.models.retry")) { models.prepareSystem() }.controlSize(.small)
+            }
             if let now {
                 ChoicePopup(label: T("onboarding.start.language.title"), choices: models.systemLanguages.map { ($0, endonym($0)) },
                             selection: Binding(get: { now }, set: { models.chooseLanguage($0) }), width: OnbMetrics.control)
@@ -1500,6 +1526,8 @@ final class Onboarding: NSObject, NSWindowDelegate {
         case "download": ModelSetup.shared.start()
         case "stop": ModelSetup.shared.cancel()
         case "warm": m.warmUp()
+        // macos checking|downloading|offline|failed|ready|-: where macOS's own speech files stand
+        case "macos": ModelSetup.shared.pretended = ModelSetup.SystemFiles(rawValue: a.last ?? "")
         case "uv": m.uv = a.last == "off" ? nil : ScriptRunner.shared.uvPath      // uv off|on: a Mac without the speech tools' runner
         case "retry": m.retrySetup(via: "test")
         case "small": if let f = ModelSetup.shared.fallback { ModelSetup.shared.start(only: [f]) }

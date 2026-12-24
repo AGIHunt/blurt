@@ -146,7 +146,7 @@
 "onboarding.login.detail_keys" = "Keeps your shortcuts available.";
 "onboarding.try.asr_downloading" = "The speech model is downloading";
 "onboarding.try.no_model" = "Dictation needs a speech model";
-"onboarding.try.send" = "In a chat, double-tap %@ when you finish talking to send the message.";
+"onboarding.try.send" = "To send a chat message, double-tap %@ when you finish talking.";
 "settings.storage.dictation_history" = "Dictation history";
 "settings.storage.dictation_audio" = "Dictation audio";
 "settings.storage.dictation_lab" = "Dictation Lab";
@@ -379,6 +379,7 @@
 "onboarding.keyboard" = "Keyboard";
 "onboarding.key.gesture" = "Press to start and stop, or hold while you talk.";
 "onboarding.key.gesture_hold" = "Hold while you talk, release to stop.";
+"onboarding.key.gesture_tap" = "Press to start, press again to stop.";
 "onboarding.key.gesture_send" = " Double-tap to send.";
 "onboarding.key.fn" = "Fn";
 "onboarding.key.right_option" = "Right Option";
@@ -516,6 +517,7 @@
 "onboarding.start.ready.title" = "macOS Speech Recognition";
 "onboarding.start.lead" = "You can start dictating now. The two options below can improve accuracy.";
 "onboarding.start.lead_soon" = "You can dictate when macOS Speech Recognition finishes downloading. The two options below can improve accuracy.";
+"onboarding.start.lead_options" = "The two options below can improve accuracy.";
 "onboarding.start.ready.mixed" = "Ready · English words are recognized too";
 "onboarding.start.ready.one" = "Ready · built in, nothing to download";
 "onboarding.start.assets.line" = "Downloading · about 400 MB";
@@ -535,6 +537,9 @@
 "onboarding.polish.more" = "More ways to add a key";
 "onboarding.start.assets.title" = "macOS Speech Recognition is downloading";
 "onboarding.start.assets.detail" = "You can dictate when the 400 MB download is done.";
+"onboarding.start.assets.offline" = "Connect to the internet to download macOS Speech Recognition.";
+"onboarding.start.assets.failed" = "Can’t download macOS Speech Recognition";
+"onboarding.start.assets.failed.line" = "Can’t download";
 "onboarding.start.language.title" = "The language you speak";
 "onboarding.start.language.mixed" = "Choose the language you speak most. English words in your speech are recognized too.";
 "onboarding.start.language.one" = "Choose the language you speak most.";
@@ -655,13 +660,13 @@
 "settings.kw.screentext.history_keep" = "history, kept, days, forever, don’t keep";
 /* The first run’s keyboard: %@ is the dictation key as printed on it */
 "onboarding.keys.say" = "Press %@ and\nsay something";
-"onboarding.keys.say.detail" = "Press it again to stop.\nThe words are typed at the cursor, in any app.";
+"onboarding.keys.say.detail" = "Press it again to stop.\nYour words are typed at the cursor, in any app.";
 "onboarding.keys.say_hold" = "Hold %@ and\nsay something";
-"onboarding.keys.say_hold.detail" = "Release it to stop.\nThe words are typed at the cursor, in any app.";
+"onboarding.keys.say_hold.detail" = "Release it to stop.\nYour words are typed at the cursor, in any app.";
 "onboarding.keys.look" = "Press %@\nto dictate";
-"onboarding.keys.look.detail" = "After setup, press once to start and again to stop.\nThe words are typed at the cursor, in any app.";
+"onboarding.keys.look.detail" = "After setup, press once to start and again to stop.\nYour words are typed at the cursor, in any app.";
 "onboarding.keys.look_hold" = "Hold %@\nto dictate";
-"onboarding.keys.look_hold.detail" = "After setup, hold it while you talk, then release.\nThe words are typed at the cursor, in any app.";
+"onboarding.keys.look_hold.detail" = "After setup, hold it while you talk, then release.\nYour words are typed at the cursor, in any app.";
 "onboarding.keys.done" = "You’re all set";
 "onboarding.keys.done.detail" = "In any app, press %@ and start talking.";
 "onboarding.keys.done_hold.detail" = "In any app, hold %@ and start talking.";
