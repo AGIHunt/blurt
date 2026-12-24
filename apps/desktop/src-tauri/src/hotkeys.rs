@@ -708,6 +708,9 @@ pub fn wayland_url(action: &str) -> &'static str {
 }
 
 pub fn fire(app: &AppHandle, action: &str) {
+    if crate::onboarding::takes(app, action) {
+        return; // the setup assistant's keyboard is in front: it says what the key does
+    }
     crate::dispatch(app, action);
 }
 

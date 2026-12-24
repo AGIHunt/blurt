@@ -94,6 +94,8 @@ enum Msg {
     Forwarded(u32, bool),
     /// the dictation key when it is a combination: its hotkey went down or up (`combo_key`)
     Combo(bool),
+    /// the setup assistant's drawn dictation key (`drawn_key`)
+    Drawn(bool),
     Frame(Vec<f32>),
     /// a job came back from the speech server: (take, slot, text or error code, ms)
     Heard(u64, Slot, Result<String, String>, u64),
@@ -250,6 +252,13 @@ pub fn forward_key(code: u32, down: bool) {
 pub fn combo_key(down: bool) {
     if let Some(tx) = INBOX.get() {
         let _ = tx.send(Msg::Combo(down));
+    }
+}
+
+/// The setup assistant's drawn key, pressed with the mouse: as the key itself (onboarding.rs).
+pub fn drawn_key(down: bool) {
+    if let Some(tx) = INBOX.get() {
+        let _ = tx.send(Msg::Drawn(down));
     }
 }
 
@@ -1037,7 +1046,7 @@ impl Engine {
                         self.last_key = k.code;
                         self.key_after_copy = true;
                     }
-                    if !self.prefs.enabled {
+                    if !self.prefs.enabled || (ours && crate::onboarding::holds_dictation(&self.app)) {
                         continue;
                     }
                     // another cancel key was chosen: a plain Esc is any other key to the trigger, and the chosen one is Esc
@@ -1076,14 +1085,29 @@ impl Engine {
                     }
                     self.key_down = down;
                     crate::onboarding::dictation_key(&self.app, down);
+                    if crate::onboarding::holds_dictation(&self.app) {
+                        continue;
+                    }
                     let out = self.trigger.handle(Event::Key { code, down, time: keys_win::now() });
                     self.apply(out);
+                }
+                Ok(Msg::Drawn(down)) => {
+                    let m = match self.trigger.key.codes().first() {
+                        Some(&code) if self.trigger.key.combo().is_none() => Msg::Forwarded(code, down),
+                        _ => Msg::Combo(down),
+                    };
+                    if let Some(tx) = INBOX.get() {
+                        let _ = tx.send(m);
+                    }
                 }
                 Ok(Msg::Combo(down)) => {
                     if !self.prefs.enabled || self.trigger.key.combo().is_none() {
                         continue;
                     }
                     crate::onboarding::dictation_key(&self.app, down);
+                    if crate::onboarding::holds_dictation(&self.app) {
+                        continue;
+                    }
                     let out = self.trigger.handle(Event::Press { down, time: keys_win::now() });
                     self.apply(out);
                     self.missed();
@@ -1732,6 +1756,7 @@ impl Engine {
         if self.level_at.elapsed() > Duration::from_millis(60) {
             self.level_at = Instant::now();
             island::send(&self.app, json!({"op": "level", "rms": lvl * 0.12}));
+            crate::onboarding::level(&self.app, lvl);
             crate::remote::level(lvl); // Blurt on the phone: its talk bar's meter
         }
     }
@@ -2792,6 +2817,7 @@ impl Engine {
             Value::Null
         };
         *KEY_NAME.lock().unwrap() = self.key_name();
+        crate::onboarding::take(&self.app, self.take.is_some());
         *ISLAND.lock().unwrap() = Some(st);
         island::refresh(&self.app);
     }

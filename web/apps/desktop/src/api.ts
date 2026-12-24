@@ -595,6 +595,10 @@ export const api = {
   onboardingStep: (step: number) => invoke<void>('onboarding_step', { step }),
   onboardingFinish: (login: boolean | null) => invoke<LoginItem>('onboarding_finish', { login }),
   onboardingRetrySetup: () => invoke<boolean>('onboarding_retry_setup'),
+  /** what the first run shows: the keyboard ("keys"; "keys_say": its dictation key only moves), the key's check, neither */
+  onboardingPage: (page: 'keys' | 'keys_say' | 'check' | null) => invoke<void>('onboarding_page', { page }),
+  /** the drawn dictation key pressed / let go with the mouse */
+  onboardingDictationKey: (down: boolean) => invoke<void>('onboarding_dictation_key', { down }),
   mic: () => invoke<MicState>('onboarding_mic'),
   micSettings: () => invoke<void>('onboarding_mic_settings'),
   loginItem: () => invoke<LoginItem>('login_item_get'),

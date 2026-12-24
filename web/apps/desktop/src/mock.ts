@@ -249,7 +249,8 @@ let current = 'p1';
 
 // dictation's model download and the Welcome, in memory
 // ?models=0: no speech model on this PC yet (Settings' no-model notices)
-const modelsIn = new Set(param('models') === '0' ? [] : ['sensevoice-small']);
+// ?models=0 none (as on a first run), ?models=all the recommended one too
+const modelsIn = new Set(param('models') === 'all' ? ['sensevoice-small', 'fun-asr-nano-onnx'] : param('models') === '0' || param('view') === 'welcome' || param('welcome') === '1' ? [] : ['sensevoice-small']);
 /** dictation's choice in the browser mock: dictation_use / dictation_dashscope_model */
 const mockDict: { use: string | null; ds: string | null } = { use: null, ds: null };
 /** Linux: GNOME's screenshot permission (?shots=1: given before) */
@@ -311,8 +312,26 @@ function mockDownload(id: string) {
 const onb = { needed: param('view') === 'welcome' || param('welcome') === '1', step: 0, uvRetried: false };
 let mic = param('mic') ?? 'allowed';
 let login = false;
+let mockPage: string | null = null;
+let mockTaking: ReturnType<typeof setInterval> | null = null;
+function mockTake() {
+  emit('onboarding://take', { on: !mockTaking });
+  if (!mockTaking) {
+    let n = 0;
+    mockTaking = setInterval(() => emit('onboarding://level', { v: Math.abs(Math.sin(++n * 0.7)) * 0.9 }), 60);
+    return;
+  }
+  clearInterval(mockTaking);
+  mockTaking = null;
+  setTimeout(() => {
+    const box = document.activeElement;
+    if (!(box instanceof HTMLTextAreaElement)) return;
+    box.dispatchEvent(new Event('paste', { bubbles: true }));
+    document.execCommand('insertText', false, L('Why does the coupon disappear when I change the country?', '帮我看一下为什么换了国家以后，优惠码就没了'));
+  }, 500);
+}
 // a first launch: setup.rs starts the recommended model by itself
-if (onb.needed && param('uv') !== 'failed') mockDownload('fun-asr-nano-onnx');
+if (onb.needed && param('dl') === '1') mockDownload('fun-asr-nano-onnx');
 // the dictation key, as the hook would report it: right Alt on this page
 if (typeof window !== 'undefined') {
   for (const type of ['keydown', 'keyup'] as const)
@@ -924,6 +943,15 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
       onb.needed = false;
       if (typeof args.login === 'boolean') login = args.login;
       return r({ supported: true, enabled: login });
+    // the keyboard page: a press of the dictation key goes down and up, and starts or ends a take that says a line
+    case 'onboarding_page':
+      mockPage = args.page;
+      return r(undefined);
+    case 'onboarding_dictation_key':
+    case 'dictation_key_forward':
+      emit('dictation://key', { down: args.down });
+      if (args.down && mockPage === 'keys') mockTake();
+      return r(undefined);
     case 'onboarding_retry_setup':
       setTimeout(() => {
         onb.uvRetried = true;

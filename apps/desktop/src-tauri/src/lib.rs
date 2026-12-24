@@ -225,6 +225,8 @@ pub fn handle_url(app: &AppHandle, raw: &str) {
         {
             capture::confirm_from_url(app, &host)
         }
+        // (Wayland's system shortcuts are links: with the setup assistant's keyboard in front they say there what they do)
+        other if onboarding::takes(app, other) => {}
         other => dispatch(app, other),
     }
 }
@@ -1290,6 +1292,8 @@ pub fn run() {
             onboarding::onboarding_step,
             onboarding::onboarding_finish,
             onboarding::onboarding_retry_setup,
+            onboarding::onboarding_page,
+            onboarding::onboarding_dictation_key,
             onboarding::onboarding_mic,
             onboarding::onboarding_mic_settings,
             onboarding::login_item_get,

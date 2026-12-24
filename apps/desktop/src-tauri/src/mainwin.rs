@@ -148,10 +148,10 @@ fn clear_of_island(w: &WebviewWindow) {
 
 static GEN: AtomicU64 = AtomicU64::new(0);
 
-/// The setup assistant shows: the window is the assistant's own size (the Mac's is a window of its own, 840×560;
-/// here 880×600 with Windows' larger text), not resizable, and its frame isn't saved meanwhile.
+/// The setup assistant shows: the window is the assistant's own size (the Mac's, 960×596, is a window of its own), not
+/// resizable, and its frame isn't saved meanwhile.
 static WELCOME: AtomicBool = AtomicBool::new(false);
-const WELCOME_SIZE: (f64, f64) = (880.0, 600.0);
+const WELCOME_SIZE: (f64, f64) = (960.0, 600.0);
 
 /// The assistant's size, no larger than the screen's work area (logical px).
 fn welcome_size(w: &WebviewWindow) -> LogicalSize<f64> {

@@ -5,11 +5,16 @@
 //!
 //! What the page reads from here: whether it is needed, the speech tools' state (setup.rs installs uv and starts the
 //! first model download at launch — the page shows that one, never a second), the dictation key as the hook hears it
-//! (`dictation://key` {down}, Windows), the microphone (cpal's default input + the privacy switches in the registry)
+//! (`dictation://key` {down}), the microphone (cpal's default input + the privacy switches in the registry)
 //! and "Open Blurt at login": HKCU\…\Run on Windows, an XDG autostart entry on Linux. A login launch carries
 //! `--autostart` and starts in the tray.
+//!
+//! The first step and the last draw the keyboard (web/apps/desktop/src/components/KeyboardStep.tsx; the Mac's
+//! KeyboardPage.swift). While one is in front the shortcuts only say there what they do (`takes` → `onboarding://key`
+//! {action}), the dictation key only moves where nothing can hear yet (`holds_dictation`), and a take shows its time and
+//! its level in the page's field (`onboarding://take` {on}, `onboarding://level` {v}).
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::Mutex;
 
 use serde_json::{json, Value};
@@ -28,6 +33,16 @@ const LAST_STEP: u64 = 3;
 static UV: Mutex<Option<String>> = Mutex::new(None);
 /// the dictation key's last state sent to the page (key repeats aren't sent again)
 static KEY_DOWN: AtomicBool = AtomicBool::new(false);
+
+/// What the page shows now (`onboarding_page`): neither of these, the keyboard where a take can be said, the keyboard
+/// where the dictation key only moves, the dictation step (its key is only checked).
+static PAGE: AtomicU8 = AtomicU8::new(PAGE_NONE);
+const PAGE_NONE: u8 = 0;
+const PAGE_KEYS: u8 = 1;
+const PAGE_KEYS_ONLY_SAY: u8 = 2;
+const PAGE_KEY_CHECK: u8 = 3;
+/// a take was listening when the page was last told
+static LISTENING: AtomicBool = AtomicBool::new(false);
 
 /// At launch: remember what setup.rs reports, so a page opened later knows whether uv failed.
 pub fn init(app: &AppHandle) {
@@ -65,12 +80,78 @@ pub fn launched_at_login() -> bool {
     std::env::args().any(|a| a == AUTOSTART_ARG) && !needed()
 }
 
-/// The hook saw the dictation key go down / up (engine.rs, Windows): the Welcome's "press it" check.
-#[cfg_attr(not(windows), allow(dead_code))]
+/// The dictation key went down / up (engine.rs): the drawn key goes with it, and the dictation step's check hears it.
+#[cfg_attr(not(dict), allow(dead_code))]
 pub fn dictation_key(app: &AppHandle, down: bool) {
     if KEY_DOWN.swap(down, Ordering::SeqCst) != down {
         let _ = app.emit("dictation://key", json!({ "down": down }));
     }
+}
+
+fn in_front(app: &AppHandle) -> bool {
+    use tauri::Manager;
+    app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false)
+}
+
+/// The page in front takes the shortcuts for itself: these five, on the keyboard.
+fn page_takes(page: u8, action: &str) -> bool {
+    matches!(page, PAGE_KEYS | PAGE_KEYS_ONLY_SAY) && matches!(action, "snap" | "voice" | "text" | "translate" | "record")
+}
+
+/// A shortcut was pressed with the keyboard in front: it says there what it does, and nothing is captured. True when
+/// taken.
+pub fn takes(app: &AppHandle, action: &str) -> bool {
+    if !page_takes(PAGE.load(Ordering::SeqCst), action) || !in_front(app) {
+        return false;
+    }
+    let _ = app.emit("onboarding://key", json!({ "action": action }));
+    true
+}
+
+/// The page can't hear yet, or only checks the key: no take starts with it in front. (A key by itself isn't passed on by
+/// the page then, App.tsx; a combination is the system's shortcut and comes here.)
+#[cfg_attr(not(dict), allow(dead_code))]
+pub fn holds_dictation(app: &AppHandle) -> bool {
+    matches!(PAGE.load(Ordering::SeqCst), PAGE_KEYS_ONLY_SAY | PAGE_KEY_CHECK) && in_front(app)
+}
+
+/// A take listens, or no longer does (engine.rs, at every change of what the island shows).
+#[cfg_attr(not(dict), allow(dead_code))]
+pub fn take(app: &AppHandle, on: bool) {
+    if LISTENING.swap(on, Ordering::SeqCst) != on && PAGE.load(Ordering::SeqCst) == PAGE_KEYS {
+        let _ = app.emit("onboarding://take", json!({ "on": on }));
+    }
+}
+
+/// How loud the take is (0…1), for the page's field.
+#[cfg_attr(not(dict), allow(dead_code))]
+pub fn level(app: &AppHandle, v: f32) {
+    if PAGE.load(Ordering::SeqCst) == PAGE_KEYS {
+        let _ = app.emit("onboarding://level", json!({ "v": v }));
+    }
+}
+
+/// What the page shows: "keys", "keys_say" (the dictation key only moves), "check" (the dictation step), else nothing.
+#[tauri::command]
+pub fn onboarding_page(page: Option<String>) {
+    PAGE.store(
+        match page.as_deref() {
+            Some("keys") => PAGE_KEYS,
+            Some("keys_say") => PAGE_KEYS_ONLY_SAY,
+            Some("check") => PAGE_KEY_CHECK,
+            _ => PAGE_NONE,
+        },
+        Ordering::SeqCst,
+    );
+}
+
+/// The drawn dictation key pressed / let go with the mouse: the key itself, whichever it is.
+#[tauri::command]
+pub fn onboarding_dictation_key(down: bool) {
+    #[cfg(dict)]
+    crate::dictation::engine::drawn_key(down);
+    #[cfg(not(dict))]
+    let _ = down;
 }
 
 #[tauri::command]
@@ -423,6 +504,15 @@ mod tests {
         assert_eq!(step_from(&json!({"app": {"onboarding_step": 2}})), 2);
         assert_eq!(step_from(&json!({"app": {"onboarding_step": 9}})), LAST_STEP);
         assert_eq!(step_from(&json!({"app": {"onboarding_step": "x"}})), 0);
+    }
+
+    #[test]
+    fn the_keyboard_takes_its_five_shortcuts() {
+        for a in ["snap", "voice", "text", "translate", "record"] {
+            assert!(page_takes(PAGE_KEYS, a) && page_takes(PAGE_KEYS_ONLY_SAY, a), "{a}");
+            assert!(!page_takes(PAGE_NONE, a) && !page_takes(PAGE_KEY_CHECK, a), "{a}");
+        }
+        assert!(!page_takes(PAGE_KEYS, "stop") && !page_takes(PAGE_KEYS, "menu"));
     }
 
     #[test]
