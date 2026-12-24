@@ -152,6 +152,7 @@ enum LayoutCheck {
             label = String(label.replacingOccurrences(of: "\n", with: " ").prefix(80))
             let listy = inList || ["AXRow", "AXCell", "AXTable", "AXOutline", "AXList", "AXBrowser"].contains(role)
             var n = LayoutNode(role: role, subrole: subrole, label: label, frame: frame, clip: clip, parent: parent)
+            n.shaped = axText(o, "accessibilityIdentifier") == "drawn-key"
             // a text with a tooltip (.help) shows its whole self on hover: a path cut in the middle is by design there
             let help = axText(o, "accessibilityHelp")
             if role == "AXStaticText" || role == "AXTextField", !listy, help.isEmpty { n.truncated = truncated(o, frame: frame) }

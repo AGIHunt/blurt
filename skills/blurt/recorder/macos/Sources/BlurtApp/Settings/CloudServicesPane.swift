@@ -293,7 +293,7 @@ struct CloudServicesSection: View {
                 HStack(spacing: 6) {
                     RowMenu(label: M("models.services.menu"), visible: hoveringAdd) { addItems }
                     if empty && primary {
-                        Button(M("models.services.add")) { adding = true }.buttonStyle(SettingsPrimaryButtonStyle())
+                        Button(M("models.services.add")) { adding = true }.buttonStyle(.brand)
                     } else {
                         Button(M("models.services.add")) { adding = true }.buttonStyle(SettingsOutlinedButtonStyle())
                     }

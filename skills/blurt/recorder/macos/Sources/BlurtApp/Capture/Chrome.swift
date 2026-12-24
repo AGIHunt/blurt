@@ -111,8 +111,7 @@ final class CountdownView: NSView {
 
     override init(frame: NSRect) {
         start = IslandButton(title: Loc.t("capture.countdown.start_now", table: "Capture"),
-                             tip: Loc.t("capture.countdown.skip", table: "Capture"), fill: .clear, action: {})
-        start.primary = true
+                             tip: Loc.t("capture.countdown.skip", table: "Capture"), fill: .clear, primary: true, action: {})
         super.init(frame: frame)
         wantsLayer = true
         body.backgroundColor = NSColor.black.cgColor

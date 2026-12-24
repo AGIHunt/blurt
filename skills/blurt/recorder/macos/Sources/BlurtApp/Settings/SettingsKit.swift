@@ -961,11 +961,6 @@ struct SettingsOutlinedButtonStyle: ButtonStyle {
     }
 }
 
-/// A page's one primary (Speech's recommended Download): the `.brand` key.
-struct SettingsPrimaryButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { BrandButtonStyle().makeBody(configuration: configuration) }
-}
-
 /// A plain text button in `brand.ink` (§3.4: "Change in Speech…"), not the system's link blue.
 struct TextLinkButton: View {
     var title: String

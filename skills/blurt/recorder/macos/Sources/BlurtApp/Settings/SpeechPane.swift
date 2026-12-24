@@ -765,7 +765,7 @@ struct SpeechPane: View {
                             }
                             // the page's one primary (system.md §9), and the app's one place to get these models
                             Button(failed ? S("speech.rec.retry") : S("speech.download.button")) { get(ps) }
-                                .buttonStyle(SettingsPrimaryButtonStyle())
+                                .buttonStyle(.brand)
                         }
                         .gridProbe(.trailing, "recommended")
                     }

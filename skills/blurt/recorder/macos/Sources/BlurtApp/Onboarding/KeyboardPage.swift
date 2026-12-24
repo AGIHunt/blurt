@@ -248,6 +248,7 @@ struct KeyboardView: View {
                             .contentShape(Quad(points: at))
                             .accessibilityLabel(([k.caps.joined()] + [k.name]).filter { !$0.isEmpty }.joined(separator: " "))
                             .accessibilityHint(k.what)
+                            .accessibilityIdentifier("drawn-key")
                     }
                 }
                 VStack(alignment: .leading, spacing: 0) {
