@@ -287,8 +287,8 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
     return 'tools';
   })();
 
-  /** how much is still to be freed before the model fits */
-  const short = (r: { need: number; free: number }) => t('welcome.try.no_space_detail', { size: mb(Math.max(r.need - r.free, 1)) });
+  /** how much is still to be freed before the model fits, never rounded down (Blurt's own storage has nothing to free on a first run: no link to it then) */
+  const short = (r: { need: number; free: number }) => t('welcome.try.no_space_detail', { size: mb(Math.ceil(Math.max(r.need - r.free, 1) / 102.4) * 102.4) });
 
   // ---- the step's own action, while it is still to do (nil: Next / Done is the primary)
   const action: { title: string; run: () => void; disabled?: boolean } | null = (() => {
@@ -375,7 +375,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
             }
           },
         }}>
-        {block === 'no_model' && room && onSettings && <button type="button" className="wl-link" onClick={() => onSettings('storage')}>{t('models.show_storage')}</button>}
+        {block === 'no_model' && room && !firstRun && onSettings && <button type="button" className="wl-link" onClick={() => onSettings('storage')}>{t('models.show_storage')}</button>}
         {block === 'downloading' && dl && <div className="ks-field"><ModelProgress dl={dl} total={modelSize} wide /></div>}
       </KeyboardStep>
     );
@@ -480,7 +480,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
             // not enough space: nothing started — how much is needed and free, and where to make room
             <span className="warn small" data-testid="welcome-model-room">
               {short(room)}
-              {onSettings && <> · <button type="button" className="wl-link" onClick={() => onSettings('storage')}>{t('models.show_storage')}</button></>}
+              {!firstRun && onSettings && <> · <button type="button" className="wl-link" onClick={() => onSettings('storage')}>{t('models.show_storage')}</button></>}
             </span>
           ) : ms === 'failed' ? (
             <span className="warn small">{t('welcome.models.failed')}</span>
