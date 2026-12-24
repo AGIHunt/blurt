@@ -32,6 +32,7 @@ whenever the package changes, then rebuild the review page (`cd web && pnpm --fi
 | `assets/brand/AppIcon.icon` | `app/icon-layers/` + the tile colours in `MANIFEST.md` | macOS 26 icon, the dark tile in both appearances → `Assets.car` (`CFBundleIconName`) |
 | `skills/blurt/assets/icon.png`, `icon-16.png`, `icon-32.png` | `app/icon/dark/` | the review server's `/icon.png`, fallbacks |
 | `skills/blurt/assets/peep-done.webp`, `peep-done-dark.webp`, `favicon.png` | the done clip's happy eye; `web/favicon-32.png` | served next to the review page (its Done screen, its favicon) |
+| `…/Resources/Keyboard/` (not by `import_peep.py`: `assets/brand/keyboard/keyboard.py`) | `blurt-media/site/v2/scene/pad.py`, the website's keyboard with blank keys; Peep stands on it, so render it again when Peep changes | the first run (`Onboarding/KeyboardPage.swift`) |
 | `assets/brand/app-icon-paper.png`, `app-icon-dark.png` | `app/icon/*/icon_1024.png` | reference |
 | `assets/brand/peep/*.svg` | `app/vector`, `app/flat`, `app/glyph` | the vector, flat, mono and glyph drawings |
 | `assets/peep-readme.png`, `peep-readme-dark.png`, `assets/logo.png` | `readme/peep-logo[-dark].png`, the side still | the README header (`<picture>`, GitHub light and dark) |

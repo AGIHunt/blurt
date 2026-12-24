@@ -1021,9 +1021,12 @@ final class Snapper {
                 self?.undoDiscard(s, trashed: trashed)
             }
             t.seconds = VoiceInput.undoSeconds
+            t.key = Snapper.discardedKey
             island.toast(t)
         }
     }
+    /// its line on the island: down when the next snap opens (the picture's top edge cut its Undo in half)
+    static let discardedKey = "snap.discarded"
 
     // MARK: taken — dragged out and dropped in another app (v0.8.1)
 

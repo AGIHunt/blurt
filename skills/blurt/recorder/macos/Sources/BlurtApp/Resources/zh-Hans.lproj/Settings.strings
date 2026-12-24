@@ -405,6 +405,7 @@
 "onboarding.setup.blocked.title_offline" = "未连接互联网";
 "onboarding.setup.blocked.title" = "语音工具安装失败";
 "onboarding.try.needs_permissions.detail" = "请允许%@权限。";
+"onboarding.try.globe.detail" = "否则按此键时会同时触发 macOS 的功能。";
 "onboarding.try.asr_downloading.detail" = "下载完成后即可在此试用。";
 "onboarding.try.no_model.detail" = "请点按“下载模型”。下载会在后台进行。";
 "onboarding.try.download" = "下载模型";
@@ -664,7 +665,7 @@
 "onboarding.keys.hint" = "按住 ⌥ Option 再按图中的字母键，可查看其他功能。";
 "onboarding.keys.hint_other" = "按图中的其他快捷键，可查看对应的功能。";
 "onboarding.keys.snap" = "框选截图并添加备注，存为卡片。卡片可拖入任何 App。";
-"onboarding.keys.voice" = "说一段话，存为卡片。卡片可拖入任何 App。";
+"onboarding.keys.voice" = "录一条语音备注，存为卡片。卡片可拖入任何 App。";
 "onboarding.keys.text" = "框选屏幕上的文字即可拷贝。";
 "onboarding.keys.translate" = "框选屏幕上的文字即可翻译。";
 "onboarding.keys.translate_needs" = "翻译需要云端模型，可在“设置 > 模型与 API”中添加。";

@@ -196,6 +196,7 @@ final class KeyboardModel: ObservableObject {
         switch a.first {
         case "key":
             guard let k = KeyboardKey(rawValue: a.count > 1 ? a[1] : "") else { return }
+            KeyboardKey.allCases.filter { $0 != k }.forEach { set($0, down: false) }
             if a.last == "hold" { shown = k; set(k, down: true) } else { tap(k) }
         case "listen":
             let said = a.dropFirst().joined(separator: " ")
@@ -339,15 +340,24 @@ struct KeyboardPage<Middle: View>: View {
                 : key == .fn ? screen : (key.caps.joined(), key.name)
             KeyboardView(m: m, label: on.0, line: on.1, width: Self.art)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                .padding(.bottom, 64)          // clear of the footer's button
+                .padding(.bottom, 64).padding(.trailing, 22)          // clear of the footer's button; off the window's edge
             VStack(alignment: .leading, spacing: 0) {
-                if key != .fn, !key.caps.isEmpty {
-                    KeyCaps(key.caps, size: 26, tone: key == .record ? .coral : .white).padding(.bottom, 18)
+                // the shortcut after its name, so the headline stays where it is from key to key; its caps as on the
+                // drawn keys, ⌥ white too
+                HStack(alignment: .center, spacing: 16) {
+                    Text(key == .fn ? title : key.name)
+                        .font(.system(size: 46, weight: .heavy)).lineSpacing(2)
+                        .minimumScaleFactor(0.7)
+                        .accessibilityAddTraits(.isHeader)
+                    if key != .fn, !key.caps.isEmpty {
+                        HStack(spacing: Keycaps.gap) {
+                            ForEach(Array(key.caps.enumerated()), id: \.offset) { i, c in
+                                KeyCaps([c], size: 20, tone: key == .record && i == key.caps.count - 1 ? .coral : .white)
+                            }
+                        }
+                        .accessibilityElement(children: .ignore).accessibilityLabel(key.caps.joined(separator: " "))
+                    }
                 }
-                Text(key == .fn ? title : key.name)
-                    .font(.system(size: 46, weight: .heavy)).lineSpacing(2)
-                    .minimumScaleFactor(0.7)
-                    .accessibilityAddTraits(.isHeader)
                 Text(key == .fn ? detail : key.what)
                     .font(.system(size: 16)).lineSpacing(6)
                     .foregroundStyle(Color(nsColor: BrandColor.Stage.soft))
@@ -407,19 +417,23 @@ struct KeyboardField: View {
                 .focused(focused)
                 .opacity(m.listening ? 0 : 1)
             if m.listening {
-                HStack(spacing: 14) {
-                    HStack(spacing: 3) {
-                        ForEach(0..<6, id: \.self) { i in
-                            Capsule().fill(Color.brandInk)
-                                .frame(width: 3, height: 5 + 17 * CGFloat(i < m.levels.count ? min(1, max(0, m.levels[i])) : 0))
-                        }
+                (Text(m.words) + Text(m.pending).foregroundColor(Color(nsColor: BrandColor.Stage.soft).opacity(0.75)))
+                    .font(.system(size: 16)).lineLimit(3).truncationMode(.head)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.trailing, 44)         // the level's own column: the words stand where they will stay
+        .overlay(alignment: .trailing) {
+            if m.listening {
+                HStack(spacing: 3) {
+                    ForEach(0..<6, id: \.self) { i in
+                        Capsule().fill(Color.brandInk)
+                            .frame(width: 3, height: 5 + 17 * CGFloat(i < m.levels.count ? min(1, max(0, m.levels[i])) : 0))
                     }
-                    .frame(height: 22)
-                    .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: m.levels)
-                    .accessibilityHidden(true)
-                    (Text(m.words) + Text(m.pending).foregroundColor(Color(nsColor: BrandColor.Stage.soft).opacity(0.75)))
-                        .font(.system(size: 16)).lineSpacing(3).lineLimit(3).truncationMode(.head)
                 }
+                .frame(height: 22)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: m.levels)
+                .accessibilityHidden(true)
             }
         }
         .padding(.horizontal, 18).padding(.vertical, 14)

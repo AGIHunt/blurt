@@ -136,6 +136,7 @@ final class InkStage {
     func open(_ s: Shot, image: CGImage, selection sel: NSRect) {
         if panel?.isVisible == true { panel?.orderOut(nil) }
         generation += 1
+        island.dropToasts(key: Snapper.discardedKey)
         shot = s
         selection = sel
         let scr = InkStage.screen(for: sel) ?? NSScreen.main ?? NSScreen.screens[0]
@@ -215,7 +216,7 @@ final class InkStage {
     /// The strip under the picture (BlurtCore StripDock), off `bubble` (global AppKit points: where the note docked).
     func placeStrip(avoiding bubble: NSRect?) {
         guard isOpen, let scr = screen else { return }
-        let o = StripDock.place(strip: strip.frame.size, selection: selection, screen: scr.frame, avoid: bubble)
+        let o = StripDock.place(strip: strip.frame.size, selection: selection, screen: visibleFrame, avoid: bubble)
         strip.frame.origin = NSPoint(x: o.x - scr.frame.minX, y: o.y - scr.frame.minY)
     }
 

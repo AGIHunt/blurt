@@ -161,6 +161,16 @@ final class InkTests: XCTestCase {
         XCTAssertEqual(NoteJoin.width(least: 340, selection: CGRect(x: 0, y: 0, width: 80, height: 40), screen: screen), 340)
     }
 
+    /// Its controls make it wider than the picture: then it stands apart, from the picture's left edge.
+    func testANoteWiderThanItsPictureStandsApart() {
+        let small = CGRect(x: 600, y: 400, width: 200, height: 120), low = CGRect(x: 600, y: 60, width: 200, height: 120)
+        XCTAssertEqual(note(small).frame, CGRect(x: 598, y: 400 - 78 - NoteJoin.gap, width: 340, height: 78))
+        XCTAssertEqual(note(low).side, .above)
+        XCTAssertEqual(note(low).frame.minY, low.maxY + NoteJoin.gap)
+        XCTAssertFalse(NoteJoin.joins(width: 340, selection: small))
+        XCTAssertTrue(NoteJoin.joins(width: 504, selection: CGRect(x: 0, y: 0, width: 500, height: 90)))
+    }
+
     /// Under a wide picture the note is clearly narrower, never a few points short of its corner.
     func testAWidePicturesNoteStopsAtAReadableLine() {
         func w(_ sel: CGFloat) -> CGFloat { NoteJoin.width(least: 340, selection: CGRect(x: 0, y: 0, width: sel, height: 400), screen: screen) }

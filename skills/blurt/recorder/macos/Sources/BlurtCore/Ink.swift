@@ -372,6 +372,11 @@ public enum NoteJoin {
     /// readable, Done within reach) — clearly narrower, never a few points short of the picture's corner.
     public static let maxWidth: CGFloat = 940
     public static let wideWidth: CGFloat = 780
+    /// between a small picture and the note that is wider than it: joined, the two made an L
+    public static let gap: CGFloat = 8
+
+    /// One card with the picture, edge on edge: as wide as it, or narrower. A note its controls make wider stands apart.
+    public static func joins(width: CGFloat, selection sel: CGRect) -> Bool { width <= sel.width + 2 * band + 1 }
 
     /// The note's width: the picture's with its line, at least `least` (its controls on one row).
     public static func width(least: CGFloat, selection sel: CGRect, screen: CGRect, margin: CGFloat = 8) -> CGFloat {
@@ -386,7 +391,8 @@ public enum NoteJoin {
                              margin: CGFloat = 8) -> (origin: CGPoint, side: Side) {
         let w = note.width, h = note.height
         func clampX(_ x: CGFloat) -> CGFloat { min(max(x, screen.minX + margin), screen.maxX - margin - w) }
-        let below = CGPoint(x: clampX(sel.minX - band), y: sel.minY - h), above = CGPoint(x: clampX(sel.minX - band), y: sel.maxY)
+        let off = joins(width: w, selection: sel) ? 0 : gap
+        let below = CGPoint(x: clampX(sel.minX - band), y: sel.minY - h - off), above = CGPoint(x: clampX(sel.minX - band), y: sel.maxY + off)
         func fits(_ s: Side, _ extra: CGFloat) -> Bool {
             s == .below ? below.y - extra >= screen.minY + margin : above.y + h + extra <= screen.maxY - margin
         }

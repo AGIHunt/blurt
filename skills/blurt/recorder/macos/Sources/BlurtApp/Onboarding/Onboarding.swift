@@ -458,7 +458,9 @@ struct OnboardingView: View {
             }
         case 3:
             switch tryBlock {
-            case .permissions?: return StepAction(title: T("settings.perm.setup")) { startWalk() }
+            case .permissions?:
+                let globe = !guide.missing(.dictation).contains { $0 != .fnKey }
+                return StepAction(title: T(globe ? "onboarding.fn.fix" : "settings.perm.setup")) { startWalk() }
             case .noModel?: return StepAction(title: T("onboarding.try.download"), enabled: m.online != false) { models.start() }
             case .tools?: return StepAction(title: T("onboarding.models.retry")) { m.step = 2; m.retrySetup(via: "try") }
             default: return nil
@@ -521,14 +523,14 @@ struct OnboardingView: View {
             if last {
                 Toggle(T("settings.general.login"), isOn: $m.openAtLogin)
                     .toggleStyle(.checkbox).font(.system(size: 12))
-                    .help(T(m.dictationOn ? "onboarding.login.detail" : "onboarding.login.detail_keys")).padding(.trailing, 14)
+                    .help(T(m.dictationOn ? "onboarding.login.detail" : "onboarding.login.detail_keys")).padding(.trailing, 22)
             }
             let nextTitle = last ? T("onboarding.done") : T("onboarding.next")
             // the one quiet way past sits on the left with the dots — the right keeps Back and the one primary
             // (macOS Setup Assistant)
             quietSkip
             Spacer(minLength: 12)
-            if m.step > 0 { Button(T("onboarding.back")) { m.step -= 1 } }
+            if m.step > 0 { Button(T("onboarding.back")) { m.step -= 1 }.buttonStyle(.quietKey) }
             if let a = action {
                 // one forward action: the step's own
                 Button(a.title) { a.run() }
@@ -539,7 +541,8 @@ struct OnboardingView: View {
                     .buttonStyle(.brand).keyboardShortcut(.defaultAction)
             }
         }
-        .padding(.horizontal, onKeyboard ? 56 : OnbMetrics.inset).padding(.top, 14).padding(.bottom, onKeyboard ? 26 : 18)
+        // (Back and the primary stay in one place on every step; on the stage the dots stand under its headline)
+        .padding(.leading, onKeyboard ? 56 : OnbMetrics.inset).padding(.trailing, OnbMetrics.inset).padding(.top, 14).padding(.bottom, 18)
     }
 
     /// The footer's one quiet way past, a plain 12 pt text button: while the step's own action is the primary, going on
@@ -708,8 +711,13 @@ struct OnboardingView: View {
     func blockWords(_ b: TryBlock) -> (String, String) {
         switch b {
         case .permissions:
-            let names = ListFormatter.localizedString(byJoining: guide.missing(.dictation).map(PermissionGuide.name))
-            return (T("onboarding.try.needs_permissions"), T("onboarding.try.needs_permissions.detail", names))
+            // (what 🌐 does is a setting of macOS's, not a permission: said in its own words when it is all that is left)
+            let permissions = guide.missing(.dictation).filter { $0 != .fnKey }
+            guard !permissions.isEmpty else { return (T("onboarding.guide.fn_headline"), T("onboarding.try.globe.detail")) }
+            let list = ListFormatter()
+            list.locale = Loc.locale
+            let names = permissions.map(PermissionGuide.name)
+            return (T("onboarding.try.needs_permissions"), T("onboarding.try.needs_permissions.detail", list.string(from: names) ?? names.joined(separator: ", ")))
         case .downloading: return (T("onboarding.try.asr_downloading"), T("onboarding.try.asr_downloading.detail"))
         case .noModel: return (T("onboarding.try.no_model"), T(m.online == false ? "onboarding.models.offline" : "onboarding.try.no_model.detail"))
         case .tools: return (T("onboarding.try.blocked"), T("onboarding.try.blocked.detail"))
@@ -1067,14 +1075,17 @@ struct OnboardingView: View {
             // two groups, so "nothing is uploaded" and the cloud keys never sit under one line: the cloud first —
             // speech with Aliyun's key (the cloud speech sheet; the founder: Aliyun first for speech, DeepSeek first
             // for polish), then the polish key —, then what downloads to this Mac
-            OnbHeading(text: T("onboarding.section.cloud"))
-            OnbRow(image: GlyphTile.brand(.waveform), title: T("onboarding.key.cloud.title"),
-                   detail: speechKey ? T("onboarding.key.on", CloudStore.presetName("dashscope")) : T("onboarding.key.cloud.detail"),
-                   first: true) {
-                Button(T(speechKey ? "onboarding.key.change" : "onboarding.key.add")) { speechSheet = true }.controlSize(.small)
+            OnbHeading(text: T("onboarding.section.cloud")).padding(.horizontal, OnbMetrics.boxInset).padding(.bottom, 4)
+            OnbBox {
+                OnbRow(image: GlyphTile.brand(.waveform), title: T("onboarding.key.cloud.title"),
+                       detail: speechKey ? T("onboarding.key.on", CloudStore.presetName("dashscope")) : T("onboarding.key.cloud.detail"),
+                       first: true) {
+                    Button(T(speechKey ? "onboarding.key.change" : "onboarding.key.add")) { speechSheet = true }.controlSize(.small)
+                }
+                keyRow
             }
-            keyRow
-            OnbHeading(text: T("onboarding.section.local")).padding(.top, OnbMetrics.sectionGap - 8)
+            OnbHeading(text: T("onboarding.section.local")).padding(.horizontal, OnbMetrics.boxInset)
+                .padding(.top, OnbMetrics.sectionGap - 6).padding(.bottom, 4)
             .sheet(isPresented: $speechSheet) {
                 // Model Studio, connected as any service (its key recognises speech): the key first
                 CloudServiceSheet(editing: CloudStore.setup.services.first { $0.preset == "dashscope" }, preset: "dashscope", keyFirst: true) {
@@ -1107,7 +1118,8 @@ struct OnboardingView: View {
                     }
                 }
             default:
-                modelRows
+                OnbBox { modelRows }
+                modelTotal.padding(.horizontal, OnbMetrics.boxInset)
                 modelStatus.padding(.top, 14)
                 // dictating in the cloud already: the download is the upgrade, its own button (Next is the primary)
                 if models.dictationReady, !models.downloading, !models.ready, models.totalMB > 0 {
@@ -1151,7 +1163,11 @@ struct OnboardingView: View {
             }
             .accessibilityElement(children: .combine)
         }
-        // what is still to come down, in the sizes' column
+    }
+
+    /// What is still to come down, in the sizes' column under the box, and the room for it. One model: its row and the
+    /// button have said how much.
+    @ViewBuilder var modelTotal: some View {
         if !models.ready, !models.downloading, models.totalMB > 0 {
             HStack(spacing: 8) {
                 Spacer()
@@ -1161,7 +1177,7 @@ struct OnboardingView: View {
                         .foregroundStyle(.secondary)
                     Text(T("onboarding.models.left_label")).font(.system(size: 12)).foregroundStyle(.secondary).padding(.leading, 8)
                     Text(size(models.leftMB)).font(.system(size: 12, weight: .semibold).monospacedDigit())
-                } else {
+                } else if models.parts.count > 1 {
                     Text(T("onboarding.models.total_label")).font(.system(size: 12)).foregroundStyle(.secondary)
                     Text(size(models.totalMB)).font(.system(size: 12, weight: .semibold).monospacedDigit())
                 }
@@ -1172,7 +1188,6 @@ struct OnboardingView: View {
                 }
             }
             .padding(.top, 8)
-            .overlay(alignment: .top) { Divider() }
         }
     }
 

@@ -35,11 +35,13 @@ public enum HomeFeed {
         public var time: Date
         public var source: String
         public var text: String
+        /// a search's: the words around the match, where the row's own line doesn't have it
+        public var match: String?
 
         public var id: String { kind.rawValue + ":" + key }
 
-        public init(kind: Kind, key: String, time: Date, source: String = "", text: String = "") {
-            self.kind = kind; self.key = key; self.time = time; self.source = source; self.text = text
+        public init(kind: Kind, key: String, time: Date, source: String = "", text: String = "", match: String? = nil) {
+            self.kind = kind; self.key = key; self.time = time; self.source = source; self.text = text; self.match = match
         }
     }
 

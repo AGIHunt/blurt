@@ -267,8 +267,8 @@ final class HomeModel: ObservableObject {
         }
         switch c {
         case .dictation:
-                        let taken = troubles.contains { $0.capability == .dictation && ["quit_other", "dictation_settings"].contains($0.fixKind) }
-            return [HomeKey(id: "dictation", caps: Dictation.keyCaps, name: T("home.key.dictation"), tone: .mint, tip: T("feature.dictation.what", Dictation.keyCaps.joined(separator: " ")), dim: taken)]
+            return [HomeKey(id: "dictation", caps: Dictation.keyCaps, name: T("home.key.dictation"), tone: .mint, tip: T("feature.dictation.what", Dictation.keyCaps.joined(separator: " ")),
+                            dim: troubles.contains { $0.capability == .dictation })]
         case .cards: return [key(.snap, "home.key.snap"), key(.voice, "home.key.voice")].compactMap { $0 }
         case .screenText:
             // copying needs nothing; translating needs a model (ScreenTextCopy.needsModel: no cloud model and no local one)
@@ -427,7 +427,8 @@ final class HomeModel: ObservableObject {
                 items[it.uid] = it
                 let project = it.projectID == "inbox" ? T("project.inbox") : it.projectName
                 its.append(.init(kind: .item, key: it.uid, time: Date(timeIntervalSince1970: it.created),
-                                 source: it.itemID.isEmpty ? project : it.itemID + " · " + project, text: it.title))
+                                 source: it.itemID.isEmpty ? project : it.itemID + " · " + project, text: it.title,
+                                 match: searching && !CardsPageRules.matches(q, fields: [it.title]) ? matched(it, reader) : nil))
             }
         } else {
             indexVersion = 0
@@ -438,6 +439,13 @@ final class HomeModel: ObservableObject {
             days = HomeFeed.days(f.entries)
         }
         keepCursor()
+    }
+
+    /// The words around the match, for an item whose title doesn't have it ("CSV export is garbled" for "coupon").
+    private func matched(_ it: ItemRow, _ reader: IndexReader) -> String? {
+        let terms = CardsPageRules.terms(query)
+        return IndexReader.snippet([it.quote, reader.body(uid: it.uid) ?? ""].map { $0.replacingOccurrences(of: "\n", with: " ") }, terms, width: 60)?
+            .replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: "")
     }
 
     func entry(_ id: String) -> HomeFeed.Entry? { feed.entries.first { $0.id == id } }

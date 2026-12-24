@@ -318,7 +318,7 @@ struct StepDots: View {
         HStack(spacing: 5) {
             ForEach(0..<count, id: \.self) { i in
                 Capsule()
-                    .fill(stage ? ink.opacity(i == step ? 1 : 0.24) : i == step ? Color.brandInk : Color(nsColor: i < step ? .tertiaryLabelColor : .quaternaryLabelColor))
+                    .fill(stage ? ink.opacity(i == step ? 1 : 0.32) : i == step ? Color.brandInk : Color(nsColor: .tertiaryLabelColor))
                     .frame(width: i == step ? 16 : 6, height: 6)
             }
         }

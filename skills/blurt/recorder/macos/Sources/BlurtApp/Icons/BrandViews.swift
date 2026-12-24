@@ -171,6 +171,27 @@ struct BrandButtonStyle: ButtonStyle {
     }
 }
 
+/// The primary's neighbour (Back beside Next): the same key in the plain tone, one height with it.
+struct QuietKeyStyle: ButtonStyle {
+    @Environment(\.colorScheme) private var scheme
+    func makeBody(configuration: Configuration) -> some View {
+        let height: CGFloat = 26, wall = KeyCapArt.wall(height), down = configuration.isPressed ? wall - 0.5 : 0
+        let shape = RoundedRectangle(cornerRadius: KeyCapArt.radius(height), style: .continuous)
+        let p = KeyTone.plain.paint(dark: scheme == .dark)
+        return configuration.label
+            .lineLimit(1).fixedSize()
+            .font(.system(size: 13)).foregroundStyle(Color(nsColor: p.ink))
+            .padding(.horizontal, 12).frame(minHeight: height - wall)
+            .background(shape.fill(Color(nsColor: p.face)))
+            .offset(y: down).padding(.bottom, wall)
+            .background(shape.fill(Color(nsColor: p.wall)).padding(.top, down))
+            .contentShape(shape)
+    }
+}
+extension ButtonStyle where Self == QuietKeyStyle {
+    static var quietKey: QuietKeyStyle { QuietKeyStyle() }
+}
+
 extension ButtonStyle where Self == BrandButtonStyle {
     static var brand: BrandButtonStyle { BrandButtonStyle() }
 }

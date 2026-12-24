@@ -120,7 +120,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .toggleRec: rec != nil ? command("stop") : (busy ? nil : startRecording(useLast: false))
         case .menu: popMenu()
         case .pickEnter: picker?.finish(true)
-        case .pickEsc: picker?.finish(false); ScreenTextCopy.shared.cancel()
+        case .pickEsc: if countdownCancel != nil, rec != nil { return command("discard") }; picker?.finish(false); ScreenTextCopy.shared.cancel()
         case .pickFull: picker?.fullScreen()
         case .pickLast: picker?.useLast()
         case .voice, .project, .voiceEsc, .cards, .cardsEsc, .dictationEsc, .reformat, .edit, .editApply, .editDiscard, .text, .translateText, .translateEsc: captureHotkey(k)     // K7 (P5, SnapApp.swift)
@@ -232,9 +232,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             v.closed()
             MenuGlyph.shared.countdown = false
             self?.countdownCancel = nil
+            if self?.picker == nil, !ScreenTextCopy.shared.picking { unregisterHotkey(.pickEsc) }
             if self?.countdownWin === w { self?.countdownWin = nil }
         }
         countdownCancel = close
+        registerHotkey(.pickEsc, key: kVK_Escape, mods: 0)      // nothing is recorded yet: Esc calls it off
         let go = {
             guard !fired else { return }
             close()                      // a short beat after hiding so the countdown never lands in frame 1

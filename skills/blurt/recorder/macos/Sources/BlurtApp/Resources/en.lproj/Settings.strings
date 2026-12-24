@@ -146,7 +146,7 @@
 "onboarding.login.detail_keys" = "Keeps your shortcuts available.";
 "onboarding.try.asr_downloading" = "The speech model is downloading";
 "onboarding.try.no_model" = "Dictation needs a speech model";
-"onboarding.try.send" = "In a chat, double-tap %@ to type the text and send it.";
+"onboarding.try.send" = "In a chat, double-tap %@ when you finish talking to send the message.";
 "settings.storage.dictation_history" = "Dictation history";
 "settings.storage.dictation_audio" = "Dictation audio";
 "settings.storage.dictation_lab" = "Dictation Lab";
@@ -408,6 +408,7 @@
 "onboarding.setup.blocked.title_offline" = "Not connected to the internet";
 "onboarding.setup.blocked.title" = "Couldn’t install the speech tools";
 "onboarding.try.needs_permissions.detail" = "Allow %@ first.";
+"onboarding.try.globe.detail" = "Otherwise, pressing this key also triggers a macOS feature.";
 "onboarding.try.asr_downloading.detail" = "You can try dictation here when the download is done.";
 "onboarding.try.no_model.detail" = "Click Download Model. It downloads in the background.";
 "onboarding.try.download" = "Download Model";
@@ -513,7 +514,7 @@
 "onboarding.start.detail" = "You can start dictating now. The two options below can improve accuracy.";
 "onboarding.start.ready.title" = "macOS Speech Recognition";
 "onboarding.start.lead" = "You can start dictating now. The two options below can improve accuracy.";
-"onboarding.start.lead_soon" = "You can dictate when macOS Speech Recognition has downloaded. The two options below can improve accuracy.";
+"onboarding.start.lead_soon" = "You can dictate when macOS Speech Recognition finishes downloading. The two options below can improve accuracy.";
 "onboarding.start.ready.mixed" = "Ready · English words are recognized too";
 "onboarding.start.ready.one" = "Ready · built in, nothing to download";
 "onboarding.start.assets.line" = "Downloading · about 400 MB";
@@ -667,7 +668,7 @@
 "onboarding.keys.hint" = "Hold ⌥ Option and press a letter key in the picture to see what it does.";
 "onboarding.keys.hint_other" = "Press another shortcut shown in the picture to see what it does.";
 "onboarding.keys.snap" = "Snap part of the screen and add a note. It becomes a card you can drag into any app.";
-"onboarding.keys.voice" = "Say something. It becomes a card you can drag into any app.";
+"onboarding.keys.voice" = "Record a voice note. It becomes a card you can drag into any app.";
 "onboarding.keys.text" = "Drag over text anywhere on the screen to copy it.";
 "onboarding.keys.translate" = "Drag over text anywhere on the screen to translate it.";
 "onboarding.keys.translate_needs" = "To translate, add a cloud model in Settings > Models & API.";

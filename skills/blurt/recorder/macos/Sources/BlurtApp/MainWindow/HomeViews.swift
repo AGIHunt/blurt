@@ -172,7 +172,7 @@ private struct HomeKeyButton: View {
         func makeBody(configuration c: Configuration) -> some View {
             HStack(spacing: 8) {
                 KeyCaps(key.caps, size: 13, tone: key.tone, pressed: c.isPressed).opacity(key.dim ? 0.4 : 1)
-                Text(key.name).font(.system(size: 13)).lineLimit(1).fixedSize()
+                Text(key.name).font(.system(size: 13)).lineLimit(1).fixedSize().foregroundStyle(key.dim ? .secondary : .primary)
             }
             .contentShape(Rectangle())
             .homeRing(ring, RoundedRectangle(cornerRadius: 7, style: .continuous), outset: 4)
@@ -253,8 +253,9 @@ struct HomeEntryRow: View {
                 title
                 HStack(spacing: 5) {
                     mark
-                    Text(source).font(.system(size: 12.5)).lineLimit(1)
+                    Text(source).font(.system(size: 12.5)).lineLimit(1).layoutPriority(1)
                         .foregroundStyle(recFailed ? AnyShapeStyle(Color.brandAttnInk) : AnyShapeStyle(.secondary))
+                    if let x = e.match { Text(marked(x)).font(.system(size: 12.5)).lineLimit(1).foregroundStyle(.secondary).padding(.leading, 6) }
                 }
             }
             Spacer(minLength: 12)
@@ -333,8 +334,23 @@ struct HomeEntryRow: View {
             // a snap nothing was said about: its picture says what it is
             Text(T("home.entry.no_note")).font(font).foregroundStyle(.secondary).lineLimit(1)
         } else {
-            Text(e.text).font(font).lineLimit(2).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
+            Text(marked(e.text)).font(font).lineLimit(2).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    /// A search's words, tinted where they stand.
+    private func marked(_ s: String) -> AttributedString {
+        var a = AttributedString(s)
+        guard m.searching else { return a }
+        for t in CardsPageRules.terms(m.query) {
+            var from = a.startIndex
+            while let r = a[from...].range(of: t, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]) {
+                a[r].backgroundColor = Color.brandTint
+                a[r].foregroundColor = .primary
+                from = r.upperBound
+            }
+        }
+        return a
     }
 
     /// "Dictation · Notes", "Snap", "Copy text · Safari", "BA-1 · orbit-web".
@@ -379,7 +395,8 @@ struct HomeEmpty: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text(title).font(.system(size: m.searching ? EmptyState.titleSize : 28, weight: m.searching ? .semibold : .bold))
+            Text(title).font(.system(size: m.searching ? EmptyState.titleSize : 28, weight: m.searching ? .regular : .bold))
+                .foregroundStyle(m.searching ? .secondary : .primary)
                 .multilineTextAlignment(.center)
             if let d = detail { Text(d).font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center) }
         }

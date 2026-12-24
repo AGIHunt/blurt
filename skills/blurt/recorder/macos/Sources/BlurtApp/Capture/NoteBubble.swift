@@ -881,6 +881,7 @@ final class BubbleBackground: NSView {
             BrandColor.Island.selection.setStroke()
             p.lineWidth = NoteJoin.band
             p.stroke()
+            if window?.hasShadow == true { DispatchQueue.main.async { [weak self] in self?.window?.invalidateShadow() } }
             return
         }
         (dark ? NSColor(white: 1, alpha: 0.14) : NSColor(white: 0, alpha: 0.12)).setStroke()
@@ -1254,7 +1255,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         let c = BubbleBackground.caret
         if staged != (bg.join != nil) { bg.join = staged ? .below : nil }
         if staged { bg.caret = .none }
-        panel?.hasShadow = !staged                  // (on the dimmed screen the picture's line is its edge)
+        if !staged { panel?.hasShadow = true }      // (in place: positionDocked — joined to the picture, its line is the edge)
         let words = staged ? NoteBubble.joinedFont : .systemFont(ofSize: NoteBubble.fontSize)
         if field.font != words { field.font = words }
         let ins = bg.insets
@@ -1441,7 +1442,10 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         if dockSide != d.side { dockSide = d.side; emit(["event": "note_dock", "side": d.side.rawValue, "n": shot?.n ?? 0]) }
         bg.join = d.side
         let line = sel.insetBy(dx: -NoteJoin.band - 0.5, dy: 0)
-        bg.squares = (line.minX <= d.origin.x, d.origin.x + p.frame.width <= line.maxX)
+        let joined = d.side != .inside && NoteJoin.joins(width: p.frame.width, selection: sel)
+        bg.squares = (joined && line.minX <= d.origin.x, joined && d.origin.x + p.frame.width <= line.maxX)
+        // by itself — over the picture, or beside one narrower than it — it needs a shadow: white on white was its line alone
+        if p.hasShadow == joined { p.hasShadow = !joined }
         p.setFrameOrigin(d.origin)
         InkStage.shared.placeStrip(avoiding: p.frame)       // the tool strip never under the note
     }

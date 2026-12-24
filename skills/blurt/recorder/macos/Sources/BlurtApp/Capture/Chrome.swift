@@ -96,9 +96,9 @@ final class CountdownView: NSView {
     private let ring = CAShapeLayer()
     private let number = NSTextField(labelWithString: "")
     private let title = NSTextField(labelWithString: Loc.t("capture.countdown.ready", table: "Capture"))
-    /// the keys that pause and finish the take, as keycaps ("[⌥P] Pause  [⌥S] Finish"); nil when both are off
+    /// Esc, which calls it off, and the key that will end the take ("[esc] Cancel  [⌥S] Finish")
     private let hint: KeyLine? = {
-        let pairs = [(hk(.pause), "capture.countdown.pause"), (hk(.finish), "capture.countdown.finish")]
+        let pairs = [("esc", "capture.picker.cancel"), (hk(.finish), "capture.countdown.finish")]
             .filter { !$0.0.isEmpty }.map { (key: $0.0, word: Loc.t($0.1, table: "Capture")) }
         return pairs.isEmpty ? nil : KeyLine(KeyLine.pairs(pairs), size: 11.5, color: NSColor(white: 1, alpha: 0.6))
     }()
@@ -111,7 +111,8 @@ final class CountdownView: NSView {
 
     override init(frame: NSRect) {
         start = IslandButton(title: Loc.t("capture.countdown.start_now", table: "Capture"),
-                             tip: Loc.t("capture.countdown.skip", table: "Capture"), fill: BrandColor.Island.tint, action: {})
+                             tip: Loc.t("capture.countdown.skip", table: "Capture"), fill: .clear, action: {})
+        start.primary = true
         super.init(frame: frame)
         wantsLayer = true
         body.backgroundColor = NSColor.black.cgColor
@@ -132,7 +133,6 @@ final class CountdownView: NSView {
         title.font = NSFont.systemFont(ofSize: 14, weight: .semibold)
         title.textColor = NSColor(white: 1, alpha: 0.92)
         start.action = { [weak self] in self?.onSkip?() }
-        start.fg = BrandColor.Island.fill
         start.setFrameSize(NSSize(width: start.frame.width, height: 24))
         for v in [number, title, hint, start].compactMap({ $0 }) as [NSView] { addSubview(v) }
         setAccessibilityElement(true)
