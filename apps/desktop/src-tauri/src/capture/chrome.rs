@@ -116,7 +116,7 @@ fn open_as(app: &AppHandle, label: &str, at: Region, params: BTreeMap<&str, Stri
     if !mouse {
         let _ = w.set_ignore_cursor_events(true);
     }
-    w.show()?;
+    overlay::show_quietly(&w)?;
     #[cfg(target_os = "linux")]
     if !mouse {
         let _ = w.set_ignore_cursor_events(true);
