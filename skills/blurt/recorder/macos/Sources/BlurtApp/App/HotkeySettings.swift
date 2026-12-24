@@ -2,8 +2,8 @@
 // page of rows as every other pane (SettingsKit; rows from SettingsCatalog, "shortcuts.<action>") — the action on the
 // left, its shortcut on the right as small keycaps that are the recorder: click (or Tab to it and press Space) and it
 // listens. Four short sections (SettingsCatalog.shortcutSections):
-// Capture (record, snap, voice note), While recording (pause, the pen — its hold key, record.draw_key, is the
-// pen row's second line, a menu), Dictation (its key, set in Dictation → Settings, where its row's link leads; reformat)
+// Dictation (its key, set in Dictation → Settings, where its row's link leads; reformat), Capture (record, snap, voice
+// note), While recording (pause, the pen — its hold key, record.draw_key, is the pen row's second line, a menu)
 // and Open and switch (project, cards, the menu-bar menu, the main window). Restore Defaults closes the page.
 //
 // A capability that is turned off (BlurtCore Capabilities.swift) has no keys: its rows are not drawn
@@ -702,6 +702,20 @@ final class HotkeySettings: NSObject, ObservableObject, NSWindowDelegate {
         return nil
     }
 
+    /// The Shortcuts page is on show: a shortcut pressed now washes its row (SettingsFlash), so a key just set, or one
+    /// being looked for, says which it is. The key still does what it does.
+    var showing = false
+    func pressed(_ slot: Hotkeys.Slot) {
+        guard showing, ShortcutField.active == nil else { return }
+        let row: String
+        switch slot {
+        case .action(let a): row = a.rawValue
+        case .dictationKey: row = "dictation_key"
+        case .cancelKey: return
+        }
+        MainActor.assumeIsolated { SettingsFlash.shared.flash("shortcuts." + row) }
+    }
+
     // MARK: another Blurt
 
     /// The actions on the page another running Blurt holds (HotkeyResult.taken), and the dictation key when another
@@ -785,12 +799,19 @@ struct ShortcutsPane: View {
     }
 
     var body: some View {
-        let capture = shown([.toggleRecord, .snap, .text, .translateText, .voice])
+        let capture = shown([.snap, .voice, .text, .translateText, .toggleRecord])
         let recording = shown([.pause, .pen, .finish])
         let open = shown([.project, .cards, .openMenu] + (AppEnvironment.mainWindow == nil ? [] : [.openMain]))
-        return SettingsPage(.shortcuts) {
+        return SettingsPage(.shortcuts, subtitle: T("settings.shortcuts.lead")) {
             if m.takenCount > 0 { banner.padding(.top, SettingsMetrics.groupGap) }
 
+            if AppEnvironment.settings != nil, SettingsCatalog.rowShown("shortcuts.dictation_key", off: features.off) {
+                SettingsGroup("shortcuts.dictation") {
+                    dictationRow
+                    row(.edit)
+                    row(.reformat)          // ⌥L: the last dictation in another style
+                }
+            }
             if !capture.isEmpty {
                 SettingsGroup("shortcuts.capture") {
                     ForEach(capture, id: \.self) { row($0) }
@@ -802,13 +823,6 @@ struct ShortcutsPane: View {
                     ForEach(recording, id: \.self) { row($0) }
                 }
             }
-            if AppEnvironment.settings != nil, SettingsCatalog.rowShown("shortcuts.dictation_key", off: features.off) {
-                SettingsGroup("shortcuts.dictation") {
-                    dictationRow
-                    row(.edit)
-                    row(.reformat)          // ⌥L: the last dictation in another style
-                }
-            }
             SettingsGroup("shortcuts.open") {
                 ForEach(open, id: \.self) { row($0) }
             }
@@ -816,8 +830,8 @@ struct ShortcutsPane: View {
             SettingsPageButton("shortcuts.restore", title: Loc.t("capture.keys.restore", table: "Capture"),
                                help: Loc.t("capture.keys.restore.help", table: "Capture")) { m.restore() }
         }
-        .onAppear { m.refresh() }
-        .onDisappear { ShortcutField.active?.stop(); m.cancelSwap() }
+        .onAppear { m.refresh(); m.showing = true }
+        .onDisappear { m.showing = false; ShortcutField.active?.stop(); m.cancelSwap() }
     }
 
     /// Another running Blurt holds some of the keys: said once, with the way to free them.

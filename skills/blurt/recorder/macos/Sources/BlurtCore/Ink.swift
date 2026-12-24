@@ -46,11 +46,9 @@
 //    (InkArrow: filled in the app, outlined by old readers).
 //  • InkStyle — the markup colour (BrandColor.markup, or the one chosen) with a soft dark shadow; the line is wider on
 //    a bigger display.
-//  • InkHint — "Drag to draw · ⇧ box · ⌥ ellipse" the first `times` times only.
-//  • BubbleDock — the note bubble sits beside the frozen selection, never over it: right, else left (it flips near the
-//    screen's edges), else below, else above; only a selection that fills the screen gets it inside, in a corner.
-//    StripDock — the tool strip under the selection, right-aligned (WeChat's place), else above it, never over the
-//    bubble.
+//  • NoteJoin — a fresh snap's note joined to the frozen picture: under it, else over it; only a picture that leaves no
+//    room outside gets it inside. StripDock — the tool strip over the picture from its left edge, else under it, never
+//    over the note.
 //  (The bubble's "Goes to X" chip lists projects through Projects/Assignment.swift ProjectPick.choices, like every
 //  other project picker.)
 import CoreGraphics
@@ -356,29 +354,45 @@ public enum InkStyle {
 }
 
 public enum InkHint {
-    /// how many pens it is shown on
+    /// how many notes the teaching lines show on (Edit Note's pen line, the place list's keys)
     public static let times = 3
     public static func shows(alreadyShown n: Int) -> Bool { n < times }
 }
 
-// MARK: - Where the note bubble docks
+// MARK: - Where the note goes
 
-public enum BubbleDock {
-    public enum Side: String { case right, left, below, above, inside }
+/// A fresh snap's note is joined to the frozen picture (NoteBubble): the same width, its upper edge the picture's own
+/// line, so the words are part of the picture and nothing points at anything.
+public enum NoteJoin {
+    public enum Side: String { case below, above, inside }
 
-    /// Where a `bubble`-sized panel goes beside `selection`, inside `screen` (all in the same unflipped coordinates):
-    /// to the right with its top at the selection's top, else to the left, else below, else above; a selection that
-    /// leaves no room outside gets it inside, in its bottom-right corner.
-    public static func place(bubble: CGSize, selection sel: CGRect, screen: CGRect, gap: CGFloat = 12,
+    /// the picture's line lies this far outside it; the note's own edge runs on in it
+    public static let band: CGFloat = 2
+    /// A note is as wide as its picture up to here; under a wider one it is `wideWidth` (a line of words has to be
+    /// readable, Done within reach) — clearly narrower, never a few points short of the picture's corner.
+    public static let maxWidth: CGFloat = 940
+    public static let wideWidth: CGFloat = 780
+
+    /// The note's width: the picture's with its line, at least `least` (its controls on one row).
+    public static func width(least: CGFloat, selection sel: CGRect, screen: CGRect, margin: CGFloat = 8) -> CGFloat {
+        let own = sel.width + 2 * band
+        return min(max(least, own <= maxWidth ? own : wideWidth), screen.width - 2 * margin)
+    }
+
+    /// Where a `note`-sized card goes (unflipped, y up): under the picture from its left edge, else over it, else inside
+    /// along its lower edge. `reserve`: room kept for the words still to come, so it doesn't change sides while the user
+    /// talks. `held`: the side it is on; it stays there while it fits at all.
+    public static func place(note: CGSize, selection sel: CGRect, screen: CGRect, reserve: CGFloat = 0, held: Side? = nil,
                              margin: CGFloat = 8) -> (origin: CGPoint, side: Side) {
-        let w = bubble.width, h = bubble.height
-        func clampY(_ y: CGFloat) -> CGFloat { min(max(y, screen.minY + margin), screen.maxY - margin - h) }
+        let w = note.width, h = note.height
         func clampX(_ x: CGFloat) -> CGFloat { min(max(x, screen.minX + margin), screen.maxX - margin - w) }
-        let topY = clampY(sel.maxY - h)
-        if sel.maxX + gap + w <= screen.maxX - margin { return (CGPoint(x: sel.maxX + gap, y: topY), .right) }
-        if sel.minX - gap - w >= screen.minX + margin { return (CGPoint(x: sel.minX - gap - w, y: topY), .left) }
-        if sel.minY - gap - h >= screen.minY + margin { return (CGPoint(x: clampX(sel.maxX - w), y: sel.minY - gap - h), .below) }
-        if sel.maxY + gap + h <= screen.maxY - margin { return (CGPoint(x: clampX(sel.maxX - w), y: sel.maxY + gap), .above) }
-        return (CGPoint(x: clampX(sel.maxX - w - gap), y: clampY(sel.minY + gap)), .inside)
+        let below = CGPoint(x: clampX(sel.minX - band), y: sel.minY - h), above = CGPoint(x: clampX(sel.minX - band), y: sel.maxY)
+        func fits(_ s: Side, _ extra: CGFloat) -> Bool {
+            s == .below ? below.y - extra >= screen.minY + margin : above.y + h + extra <= screen.maxY - margin
+        }
+        if let s = held, s != .inside, fits(s, 0) { return (s == .below ? below : above, s) }
+        if fits(.below, reserve) { return (below, .below) }
+        if fits(.above, reserve) { return (above, .above) }
+        return (CGPoint(x: clampX(sel.midX - w / 2), y: max(screen.minY, sel.minY) + 12), .inside)
     }
 }

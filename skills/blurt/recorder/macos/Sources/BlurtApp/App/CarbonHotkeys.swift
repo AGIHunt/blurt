@@ -37,6 +37,7 @@ func installHotkeyHandler() {
             }
             return
         }
+        HotkeySettings.shared.pressed(.action(a))
         if let k = a.hk { hotkeyHandler?(k) } else if a == .openMain { AppEnvironment.mainWindow?.show() }
     }
     c.onRelease = { a in

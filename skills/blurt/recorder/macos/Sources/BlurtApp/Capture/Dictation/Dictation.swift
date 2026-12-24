@@ -912,6 +912,7 @@ final class Dictation {
         if VoiceInput.shared.active { VoiceInput.shared.keyEvent(event) }
         // a recorder field listens for new keys: what is held for them is not the dictation key
         guard Dictation.enabled, listening || ShortcutField.active == nil else { return }
+        keyMoved(event)
         var event = event
         if case let .keyDown(code, t) = event {
             let cancels = Dictation.cancelKey.matches(code: code, flags: NSEvent.modifierFlags)
@@ -976,6 +977,25 @@ final class Dictation {
         // a press this mode doesn't use (a tap in hold mode, a long press in tap mode): say how it starts
         if let m = trigger.takeMiss() { missedPress(m) }
         scheduleHoldTick()
+    }
+
+    /// The dictation key went down or up, whatever comes of it: the drawn key of the first run goes with it (userInfo
+    /// "down"), and the Shortcuts page washes its row.
+    static let keyDidMove = Notification.Name("dev.blurt.dictation-key-moved")
+    private var keyIsDown = false
+    private func keyMoved(_ e: DictationTrigger.Event) {
+        let down: Bool
+        switch e {
+        case let .flags(code, raw, _):
+            guard trigger.key.keyCodes.contains(code) else { return }
+            down = DictationTrigger.Key.isDown(code, raw)
+        case let .press(d, _): down = d
+        default: return
+        }
+        guard down != keyIsDown else { return }
+        keyIsDown = down
+        if down { HotkeySettings.shared.pressed(.dictationKey) }
+        NotificationCenter.default.post(name: Dictation.keyDidMove, object: nil, userInfo: ["down": down])
     }
 
     /// A key (not Esc) or a click ended push-to-talk within its first second, before any of it was transcribed: the

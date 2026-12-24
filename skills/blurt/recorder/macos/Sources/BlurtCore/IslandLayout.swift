@@ -180,7 +180,11 @@ public enum IslandLayout {
     /// The closed island's width while a take listens or something hangs joined under it (live words, ⌥T's card): one
     /// width from the first moment to the last word, so nothing grows sideways when the words come. The ears stand at
     /// its outer edges.
-    public static func liveWidth(notchWidth: CGFloat) -> CGFloat { max(livePanelMinWidth, notchWidth + 2 * liveEar) }
+    /// Even, so both edges are on whole points about the screen's middle: the window with the words is placed on whole
+    /// points, and half a point off showed as a step in the edge (2026-12-25).
+    public static func liveWidth(notchWidth: CGFloat) -> CGFloat {
+        2 * (max(livePanelMinWidth, notchWidth + 2 * liveEar) / 2).rounded(.up)
+    }
     static let liveEar: CGFloat = 88
 
     /// The live-text panel's width: the island's own (its resting width, so the words don't re-wrap while it springs),

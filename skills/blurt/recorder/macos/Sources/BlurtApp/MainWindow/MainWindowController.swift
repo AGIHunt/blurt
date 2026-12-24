@@ -101,6 +101,7 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         if model.scope == .dictation { return dictation.model.tab == .history ? dictation.search : nil }
         if model.scope == .cards { return tab(of: .cards) == .main ? (fullPage(.cards) as? CardsPage)?.search : nil }
         if model.scope == .settings { return (fullPage(.settings) as? SettingsScreen)?.nav.search }
+        if model.scope == .home { return MainActor.assumeIsolated { (fullPage(.home) as? HomePage)?.model.field } }
         return model.scope.isPage ? nil : list.heading.search
     }
     var watcher: IndexWatcher?

@@ -307,9 +307,9 @@ public enum SettingsCatalog {
         // dictation's choices side by side, a sheet (Compare… on the page's lead) that a search or a link opens
         sec("speech.compare", "speech.compare.title", "Speech"),
 
+        sec("shortcuts.dictation", "dictation.settings.tab", "Dictation"),
         sec("shortcuts.capture", "capture.keys.section.capture", "Capture"),
         sec("shortcuts.recording", "capture.keys.while_recording", "Capture"),
-        sec("shortcuts.dictation", "dictation.settings.tab", "Dictation"),
         sec("shortcuts.open", "capture.keys.section.open", "Capture"),
 
         // v1.0.26, in the order people come for: using Blurt in their agent, background organizing (its list, then
@@ -337,9 +337,9 @@ public enum SettingsCatalog {
     /// capture, the keys of a recording in progress, dictation, and opening or switching things. The dictation key
     /// (set in Settings → Dictation) leads its section, ahead of these.
     public static let shortcutSections: [(section: String, actions: [String])] = [
-        ("shortcuts.capture", ["record", "snap", "text", "translate", "voice"]),
-        ("shortcuts.recording", ["pause", "pen", "stop"]),
         ("shortcuts.dictation", ["edit", "reformat"]),
+        ("shortcuts.capture", ["snap", "voice", "text", "translate", "record"]),
+        ("shortcuts.recording", ["pause", "pen", "stop"]),
         ("shortcuts.open", ["project", "cards", "menu", "main"]),
     ]
     /// The section an action's row is in.

@@ -230,6 +230,7 @@
 "settings.recording.agent" = "Agent for organizing";
 "settings.recording.agent.detail" = "Uses the first available agent in your list.";
 "settings.recording.agent.open" = "Agent Settings…";
+"settings.shortcuts.lead" = "Click a shortcut to change it. Press one to highlight its row.";
 "settings.shortcuts.recording.footer" = "Active only while recording.";
 "settings.feature.off" = "Feature is off";
 "settings.kw.pane.cards" = "card, snap, screenshot, voice note, drag, notch";

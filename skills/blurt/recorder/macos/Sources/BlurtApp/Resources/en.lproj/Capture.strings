@@ -129,6 +129,7 @@
 "capture.note.done" = "Done";
 "capture.note.done_tip" = "Finish this snap (⏎). Esc discards it; you can undo.";
 "capture.note.chip_tip" = "Choose the project for this snap (Tab). Unassigned snaps stay as cards under the notch.";
+"capture.note.chip_none" = "Project";
 "capture.note.chip_ax" = "Goes to %@";
 "capture.note.unassigned_caption" = "stays as a card";
 "capture.note.unassigned_tip" = "No project: the snap stays as a card under the notch.";

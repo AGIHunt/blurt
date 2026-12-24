@@ -43,7 +43,8 @@ final class ProjectChip: NSButton {
     /// say it in words (the dogfood's "billing-api: f…er not found" cut out exactly the words that explained it).
     var label: String {
         switch place {
-        case .unassigned: return Loc.t("project.inbox")
+        // (no project yet: what the chip chooses — "Unassigned" on a button read as a state nobody had set)
+        case .unassigned: return Loc.t("capture.note.chip_none", table: "Capture")
         case .project(let p): return p.name
         case .missing(let name): return name
         }
@@ -53,7 +54,7 @@ final class ProjectChip: NSButton {
     func set(_ p: Place, maxWidth: CGFloat) {
         place = p
         title = label
-        var said = label
+        var said = p == .unassigned ? Loc.t("project.inbox") : label
         if case .missing = p { said += ", " + Loc.t("capture.project.missing_short", table: "Capture") }
         setAccessibilityLabel(Loc.t("capture.note.chip_ax", table: "Capture", said))
         setAccessibilityValue(label)

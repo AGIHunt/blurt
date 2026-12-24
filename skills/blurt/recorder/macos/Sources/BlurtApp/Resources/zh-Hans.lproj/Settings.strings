@@ -228,6 +228,7 @@
 "settings.recording.agent" = "用于整理的 Agent";
 "settings.recording.agent.detail" = "使用 Agent 列表中第一个可用的 Agent。";
 "settings.recording.agent.open" = "Agent 设置…";
+"settings.shortcuts.lead" = "点按快捷键可更改。按下快捷键时，对应的一行会高亮显示。";
 "settings.shortcuts.recording.footer" = "仅在录屏时生效。";
 "settings.feature.off" = "功能已关闭";
 "settings.kw.pane.cards" = "卡片, 截图, 语音备注, 拖动, 刘海";

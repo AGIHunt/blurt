@@ -1,16 +1,15 @@
 // In-place markup (v0.9-next). After ⌥A's selection the picture freezes where it was, at 1:1, the rest of that
 // screen dimmed as the picker had it (the picker's dim stays up until the stage is there, so nothing flickers), and the
 // user draws straight on it — no enlarged copy under the notch. The note bubble docks beside the selection
-// (NoteBubble, BlurtCore BubbleDock: never over it, flipped near the screen's edges, on the selection's own display).
+// (NoteBubble, BlurtCore NoteJoin: joined to its lower edge, on the selection's own display).
 //
 //  • the pen: InkCanvas (InkView.swift) at the selection's size — a plain drag freehand, ⇧ a box, ⌥ an ellipse, holding
 //    still at the end snaps a rough shape clean, ⌘Z takes the last stroke back. One markup colour, a soft shadow, the
 //    width of the display (InkStyle).
 //  • its edge (FrozenEdge): the picker's gradient line, now solid and closed — dashed while choosing, solid once frozen
 //    — 2 pt between two 1 pt dark keylines, the picture lifted off the dim on a shadow you can see.
-//  • a faint one-line hint above the picture, "Drag to draw · ⇧ box · ⌥ ellipse · Esc discards", the first few times
-//    only (record.ink_hint_shown counts them; BlurtCore InkHint); it goes when the first stroke starts. It is the one
-//    place Esc is taught: the bubble's footer holds state only (the bin's tooltip names Esc too).
+//  • no teaching line on the screen: every tool names itself and its key under the pointer (InkToolStrip). A pill over
+//    the picture landed under the tools and neither could be read (2026-12-24).
 //  • a click on the dimmed part outside the picture is "done" (the bubble saves); Esc and ⏎ are the bubble's.
 //  • the words of a spoken note are in ("Saved"): the dim lifts at once (`lift`) — only the picture and the bubble
 //    stay for the short correction window (v0.9-fix2: a 1 s sentence kept the whole screen dimmed for ~4 s).
@@ -115,15 +114,11 @@ final class InkStage {
     /// the strip's copy button: ⌘↩ (the bubble's); its undo: the bubble's ⌘Z
     var onCopy: (() -> Void)?
     var onUndo: (() -> Void)?
-    private let hint = NSView()                 // the pill
-    private let hintLabel = NSTextField(labelWithString: "")
     /// the frozen selection, global AppKit points
     private(set) var selection: NSRect = .zero
     private(set) var screen: NSScreen?
     private var generation = 0
     var onClickOutside: (() -> Void)?
-    /// this snap is one of the first few: the hint showed (the bubble names its keys then too)
-    private(set) var hintShown = false
 
     var isOpen: Bool { shot != nil }
     /// where the bubble may go: the selection's screen, minus the menu bar and the Dock
@@ -177,12 +172,11 @@ final class InkStage {
         placeStrip(avoiding: nil)
         outline.frame = view.bounds
         outline.update(local)
-        placeHint(local)
         p.orderFrontRegardless()
         p.allowsKey = false
         emit(["event": "ink_stage", "open": true, "n": s.n, "selection": [sel.minX, sel.minY, sel.width, sel.height],
               "screen": [scr.frame.minX, scr.frame.minY, scr.frame.width, scr.frame.height],
-              "line_width": Double(canvas.lineWidth), "hint": !hint.isHidden])
+              "line_width": Double(canvas.lineWidth)])
     }
 
     private func makePanel() -> StagePanel {
@@ -210,14 +204,6 @@ final class InkStage {
         strip.onCopy = { [weak self] in self?.onCopy?() }
         view.addSubview(strip)
         // faint: quieter than the picture and the bubble — a soft glass tint, regular weight (never a banner)
-        hintLabel.font = .systemFont(ofSize: 12, weight: .regular)
-        hintLabel.textColor = NSColor(white: 1, alpha: 0.65)
-        hintLabel.alignment = .center
-        hint.wantsLayer = true
-        hint.layer?.backgroundColor = NSColor(white: 0.06, alpha: 0.42).cgColor
-        hint.layer?.cornerRadius = 11
-        hint.addSubview(hintLabel)
-        view.addSubview(hint)
         return p
     }
 
@@ -244,27 +230,6 @@ final class InkStage {
     /// The text box ended: the panel lets the keys go again.
     func textEnded() { panel?.allowsKey = false }
 
-    /// The faint hint, the first few times: above the picture, else below it, else just inside its top.
-    private func placeHint(_ local: NSRect) {
-        let shown = recordConfig()["ink_hint_shown"] as? Int ?? 0
-        hint.isHidden = !InkHint.shows(alreadyShown: shown)
-        hintShown = !hint.isHidden
-        hint.alphaValue = 1
-        guard !hint.isHidden else { return }
-        setRecordConfig("ink_hint_shown", shown + 1)
-        hintLabel.stringValue = Loc.t("capture.note.stage_hint", table: "Capture")
-        hintLabel.sizeToFit()
-        let w = hintLabel.frame.width + 24, h: CGFloat = 22
-        hintLabel.frame.origin = NSPoint(x: 12, y: (h - hintLabel.frame.height) / 2)
-        var y = local.maxY + 10
-        if y + h > view.bounds.height - 30 { y = local.minY - 10 - h - InkToolStrip.height - 8 }   // the menu bar's side: below it (and the strip)
-        if y < 8 { y = local.maxY - h - 10 }                                   // no room outside: inside, at the top
-        let x = min(max(8, local.midX - w / 2), view.bounds.width - w - 8)
-        hint.frame = NSRect(x: x, y: y, width: w, height: h)
-        let g = generation
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in if self?.generation == g { self?.hideHint() } }
-    }
-
     /// The note is saved: the dim around the picture fades out now (0.2 s); the picture and the bubble stay.
     func lift() {
         guard isOpen, view.dimAlpha > 0 else { return }
@@ -280,15 +245,6 @@ final class InkStage {
         }
     }
     private var lifting: Timer?
-
-    /// The hint goes (the first stroke, or after a while).
-    func hideHint() {
-        guard !hint.isHidden else { return }
-        NSAnimationContext.runAnimationGroup({ c in
-            c.duration = reduceMotion ? 0 : 0.25
-            hint.animator().alphaValue = 0
-        }, completionHandler: { [weak self] in self?.hint.isHidden = true })
-    }
 
     /// The stage goes. `flying`: the marked picture is flying out of it (the picture is hidden at once and the stage
     /// drops under the flight while it fades); else it fades as it is (discarded).
@@ -331,7 +287,7 @@ final class InkStage {
     var testState: [String: Any] {
         ["open": isOpen, "visible": panel?.isVisible == true, "n": shot?.n ?? NSNull(),
          "selection": [selection.minX, selection.minY, selection.width, selection.height],
-         "strokes": canvas.strokes.count, "drawing": canvas.isDrawing, "hint": !hint.isHidden,
+         "strokes": canvas.strokes.count, "drawing": canvas.isDrawing,
          "line_width": Double(canvas.lineWidth), "window": panel?.windowNumber ?? 0, "dim": Double(view.dimAlpha),
          "tool": canvas.pick.rawValue, "color": canvas.color.rawValue, "marks": canvas.marks.map(\.json),
          "editing_text": canvas.isEditingText, "can_redo": canvas.canRedo, "strip_copy": strip.canCopy,

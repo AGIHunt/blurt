@@ -2,7 +2,7 @@
 // reads the key, asks `NoteKeys.action` what it does in the bubble's state, and does it (NoteKeysTests).
 //
 // The founder, 2026-10-31: nothing ends a note by itself any more (no pause end, no countdown on Done); the user
-// commits it. Voice first, as before: the bubble listens as it opens and shows the words heard in grey.
+// commits it. Voice first, as before: the bubble listens as it opens and shows the words heard.
 //  • ↩ commits whatever the note holds: typed text, the words heard (still grey: taken as they are), or nothing (the
 //    snap is kept without a note). Edit Note: Save. A recording's note: save and resume.
 //  • ⇧↩ breaks the line (the field is multi-line). Over the grey words it takes them first, then breaks the line; on a
@@ -11,9 +11,10 @@
 //    the keyboard has the note. Voice doesn't go on after Tab (the typed and the heard text would share one field, and
 //    the heard text is revised as it is decoded). Edit Note's re-record: Tab ends it, kept. With no words to take, Tab
 //    opens the place list (the chip), as before; a recording's note leaves Tab to the field.
-//  • typing (the first committed character) while words are heard replaces them: the mic stops and the words step
-//    aside — an emptied field shows them again (↩ then keeps them); ↩ with text keeps the text alone. Typing before
-//    anything was said makes it a typed note (the mic stops, nothing is kept).
+//  • typing over the words heard goes on from them (2026-12-25): they look like the note, in the text's own ink, so the
+//    first key takes them as Tab does (`goesOnFromWords`) and lands after them; ⌫ takes back their last character, ⌘A and
+//    a new word replace them. Typing before anything was said makes it a typed note (the mic stops, nothing is kept).
+//    In Edit Note, whose field holds the old note, typing sets a re-record's words aside (an emptied field shows them).
 //  • Esc (NoteEsc): typed text first, then the snap (with Undo); Edit Note puts the note back; a recording's note resumes.
 //  • an input method's composition keeps its own keys (↩ / Esc / Tab end or cancel the composition); with the place
 //    list open, Esc closes it and the other keys are the list's.
@@ -104,6 +105,10 @@ public enum NoteKeys {
         public var wordsShowing: Bool {
             voice == .words && typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
+
+        /// a key with no meaning of its own here (a letter, ⌫, ←, ⌘A) goes on from the words heard: they become the
+        /// field's text first, as Tab takes them. A fresh snap's only: Edit Note's field holds the note already.
+        public var goesOnFromWords: Bool { mode == .fresh && wordsShowing && !hasText && !composing && !picking && !pickingKind }
     }
 
     public enum Action: Equatable {

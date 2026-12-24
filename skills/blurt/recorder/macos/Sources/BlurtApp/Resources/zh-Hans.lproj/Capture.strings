@@ -129,6 +129,7 @@
 "capture.note.done" = "完成";
 "capture.note.done_tip" = "完成这张截图（⏎）。按 Esc 丢弃，可撤销。";
 "capture.note.chip_tip" = "选择截图所属的项目（Tab）。未归类的截图作为卡片留在刘海下方。";
+"capture.note.chip_none" = "项目";
 "capture.note.chip_ax" = "归入 %@";
 "capture.note.unassigned_caption" = "留作卡片";
 "capture.note.unassigned_tip" = "未选择项目：截图将作为卡片留在刘海下方。";

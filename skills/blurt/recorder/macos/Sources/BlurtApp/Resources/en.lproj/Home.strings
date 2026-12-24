@@ -3,19 +3,14 @@
 
 "home.title" = "Home";
 
-/* Home's cards: a click goes to the feature's page; the context menu opens its settings (the recording's are in Settings).
-   The line under them says which features are off; Manage… goes to Settings > General */
+/* a feature's settings button (Settings > General), read by VoiceOver */
 "home.card.options" = "%@ Settings…";
-"home.card.settings" = "%@ Settings…";
-"home.off" = "Off: %@";
-"home.off.sep" = ", ";
-"home.off.manage" = "Manage…";
 
 "feature.dictation" = "Dictation";
 "feature.cards" = "Cards";
 "feature.screen_text" = "Text & Translation";
 "feature.recording" = "Recording & Items";
-/* the one name of the feature (phones and computers): Home's card, the sidebar, the page, ⌘K, the Go menu */
+/* the one name of the feature (phones and computers): the sidebar, the page, ⌘K, the Go menu */
 "feature.phone" = "Remote Control";
 "feature.off_notice" = "%@ is off";
 "feature.turn_on" = "Turn On";
@@ -25,34 +20,36 @@
 "feature.tab.devices" = "Devices";
 "feature.tab.options" = "Settings";
 
-/* one sentence per capability: what it does, with its full stop: under its switch in Settings > General, and on Home's card of a
-   feature not used yet (narrow, a few lines). %@ is the dictation key's short name (Dictation.keyShort: "Fn", "right Option") */
+/* one sentence per capability: what it does, with its full stop: under its switch in Settings > General (dictation's is
+   also the tooltip of its key on Home). %@ is the dictation key's short name (Dictation.keyShort: "Fn", "right Option") */
 "feature.dictation.what" = "Press %@ and speak to type at the cursor.";
 "feature.cards.what" = "Snaps and voice notes saved as cards under the notch. Drag them into any app.";
 "feature.screen_text.what" = "Copy or translate text from anywhere on screen.";
 "feature.recording.what" = "Record your screen while you talk. Your agent turns it into items, filed by project.";
 "feature.phone.what" = "Use your phone to control this Mac, or this Mac to control another computer.";
 
-
-/* what stands in a capability's way, on its card, over one button. %@ is a shortcut (⌥A; several: "⌥A and ⌥V") */
+/* what stands in a capability's way: a line on Home with one button after it. %@ is a shortcut (⌥A; several: "⌥A and ⌥V") */
+"home.recording.set_up_agent" = "Set Up an Agent…";
 "home.keys.taken" = "%@ is taken";
 "home.keys.taken_many" = "%@ are taken";
 "home.keys.and" = "%1$@ and %2$@";
 "home.keys.change" = "Change…";
 "home.dictation.downloading" = "Downloading speech model · %1$@ of %2$@";
-"home.dictation.better_downloading" = "Downloading a more accurate speech model · %1$@ of %2$@";
-"home.dictation.better_offer" = "Get a more accurate model · %@";
-"home.dictation.polish_offer" = "Download the polish model for dictation styles · %@";
-"home.dictation.polish_downloading" = "Downloading the polish model · %1$@ of %2$@";
-"home.recording.no_agent" = "Say “Process my Blurt recordings” in your agent to organize.";
-"home.recording.set_up_agent" = "Set Up an Agent…";
 "home.phone.needs_access" = "Phone can’t control your Mac yet";
 "home.phone.look" = "Show";
 
-/* Recording & Items' card: items waiting for you (the count sits in the mint pill, then this word) */
-"home.waiting.new" = "new";
-
 /* Recent: dictations, cards and items in one timeline */
+"home.search" = "Search dictation, cards and items";
+"home.search.none" = "No matches";
+"home.key.dictation" = "Dictation";
+"home.key.snap" = "Snap";
+"home.key.voice" = "Voice note";
+"home.key.text" = "Copy text";
+"home.key.translate" = "Translate";
+"home.key.record" = "Record";
+"home.entry.no_note" = "No note";
+"home.empty.press" = "Press %@ and say something";
+"home.empty.detail" = "Your dictation, snaps and voice notes appear here.";
 "home.entry.snap" = "Snap";
 "home.entry.voice" = "Voice note";
 "home.entry.file" = "File";
@@ -72,7 +69,6 @@
 "home.screen_text.search" = "Search";
 "home.screen_text.clear_search" = "Clear Search";
 "home.screen_text.empty" = "Nothing yet. Press %1$@ to copy text from an area of the screen, %2$@ to translate it.";
-"home.screen_text.translate_set_up" = "Set Up Translation…";
 "home.screen_text.empty.off" = "New text won’t be saved here.";
 "home.screen_text.none_found" = "No matches";
 "home.screen_text.original" = "Original";

@@ -780,6 +780,29 @@ final class BubbleBackground: NSView {
     /// where along its side the caret points (x for up / down, y from the top for left / right)
     var caretAt: CGFloat = 40 { didSet { needsDisplay = true } }
     var caretUp: Bool { caret == .up }
+    /// a fresh snap's note: joined to the picture on this side, and which of the corners there lie on the picture's line
+    /// (square; one that reaches past the picture is round)
+    var join: NoteJoin.Side? { didSet { if join != oldValue { needsDisplay = true } } }
+    var squares: (left: Bool, right: Bool) = (false, false) { didSet { if squares != oldValue { needsDisplay = true } } }
+
+    /// The joined card's outline, on the middle of its 2 pt line.
+    private func joinedShape() -> NSBezierPath {
+        let b = bounds.insetBy(dx: NoteJoin.band / 2, dy: NoteJoin.band / 2), r: CGFloat = 16
+        let up = join == .below, down = join == .above              // (flipped: minY is the upper edge)
+        let tl = up && squares.left ? 0 : r, tr = up && squares.right ? 0 : r, bl = down && squares.left ? 0 : r, br = down && squares.right ? 0 : r
+        let p = NSBezierPath()
+        p.move(to: NSPoint(x: b.minX + tl, y: b.minY))
+        p.line(to: NSPoint(x: b.maxX - tr, y: b.minY))
+        if tr > 0 { p.appendArc(from: NSPoint(x: b.maxX, y: b.minY), to: NSPoint(x: b.maxX, y: b.maxY), radius: tr) }
+        p.line(to: NSPoint(x: b.maxX, y: b.maxY - br))
+        if br > 0 { p.appendArc(from: NSPoint(x: b.maxX, y: b.maxY), to: NSPoint(x: b.minX, y: b.maxY), radius: br) }
+        p.line(to: NSPoint(x: b.minX + bl, y: b.maxY))
+        if bl > 0 { p.appendArc(from: NSPoint(x: b.minX, y: b.maxY), to: NSPoint(x: b.minX, y: b.minY), radius: bl) }
+        p.line(to: NSPoint(x: b.minX, y: b.minY + tl))
+        if tl > 0 { p.appendArc(from: NSPoint(x: b.minX, y: b.minY), to: NSPoint(x: b.maxX, y: b.minY), radius: tl) }
+        p.close()
+        return p
+    }
     static let caret: CGFloat = 9
     override var isFlipped: Bool { true }
 
@@ -850,9 +873,16 @@ final class BubbleBackground: NSView {
     }
     override func draw(_ dirty: NSRect) {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let p = shape()
+        let p = join != nil ? joinedShape() : shape()
         (dark ? BubbleBackground.darkSurface : BubbleBackground.lightSurface).setFill()
         p.fill()
+        if join != nil {
+            // one thing with the picture: its line goes on round the words
+            BrandColor.Island.selection.setStroke()
+            p.lineWidth = NoteJoin.band
+            p.stroke()
+            return
+        }
         (dark ? NSColor(white: 1, alpha: 0.14) : NSColor(white: 0, alpha: 0.12)).setStroke()
         p.lineWidth = 1
         p.stroke()
@@ -890,7 +920,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     private var penHint = NSTextField(labelWithString: "")
     /// in place: the frozen selection it docks beside (global AppKit points); the pen is on InkStage's canvas then
     private var dock: NSRect?
-    private var dockSide: BubbleDock.Side?
+    private var dockSide: NoteJoin.Side?
     private var staged: Bool { dock != nil }
     /// the pen this note draws with: the frozen picture's (in place), else the enlarged one in the bubble (Edit Note)
     private var ink: InkCanvas { staged ? InkStage.shared.canvas : canvas }
@@ -1012,11 +1042,11 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         heard = ("", "")
         voiceBusy = false
         micGone = false
-        // the pen hint, the first few times only (InkHint; the stage counts them)
+        // Edit Note's pen line and the list's keys, the first few notes only (InkHint)
         let hintsShown = recordConfig()["ink_hint_shown"] as? Int ?? 0
-        penHintGone = !InkHint.shows(alreadyShown: hintsShown)
-        // (in place the stage has counted this snap already: its hint showing is the answer)
-        firstTimes = inPlace != nil && InkStage.shared.shot === s ? InkStage.shared.hintShown : InkHint.shows(alreadyShown: hintsShown)
+        firstTimes = InkHint.shows(alreadyShown: hintsShown)
+        penHintGone = !firstTimes
+        if firstTimes { setRecordConfig("ink_hint_shown", hintsShown + 1) }
         hovering = false
         penHint.alphaValue = 1
         inkUndoFirst = false
@@ -1188,11 +1218,16 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     ///   slot (right-aligned against the primary: state — "0:04", "Saved" — and the keys only for the grey words) · the one
     ///   primary with its key on it ("Done ↩", "Save ↩"). The bin sits by the chip, never by the primary.
     static let inset: CGFloat = 12
-    static let footH: CGFloat = 24
+    /// joined to a picture the note has more room at its sides
+    static let joinedInset: CGFloat = 18
+    private var pad: CGFloat { staged ? NoteBubble.joinedInset : NoteBubble.inset }
+    static let footH: CGFloat = 26
     /// a long project name widens the bubble while its list is open, up to this (then its middle is cut, the tooltip
     /// has it whole)
     static let maxInner: CGFloat = 440
     static let fontSize: CGFloat = 15
+    /// the words joined to a picture: the strongest thing under it
+    static let joinedFont = NSFont.systemFont(ofSize: 17, weight: .medium)
 
     /// The footer's hover tools now, in order: the stroke undo (with ink), then the bin (a fresh snap) or Record Again
     /// (Edit Note, when the note has a voice — without one the mic is the glyph column's button).
@@ -1215,8 +1250,13 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         if !filing, picking || pickingKind { picking = false; pickingKind = false }
         let pic = showsPicture
         let pv = pic ? previewSize() : .zero
-        let m = NoteBubble.inset
+        let m = pad
         let c = BubbleBackground.caret
+        if staged != (bg.join != nil) { bg.join = staged ? .below : nil }
+        if staged { bg.caret = .none }
+        panel?.hasShadow = !staged                  // (on the dimmed screen the picture's line is its edge)
+        let words = staged ? NoteBubble.joinedFont : .systemFont(ofSize: NoteBubble.fontSize)
+        if field.font != words { field.font = words }
         let ins = bg.insets
         let composer = mode != .recording
         var inner = max(mode == .recording ? 340 : staged ? 384 : 400, pv.width + m * 2)
@@ -1225,6 +1265,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         if mode == .listen { inner = max(inner, min(NoteBubble.maxInner, footerWidth())) }
         if picking { inner = max(inner, min(NoteBubble.maxInner, pick.wantWidth)) }
         if pickingKind { inner = max(inner, min(NoteBubble.maxInner, kindPick.wantWidth)) }
+        if let sel = dock { inner = NoteJoin.width(least: inner, selection: sel, screen: InkStage.shared.visibleFrame) }
         let width = inner + ins.left + ins.right
         let x0 = ins.left, top = ins.top
         let glyphX = x0 + m, textX = x0 + m + 24, right = x0 + inner - m
@@ -1275,18 +1316,18 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
             doneBtn.isEnabled = !picking && !pickingKind
             doneBtn.alphaValue = 1
             let sz = doneBtn.intrinsicContentSize
-            doneBtn.frame = NSRect(x: right - sz.width, y: midY - 11, width: sz.width, height: 22)
+            doneBtn.frame = NSRect(x: right - sz.width, y: midY - sz.height / 2, width: sz.width, height: sz.height)
             rightEnd = doneBtn.frame.minX - 10
             if filing {
                 // the place leads the footer — its glyph on the glyph column, its name on the text column
                 chip.set(place, maxWidth: min(200, inner * 0.56))
                 chip.open = picking
-                chip.frame.origin = NSPoint(x: glyphX - ProjectChip.lead, y: footY)
+                chip.frame.origin = NSPoint(x: glyphX - ProjectChip.lead, y: midY - ProjectChip.height / 2)
                 leftEnd = chip.frame.maxX + 2
                 // the type, beside the place
                 kindChip.set(chosenKind)
                 kindChip.open = pickingKind
-                kindChip.frame.origin = NSPoint(x: leftEnd, y: footY)
+                kindChip.frame.origin = NSPoint(x: leftEnd, y: midY - ProjectChip.height / 2)
                 leftEnd = kindChip.frame.maxX + 4
             } else {
                 // no chips: the hover tools lead, their glyphs on the glyph column (a 24 pt button round a 16 pt glyph)
@@ -1308,7 +1349,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
             // its own line (the shot counter, the keys), the arrows at the right
             kindChip.set(chosenKind)
             kindChip.open = pickingKind
-            kindChip.frame.origin = NSPoint(x: glyphX - ProjectChip.lead, y: footY)
+            kindChip.frame.origin = NSPoint(x: glyphX - ProjectChip.lead, y: midY - ProjectChip.height / 2)
             leftEnd = filing ? kindChip.frame.maxX + 6 : glyphX
             var bx = right
             if recordingShots.count > 1 {
@@ -1326,13 +1367,13 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         fitStatus()
         pick.isHidden = !picking
         if picking {
-            pick.frame = NSRect(x: x0, y: footY + footH + 4, width: inner, height: pick.height)
+            pick.frame = NSRect(x: glyphX - NoteBubble.inset, y: footY + footH + 4, width: inner - 2 * (m - NoteBubble.inset), height: pick.height)
             pick.layoutRows()
             pick.needsDisplay = true
         }
         kindPick.isHidden = !pickingKind
         if pickingKind {
-            kindPick.frame = NSRect(x: x0, y: footY + footH + 4, width: inner, height: kindPick.height)
+            kindPick.frame = NSRect(x: glyphX - NoteBubble.inset, y: footY + footH + 4, width: inner - 2 * (m - NoteBubble.inset), height: kindPick.height)
             kindPick.layoutRows()
             kindPick.needsDisplay = true
         }
@@ -1342,7 +1383,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     /// The inner width a fresh snap's footer needs: the chip (at most 200 pt), the type chip, the bin, the keys line,
     /// Done ↩.
     private func footerWidth() -> CGFloat {
-        let m = NoteBubble.inset
+        let m = pad
         // without the chips: the bin, the keys line, Done ↩
         guard filing else {
             let keys = NoteBubble.footerKeysWidth(copy: canCopyOut)
@@ -1358,7 +1399,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     /// The status slot's widest line: the keys for the grey words, or (a snap of its own) ↩ / ⌘↩.
     static func footerKeysWidth(copy: Bool) -> CGFloat {
         let w = { (k: String) in ceil(NoteBubble.keyLine(Loc.t(k, table: "Capture")).size().width) + 4 }
-        return max(w("capture.note.st_voice"), copy ? w("capture.note.st_copy") : 0)
+        return copy ? w("capture.note.st_copy") : w("capture.note.st_copy_short")
     }
 
     private func fieldHeight(_ w: CGFloat, max cap: CGFloat) -> CGFloat {
@@ -1392,39 +1433,16 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         p.setFrameOrigin(o)
     }
 
-    /// In place: beside the frozen selection, on its screen, never over it (BlurtCore BubbleDock); the caret points at
-    /// it from the side it is on.
+    /// In place: joined to the frozen picture, on its screen (BlurtCore NoteJoin), as wide as it.
     private func positionDocked(_ p: NSPanel, beside sel: NSRect) {
-        let screen = InkStage.shared.visibleFrame
-        // the card's size without its caret; placed as if the caret took room both ways, then trimmed to its side
-        let ins = bg.insets
-        let card = NSSize(width: p.frame.width - ins.left - ins.right, height: p.frame.height - ins.top - ins.bottom)
-        let c = BubbleBackground.caret
-        let d = BubbleDock.place(bubble: NSSize(width: card.width + c, height: card.height + c), selection: sel, screen: screen)
-        let want: BubbleBackground.Caret
-        switch d.side {
-        case .right: want = .left
-        case .left: want = .right
-        case .below: want = .up
-        case .above: want = .down
-        case .inside: want = .none
-        }
+        // (room kept for two more lines, so the note doesn't change sides while the user talks)
+        let d = NoteJoin.place(note: p.frame.size, selection: sel, screen: InkStage.shared.visibleFrame, reserve: 44, held: dockSide)
         if dockSide != d.side { dockSide = d.side; emit(["event": "note_dock", "side": d.side.rawValue, "n": shot?.n ?? 0]) }
-        if bg.caret != want { bg.caret = want; layout(); return }       // (layout positions it again, with this caret)
-        var o = d.origin
-        switch d.side {
-        case .right, .left:
-            o.y += c                                     // its top at the selection's top
-            let top = o.y + p.frame.height, bottom = o.y
-            let overlapTop = min(sel.maxY, top), overlapBottom = max(sel.minY, bottom)
-            let aim = overlapTop - min(26, max(0, overlapTop - overlapBottom) / 2)
-            bg.caretAt = top - aim                       // (from the card's top: the view is flipped)
-        case .below, .above, .inside:
-            o.x += c                                     // its right edge at the selection's
-            bg.caretAt = sel.midX - o.x
-        }
-        p.setFrameOrigin(o)
-        InkStage.shared.placeStrip(avoiding: p.frame)       // the tool strip never under the bubble
+        bg.join = d.side
+        let line = sel.insetBy(dx: -NoteJoin.band - 0.5, dy: 0)
+        bg.squares = (line.minX <= d.origin.x, d.origin.x + p.frame.width <= line.maxX)
+        p.setFrameOrigin(d.origin)
+        InkStage.shared.placeStrip(avoiding: p.frame)       // the tool strip never under the note
     }
 
     private func present() {
@@ -1671,7 +1689,6 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     private func strokeBegan() {
         voice?.activity(grace: NoteBubble.inkGrace)
         fadePenHint(for: shot, after: 0)
-        if staged { InkStage.shared.hideHint() }
     }
 
     private func strokeEnded() {
@@ -1755,8 +1772,10 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
             field.placeholderAttributedString = NSAttributedString(string: prompt, attributes: [.font: f, .foregroundColor: NSColor.placeholderTextColor])
             return
         }
-        let a = NSMutableAttributedString(string: heard.committed, attributes: [.font: f, .foregroundColor: NSColor.secondaryLabelColor])
-        a.append(NSAttributedString(string: heard.pending, attributes: [.font: f, .foregroundColor: NSColor.tertiaryLabelColor]))
+        // the words are the note: in the text's own ink, only the piece still being said quieter (in the placeholder's
+        // grey they read as a hint about what to type — a tester asked where their words were)
+        let a = NSMutableAttributedString(string: heard.committed, attributes: [.font: f, .foregroundColor: NSColor.labelColor])
+        a.append(NSAttributedString(string: heard.pending, attributes: [.font: f, .foregroundColor: NSColor.secondaryLabelColor]))
         field.placeholderAttributedString = a
     }
 
@@ -1811,8 +1830,6 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
             }
             if picking || pickingKind {
                 line = ""
-            } else if keyState.wordsShowing {
-                line = Loc.t("capture.note.st_voice", table: "Capture")
             } else if listening {
                 line = fmt(t)
             } else if canCopyOut {
@@ -1830,6 +1847,9 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
             // the shot counter first: on a narrow bubble the hint's tail is what gets cut, not "2/2"
             line = (recordingShots.count > 1 ? "\(i)/\(recordingShots.count)  ·  " : "") + Loc.t("capture.note.paused", table: "Capture")
         }
+        // the words heard are drawn in the field's place, its caret before the first of them: it shows again when they are
+        // the field's own (the first key takes them)
+        (field.currentEditor() as? NSTextView)?.insertionPointColor = mode == .listen && keyState.wordsShowing ? .clear : BrandColor.ink
         // (the slot is pinned against the primary: right-aligned, set on the string itself — an attributed value
         // carries its own paragraph style, the field's `alignment` alone doesn't hold)
         statusLine = (line, NoteBubble.shortLine(line), mode == .recording ? .left : .right)
@@ -1864,7 +1884,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
 
     /// The keys-only form of a footer line (nil: it has none).
     static func shortLine(_ line: String) -> String? {
-        let pairs = [("capture.note.st_voice", "capture.note.st_voice_short"), ("capture.note.st_copy", "capture.note.st_copy_short")]
+        let pairs = [("capture.note.st_copy", "capture.note.st_copy_short")]
         return pairs.first { Loc.t($0.0, table: "Capture") == line }.map { Loc.t($0.1, table: "Capture") }
     }
 
@@ -2063,8 +2083,10 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         case kVK_DownArrow: k = mods.isEmpty ? .down : nil
         default: if let d = NoteBubble.commandDigit(e) { k = .command(d) }
         }
-        if let k = k { return perform(NoteKeys.action(k, keyState), key: k) }
+        if let k = k, NoteKeys.action(k, keyState) != .pass { return perform(NoteKeys.action(k, keyState), key: k) }
         if picking { return false }
+        // the words heard look like the note, so the keyboard goes on from them: any other key takes them first, as Tab
+        if keyState.goesOnFromWords, !mods.contains(.control) { takeWords() }
         // ⌘Z: the last stroke goes when drawing was the last thing done (or there is no text to undo)
         if e.modifierFlags.contains(.command), !e.modifierFlags.contains(.shift), e.charactersIgnoringModifiers == "z",
            !ink.marks.isEmpty, inkUndoFirst || field.stringValue.isEmpty {
