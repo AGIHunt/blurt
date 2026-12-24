@@ -78,12 +78,9 @@
   --kind-note-light: #4467d2;
   --kind-task: #aa98f2;
   --kind-task-light: #7559cb;
-  --glow-opacity: 0.45;
-}
-@media (prefers-reduced-transparency: reduce) {
-  :root {
-    --glow-opacity: 0;
-  }
+  --key-primary-light-face: #22302c;
+  --key-primary-light-wall: #0c1412;
+  --key-primary-light-ink: #ffffff;
 }
 @media (prefers-contrast: more) {
   :root {

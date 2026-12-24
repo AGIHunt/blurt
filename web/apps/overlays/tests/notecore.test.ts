@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 import {
   InkStroke,
   clock,
-  dock,
   dragShape,
   filterPlaces,
   inkFit,
@@ -18,6 +17,10 @@ import {
   shapePoints,
   snapTool,
   takenNote,
+  goesOnFromWords,
+  NoteJoin,
+  type Box,
+  type JoinSide,
   type KeyState,
 } from '../src/notecore';
 
@@ -55,6 +58,13 @@ describe('NoteKeys', () => {
     expect(noteAction({ k: 'typing' }, st({ voice: 'listening' }))).toEqual({ a: 'typedNote' });
     expect(noteAction({ k: 'typing' }, st())).toEqual({ a: 'pass' });
     expect(noteAction({ k: 'typing' }, st({ mode: 'edit', voice: 'words' }))).toEqual({ a: 'pass' });
+  });
+  it('any other key goes on from the words heard: they are taken first, as with Tab', () => {
+    expect(goesOnFromWords(st({ voice: 'words' }))).toBe(true);
+    expect(goesOnFromWords(st({ voice: 'listening' }))).toBe(false);
+    expect(goesOnFromWords(st({ voice: 'words', typed: 'x' }))).toBe(false);
+    expect(goesOnFromWords(st({ voice: 'words', composing: true }))).toBe(false);
+    expect(goesOnFromWords(st({ mode: 'edit', voice: 'words' }))).toBe(false);
   });
   it('Esc: typed text first, then the snap', () => {
     expect(noteAction({ k: 'escape' }, st({ typed: 'x' }))).toEqual({ a: 'clearText' });
@@ -182,24 +192,42 @@ describe('the pen', () => {
   });
 });
 
-describe('BubbleDock', () => {
-  const screen = { x: 0, y: 0, w: 1440, h: 900 };
-  const b = { w: 400, h: 140 };
-  it('right of the selection, its top at the selection’s top', () => {
-    expect(dock(b, { x: 100, y: 200, w: 500, h: 300 }, screen)).toEqual({ x: 612, y: 200, side: 'right' });
+describe('NoteJoin', () => {
+  const screen = { x: 0, y: 0, w: 1512, h: 944 };
+  const note = (sel: Box, height = 78, reserve = 60, held: JoinSide | null = null) => {
+    const w = NoteJoin.width(340, sel, screen);
+    const p = NoteJoin.place({ w, h: height }, sel, screen, reserve, held);
+    return { ...p, w, h: height };
+  };
+  it('is as wide as its picture and hangs from it, edge on edge', () => {
+    expect(note({ x: 200, y: 300, w: 500, h: 300 })).toEqual({ x: 198, y: 600, side: 'below', w: 504, h: 78 });
   });
-  it('left when there is no room on the right', () => {
-    expect(dock(b, { x: 800, y: 200, w: 600, h: 300 }, screen).side).toBe('left');
+  it('wider than its picture it stands apart, from the picture\u2019s left edge', () => {
+    const small = { x: 600, y: 400, w: 200, h: 120 };
+    expect(note(small)).toMatchObject({ x: 598, y: 520 + NoteJoin.gap, w: 340 });
+    expect(note({ ...small, y: 780 })).toMatchObject({ side: 'above', y: 780 - NoteJoin.gap - 78 });
+    expect(NoteJoin.joins(340, small)).toBe(false);
+    expect(NoteJoin.joins(504, { x: 0, y: 0, w: 500, h: 90 })).toBe(true);
   });
-  it('below, then above, then inside', () => {
-    expect(dock(b, { x: 100, y: 100, w: 1300, h: 400 }, screen).side).toBe('below');
-    expect(dock(b, { x: 100, y: 400, w: 1300, h: 450 }, screen).side).toBe('above');
-    const full = dock(b, { x: 0, y: 0, w: 1440, h: 900 }, screen);
-    expect(full.side).toBe('inside');
-    expect(full).toMatchObject({ x: 1440 - 400 - 12, y: 900 - 140 - 12 });
+  it('under a wide picture it stops at a readable line', () => {
+    const w = (sel: number) => NoteJoin.width(340, { x: 0, y: 0, w: sel, h: 400 }, screen);
+    expect([w(784), w(936), w(937), w(1400)]).toEqual([788, 940, 780, 780]);
   });
-  it('kept on the screen near its bottom', () => {
-    expect(dock(b, { x: 100, y: 820, w: 300, h: 60 }, screen).y).toBe(900 - 8 - 140);
+  it('with no room under the picture it stands on it, and stays where it is while it fits', () => {
+    expect(note({ x: 200, y: 604, w: 500, h: 300 })).toMatchObject({ side: 'above', y: 604 - 78 });
+    const tight = { x: 200, y: 544, w: 500, h: 300 };
+    expect(note(tight, 78, 60).side).toBe('above');
+    expect(note(tight, 78, 0).side).toBe('below');
+    expect(note(tight, 78, 60, 'below').side).toBe('below');
+    expect(note(tight, 120, 60, 'below').side).toBe('above');
+  });
+  it('a picture as tall as the screen has it inside, along the bottom', () => {
+    const n = note({ x: 100, y: 4, w: 1300, h: 940 });
+    expect(n).toMatchObject({ side: 'inside', x: 750 - 390, y: 944 - 12 - 78 });
+  });
+  it('stays on the screen', () => {
+    const n = note({ x: 1450, y: 384, w: 60, h: 60 });
+    expect(n.x + n.w).toBeLessThanOrEqual(1512 - 8);
   });
 });
 

@@ -1,8 +1,8 @@
 // The snap note's rules, ported from the Mac's BlurtCore so the Windows bubble decides exactly as the Mac's does
 // (docs/design/windows-parity/snap-and-note.md): NoteKeys (state × key → action), NoteEsc, NoteKind, the pen
-// (InkStroke / InkFit / InkHold / InkStyle / InkHint — Ink.swift), BubbleDock (where the bubble sits beside the frozen
-// picture), NoteEdit (the words taken with Tab, edited) and ProjectPick (the place list's order and filter).
-// Coordinates here are CSS pixels, y down (the Mac's are AppKit points, y up: BubbleDock is mirrored accordingly).
+// (InkStroke / InkFit / InkHold / InkStyle / InkHint — Ink.swift), NoteJoin (where the note joins its frozen picture),
+// NoteEdit (the words taken with Tab, edited) and ProjectPick (the place list's order and filter).
+// Coordinates here are CSS pixels, y down (the Mac's are AppKit points, y up: NoteJoin is mirrored accordingly).
 
 // ------------------------------------------------------------------ the type (NoteKind)
 
@@ -28,7 +28,7 @@ export type Key =
   | { k: 'command'; d: number };
 
 export type Mode = 'fresh' | 'edit' | 'recording';
-/** none: no mic, or its words are in the field already; listening: nothing said yet; words: grey words (or set aside) */
+/** none: no mic, or its words are in the field already; listening: nothing said yet; words: words heard (or set aside) */
 export type Voice = 'none' | 'listening' | 'words';
 
 export interface KeyState {
@@ -61,6 +61,10 @@ export type Action =
 const blank = (s: string) => s.trim() === '';
 
 export const wordsShowing = (s: KeyState) => s.voice === 'words' && blank(s.typed);
+
+/** A key with no meaning of its own here (a letter, ⌫, ←, Ctrl+A) goes on from the words heard: they become the field's text
+    first, as Tab takes them. A fresh snap's only: Edit Note's field holds the note already. */
+export const goesOnFromWords = (s: KeyState) => s.mode === 'fresh' && wordsShowing(s) && !s.composing && !s.picking && !s.pickingKind;
 
 /** Esc in two steps: the typed text first (a fresh snap only), then the snap. */
 export const noteEsc = (fresh: boolean, field: string): 'clearText' | 'close' => (fresh && !blank(field) ? 'clearText' : 'close');
@@ -348,32 +352,53 @@ export const inkWidth = (shortSide: number) => Math.round(Math.min(6, Math.max(3
 /** How many pens the stage's hint is shown on (record.ink_hint_shown counts them). */
 export const InkHint = { times: 3, shows: (alreadyShown: number) => alreadyShown < 3 };
 
-// ------------------------------------------------------------------ where the bubble docks (BubbleDock)
+// ------------------------------------------------------------------ where the note joins its picture (NoteJoin)
 
-export type DockSide = 'right' | 'left' | 'below' | 'above' | 'inside';
 export interface Box {
   x: number;
   y: number;
   w: number;
   h: number;
 }
+export type JoinSide = 'below' | 'above' | 'inside';
 
-/** Where a `bubble`-sized box goes beside `sel`, inside `screen` (CSS px, y down): to the right with its top at the
-    selection's top, else to the left, else below, else above; a selection that leaves no room outside gets it inside,
-    in its bottom-right corner. */
-export function dock(bubble: { w: number; h: number }, sel: Box, screen: Box, gap = 12, margin = 8): { x: number; y: number; side: DockSide } {
-  const { w, h } = bubble;
-  const right = screen.x + screen.w;
-  const bottom = screen.y + screen.h;
-  const clampY = (y: number) => Math.min(Math.max(y, screen.y + margin), bottom - margin - h);
-  const clampX = (x: number) => Math.min(Math.max(x, screen.x + margin), right - margin - w);
-  const top = clampY(sel.y);
-  if (sel.x + sel.w + gap + w <= right - margin) return { x: sel.x + sel.w + gap, y: top, side: 'right' };
-  if (sel.x - gap - w >= screen.x + margin) return { x: sel.x - gap - w, y: top, side: 'left' };
-  if (sel.y + sel.h + gap + h <= bottom - margin) return { x: clampX(sel.x + sel.w - w), y: sel.y + sel.h + gap, side: 'below' };
-  if (sel.y - gap - h >= screen.y + margin) return { x: clampX(sel.x + sel.w - w), y: sel.y - gap - h, side: 'above' };
-  return { x: clampX(sel.x + sel.w - w - gap), y: clampY(sel.y + sel.h - h - gap), side: 'inside' };
-}
+/** A fresh snap's note is part of its picture (BlurtCore NoteJoin; here y is down): it hangs from the picture's lower
+    edge, as wide as it, else stands on its upper edge; only a picture that leaves no room outside gets it inside. */
+export const NoteJoin = {
+  /** the picture's line lies this far outside it; the note's own edge runs on in it */
+  band: 2,
+  /** a note is as wide as its picture up to here; under a wider one it is `wideWidth` (a line of words has to be
+      readable, Done within reach) — clearly narrower, never a few px short of the picture's corner */
+  maxWidth: 940,
+  wideWidth: 780,
+  /** between a small picture and the note that is wider than it: joined, the two made an L */
+  gap: 8,
+
+  /** One card with the picture, edge on edge: as wide as it, or narrower. */
+  joins: (width: number, sel: Box) => width <= sel.w + 2 * NoteJoin.band + 1,
+
+  /** The note's width: the picture's with its line, at least `least` (its controls on one row). */
+  width(least: number, sel: Box, screen: Box, margin = 8): number {
+    const own = sel.w + 2 * NoteJoin.band;
+    return Math.min(Math.max(least, own <= NoteJoin.maxWidth ? own : NoteJoin.wideWidth), screen.w - 2 * margin);
+  },
+
+  /** Where a `note`-sized card goes. `reserve`: room kept for the words still to come, so it doesn't change sides while
+      the user talks. `held`: the side it is on; it stays there while it fits at all. */
+  place(note: { w: number; h: number }, sel: Box, screen: Box, reserve = 0, held: JoinSide | null = null, margin = 8): { x: number; y: number; side: JoinSide } {
+    const { w, h } = note;
+    const right = screen.x + screen.w;
+    const bottom = screen.y + screen.h;
+    const clampX = (x: number) => Math.min(Math.max(x, screen.x + margin), right - margin - w);
+    const off = NoteJoin.joins(w, sel) ? 0 : NoteJoin.gap;
+    const x = clampX(sel.x - NoteJoin.band);
+    const at = { below: sel.y + sel.h + off, above: sel.y - off - h };
+    const fits = (s: 'below' | 'above', extra: number) => (s === 'below' ? at.below + h + extra <= bottom - margin : at.above - extra >= screen.y + margin);
+    if (held && held !== 'inside' && fits(held, 0)) return { x, y: at[held], side: held };
+    for (const side of ['below', 'above'] as const) if (fits(side, reserve)) return { x, y: at[side], side };
+    return { x: clampX(sel.x + sel.w / 2 - w / 2), y: Math.min(bottom, sel.y + sel.h) - 12 - h, side: 'inside' };
+  },
+};
 
 // ------------------------------------------------------------------ the place list (ProjectPick)
 

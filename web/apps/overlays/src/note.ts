@@ -2,11 +2,13 @@
 //
 // mode=snap — a fresh snap: this window covers the monitor. The picture stays frozen where it was taken, at 1:1, the
 // rest of the screen dimmed 42 % as the picker had it, the pen on it (Shift box, Alt ellipse, holding still snaps a
-// rough shape clean, Ctrl+Z takes a stroke back); the bubble docks beside it (BubbleDock), its caret pointing at it.
-// It listens as it opens (Rust: the mic and the warm speech server) and shows the words heard in grey in the field's
-// place; nothing ends it by itself — ↩ / Done / a click outside the picture commit it, Esc clears what was typed and
-// then discards the snap (with Undo), Tab takes the grey words (or opens the place list), typing over them replaces
-// them, Ctrl+1–4 / Ctrl+0 set its type. The keys are notecore.ts `noteAction` (BlurtCore NoteKeys).
+// rough shape clean, Ctrl+Z takes a stroke back); the note is part of the picture (NoteJoin): it hangs from its lower
+// edge, as wide as it, the picture's line round both.
+// It listens as it opens (Rust: the mic and the warm speech server) and shows the words heard in the field's place, in
+// the text's own ink; nothing ends it by itself — ↩ / Done / a click outside the picture commit it, Esc clears what was
+// typed and then discards the snap (with Undo), typing goes on from the words heard (the first key takes them, ⌫ takes
+// back their last character), Tab takes them too (or opens the place list), Ctrl+1–4 / Ctrl+0 set its type. The keys are
+// notecore.ts `noteAction` (BlurtCore NoteKeys).
 // Params: sel, work (CSS px of this window), n, src, place, projects (JSON), voice (listen | busy | nomic), hint
 // (the stage's pen hint), first (the list's keys), lang, platform. Rust → `blurt://note` ops (NoteOp); ← `blurt://action`
 // {action: 'note.mic', keep} (Tab / typing stop the mic) and `blurt://note-done` (SnapDone).
@@ -14,23 +16,25 @@
 // Without mode=snap — Edit Note on a card (and a recording's snap note): the same composer in its own small window, the
 // picture over the words, "Save ↩"; ?n=3&src=<shot url>&text=<the note>. `note-done` {n, text | null}.
 import { iconSvg, type IconName } from '@blurt/icons/core';
+import { keysHtml } from '@blurt/ui/key';
 import { EV, connect, params, ready, t, type CssRect } from './host';
 import {
   InkStroke,
   KINDS,
   clean,
   clock,
-  dock,
+  goesOnFromWords,
   inkWidth,
   joined,
   noteAction,
+  NoteJoin,
   placeChoices,
   snapTool,
   takenNote,
   editApply,
   merged,
   type Action,
-  type DockSide,
+  type JoinSide,
   type Key,
   type KeyState,
   type NoteKind,
@@ -106,7 +110,8 @@ function fitField(max: number) {
     if (measureCtx) {
       measureCtx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
       const room = field.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      fieldH = measureCtx.measureText(field.placeholder).width <= room ? 22 : Math.min(fieldH, 44);
+      const line = parseFloat(cs.lineHeight) || 22;
+      fieldH = measureCtx.measureText(field.placeholder).width <= room ? line : Math.min(fieldH, 2 * line);
     }
   }
   const want = Math.max(live.hidden ? 0 : live.scrollHeight, fieldH);
@@ -192,6 +197,23 @@ function drawBubble(caret: Caret, at: number, tail = true) {
   bgSvg.setAttribute('height', String(h));
   bgPath.setAttribute('d', p.join(''));
   card.style.margin = `${ins.t}px ${ins.r}px ${ins.b}px ${ins.l}px`;
+}
+
+/** A fresh snap's card: the picture's 2 px line runs on round it; where it meets the picture its corners are square (one
+    that reaches past the picture is round). */
+function drawJoined(side: JoinSide, squares: { left: boolean; right: boolean }) {
+  const [w, h, b, r] = [bubble.offsetWidth, bubble.offsetHeight, NoteJoin.band / 2, 16];
+  const up = side === 'below';
+  const down = side === 'above';
+  const [tl, tr] = [up && squares.left ? 0 : r, up && squares.right ? 0 : r];
+  const [bl, br] = [down && squares.left ? 0 : r, down && squares.right ? 0 : r];
+  const arc = (q: number, x: number, y: number) => (q ? `A${q},${q} 0 0 1 ${x},${y}` : '');
+  bgSvg.setAttribute('width', String(w));
+  bgSvg.setAttribute('height', String(h));
+  bgPath.setAttribute(
+    'd',
+    `M${b + tl},${b}H${w - b - tr}${arc(tr, w - b, b + tr)}V${h - b - br}${arc(br, w - b - br, h - b)}H${b + bl}${arc(bl, b, h - b - bl)}V${b + tl}${arc(tl, b + tl, b)}Z`,
+  );
 }
 
 // ================================================================== a fresh snap
@@ -290,6 +312,7 @@ function snapNote() {
   let waitingWords = false;
   let accepted = false;
   let wordsInField: string | null = null;
+  let erased = false; // the words heard were deleted, all of them: they are not the note
   let takenRaw: string | null = null;
   let finalWords: string | null = null;
   let heard = { committed: '', pending: '' };
@@ -473,7 +496,8 @@ function snapNote() {
   function chips() {
     const p = placeRef(place);
     const pname = p?.name ?? unassigned;
-    placeChip.innerHTML = `${placeGlyph(p)}<span class="nm">${esc(pname)}</span>${chevrons}`;
+    // nothing chosen: what it is, not a state nobody had set ("Unassigned" is the list's)
+    placeChip.innerHTML = `${placeGlyph(p)}<span class="nm">${esc(p?.name ?? t('note.chip_none'))}</span>${chevrons}`;
     placeChip.classList.toggle('open', picking);
     placeChip.classList.toggle('missing', !!p?.missing);
     placeChip.setAttribute('aria-label', t('note.chip_ax', { name: pname + (p?.missing ? `, ${t('note.missing_short')}` : '') }));
@@ -521,7 +545,7 @@ function snapNote() {
   /** The final words of what was said are in (NoteBubble.wordsIn). */
   function wordsIn(said: string | null) {
     waitingWords = false;
-    if (editMode) return render(); // a re-record's words are the card's, once it is saved
+    if (editMode || erased) return render(); // a re-record's words are the card's, once it is saved
     const w = clean(said);
     if (!w) {
       if (!(heard.committed + heard.pending).trim() && !accepted) voiceKept = false;
@@ -692,7 +716,7 @@ function snapNote() {
     kindRows.innerHTML = kindList
       .map((k, i) => {
         const name = k ? kindName(k) : t('note.kind_none');
-        return `<div class="r${i === kindSel ? ' sel' : ''}${k === null ? ' line' : ''}" role="option" data-i="${i}" ${k === null ? `title="${esc(t('note.kind_none_tip'))}"` : ''} aria-selected="${k === chosenKind}">${kindGlyph(k)}<span class="nm">${esc(name)}${k === null ? `<small>${esc(t('note.kind_none_caption'))}</small>` : ''}</span><span class="ck">${k === chosenKind ? ic('check', 13) : ''}</span><kbd class="kk">Ctrl+${k ? KINDS.indexOf(k) + 1 : 0}</kbd></div>`;
+        return `<div class="r${i === kindSel ? ' sel' : ''}${k === null ? ' line' : ''}" role="option" data-i="${i}" ${k === null ? `title="${esc(t('note.kind_none_tip'))}"` : ''} aria-selected="${k === chosenKind}">${kindGlyph(k)}<span class="nm">${esc(name)}${k === null ? `<small>${esc(t('note.kind_none_caption'))}</small>` : ''}</span><span class="ck">${k === chosenKind ? ic('check', 13) : ''}</span><span class="kk">${keysHtml(`Ctrl+${k ? KINDS.indexOf(k) + 1 : 0}`)}</span></div>`;
       })
       .join('');
   }
@@ -730,9 +754,10 @@ function snapNote() {
   doneBtn.addEventListener('click', () => commit());
 
   // ---- what the bubble says now (NoteBubble.refreshStatus + layout)
-  let caret: Caret = 'left';
-  let caretAt = 26;
-  let side: DockSide | null = null;
+  const pad = editMode ? 12 : 18;
+  // never in the island's band at the top of the screen (6 + 30 + 4)
+  const area: CssRect = { x: work.x, y: work.y + 40, w: work.w, h: work.h - 40 };
+  let side: JoinSide | null = null;
   let width = 0;
   let sentSize = { w: 0, h: 0 };
   let glyphHtml = '';
@@ -756,7 +781,7 @@ function snapNote() {
       icon.innerHTML = sym === 'mic-off' ? `${ic('mic', 16)}<i class="slash"></i>` : sym ? ic(sym, 16) : '';
       icon.className = 'icon';
     }
-    // the placeholder says what to do — or, in grey, the words heard
+    // the placeholder says what to do, until there are words
     let ph = '';
     const heardAny = (heard.committed + heard.pending).trim() !== '';
     if (editMode) ph = t('note.placeholder');
@@ -768,22 +793,18 @@ function snapNote() {
     else ph = t('note.placeholder_optional');
     field.placeholder = ph;
     live.hidden = editMode || accepted || !(listening || voiceKept) || !heardAny || field.value !== '';
-    // settled words in secondary ink, the newest piece lighter until the next lands (no guessed full stop on it)
+    // the words are the note: in the text's own ink, only the piece still being said quieter (no guessed full stop on it)
     const pend = listening ? liveTail(heard.pending) : heard.pending;
     const comm = listening && !pend ? liveTail(heard.committed) : heard.committed;
     live.innerHTML = `<span>${esc(comm)}</span><span class="pending">${esc(pend)}</span>`;
-    // the status slot: state, and the keys only for the grey words
-    const ks = keyState();
+    // the status slot: state, and a key only where the keyboard does something new (a re-record's Tab)
     let line = '';
     if (picking || pickingKind) line = '';
     else if (editMode) {
       // a re-record: the running time; once something was said, Tab ends it (kept) — Save ↩ keeps it too
       line = listening ? keyLine(t(speechStarted ? 'note.st_rerecord_tab' : 'note.st_rerecord', { t: clock((performance.now() - listenSince) / 1000) })) : '';
-    } else if (ks.voice === 'words' && ks.typed.trim() === '' && (heardAny || !listening)) {
-      // the time keeps running in front of the keys while it still listens (the Mac's 0:07 · Tab accept)
-      line = (listening ? `${clock((performance.now() - listenSince) / 1000)} · ` : '') + keyLine(t('note.st_voice'));
     }
-    // talking, no words yet: the running time (a Tab hint with nothing to take would be a promise it can't keep)
+    // the running time while it listens; the words themselves say the rest
     else if (listening) line = clock((performance.now() - listenSince) / 1000);
     // the mic is a voice note's: why it doesn't listen, where the time would be
     else if (voiceBusy && !typed && !accepted) line = esc(t('note.st_voice_busy'));
@@ -834,7 +855,7 @@ function snapNote() {
     const kept = chosenKind;
     const probe = document.createElement('span');
     probe.className = 'status probe';
-    probe.innerHTML = `0:00 · ${keyLine(t('note.st_voice'))}`;
+    probe.innerHTML = editMode ? keyLine(t('note.st_rerecord_tab', { t: '0:00' })) : voiceBusy ? esc(t('note.st_voice_busy')) : '0:00';
     card.querySelector('.foot')!.append(probe);
     const widest = Math.max(
       ...[null, ...KINDS].map((k) => {
@@ -845,10 +866,11 @@ function snapNote() {
     );
     chosenKind = kept;
     chips();
-    const need = 12 + Math.min(200, placeChip.offsetWidth - 6) + 2 + widest + 4 + 26 + 6 + probe.offsetWidth + 10 + doneBtn.offsetWidth + 12;
+    const need = pad + Math.min(200, placeChip.offsetWidth - 6) + 2 + widest + 4 + 26 + 6 + probe.offsetWidth + 18 + doneBtn.offsetWidth + pad;
     probe.remove();
+    if (!editMode) return NoteJoin.width(Math.max(340, Math.ceil(need)), sel, area);
     // (the Mac caps it at 440 pt; Segoe UI sets the same words ~6 % wider, so the footer may take a little more here)
-    return Math.max(editMode ? Math.max(400, sel.w + 24) : 360, Math.min(470, Math.ceil(need)));
+    return Math.max(400, sel.w + 24, Math.min(470, Math.ceil(need)));
   }
 
   function layout() {
@@ -870,35 +892,19 @@ function snapNote() {
       }
       return;
     }
-    // docked beside the frozen picture, never over it (BubbleDock); the caret points at it from the side it is on
-    const cw = inner;
-    const ch = card.offsetHeight;
-    const d = dock({ w: cw + CARET, h: ch + CARET }, sel, work);
-    side = d.side;
-    const want: Caret = { right: 'left', left: 'right', below: 'up', above: 'down', inside: 'none' }[d.side] as Caret;
-    caret = want;
-    let x = d.x;
-    let y = d.y;
-    const bw = cw + (caret === 'left' || caret === 'right' ? CARET : 0);
-    const bh = ch + (caret === 'up' || caret === 'down' ? CARET : 0);
-    if (side === 'right' || side === 'left') {
-      if (side === 'left') x = sel.x - 12 - bw;
-      y = Math.min(Math.max(sel.y, work.y + 8), work.y + work.h - 8 - bh);
-      const top = Math.max(sel.y, y);
-      const bottom = Math.min(sel.y + sel.h, y + bh);
-      caretAt = top + Math.min(26, Math.max(0, bottom - top) / 2) - y;
-    } else if (side === 'below' || side === 'above') {
-      // centred on the picture, kept on the work area
-      x = Math.min(Math.max(sel.x + sel.w / 2 - bw / 2, work.x + 8), work.x + work.w - 8 - bw);
-      if (side === 'above') y = sel.y - 12 - bh;
-      caretAt = sel.x + sel.w / 2 - x;
-    } else {
-      // inside (the whole screen): one 16 px inset from the work area's right and bottom, as Windows' toasts sit
-      x = Math.min(sel.x + sel.w, work.x + work.w) - 16 - bw;
-      y = Math.min(sel.y + sel.h, work.y + work.h) - 16 - bh;
-    }
-    Object.assign(bubble.style, { left: `${Math.round(x)}px`, top: `${Math.round(y)}px` });
-    drawBubble(caret, caretAt);
+    // joined to the frozen picture (NoteJoin), room kept for two more lines so it doesn't change sides as the words come
+    const h = card.offsetHeight;
+    const listing = picking || pickingKind;
+    let d = NoteJoin.place({ w: inner, h }, sel, area, listing ? 0 : 48, side);
+    // a list with no room under it: the card moves up over the picture as far as it has to, not away from the chip
+    const over = listing && side !== null && side !== 'inside' && d.side !== side;
+    if (over) d = { x: d.x, y: side === 'below' ? area.y + area.h - 8 - h : area.y + 8, side: side! };
+    else side = d.side;
+    const joined = !over && d.side !== 'inside' && NoteJoin.joins(inner, sel);
+    bubble.classList.toggle('apart', !joined); // by itself it needs a shadow: white on white was its line alone
+    bubble.dataset.side = d.side;
+    Object.assign(bubble.style, { left: `${Math.round(d.x)}px`, top: `${Math.round(d.y)}px` });
+    drawJoined(over ? 'inside' : d.side, { left: joined && sel.x - NoteJoin.band <= d.x, right: joined && d.x + inner <= sel.x + sel.w + NoteJoin.band + 0.5 });
   }
 
   // ---- input: the keys are NoteKeys
@@ -979,15 +985,21 @@ function snapNote() {
         if (perform(noteAction(k, st))) {
           e.preventDefault();
           e.stopPropagation();
-        } else if (k.k === 'tab') e.preventDefault(); // never Tab out of the note
-        return;
+          return;
+        }
+        if (k.k === 'tab') return e.preventDefault(); // never Tab out of the note
       }
       if (picking) return;
       // Ctrl+Z: the last stroke goes when drawing was the last thing done (or there is no text to undo)
       if (e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z' && strokes.length && (inkUndoFirst || field.value === '')) {
         e.preventDefault();
         undoInk();
+        return;
       }
+      // the words heard look like the note, so the keyboard goes on from them: any other key takes them first, as Tab
+      // (an input method's first key too: it composes after them)
+      const writes = e.key.length === 1 ? !e.ctrlKey || e.altKey || e.key.toLowerCase() === 'a' : /^(Backspace|Delete|Arrow(Left|Right|Up|Down)|Home|End|Process|Unidentified)$/.test(e.key);
+      if (writes && !e.metaKey && goesOnFromWords({ ...st, composing })) takeWords();
     },
     true,
   );
@@ -1000,9 +1012,9 @@ function snapNote() {
     // typing over the grey words replaces them; before anything was said it makes a typed note
     if (now && !typed) perform(noteAction({ k: 'typing' }, keyState()));
     if (pickingKind) closeKinds();
-    // the words taken, all deleted: they are the grey words again
+    // the words taken, all deleted: they are not the note any more
     if (accepted && wordsInField !== null && committed.trim() === '') {
-      accepted = false;
+      erased = true;
       wordsInField = null;
       takenRaw = null;
     }
@@ -1063,7 +1075,7 @@ function snapNote() {
     if (listening) {
       const said = speechStarted || (heard.committed + heard.pending).trim() !== '';
       voice = said && !hadTyping ? 'keep' : 'drop';
-    } else if (voiceKept) voice = hadTyping ? 'drop' : 'keep';
+    } else if (voiceKept) voice = hadTyping || erased ? 'drop' : 'keep';
     let text: string | null = clean(field.value);
     let said: string | null = null;
     if (wordsInField !== null) {
@@ -1097,8 +1109,9 @@ function snapNote() {
     // the stage goes at once; the bubble says "Saved" for a moment when it was spoken, then goes
     stage.classList.add('gone');
     if (out.flash) {
-      // "Saved": the words turn primary (they are the note now), the ok check in the glyph column, Done stands down;
-      // the caret goes with the picture (nothing left to point at)
+      // "Saved": the ok check in the glyph column, Done stands down; the picture has gone, so the card is one by itself
+      bubble.classList.add('apart');
+      drawJoined('inside', { left: false, right: false });
       bars.hidden = true;
       icon.hidden = false;
       icon.className = 'icon ok';
@@ -1108,7 +1121,6 @@ function snapNote() {
       status.innerHTML = esc(t('note.saved'));
       tools.innerHTML = '';
       bubble.classList.add('saved');
-      drawBubble(caret, caretAt, false);
       setTimeout(() => bubble.classList.add('gone'), 450);
     } else bubble.classList.add('gone');
   }

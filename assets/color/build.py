@@ -637,11 +637,14 @@ def css_vars(mode: str, island: bool = False) -> list[str]:
         for k in ("issue", "idea", "note", "task"):
             add(f"kind-{k}", css_color(K[k]["dark"]))
             add(f"kind-{k}-light", css_color(K[k]["light"]))
+        # the snap note's Done on its light surface
+        for part in ("face", "wall", "ink"):
+            add(f"key-primary-light-{part}", T["key"]["primary"]["light"][part].lower())
     if not island:
         layers = G["deep" if mode == "dark" else "field"]["layers"]
         add("brand-field", "\n    " + css_field(layers))
         add("grain-opacity", f"{G['grain'][mode]:g}")
-    add("glow-opacity", f"{G['glow']['opacity']:g}")
+        add("glow-opacity", f"{G['glow']['opacity']:g}")
     return v
 
 
@@ -670,8 +673,7 @@ def gen_overlay_block() -> str:
     lines = [BEGIN, "/* island values: overlays sit on top of anything, so they are always dark */", ":root {",
              "  accent-color: var(--brand);"]
     lines += css_vars("dark", island=True)
-    lines += ["}", "@media (prefers-reduced-transparency: reduce) {", "  :root {", "    --glow-opacity: 0;", "  }", "}",
-              "@media (prefers-contrast: more) {", "  :root {", f"    --key-rim: {RIM_HC['dark']};", "  }", "}", END]
+    lines += ["}", "@media (prefers-contrast: more) {", "  :root {", f"    --key-rim: {RIM_HC['dark']};", "  }", "}", END]
     return "\n".join(lines)
 
 
