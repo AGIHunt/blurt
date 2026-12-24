@@ -82,21 +82,6 @@
 .pg-box > * + * {
   border-top: 1px solid var(--line);
 }
-.pg-caps {
-  display: inline-flex;
-  gap: 3px;
-}
-.app .pg-caps kbd {
-  font: 500 11.5px var(--font);
-  color: var(--ink-2);
-  background: var(--chip);
-  border: none;
-  border-radius: 4px;
-  padding: 1px 6px;
-  min-width: 20px;
-  text-align: center;
-  line-height: 18px;
-}
 .app button.pg-link {
   background: none;
   border: none;
@@ -197,257 +182,261 @@
 }
 
 /* ---------------------------------------------------------------- Home */
-/* one small card per capability that is on, in a row; the whole card is its button */
-.hm-col {
-  container-type: inline-size;
+/* one edge for the whole column: the search, the keys, the days and the rows' words start on it, the times end on its
+   other one; a row's wash reaches 10 px past both (the Mac's HomeViews) */
+.pg-col.hm-col {
+  max-width: 824px;
+  margin: 0 auto;
+  padding: 14px 32px 32px;
 }
-.hm-cards {
+.hm-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.hm-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.hm-search > svg,
+.hm-search > .ico {
+  position: absolute;
+  left: 13px;
+  color: var(--mute);
+  pointer-events: none;
+}
+.hm-search > .keycaps {
+  position: absolute;
+  right: 12px;
+  pointer-events: none;
+}
+.app .hm-search input {
+  width: 100%;
+  height: 40px;
+  padding: 0 14px 0 38px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 5.5%, transparent);
+  box-shadow: none;
+  font-size: 15px;
+}
+.app .hm-search input:focus {
+  border-color: var(--brand-ink);
+  background: var(--raise);
+  outline: none;
+}
+/* the shortcuts with their names, spread over the column; where they don't fit, three to a row on one grid */
+.hm-keys {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, max-content));
+  justify-content: space-between;
+  gap: 12px 24px;
   margin-top: 18px;
 }
-.hm-cards[data-n='5'] {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+.app button.hm-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 0;
+  padding: 2px 4px 2px 1px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 400;
 }
-.hm-cards:is([data-n='1'], [data-n='2'], [data-n='3']) {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+.app button.hm-key.dim {
+  color: var(--mute);
 }
-@container (max-width: 800px) {
-  /* five don't fit in one row: three, then two across the same width */
-  .hm-cards[data-n='5'] {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-  .hm-cards[data-n='5'] > .hm-card {
-    grid-column: span 2;
-  }
-  .hm-cards[data-n='5'] > .hm-card:nth-child(n + 4) {
-    grid-column: span 3;
-  }
+.hm-key.dim .keycaps {
+  opacity: 0.4;
 }
-.hm-card {
-  position: relative;
+/* what stands in the way: the words in the attention ink, its fix a link after them */
+.hm-troubles {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
   gap: 6px;
-  min-width: 0;
-  min-height: 104px;
-  box-sizing: border-box;
-  padding: 13px 14px 14px;
-  background: var(--raise);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
+  margin-top: 14px;
+  font-size: 13px;
 }
-.hm-card:hover {
-  border-color: var(--line-2);
-  background: color-mix(in srgb, var(--ink) 2.5%, var(--raise));
-}
-.hm-card:has(.hm-card-go:focus-visible) {
-  box-shadow: 0 0 0 2px var(--focus);
-}
-.hm-card-ic {
+.hm-trouble {
   display: flex;
-  color: var(--brand-ink);
-  margin-bottom: 2px;
-}
-.app button.hm-card-go {
-  display: block;
-  max-width: 100%;
-  min-height: 0;
-  padding: 0;
-  border: none;
-  background: none;
-  box-shadow: none;
-  color: var(--ink);
-  font-weight: 600;
-  text-align: start;
-  white-space: normal;
-}
-.app button.hm-card-go:focus-visible {
-  outline: none; /* the ring is the card's */
-}
-.hm-card-go::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: var(--r);
-}
-.hm-card-keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.app .hm-card kbd {
-  font: 500 11.5px var(--font);
-  color: var(--ink-2);
-  background: var(--chip);
-  border: none;
-  border-radius: 4px;
-  padding: 0 6px;
-  line-height: 20px;
-  white-space: nowrap;
-}
-/* a key says what it does under the pointer, over the card's own button */
-.hm-card-keys kbd {
-  position: relative;
-  z-index: 1;
-  pointer-events: auto;
-}
-.hm-card-line {
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--mute);
-  text-wrap: pretty;
-}
-.hm-fix {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-width: 100%;
-  font-size: 12.5px;
-  line-height: 1.4;
-  color: var(--ink-2);
-}
-.hm-fix > svg,
-.hm-fix > .ico {
-  color: var(--attn);
-  flex: none;
-  margin-top: 2px;
-}
-.hm-fix-text {
-  flex: 1 0 0;
-  min-width: 60%;
-}
-.hm-fix.quiet {
-  color: var(--mute);
-}
-.hm-card .mprog {
-  position: relative;
-  z-index: 1;
-  width: 100%;
-}
-/* what is off, in one quiet line, with the way to its switch */
-.hm-off {
-  display: flex;
+  align-items: baseline;
   flex-wrap: wrap;
   gap: 2px 10px;
-  margin: 10px 0 0;
-  font-size: 12.5px;
+  color: var(--attn-ink);
+}
+.hm-trouble.quiet {
   color: var(--mute);
+}
+.hm-trouble .mprog {
+  max-width: 420px;
 }
 
-/* Recent */
-.hm-recent {
-  margin-top: 26px;
-}
-.hm-day + .hm-day {
-  margin-top: 18px;
-}
-.hm-day-title {
-  font-size: 13px;
+/* the timeline: what was made at 15 px, under it what it is and where from, a card's picture, the time */
+.hm-day {
+  margin: 26px 0 4px;
+  font-size: 15px;
   font-weight: 600;
-  color: var(--ink-2);
-  margin: 0 0 8px;
-}
-.app button.hm-entry {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  width: 100%;
-  padding: 9px 14px;
-  border: none;
-  border-radius: 0;
-  background: none;
-  box-shadow: none;
-  text-align: start;
-  min-height: 0;
-  font: inherit;
   color: var(--ink);
-  cursor: pointer;
 }
-.app button.hm-entry:hover:not(:disabled) {
-  background: var(--hover);
-}
-.app button.hm-entry:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--focus);
-}
-.hm-entry-ic {
-  width: 18px;
-  flex: none;
+.hm-row {
+  position: relative;
   display: flex;
-  justify-content: center;
-  color: var(--mute);
-  padding-top: 1px;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  min-height: 62px;
+  margin: 0 -10px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: default;
 }
-.hm-entry-text {
+.hm-row::before {
+  content: '';
+  position: absolute;
+  inset: 0 10px auto;
+  height: 1px;
+  background: var(--line);
+}
+.hm-day + .hm-row::before {
+  display: none;
+}
+.hm-row:hover {
+  background: color-mix(in srgb, var(--ink) 3.5%, transparent);
+}
+.hm-row.sel {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.hm-row.sel:focus {
+  background: var(--brand-tint);
+}
+.hm-row:focus-visible {
+  outline-offset: -2px;
+}
+.hm-row-text {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
+  gap: 3px;
 }
-.hm-entry-src {
-  font-size: 11.5px;
-  color: var(--mute);
-}
-.hm-entry-body {
+.hm-row-title {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  font-size: 13px;
-  line-height: 1.4;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 1.35;
 }
-.hm-entry-body.none {
-  color: var(--faint);
-}
-/* a recording whose organising didn't finish: its state line in the attention ink */
-.hm-entry-src.attn {
-  color: var(--attn-ink);
-}
-/* a dictation that wasn't recognised: said in the attention ink, one line; Retry in the time's place under the pointer */
-.hm-entry-body.attn {
-  color: var(--attn-ink);
-  -webkit-line-clamp: 1;
-}
-.hm-entry-end {
-  flex: none;
-  display: grid;
-  justify-items: end;
-}
-.hm-entry-end > * {
-  grid-area: 1 / 1;
-}
-.hm-entry-act {
-  visibility: hidden;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--brand-ink);
-  padding-top: 1px;
-}
-.app button.hm-entry.failed:is(:hover, :focus-visible) .hm-entry-act {
-  visibility: visible;
-}
-.app button.hm-entry.failed:is(:hover, :focus-visible) .hm-entry-time {
-  visibility: hidden;
-}
-.hm-entry-time {
-  flex: none;
-  font-size: 11.5px;
+.hm-row-title.none {
   color: var(--mute);
+}
+.hm-row-title.attn,
+.hm-row-sub .attn {
+  color: var(--attn-ink);
+}
+.hm-row-sub {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--mute);
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.hm-row-match {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-left: 6px;
+}
+.hm-pic {
+  flex: none;
+  width: 86px;
+  height: 50px;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  object-fit: cover;
+  object-position: left top;
+}
+/* the time; under the pointer the row's one button in its place */
+.hm-row-end {
+  flex: none;
+  position: relative;
+  min-width: 64px;
+  text-align: right;
+}
+.hm-row-end time {
+  color: var(--mute);
+  font-size: 12.5px;
   font-variant-numeric: tabular-nums;
-  padding-top: 1px;
+}
+.app button.hm-act {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  min-height: 26px;
+  padding: 0 10px;
+  background: var(--raise);
+  font-size: 12.5px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+.hm-row:is(:hover, .copied) time {
+  visibility: hidden;
+}
+.app .hm-row:is(:hover, .copied) button.hm-act {
+  opacity: 1;
+  pointer-events: auto;
+}
+.hm-row.copied .hm-act > span {
+  visibility: hidden;
+}
+.hm-act > :is(svg, .ico) {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  color: var(--ok);
 }
 .hm-all {
   display: flex;
-  gap: 18px;
-  margin-top: 12px;
-  padding: 0 2px;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 16px;
+  font-size: 12.5px;
+}
+/* nothing made yet: the key to press; with words in the search: nothing found */
+.hm-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding-top: max(72px, 18vh);
+  text-align: center;
+}
+.hm-empty p {
+  margin: 0;
+}
+.hm-empty-title {
+  font-size: 28px;
+  font-weight: 700;
+}
+.hm-empty-line {
+  color: var(--mute);
   font-size: 13px;
+}
+.hm-empty-none {
+  color: var(--mute);
+  font-size: 15px;
 }
 
 /* ---------------------------------------------------------------- Cards */

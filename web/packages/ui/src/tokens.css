@@ -87,6 +87,23 @@
   --key-face: #22302c;
   --key-wall: #0c1412;
   --key-ink: #ffffff;
+  --stage-ground: #ffd84d;
+  --stage-ink: #10201c;
+  --stage-soft: rgba(16, 32, 28, 0.82);
+  --stage-field: #fffdf6;
+  --key-plain-face: #fdfdfc;
+  --key-plain-wall: #cfd3d0;
+  --key-plain-ink: #1b1f1e;
+  --key-white-face: #fbfcfa;
+  --key-white-wall: #c3cbc6;
+  --key-white-ink: #10201c;
+  --key-mint-face: #61dbbd;
+  --key-mint-wall: #36b295;
+  --key-mint-ink: #04261e;
+  --key-coral-face: #ff5a3c;
+  --key-coral-wall: #c23a20;
+  --key-coral-ink: #ffffff;
+  --key-rim: rgba(0, 0, 0, 0.13);
   --brand-text: linear-gradient(90deg, #14983c 0%, #07957c 45%, #248cc2 100%);
   --brand-field: 
     radial-gradient(75% 48% at 62% -12%, #80e991 0%, rgba(128, 233, 145, 0.00) 100%),
@@ -130,6 +147,23 @@
   --key-face: #f2f4f3;
   --key-wall: #a9b0ad;
   --key-ink: #10201c;
+  --stage-ground: #0a0d0d;
+  --stage-ink: #f5f7f4;
+  --stage-soft: rgba(245, 247, 244, 0.78);
+  --stage-field: #1c2221;
+  --key-plain-face: #474c4a;
+  --key-plain-wall: #1f2221;
+  --key-plain-ink: #f4f6f5;
+  --key-white-face: #fbfcfa;
+  --key-white-wall: #c3cbc6;
+  --key-white-ink: #10201c;
+  --key-mint-face: #61dbbd;
+  --key-mint-wall: #36b295;
+  --key-mint-ink: #04261e;
+  --key-coral-face: #ff5a3c;
+  --key-coral-wall: #c23a20;
+  --key-coral-ink: #ffffff;
+  --key-rim: rgba(255, 255, 255, 0.10);
   --brand-text: linear-gradient(90deg, #66d97a 0%, #61dbbd 45%, #4aabe2 100%);
   --brand-field: 
     radial-gradient(75% 48% at 62% -12%, #5bcf6e 0%, rgba(91, 207, 110, 0.00) 100%),
@@ -147,12 +181,14 @@
     --brand-tint: rgba(11, 115, 94, 0.20);
     --brand-working: rgba(3, 89, 72, 0.80);
     --brand-text: none;
+    --key-rim: rgba(0, 0, 0, 0.39);
   }
   [data-theme="dark"] {
     --brand-ink: #7fe6cc;
     --brand-tint: rgba(97, 219, 189, 0.32);
     --brand-working: rgba(127, 230, 204, 0.70);
     --brand-text: none;
+    --key-rim: rgba(255, 255, 255, 0.30);
   }
 }
 /* Reduce Transparency: no grain, no glow */

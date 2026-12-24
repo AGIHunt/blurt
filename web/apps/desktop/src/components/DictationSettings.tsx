@@ -116,7 +116,6 @@ export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalK
   const portal = portalKey !== null;
   // the key as a sentence names it ("the right Alt key", or GNOME's "Menu")
   const keyInline = portal ? S('dictation.key.portal.inline', portalKey || S('dictation.key.portal.unset')) : dictationKeyInline(d);
-  const keyCap = portalKey || S('dictation.key.portal.unset');
   const mode: string = ['auto', 'tap', 'hold'].includes(d.mode) ? d.mode : 'auto';
   const styles: Record<string, any> = d.styles ?? {};
   const style = d.polish === 'off' ? 'verbatim' : defaultStyle(styles);
@@ -177,7 +176,7 @@ export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalK
             {portal ? (
               // GNOME owns the key (the GlobalShortcuts portal): shown, changed in GNOME's own settings
               <Row id="dictation.key" detail={S('dictation.key.portal.detail')}>
-                <span className="st-key static"><KeyCaps label={keyCap} /></span>
+                <span className="st-key static">{portalKey ? <KeyCaps label={portalKey} action="dictation_key" /> : <span className="st-key-none">{S('dictation.key.portal.unset')}</span>}</span>
               </Row>
             ) : (
               <DictationKeyRow d={d} onPick={(v) => set({ key: v })} reload={() => save({})} />

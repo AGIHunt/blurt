@@ -4,6 +4,7 @@ import { Icon, type IconName } from "@blurt/icons";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { menuCase } from "./casing";
+import { keysOf, keyTones, type KeyTone } from "./key";
 import { kindIcon, kindStyle, ringAttrs, ringShapes } from "./kinds";
 import { actionForKey, menuFor, TRANSITIONS, type Action, type State } from "./lifecycle";
 
@@ -22,6 +23,33 @@ export function KindIcon({ kind, size = 16, title, className }: KindIconProps) {
   return (
     <span className={"kind-ic k-" + kind.replace(/[^\w-]/g, "_") + (className ? " " + className : "")} style={kindStyle(kind) as CSSProperties}>
       <Icon name={kindIcon(kind) as IconName} size={size} title={title} />
+    </span>
+  );
+}
+
+export interface KeysProps {
+  /** "Alt+Shift+A", or its keys */
+  label: string | readonly string[];
+  /** the key's own colour (keyTone): on the last one */
+  tone?: KeyTone;
+  /** px (default 11): the face is 6 px taller */
+  size?: number;
+  /** the real key is held */
+  down?: boolean;
+  className?: string;
+}
+
+/** A shortcut as keys, one each (key.css; the Mac's KeyCaps). */
+export function Keys({ label, tone = "plain", size, down, className }: KeysProps) {
+  const keys = typeof label === "string" ? keysOf(label) : label;
+  const tones = keyTones(keys, tone);
+  return (
+    <span className={"keycaps" + (className ? " " + className : "")} style={size ? ({ "--key-size": `${size}px` } as CSSProperties) : undefined}>
+      {keys.map((k, i) => (
+        <kbd key={i} data-tone={tones[i] === "plain" ? undefined : tones[i]} data-down={down || undefined}>
+          {k}
+        </kbd>
+      ))}
     </span>
   );
 }
@@ -287,9 +315,7 @@ function StateMenu({ id, anchor, state, t, canHandOff, restoreTo, alignEnd, keys
           </span>
           {(typeof keys === "function" ? keys(a) : keys) && (
             <span className="smenu-k" aria-hidden="true">
-              {key(a).map((k) => (
-                <kbd key={k}>{k}</kbd>
-              ))}
+              <Keys label={key(a)} size={10} />
             </span>
           )}
         </button>

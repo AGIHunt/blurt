@@ -11,6 +11,7 @@ import { api, listen, type HotkeyRow, type ScreenTextEntry, type ScreenTextHisto
 import { byDay, click, copied, matches, NONE, step, type Selection } from '../screentext';
 import { i18n, t } from '../i18n';
 import { useMenu, type MenuEntry } from './Menu';
+import { Keys } from '@blurt/ui/react';
 import { useFlash } from '../settings/kit';
 import { ScreenTextKeep } from './HistoryKeep';
 import { PageHead } from './PageHead';
@@ -31,14 +32,6 @@ const clock = (time: number) => new Intl.DateTimeFormat(i18n().locale, { hour: '
 
 /** "Translate text on screen · Microsoft Edge" */
 export const screenTextSource = (e: ScreenTextEntry) => [t(e.translated ? 'settings.hotkey.translate' : 'settings.hotkey.text'), e.app].filter(Boolean).join(' · ');
-
-function Caps({ label }: { label: string }) {
-  return (
-    <span className="pg-caps">
-      {label.split('+').map((k) => k.trim()).filter(Boolean).map((k, i) => <kbd key={i}>{k}</kbd>)}
-    </span>
-  );
-}
 
 export function ScreenTextPage({ hotkeys, onTab, onToast }: {
   hotkeys: HotkeyRow[];
@@ -208,8 +201,8 @@ export function ScreenTextPage({ hotkeys, onTab, onToast }: {
       <div className="pg-col">
         <PageHead page="screen_text" tab="history" onTab={onTab} sub={
           <span className="sx-head-sub">
-            {textKey && <span className="sx-head-key"><Caps label={textKey} />{t('settings.hotkey.text')}</span>}
-            {trKey && <span className="sx-head-key"><Caps label={trKey} />{t('settings.hotkey.translate')}</span>}
+            {textKey && <span className="sx-head-key"><Keys size={12} label={textKey} />{t('settings.hotkey.text')}</span>}
+            {trKey && <span className="sx-head-key"><Keys size={12} label={trKey} />{t('settings.hotkey.translate')}</span>}
           </span>
         }>
           {picked.length > 1 && <span className="sx-selected">{t('home.screen_text.selected', { n: picked.length })}</span>}

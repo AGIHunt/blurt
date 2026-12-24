@@ -284,8 +284,6 @@
   "capture.text.card.ax": "取到的文字",
   "capture.text.card.close": "关闭",
   "rec.countdown.ready": "准备开始",
-  "rec.countdown.pause": "暂停",
-  "rec.countdown.finish": "完成",
   "rec.countdown.start_now": "现在开始",
   "rec.countdown.skip": "跳过倒计时，立即开始录制",
   "rec.video_only_saved": "视频已保存 · {length}\n未整理 · 已在文件资源管理器中显示",

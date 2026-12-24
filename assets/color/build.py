@@ -576,6 +576,11 @@ def grain_url() -> str:
     return 'url("data:image/svg+xml;base64,' + base64.b64encode(svg.encode()).decode() + '")'
 
 
+# the hairline that keeps a white key's edge on a white page (KeyCapArt.rim), and under Increase Contrast
+RIM = {"light": "rgba(0, 0, 0, 0.13)", "dark": "rgba(255, 255, 255, 0.10)"}
+RIM_HC = {"light": "rgba(0, 0, 0, 0.39)", "dark": "rgba(255, 255, 255, 0.30)"}
+
+
 def css_vars(mode: str, island: bool = False) -> list[str]:
     B, S, K = T["brand"], T["semantic"], T["kind"]
     m = "island" if island else mode
@@ -612,6 +617,15 @@ def css_vars(mode: str, island: bool = False) -> list[str]:
         # the primary button as a key (base.css .btn.primary): its face, the wall under it, its words
         for part in ("face", "wall", "ink"):
             add(f"key-{part}", T["key"]["primary"][mode][part].lower())
+        # the first run's page (Welcome.tsx); nowhere else
+        for n in ("ground", "ink", "soft", "field"):
+            add(f"stage-{n}", css_color(T["stage"][n][mode]))
+    # the keys (packages/ui key.css, the Mac's KeyCapArt): each one's face, wall and letter, and the hairline round them
+    for name in ("plain", "white", "mint", "coral"):
+        k = T["key"][name]
+        for part in ("face", "wall", "ink"):
+            add(f"key-{name}-{part}", k.get("any", k.get(mode))[part].lower())
+    add("key-rim", RIM[mode])
     tx = G["text"]["dark" if (island or mode == "dark") else "light"]
     add("brand-text", css_lin(stops(tx["stops"]), "90deg"))
     if island:
@@ -639,9 +653,11 @@ def gen_ui_block() -> str:
     lines += ["}"]
     B = T["brand"]
     hc_l = [f"  --brand-ink: {css_color(B['ink']['hc']['light'])};", f"  --brand-tint: {css_color(B['tint']['hc']['light'])};",
-            f"  --brand-working: {css_color(B['working']['hc']['light'])};", "  --brand-text: none;"]
+            f"  --brand-working: {css_color(B['working']['hc']['light'])};", "  --brand-text: none;",
+            f"  --key-rim: {RIM_HC['light']};"]
     hc_d = [f"  --brand-ink: {css_color(B['ink']['hc']['dark'])};", f"  --brand-tint: {css_color(B['tint']['hc']['dark'])};",
-            f"  --brand-working: {css_color(B['working']['hc']['dark'])};", "  --brand-text: none;"]
+            f"  --brand-working: {css_color(B['working']['hc']['dark'])};", "  --brand-text: none;",
+            f"  --key-rim: {RIM_HC['dark']};"]
     lines += ["/* Increase Contrast: deeper ink, a stronger wash, gradient text falls back to flat ink (.g-text) */",
               "@media (prefers-contrast: more) {", "  :root,", '  [data-theme="light"] {'] + ["  " + x for x in hc_l] + \
              ["  }", '  [data-theme="dark"] {'] + ["  " + x for x in hc_d] + ["  }", "}"]
@@ -654,7 +670,8 @@ def gen_overlay_block() -> str:
     lines = [BEGIN, "/* island values: overlays sit on top of anything, so they are always dark */", ":root {",
              "  accent-color: var(--brand);"]
     lines += css_vars("dark", island=True)
-    lines += ["}", "@media (prefers-reduced-transparency: reduce) {", "  :root {", "    --glow-opacity: 0;", "  }", "}", END]
+    lines += ["}", "@media (prefers-reduced-transparency: reduce) {", "  :root {", "    --glow-opacity: 0;", "  }", "}",
+              "@media (prefers-contrast: more) {", "  :root {", f"    --key-rim: {RIM_HC['dark']};", "  }", "}", END]
     return "\n".join(lines)
 
 

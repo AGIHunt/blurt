@@ -1910,8 +1910,8 @@ export default function App() {
 
       {pageShown && place === 'home' && status && (
         <main className="mw-wide content">
-          <HomePage status={status} hotkeys={hotkeys} summary={summary} onGo={go} onReveal={(uid) => void reveal(uid)} onToast={(m) => showToast(m)}
-            onSettings={openSettings} tick={tick}
+          <HomePage status={status} hotkeys={hotkeys} onGo={go} onReveal={(uid) => void reveal(uid)} onToast={(m) => showToast(m)}
+            onSettings={openSettings} onSnap={snap} onRecord={record} tick={tick}
             recordings={recs} recAgent={agentReady} recHandlers={recHandlers} />
         </main>
       )}

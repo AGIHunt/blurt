@@ -149,15 +149,6 @@ body {
   box-shadow: inset 0 -2px 0 var(--focus);
 }
 /* keycaps in the UI font, as the shared base and the Mac's menus set them (in a monospace O reads as 0) */
-.app kbd:where(:not(.rv-root *)) {
-  font: 500 11px var(--font);
-  font-variant-numeric: tabular-nums;
-  color: var(--faint);
-  border: 1px solid var(--line-2);
-  border-radius: 4px;
-  padding: 1px 5px;
-  background: none;
-}
 .app mark:where(:not(.rv-root *)) {
   background: var(--brand-tint);
   color: inherit;
@@ -1095,17 +1086,6 @@ tr.conflict td:first-child {
   gap: 4px;
 }
 /* keycaps: quiet filled chips, no outline (the Mac's), one per key */
-.app kbd:where(:not(.rv-root *)).wl-cap {
-  font: 500 12px var(--sans, inherit);
-  color: var(--ink-2);
-  min-width: 24px; /* a letter's cap one fixed width, so Alt and Shift stand in one column row after row */
-  box-sizing: border-box;
-  text-align: center;
-  padding: 3px 6px;
-  border: none;
-  border-radius: 5px;
-  background: var(--chip);
-}
 /* a section heading in sentence case, the same in both languages (the Mac's "Permissions") */
 .wl-head {
   margin: 24px 0 2px;
@@ -2393,18 +2373,6 @@ tr.conflict td:first-child {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-.dict-keys kbd {
-  display: inline-block;
-  min-width: 14px;
-  padding: 1px 5px;
-  border: 1px solid var(--line);
-  border-bottom-width: 2px;
-  border-radius: 4px;
-  font: 500 11px var(--font);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-2);
-  text-align: center;
 }
 .dict-detail-in > .dict-keys {
   justify-content: flex-start;

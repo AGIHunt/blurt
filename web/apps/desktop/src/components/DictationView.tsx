@@ -18,6 +18,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { Icon } from '@blurt/icons';
 import { api, inTauri, listen, type DictationEntry, type DictationHistory } from '../api';
 import * as D from '../dictation';
+import { Keys } from '@blurt/ui/react';
 import { i18n, plural, t } from '../i18n';
 import { isImeKey } from '../ime';
 import { inField, nextSelection } from '../util';
@@ -134,7 +135,7 @@ export function AppTile({ name, exe, size = 16 }: { name: string; exe?: string |
   return <span className="dict-tile" style={{ width: size, height: size, fontSize: size * 0.6 }} aria-hidden="true">{name.charAt(0).toUpperCase()}</span>;
 }
 /** What the icon is looked up by: the executable's path when the take kept it, else its file name. */
-const exeOf = (e: DictationEntry) => (typeof e.exe_path === 'string' && e.exe_path) || e.bundle || null;
+export const exeOf = (e: DictationEntry) => (typeof e.exe_path === 'string' && e.exe_path) || e.bundle || null;
 
 export function DictationView({ tab, onTab, project, onShowItem, onToast }: {
   tab: 'history' | 'words';
@@ -678,7 +679,7 @@ export function DictationView({ tab, onTab, project, onShowItem, onToast }: {
             ))}
             {selected.length > few.length && <div className="dim small">{t('dictation_page.multi.more', { n: selected.length - few.length })}</div>}
           </div>
-          <Keys text={t('dictation_page.multi.keys')} />
+          <KeysLine text={t('dictation_page.multi.keys')} />
         </div>
       );
     }
@@ -688,7 +689,7 @@ export function DictationView({ tab, onTab, project, onShowItem, onToast }: {
         <Icon name="align-left" size={28} />
         <b>{t('dictation_page.none')}</b>
         <span className="small">{t('dictation_page.none.detail')}</span>
-        <Keys text={t('dictation_page.none.keys')} />
+        <KeysLine text={t('dictation_page.none.keys')} />
       </div>
     );
   })();
@@ -943,14 +944,14 @@ function shortQuery(q: string): string {
 }
 
 /** A keys line ("↑↓ Move    Ctrl+C Copy    Del Delete"): each key as a small keycap, then its label, the pairs well apart. */
-function Keys({ text }: { text: string }) {
+function KeysLine({ text }: { text: string }) {
   return (
     <span className="dict-keys">
       {text.split(/\s{2,}/).map((pair, i) => {
         const at = pair.indexOf(' ');
         return (
           <span key={i} className="dict-kp">
-            <kbd>{at > 0 ? pair.slice(0, at) : pair}</kbd>
+            <Keys label={at > 0 ? pair.slice(0, at) : pair} />
             {at > 0 ? pair.slice(at + 1) : ''}
           </span>
         );

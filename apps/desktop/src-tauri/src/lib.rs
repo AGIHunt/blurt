@@ -172,6 +172,8 @@ pub fn dispatch(app: &AppHandle, action: &str) {
             capture::toggle_pen(app);
             Ok(())
         }
+        // Esc in the 3-2-1 (capture/chrome.rs)
+        "countdownesc" => st.capture.cancel_countdown(),
         "penesc" => {
             capture::set_pen(app, Some(false));
             Ok(())
@@ -779,6 +781,14 @@ fn voice_start(app: AppHandle) {
     capture::voice_start(&app, false);
 }
 
+/// A click on a drawn key (Home's row of keys): what the key does.
+#[tauri::command(async)]
+fn shortcut_press(app: AppHandle, action: String) {
+    if matches!(action.as_str(), "snap" | "voice" | "text" | "translate" | "record") {
+        dispatch(&app, &action);
+    }
+}
+
 #[tauri::command(async)]
 fn voice_stop(app: AppHandle, cancel: Option<bool>) {
     capture::voice_stop(&app, cancel.unwrap_or(false));
@@ -1351,6 +1361,7 @@ pub fn run() {
             clipboard_write,
             capture_start,
             capture_control,
+            shortcut_press,
             capture_state,
             housekeeping::update_check,
             housekeeping::update_install,

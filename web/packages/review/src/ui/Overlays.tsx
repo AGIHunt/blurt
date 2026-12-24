@@ -1,4 +1,5 @@
 import { Icon } from "./Icon";
+import { Keys as KeyCaps } from "@blurt/ui/react";
 import { cx, useStore } from "./ctx";
 import { Thinking, isMacLike } from "./TopBar";
 
@@ -12,7 +13,7 @@ export function Toast() {
       <span id="toastMsg">{t?.msg}</span>
       {t?.undo && (
         <button id="toastUndo" onClick={s.undoLast}>
-          {s.t("action.undo")} <kbd>{s.mode === "item" ? (isMacLike() ? "⌘Z" : "Ctrl+Z") : "Z"}</kbd>
+          {s.t("action.undo")} <KeyCaps label={s.mode === "item" ? (isMacLike() ? "⌘Z" : "Ctrl+Z") : "Z"} size={10} />
         </button>
       )}
     </div>
@@ -46,7 +47,7 @@ function Keys() {
                     {" / "}
                   </span>
                 ) : (
-                  <kbd key={n}>{x}</kbd>
+                  <KeyCaps key={n} label={x} />
                 ),
               )}
             </span>

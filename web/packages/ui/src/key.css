@@ -1,0 +1,99 @@
+/* One key, drawn (docs/design/system.md §2.7a; the Mac's Icons/KeyCapArt.swift): a face, a wall 2 px under it and a
+   hairline round both. Every shortcut on Windows and Linux is this rule — the main window, Settings, the review page, the
+   island and the capture chrome; a page only sets a size (--key-size, 11 px). The key itself is mint for dictation and coral for
+   recording (key.ts keyTone); its modifiers and every other key stay plain.
+   The box is the face; the wall is its shadow, and the margin keeps the wall's room in the line. */
+kbd {
+  --key-fs: var(--key-size, 11px);
+  --k-face: var(--key-plain-face);
+  --k-wall: var(--key-plain-wall);
+  --k-ink: var(--key-plain-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: calc(var(--key-fs) + 6px);
+  min-width: calc(var(--key-fs) + 8px);
+  margin: 0 0 2px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: calc((var(--key-fs) + 6px) * 0.29);
+  background: var(--k-face);
+  box-shadow:
+    0 2px 0 var(--k-wall),
+    0 0 0 0.5px var(--key-rim),
+    0 2px 0 0.5px var(--key-rim);
+  color: var(--k-ink);
+  /* the UI font, as menus set their keys: in a monospace the letter O reads as zero */
+  font: 600 var(--key-fs) / 1 var(--font);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition:
+    transform 110ms ease-out,
+    box-shadow 110ms ease-out;
+}
+kbd[data-tone='mint'] {
+  --k-face: var(--key-mint-face);
+  --k-wall: var(--key-mint-wall);
+  --k-ink: var(--key-mint-ink);
+}
+kbd[data-tone='coral'] {
+  --k-face: var(--key-coral-face);
+  --k-wall: var(--key-coral-wall);
+  --k-ink: var(--key-coral-ink);
+}
+kbd[data-tone='white'] {
+  --k-face: var(--key-white-face);
+  --k-wall: var(--key-white-wall);
+  --k-ink: var(--key-white-ink);
+}
+/* down on its wall: the button it stands on is pressed, or the real key is */
+:is(button, [role='button']):active:not(:disabled) kbd,
+kbd[data-down] {
+  transform: translateY(1.5px);
+  box-shadow:
+    0 0.5px 0 var(--k-wall),
+    0 0 0 0.5px var(--key-rim),
+    0 0.5px 0 0.5px var(--key-rim);
+  transition-duration: 60ms;
+}
+/* a shortcut: one key each, close together */
+.keycaps {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  vertical-align: middle;
+}
+/* the one filled button on the capture chrome's black (the island, the picker, the note, the countdown): the white key,
+   down on its wall while pressed; its wall's room is in its margin */
+.key-btn {
+  margin-bottom: 2px;
+  border: 0;
+  border-radius: 7.5px;
+  background: var(--key-white-face);
+  box-shadow: 0 2px 0 var(--key-white-wall);
+  color: var(--key-white-ink);
+  font-weight: 600;
+  transition:
+    transform 110ms ease-out,
+    box-shadow 110ms ease-out;
+}
+.key-btn:hover {
+  background: color-mix(in srgb, var(--key-white-face) 94%, #000);
+}
+.key-btn:active {
+  transform: translateY(1.5px);
+  box-shadow: 0 0.5px 0 var(--key-white-wall);
+  transition-duration: 60ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  kbd,
+  .key-btn {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  kbd {
+    border: 1px solid;
+  }
+}

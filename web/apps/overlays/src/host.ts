@@ -93,7 +93,7 @@ export interface IslandState {
    *  left in its last minute) */
   voice: { elapsed: number; at: number; hold?: boolean; ends?: 'hold' | 'pause' | 'key'; structured?: boolean; limit?: { left: number; max: number } } | null;
   /** dictation (apps/desktop/src-tauri/src/dictation): listening while the take listens, else the oldest take's stage */
-  dictation?: { phase: 'listening' | 'transcribing' | 'polishing'; elapsed: number; at: number; style?: 'light' | 'structured'; translate?: boolean; /** the translate target's ear label: EN, 中, ⇄ … */ target?: string; /** it says what to change (voice edit) */ edit?: boolean } | null;
+  dictation?: { phase: 'listening' | 'transcribing' | 'polishing'; elapsed: number; at: number; style?: 'light' | 'structured'; translate?: boolean; /** the translate target's ear label: EN, 中, ⇄ … */ target?: string; /** it says what to change (voice edit) */ edit?: boolean; /** the dictation key's name ("Right Alt") */ key?: string } | null;
   /** process jobs under way: the hatching egg */
   hatching: number;
   jobs: JobRow[];

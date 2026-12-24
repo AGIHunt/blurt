@@ -180,6 +180,8 @@ pub fn reformat_last() {
 
 /// What the island shows (island.rs `state` reads it).
 static ISLAND: Mutex<Option<Value>> = Mutex::new(None);
+/// The dictation key's name ("Right Alt"), as the island shows it beside the take's clock.
+static KEY_NAME: Mutex<String> = Mutex::new(String::new());
 /// The engine's inbox, for `forward_key` and the island's buttons.
 static INBOX: OnceLock<Sender<Msg>> = OnceLock::new();
 /// Takes Esc stopped while their speech jobs were out: the worker skips their jobs and gives up on one in flight.
@@ -261,11 +263,14 @@ pub fn island_action(action: &str) {
 /// What the island shows: listening while a take listens, else the stage of the oldest take still on its way —
 /// "Polishing…" while the paste worker polishes one.
 pub fn island_state() -> Value {
-    let base = ISLAND.lock().unwrap().clone().unwrap_or(Value::Null);
-    if base.is_null() && line().lock().unwrap().polishing {
-        return json!({"phase": "polishing", "elapsed": 0, "at": 0});
+    let mut st = ISLAND.lock().unwrap().clone().unwrap_or(Value::Null);
+    if st.is_null() && line().lock().unwrap().polishing {
+        st = json!({"phase": "polishing", "elapsed": 0, "at": 0});
     }
-    base
+    if !st.is_null() {
+        st["key"] = json!(KEY_NAME.lock().unwrap().as_str());
+    }
+    st
 }
 
 /// What Undo and Retry need of a take.
@@ -2786,6 +2791,7 @@ impl Engine {
         } else {
             Value::Null
         };
+        *KEY_NAME.lock().unwrap() = self.key_name();
         *ISLAND.lock().unwrap() = Some(st);
         island::refresh(&self.app);
     }

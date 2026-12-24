@@ -59,6 +59,8 @@ struct Take {
     countdown: bool,
     /// Save Video Only: kept, not organized (the Mac's Recorder.videoOnly)
     video_only: bool,
+    /// Esc in the countdown before the recorder was up: it goes as soon as it can be told
+    cancel: bool,
     /// Start Over: once this take is discarded, the same area again
     restart: bool,
     /// the pen is latched (its key / the ··· menu; the Mac's ⌥D): on while not paused
@@ -270,6 +272,18 @@ impl Capture {
         self.control(Control::Discard)
     }
 
+    /// Esc in the countdown: nothing is recorded.
+    pub fn cancel_countdown(&self) -> Result<(), String> {
+        match self.take.lock().unwrap().as_mut() {
+            Some(t) if t.countdown => t.cancel = true,
+            _ => return Ok(()),
+        }
+        if self.recording() {
+            self.control(Control::Discard)?;
+        }
+        Ok(())
+    }
+
     fn claim(&self) -> bool {
         let mut b = self.busy.lock().unwrap();
         if *b {
@@ -398,6 +412,7 @@ impl Capture {
             region,
             countdown: opts.countdown.is_some_and(|n| n > 0),
             video_only: false,
+            cancel: false,
             restart: false,
             pen: false,
             #[cfg(windows)]
@@ -414,6 +429,10 @@ impl Capture {
         *self.handle.lock().unwrap() = Some(handle);
         island::keep_clear_of(app, region);
         crate::on_recording(app, true);
+        chrome::hold_escape(app); // (its shortcuts were just made again)
+        if self.take.lock().unwrap().as_ref().is_some_and(|t| t.cancel) {
+            let _ = self.control(Control::Discard);
+        }
         let _ = app.emit("capture://status", json!({"ev": "started", "session": sdir}));
         Ok(sdir)
     }

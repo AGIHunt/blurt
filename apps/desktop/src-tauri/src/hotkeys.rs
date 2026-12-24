@@ -559,8 +559,8 @@ fn apply_here(app: &AppHandle, recording: Option<bool>) -> Vec<Value> {
     rows
 }
 
-/// A key held for a moment, outside the user's shortcuts (the recording pen's Esc while it is latched): registered
-/// under `action` (dispatched like any hotkey) until called again with None. A re-`apply` drops it.
+/// A key held for a moment, outside the user's shortcuts (the recording pen's Esc while it is latched, the countdown's):
+/// registered under `action` (dispatched like any hotkey) until called again with None. A re-`apply` drops it.
 pub fn transient(app: &AppHandle, action: &str, key: Option<&str>) {
     let h = app.state::<Hotkeys>();
     let gs = app.global_shortcut();

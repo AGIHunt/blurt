@@ -381,7 +381,7 @@ body.mw-resizing * {
 }
 /* the field's clear button: a quiet ⊗ in the faint ink that darkens when pointed at (the WebView's own was a bold
    navy × in light and a white one in dark — the loudest mark in the column) */
-.mw-search input::-webkit-search-cancel-button {
+:is(.mw-search, .hm-search) input::-webkit-search-cancel-button {
   -webkit-appearance: none;
   appearance: none;
   width: 14px;
@@ -392,7 +392,7 @@ body.mw-resizing * {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M8 1a7 7 0 100 14A7 7 0 008 1zm2.03 4.97a.75.75 0 010 1.06L9.06 8l.97.97a.75.75 0 11-1.06 1.06L8 9.06l-.97.97a.75.75 0 01-1.06-1.06L6.94 8l-.97-.97a.75.75 0 011.06-1.06l.97.97.97-.97a.75.75 0 011.06 0z'/%3E%3C/svg%3E") center / contain no-repeat;
   cursor: default;
 }
-.mw-search input::-webkit-search-cancel-button:hover {
+:is(.mw-search, .hm-search) input::-webkit-search-cancel-button:hover {
   background: var(--mute);
 }
 
@@ -1385,19 +1385,6 @@ body.mw-resizing * {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-}
-/* keycaps: one quiet filled chip per key (the Mac's sheet), no outline or heavy bottom edge; the palette uses the same */
-.app .mw-keycaps kbd,
-.app .mw-pal-foot kbd {
-  font: 500 12px var(--font);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-2);
-  background: var(--chip);
-  border: none;
-  border-radius: 4px;
-  padding: 2px 6px;
-  min-width: 22px;
-  text-align: center;
 }
 .mw-or {
   margin: 0 2px;

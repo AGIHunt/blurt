@@ -1,4 +1,6 @@
 /* Base elements and the few controls every Blurt web surface uses. Needs tokens.css. */
+@import './key.css';
+
 *,
 *::before,
 *::after {
@@ -62,23 +64,6 @@ a {
 [data-platform="gnome"] :focus-visible {
   outline: 2px solid color-mix(in srgb, var(--focus) 50%, transparent);
   outline-offset: 1px;
-}
-
-kbd {
-  /* the UI font, as macOS menus set their keys: in a monospace the letter O reads as zero (dogfood-2) */
-  font: 600 11px/1 var(--font);
-  font-variant-numeric: tabular-nums;
-  padding: 3px 5px;
-  border-radius: 5px;
-  background: var(--panel-2);
-  border: 1px solid var(--line);
-  color: var(--mute);
-  min-width: 18px;
-  text-align: center;
-  display: inline-block;
-}
-[data-theme="dark"] kbd {
-  border-color: transparent;
 }
 
 /* Windows: thin, quiet scrollbars everywhere (the classic ones with arrow buttons look out of place in Fluent) */
@@ -186,10 +171,16 @@ kbd {
   transform: none;
   cursor: default;
 }
+/* the button is the key: what it answers to is a word on it, no key on a key */
 .btn.primary kbd {
-  background: color-mix(in srgb, var(--key-ink), transparent 84%);
-  border-color: transparent;
+  height: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 0 2px;
+  background: none;
+  box-shadow: none;
   color: inherit;
+  opacity: 0.72;
 }
 
 .icon-btn {
@@ -405,11 +396,6 @@ button.spill:hover,
   display: inline-flex;
   gap: 3px;
   margin-top: 0.5px;
-}
-.smenu-k kbd {
-  font-size: 10px;
-  padding: 2px 4px;
-  min-width: 17px;
 }
 .smenu-i.a-discard .smenu-v { color: var(--err); }
 

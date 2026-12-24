@@ -4,6 +4,7 @@
 // for ⌥, Enter, Delete.
 import { useMemo, useState } from 'react';
 import { Icon } from '@blurt/icons';
+import { Keys } from '@blurt/ui/react';
 import { t } from '../i18n';
 
 type Row = { label: string; note?: string; keys: string[][] };
@@ -95,7 +96,7 @@ export function Shortcuts({ onClose }: { onClose: () => void }) {
                     {r.keys.map((alt, i) => (
                       <span key={i}>
                         {i > 0 && <span className="dim small mw-or">{t('main.keys.or')}</span>}
-                        {alt.map((k, j) => (k === '–' ? <span key={j} className="dim">–</span> : <kbd key={j}>{k}</kbd>))}
+                        {alt.map((k, j) => (k === '–' ? <span key={j} className="dim">–</span> : <Keys key={j} label={k} />))}
                       </span>
                     ))}
                   </span>

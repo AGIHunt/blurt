@@ -604,6 +604,8 @@ export const api = {
   captureStart: () => invoke<string>('capture_start', { opts: { pick: true } }),
   captureControl: (cmd: string) => invoke<void>('capture_control', { cmd }),
   voice: () => invoke<void>('voice_start'),
+  /** what a shortcut does, from a click on its drawn key (Home): snap | voice | text | translate | record */
+  pressShortcut: (action: string) => invoke<void>('shortcut_press', { action }),
   // the main window's writes (docs/design/windows-parity/main-window.md)
   undoState: (uids: string[], to: State) => invoke('items_undo_state', { uids, to }),
   addItem: (project: string, item: Record<string, unknown>) => invoke<{ uid?: string; item?: { uid?: string } } | null>('items_add', { project, item }),
