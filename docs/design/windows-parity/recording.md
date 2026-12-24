@@ -214,3 +214,9 @@
 那里 `WDA_EXCLUDEFROMCAPTURE` 等于 `WDA_MONITOR`：开了 content protection 的窗口在视频里是黑块（整块录制框窗口、整个岛窗口）。
 所以 2004 之前浮层不开 protection（`blurt_capture::winver`），录得进视频；岛避开录制区域（`keep_clear_of`）。详见
 `snap-and-note.md` §15。上面表里「不进视频」的几行（3.6、4.1、5.9、7.2）只对 2004 及以后成立。
+
+## 17. 倒计时挂在岛下面（2026-12-25）
+
+以前是录制区域正中 248 px 宽的一张卡，压在你马上要录的东西上；三个快捷键（暂停、画笔、完成）那时还用不上。现在是岛下面一条：38 px 的圆环和数字、
+“准备录屏”、`Esc` 取消、白色的「现在开始」。`chrome.rs countdown_rect` 按录制那块屏幕摆，测试 `countdown_hangs_under_the_island_on_the_screen_recorded`。
+Esc 只在倒计时期间由 Blurt 收着（`hold_escape`），取消 = 什么都没录，不留文件夹（同 §3.8）。上面 §3.2、§3.3、§12、§13 里讲那张大卡片的几行到此为止。

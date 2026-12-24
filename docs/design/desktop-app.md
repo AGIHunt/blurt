@@ -324,6 +324,9 @@ Windows/Linux: Blurt（Tauri 2）
    Blurt 一直在运行；以后再打开引导时，按现在的登录项状态显示），点「完成」时生效。窗口先定好大小再居中（以前零大小时就居中，左边缘落在
    屏幕正中、贴着菜单栏）。测试版不会真的注册登录项，只发事件。
 
+Windows / Linux 的引导是同样的四步（`web/apps/desktop/src/components/Welcome.tsx`、`KeyboardStep.tsx`），不同之处见
+`windows-parity/main-window.md` §17。
+
 **首次启动的一句话**（不经过引导时，`App.postWelcome`，规则在 `BlurtCore/WelcomeLine.swift`）：只说现在真能用的键。听写听得到
 键而且有模型才说「按 Fn 听写」；听不到键时说「听写还没开启」并带「开启…」；没有模型时说「还没有语音模型」并带「下载」；模型
 列表读不到（脚本还跑不起来）时不提听写键。截图 / 录屏键只在注册成功时说；有用不了的快捷键时，这句改说它（「快捷键 ⌥⇧A 用不了」，

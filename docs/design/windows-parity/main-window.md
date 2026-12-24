@@ -358,3 +358,23 @@ Agent 后点「重试」（需要 `session_process`）；忽略后回到「未�
 | 16.9 | 最小窗口里听写详情要 420 px，右边被截掉 20 px；英文的时间被截 | 详情最少 380 px；窗口不到 1100 px 时「润色后 / 原文 / 改动」放不下就换到名字下面 |
 
 没在真 Windows / Linux 上看过：以上都是浏览器里用造的数据看的。
+
+## 17. 主页、按键和首次引导跟上「彩色按键」（2026-12-25）
+
+Mac 那边的定稿见 capabilities.md §5.5、desktop-app.md §2.2、system.md §2.7a / §3.4。这里只写 Windows / Linux 的做法和不同。
+
+- **按键只有一种画法**：`web/packages/ui/src/key.css`（一个面、2 px 的侧壁、一圈细线）+ `key.ts`（把 “Alt+Shift+A” 拆成一键一格，最后那个键带
+  功能的颜色：听写薄荷、录屏珊瑚）。主窗口、设置、审阅页、岛、备注、选择器、倒计时都用它，页面只改字号。以前六个地方各画各的。
+- **主页**（`components/HomePage.tsx`，规则在 `home.ts`）：搜索框（Ctrl+F，直接打字也进它）、一排六个键、只说挡住你的事、最近。键盘走法和 Mac
+  一样，从不绕圈。点一下键 = `shortcut_press`。
+- **首次引导**（`components/Welcome.tsx`、`KeyboardStep.tsx`、`keyboardart.ts`；窗口 960 × 600）：第 1 步和第 4 步是官网那个键盘，图和 Mac 同一次渲染
+  （`assets/brand/keyboard/keyboard.py` 同时写 HEIC 和 WebP，490 KB），字用 CSS `matrix3d` 贴在键面上。
+  - 键上只印字母：Windows 的快捷键是 Alt+Shift+字母，整串印在键面上只剩 9 px。六个键的修饰键都一样时印最后一个键，文字里说“按住 Alt+Shift
+    再按图中的字母键”；用户改得不一样了才印整串（`sharedModifiers`）。
+  - Windows 首次启动没有语音模型，所以第 1 步多半是“按右 Alt 听写”，键只会动（`onboarding_page("keys_say")`，`holds_dictation`）。装好模型后
+    重开引导，第 1 步就能直接说。
+  - 引导在前面时，五个快捷键只在画面上说明自己（`onboarding::takes`，在 `hotkeys::fire` 截下；Wayland 的系统快捷键走链接，在 `handle_url` 截下）。
+  - 听写没有边说边出字，输入框里只有电平；键盘的小屏幕走时间；说完文字落进输入框。
+  - 最后一行多一句“关闭窗口后，Blurt 仍在托盘中运行”，Mac 不用说。
+  - Linux 和关掉听写时只有这一步，主按钮是「完成」。Linux 的听写要的权限在第一次听写时问。
+- 以前第 1 步的五个开关没有了，原因同 Mac：还没用过，答不上来。

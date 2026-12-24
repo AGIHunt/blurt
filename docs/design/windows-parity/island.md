@@ -345,3 +345,13 @@ DragEvent 走过：条目行高亮 +「加到「…」」、空白处「松手�
 - **键盘多选**：在「卡片」面板（Alt+H）的「当前」页，见 `drag-drop.md` §5。
 - **验证**：`cargo test --lib` 300 过（新增：剪贴板规则、Blurt 自己的复制、自己的目录、Linux 页面拖放的解析、备注只给一样东西、`missing`、`DocCache.listed`、拖放日志不记文字）；`cargo clippy --target x86_64-pc-windows-msvc --lib`（假 cc / ar / llvm-rc）新代码无警告；desktop vitest 80、overlays 92、review 105，三个包 `tsc --noEmit` 过；浏览器 mock 里用合成事件走过：详情页拖文件 → 加到事项 + 日志、紧接着第二次拖到第一行、列表 Ctrl+V 文字 → 新建表单、详情页 Ctrl+V 图片 → 加到事项、岛（`platform=win`）不理 HTML5 拖放、缺文件卡片、`offerNote`。
 - **要在 Windows 真机上验证**：资源管理器拖 PDF / 图到详情页（WebView2 的 `postMessageWithAdditionalObjects` 给不给路径——和列表同一条路）；卡片拖进详情页；Ctrl+V：资源管理器复制的文件、截图（Win+Shift+S）、Edge「复制图片」、Word / Excel 复制的一段（应是文字）、岛上刚复制的卡片（不应贴成新图）、在详情的输入框里粘贴文字（不应被拦）；WebView2 的 `paste` 事件在列表 / 侧栏（非输入框）上是否发出；附件行打开 PDF、点 .exe 只显示；「添加图片或文件…」对话框；只拖一样东西到刘海后备注气泡不抢焦点（继续在原 app 打字），指针移上去能打字，6 s 自己收；PDF 挪走后卡片显示「找不到原文件」；Alt+H 面板里空格 / Shift+→ / Ctrl+A / Enter；`%USERPROFILE%\.blurt\logs\card-drag.log` 有这些事件。
+
+## 15. 岛沿亮边、边说边出的字接在岛下面（2026-12-25）
+
+对应 Mac 的 system.md §3.1。
+
+- **状态是下沿的一条 3 px 亮边**，不再是整圈发光：听写薄荷、识别和润色淡薄荷、语音备注白、录屏珊瑚、要你处理琥珀（`island.ts edge()` →
+  `data-edge`，画在 `box-shadow` 里，110 ms 换色）。发光在浅色桌面上几乎看不见，在深色桌面上又像岛没关好。卡片挂着时亮边让给卡片的横杆。
+- **右耳末端是正在用的键**（V、R、听写键）：按它就停。键名从引擎来（`island_state` 的 `key`），改了听写键跟着变。
+- **边说边出的字和岛是一块**：同一块黑，15 px，没有缝；岛比字窄时才隔 6 px。没有光标：那里不能打字。
+- 听写在 Windows 上没有边说边出的字，只有语音备注和语音修改有。

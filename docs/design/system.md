@@ -230,6 +230,9 @@ A shortcut is shown as keycaps, **one cap per key** (⌥ ⇧ P as three caps), o
 capture chrome (`KeyLine.pairs`, `KeyHint`), the main window's pages (`KeyCaps`) and Settings. A chord is never one cap
 (the island drew "⌥P" as one cap while the pages drew "⌥" "P" as two, 2026-11-21).
 
+On Windows and Linux every key is one CSS rule, `kbd` in `web/packages/ui/src/key.css` (the Mac's `KeyCapArt` in CSS), and
+`key.ts` splits a label ("Alt+Shift+A") and picks the tone; a page only sets the size (2026-12-25: six pages drew six).
+
 ### 2.7 Work surfaces: marks that must not collide (dogfood-2)
 
 - **Places**: 进行中 (In Progress) uses the in-progress ring's shape (`circle.righthalf.filled`) in the sidebar and ⌘K —
@@ -488,7 +491,7 @@ model's own thickness they were under 1 pt and faded out.
   current transcript line and "now playing" mark I; drop zone T + I; links per §3.3; kind chips; triage's Keep ✓ `ok` (review mode only; never a button fill in the detail).
 - **Overlays** (`web/apps/overlays`, Windows / Linux island and picker): exactly §3.1–3.2, island values; the voice
   card face is light, so its mark uses `--brand-ink-light`.
-- **Tauri app** (`web/apps/desktop`): primary **B**; selection, badges, chips **T** + **I**; the sidebar's jobs box
+- **Tauri app** (`web/apps/desktop`): primary the ink key (§2.7a); selection, badges, chips **T** + **I**; the sidebar's jobs box
   carries `.ai-working` while a process job runs; the empty inbox and sessions use `EmptyState.tsx` (the app-icon mark,
   §3.5).
 
@@ -866,7 +869,8 @@ and README screenshots; the site redo; optionally the dark app icon (§6).
 - **Glow cost on the island**: the pre-rendered glow image is cheap. Verify that it doesn't fight the notch's black
   edge on external displays without a notch, where the island floats.
 - **Colour-blind check**: run a deuteranopia simulation on the main list and the island (green stop vs `ok`).
-- **Windows / Linux**: check the gradient and the island glow on Mica dark and GNOME dark.
+- **Windows / Linux**: check the gradient on Mica dark and GNOME dark. (The island has no glow since 2026-12-25: its lower
+  edge is lit, §3.1.)
 
 ---
 

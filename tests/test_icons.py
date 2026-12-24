@@ -311,7 +311,7 @@ def test_web_mascot_is_peep():
         assert gone not in island, gone
     desk = ROOT / "web/apps/desktop/src"
     assert "import '@blurt/icons/peep-l'" in (desk / "main.tsx").read_text()
-    assert "clip={last ? 'done' : 'hello'} then=\"idle\"" in (desk / "components/Welcome.tsx").read_text()
+    assert 'clip="hello" then="idle"' in (desk / "components/Welcome.tsx").read_text()
     empty = (desk / "components/EmptyState.tsx").read_text()
     assert "<Mascot clip={busy ? 'thinking' : 'idle'} size={80}" in empty  # idle at rest, thinking while a place loads
     icons = ROOT / "apps/desktop/src-tauri/icons"
