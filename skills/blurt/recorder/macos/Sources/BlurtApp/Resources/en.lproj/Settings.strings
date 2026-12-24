@@ -659,9 +659,9 @@
 "settings.kw.screentext.history" = "history, kept, days, forever, don’t keep, clear, privacy";
 "settings.kw.screentext.history_keep" = "history, kept, days, forever, don’t keep";
 /* The first run’s keyboard: %@ is the dictation key as printed on it */
-"onboarding.keys.say" = "Press %@ and\nsay something";
+"onboarding.keys.say" = "Press %@\nand say something";
 "onboarding.keys.say.detail" = "Press it again to stop.\nYour words are typed at the cursor, in any app.";
-"onboarding.keys.say_hold" = "Hold %@ and\nsay something";
+"onboarding.keys.say_hold" = "Hold %@\nand say something";
 "onboarding.keys.say_hold.detail" = "Release it to stop.\nYour words are typed at the cursor, in any app.";
 "onboarding.keys.look" = "Press %@\nto dictate";
 "onboarding.keys.look.detail" = "After setup, press once to start and again to stop.\nYour words are typed at the cursor, in any app.";
