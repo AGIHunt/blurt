@@ -403,7 +403,6 @@
   "island.rec.pen": "Pen",
   "island.rec.pen_on": "Pen on",
   "island.rec.pen_off": "Pen off",
-  "island.rec.pen_keys": "Pen · drag to draw",
   "dictation.toast.slow.loading": "Loading the speech model… · about 20 s · {cancel} to cancel",
   "dictation.toast.not_sent.no_field": "Not sent · no text field had the cursor",
   "dictation.toast.not_sent.runaway": "Not sent · check the text",

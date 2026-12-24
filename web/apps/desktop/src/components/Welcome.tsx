@@ -351,7 +351,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
     // Windows' one fact the Mac has no need to say: closing the window leaves Blurt in the tray
     const foot = last ? t('welcome.tray') : null;
     return (
-      <KeyboardStep key={step} title={title} detail={detail} hints={hints} blocked={!!block} screen={screen} keys={drawn} down={keyDown} says={says} ready={tried} foot={foot}
+      <KeyboardStep key={step} title={title} detail={detail} hints={hints} blocked={!!block} screen={screen} keys={drawn} down={keyDown} says={says} ready={tried || !firstRun} later={ix < steps.indexOf('models')} foot={foot}
         canTranslate={canTranslate} onPress={(d) => api.onboardingDictationKey(d).catch(() => {})}
         field={says ? null : {
           value: text, box, onChange: setText,

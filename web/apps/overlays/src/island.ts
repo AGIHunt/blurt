@@ -706,8 +706,8 @@ function recBody() {
   return `<div class="rec-body"><div class="controls">${pause}${snap}${bin}<span class="grow"></span>${more}${vo}${fin}</div>${penLine()}</div>`;
 }
 
-/** The pen's quiet key line under the controls (the Mac's KeyLine): on — "Pen on · [Esc] Pen off"; off — its key and
- *  the shapes, the first three takes only. */
+/** The pen's quiet key line under the controls (the Mac's KeyLine): on — "Pen on · [Esc] Pen off"; off — its key
+ *  alone (Shift and Alt do nothing until it is on), the first three takes only. */
 let penTakes = (() => {
   try {
     return Number(localStorage.getItem('blurt.penHintTakes') ?? 0) || 0;
@@ -721,7 +721,7 @@ function penLine(): string {
   // on: the pencil in the ear says so; the line is the keys (the Mac's KeyLine: keycap + label pairs)
   if (r.pen && !r.paused) return `<div class="penline">${cap('Esc')}<span>${esc(t('island.rec.pen_off'))}</span>${cap('Shift')}<span>${esc(t('island.rec.pen_box'))}</span>${cap('Alt')}<span>${esc(t('island.rec.pen_ellipse'))}</span></div>`;
   if (!S.hotkeys.pen || penTakes > 3 || r.paused) return '';
-  return `<div class="penline">${cap(S.hotkeys.pen)}<span>${esc(t('island.rec.pen_keys'))}</span>${cap('Shift')}<span>${esc(t('island.rec.pen_box'))}</span>${cap('Alt')}<span>${esc(t('island.rec.pen_ellipse'))}</span></div>`;
+  return `<div class="penline">${cap(S.hotkeys.pen)}<span>${esc(t('island.rec.pen'))}</span></div>`;
 }
 
 // ------------------------------------------------------------------ voice note (IslandContent.buildVoice)

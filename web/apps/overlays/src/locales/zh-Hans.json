@@ -403,7 +403,6 @@
   "island.rec.pen": "画笔",
   "island.rec.pen_on": "画笔已开",
   "island.rec.pen_off": "关闭画笔",
-  "island.rec.pen_keys": "画笔 · 拖动手绘",
   "dictation.toast.slow.loading": "正在加载语音模型… · 约 20 秒 · {cancel} 取消",
   "dictation.toast.not_sent.no_field": "未发送 · 光标不在输入框中",
   "dictation.toast.not_sent.runaway": "未发送 · 请检查识别结果",

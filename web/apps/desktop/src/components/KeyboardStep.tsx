@@ -70,12 +70,14 @@ interface Props {
   onPress: (down: boolean) => void;
   /** set up: the other keys work in every app from here on */
   ready: boolean;
+  /** the step where a cloud model can be added is still to come */
+  later: boolean;
   canTranslate: boolean;
   field: Field | null;
   children?: ReactNode;
 }
 
-export function KeyboardStep({ title, detail, hints, foot, blocked, screen, keys, down, says, onPress, ready, canTranslate, field, children }: Props) {
+export function KeyboardStep({ title, detail, hints, foot, blocked, screen, keys, down, says, onPress, ready, later, canTranslate, field, children }: Props) {
   const dictation = keys.some((k) => k.id === 'dictation');
   const home = dictation ? 'dictation' : keys[0]?.id ?? '';
   const [shown, setShown] = useState(home);
@@ -187,9 +189,9 @@ export function KeyboardStep({ title, detail, hints, foot, blocked, screen, keys
           )}
           {children}
         </div>
-        {main ? (hints.length ? hints : others && !blocked ? [others] : []).map((h, i) => <p key={i} className="ks-small">{h}</p>) : (
+        {main ? (hints.length ? hints : others && !blocked ? [others] : []).map((h, i) => <p key={i} className="ks-small" style={listening ? { visibility: 'hidden' } : undefined}>{h}</p>) : (
           <>
-            <p className="ks-small">{t(shown === 'translate' && !canTranslate ? 'welcome.keys.translate_needs' : ready ? 'welcome.keys.works' : 'welcome.keys.only_here')}</p>
+            <p className="ks-small">{t(shown === 'translate' && !canTranslate ? (later ? 'welcome.keys.translate_later' : 'welcome.keys.translate_needs') : ready ? 'welcome.keys.works' : 'welcome.keys.only_here')}</p>
             {dictation ? (
               <button type="button" className="ks-back" onMouseDown={(e) => e.preventDefault()} onClick={() => setShown('dictation')}>
                 {back[0].trim()}<Keys label={of('dictation')!.keys.join('+')} tone="mint" size={13} />{back[1]?.trim()}
