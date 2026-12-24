@@ -367,6 +367,8 @@ Mac 那边的定稿见 capabilities.md §5.5、desktop-app.md §2.2、system.md 
   功能的颜色：听写薄荷、录屏珊瑚）。主窗口、设置、审阅页、岛、备注、选择器、倒计时都用它，页面只改字号。以前六个地方各画各的。
 - **主页**（`components/HomePage.tsx`，规则在 `home.ts`）：搜索框（Ctrl+F，直接打字也进它）、一排六个键、只说挡住你的事、最近。键盘走法和 Mac
   一样，从不绕圈。点一下键 = `shortcut_press`。
+- **不能用的功能只把名字变淡，键不变淡**：薄荷底上变淡的字只有 2 : 1（2026-12-25 量的），看不清；原因写在下面一行。Mac 同样改了。
+- 引导里每一步只有一个深色按钮：还没下载模型时是「下载」，「下一步」退成白键。
 - **首次引导**（`components/Welcome.tsx`、`KeyboardStep.tsx`、`keyboardart.ts`；窗口 960 × 600）：第 1 步和第 4 步是官网那个键盘，图和 Mac 同一次渲染
   （`assets/brand/keyboard/keyboard.py` 同时写 HEIC 和 WebP，490 KB），字用 CSS `matrix3d` 贴在键面上。
   - 键上只印字母：Windows 的快捷键是 Alt+Shift+字母，整串印在键面上只剩 9 px。六个键的修饰键都一样时印最后一个键，文字里说“按住 Alt+Shift
@@ -377,4 +379,8 @@ Mac 那边的定稿见 capabilities.md §5.5、desktop-app.md §2.2、system.md 
   - 听写没有边说边出字，输入框里只有电平；键盘的小屏幕走时间；说完文字落进输入框。
   - 最后一行多一句“关闭窗口后，Blurt 仍在托盘中运行”，Mac 不用说。
   - Linux 和关掉听写时只有这一步，主按钮是「完成」。Linux 的听写要的权限在第一次听写时问。
+  - “在前面”问系统（`mainwin::in_front`，`GetForegroundWindow`），不问 Tauri 的 `is_focused`：WebView2 一拿走键盘它就变成 false（tauri #11323），
+    那样快捷键会真的截图、录屏。
+  - 在键盘那一步开始的听写，离开那一步就取消（`engine::page_left`，和按 Esc 一样，录音留在历史里）：下一步只检查按键，没有办法停它。
+  - 还不能听写时小屏幕只写 Blurt，不叫人按键；听写时不提其他键，因为那时按了也没有反应。
 - 以前第 1 步的五个开关没有了，原因同 Mac：还没用过，答不上来。
