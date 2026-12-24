@@ -462,6 +462,8 @@ struct OnboardingView: View {
                 let globe = !guide.missing(.dictation).contains { $0 != .fnKey }
                 return StepAction(title: T(globe ? "onboarding.fn.fix" : "settings.perm.setup")) { startWalk() }
             case .noModel?: return StepAction(title: T("onboarding.try.download"), enabled: m.online != false) { models.start() }
+            case .noTools?:
+                return StepAction(title: T("onboarding.install_uv"), enabled: !m.installingUV, help: OnboardingModel.uvInstallCommand) { m.installUV(via: "try") }
             case .tools?: return StepAction(title: T("onboarding.models.retry")) { m.step = 2; m.retrySetup(via: "try") }
             default: return nil
             }
@@ -720,7 +722,10 @@ struct OnboardingView: View {
             return (T("onboarding.try.needs_permissions"), T("onboarding.try.needs_permissions.detail", list.string(from: names) ?? names.joined(separator: ", ")))
         case .downloading: return (T("onboarding.try.asr_downloading"), T("onboarding.try.asr_downloading.detail"))
         case .noModel: return (T("onboarding.try.no_model"), T(m.online == false ? "onboarding.models.offline" : "onboarding.try.no_model.detail"))
-        case .tools: return (T("onboarding.try.blocked"), T("onboarding.try.blocked.detail"))
+        case .noTools:
+            return (T(m.installingUV ? "onboarding.uv.installing" : "onboarding.uv.title"), T(m.uvFailed ? "onboarding.uv.failed" : "onboarding.uv.needed"))
+        case .checking: return (T("onboarding.models.checking"), "")
+        case .tools: return (T("onboarding.try.blocked"), T(m.blockedCause == .offline ? "onboarding.try.blocked.detail" : "onboarding.setup.blocked_error"))
         case .system: return (T("onboarding.start.assets.title"), T("onboarding.start.assets.detail"))
         }
     }
@@ -1255,17 +1260,21 @@ struct OnboardingView: View {
     // MARK: 4 try it
 
     /// Why dictation can't be tried yet (nil: it can).
-    enum TryBlock { case permissions, downloading(done: Double, total: Double), noModel, tools, system }
+    enum TryBlock { case permissions, downloading(done: Double, total: Double), noModel, noTools, checking, tools, system }
 
     var tryBlock: TryBlock? {
+        // (a first sentence said into Blurt's own field needs no Accessibility: it alone doesn't make it "all set". The
+        // 🌐 setting alone, after one that worked, doesn't stand in the way.)
+        let missing = guide.missing(.dictation)
+        if m.tried ? missing.contains(where: { $0 != .fnKey }) : !missing.isEmpty { return .permissions }
         if m.tried { return nil }
-        if !guide.missing(.dictation).isEmpty { return .permissions }
         // macOS's recogniser: only its language files can still be coming
         if models.startNow, !models.dictationReady, !models.systemReady { return .system }
         // only the recogniser itself blocks trying it: its own bar
         if let p = models.dictationProgress { return .downloading(done: p.done, total: p.total) }
         if models.dictationReady { return nil }
-        guard models.loaded || m.speechStep == .blocked else { return nil }        // the list is still being read
+        if m.speechStep == .needsUV { return .noTools }
+        guard models.loaded || m.speechStep == .blocked else { return .checking }  // the list is still being read
         switch SpeechSetup.tryState(dictationReady: false, dictationDownloading: false, step: m.speechStep,
                                     pendingDownloads: !models.pending.isEmpty) {
         case .download: return .noModel
@@ -1491,6 +1500,7 @@ final class Onboarding: NSObject, NSWindowDelegate {
         case "download": ModelSetup.shared.start()
         case "stop": ModelSetup.shared.cancel()
         case "warm": m.warmUp()
+        case "uv": m.uv = a.last == "off" ? nil : ScriptRunner.shared.uvPath      // uv off|on: a Mac without the speech tools' runner
         case "retry": m.retrySetup(via: "test")
         case "small": if let f = ModelSetup.shared.fallback { ModelSetup.shared.start(only: [f]) }
         case "reload": Task { await ModelSetup.shared.load() }

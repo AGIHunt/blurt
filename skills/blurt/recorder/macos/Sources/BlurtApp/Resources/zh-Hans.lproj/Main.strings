@@ -604,7 +604,7 @@
 "main.dictation.changes.added" = "已添加或更改";
 "main.dictation.count_of" = "%ld / %@";
 "main.dictation.none.keys" = "↑↓ 切换    ⌘C 拷贝    ⌫ 删除";
-"main.dictation.banner.no_model" = "听写需要一个语音模型";
+"main.dictation.banner.no_model" = "听写需要语音模型";
 "main.dictation.banner.no_model.detail" = "下载后即可听写 · %@";
 "main.dictation.banner.no_model.detail_plain" = "设置完成后即可听写。";
 "main.dictation.banner.permission" = "听写键需要权限";

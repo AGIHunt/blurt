@@ -263,11 +263,11 @@ final class HomeModel: ObservableObject {
             guard !label.isEmpty else { return nil }
             let taken = !HotkeySettings.solo && Hotkeys.shared.state(a).isConflict
             return HomeKey(id: a.rawValue, caps: KeyCaps.split(label), name: T(name), tone: KeyTone.of(a),
-                           tip: taken ? Hotkeys.shared.state(a).text : unavailable ?? a.title, dim: taken || unavailable != nil)
+                           tip: taken ? Hotkeys.shared.state(a).text : unavailable ?? KeyboardKey.of(a)?.what ?? a.title, dim: taken || unavailable != nil)
         }
         switch c {
         case .dictation:
-            return [HomeKey(id: "dictation", caps: Dictation.keyCaps, name: T("home.key.dictation"), tone: .mint, tip: T("feature.dictation.what", pressing: Dictation.keyCaps.joined(separator: " ")),
+            return [HomeKey(id: "dictation", caps: Dictation.keyCaps, name: T("home.key.dictation"), tone: .mint, tip: T("feature.dictation.what", Dictation.keyShort(Dictation.key)),
                             dim: troubles.contains { $0.capability == .dictation })]
         case .cards: return [key(.snap, "home.key.snap"), key(.voice, "home.key.voice")].compactMap { $0 }
         case .screenText:

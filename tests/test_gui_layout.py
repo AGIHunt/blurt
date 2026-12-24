@@ -169,7 +169,7 @@ class App:
 
     def pids(self) -> list[int]:
         """This copy's processes (LaunchServices starts it, not us: found by its executable's path)."""
-        exe = str(self.app / "Contents" / "MacOS" / "blurt-recorder")
+        exe = str(self.app.resolve() / "Contents" / "MacOS" / "blurt-recorder")     # (/var is /private/var to ps)
         ps = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True).stdout
         return [int(l.split(None, 1)[0]) for l in ps.splitlines() if len(l.split(None, 1)) == 2 and l.split(None, 1)[1].startswith(exe)]
 

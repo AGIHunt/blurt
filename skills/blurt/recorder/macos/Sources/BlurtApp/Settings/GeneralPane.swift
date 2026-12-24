@@ -115,7 +115,7 @@ struct GeneralPane: View {
     /// Capability case), so a search for "turn off", a capability's name or a link to an off pane lands on them.
     func featureRow(_ c: Capability) -> some View {
         let on = !features.off.contains(c), pane = SettingsCatalog.pane(of: c), name = T("feature.\(c.rawValue)")
-        return SettingRow(SettingsCatalog.featureRow(c), detail: c == .dictation ? T("feature.dictation.what", pressing: m.dictationKey) : nil, icon: pane?.symbol) {
+        return SettingRow(SettingsCatalog.featureRow(c), detail: c == .dictation ? T("feature.dictation.what", m.dictationKey) : nil, icon: pane?.symbol) {
             HStack(spacing: 12) {
                 if on, let p = pane {       // each feature's settings are on its own page: from here too
                     Button(T("settings.general.features.open")) { AppEnvironment.settings?.show(pane: p.id) }

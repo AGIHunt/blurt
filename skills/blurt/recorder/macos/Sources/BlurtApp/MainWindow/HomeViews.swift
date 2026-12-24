@@ -413,6 +413,7 @@ struct HomeEmpty: View {
             ? T(Dictation.mode == .hold ? "home.empty.press_hold" : "home.empty.press", pressing: Dictation.keyCaps.joined(separator: " ")) : T("home.empty.title")
     }
     private var detail: String? {
-        m.searching || Capability.allCases.allSatisfy { !$0.isOn } ? nil : T("home.empty.detail")
+        // it names what dictation and cards leave here: with either off, the title says enough
+        !m.searching && Capability.dictation.isOn && Capability.cards.isOn ? T("home.empty.detail") : nil
     }
 }

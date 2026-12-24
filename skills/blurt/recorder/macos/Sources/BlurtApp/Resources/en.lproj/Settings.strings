@@ -402,7 +402,7 @@
 "onboarding.models.free" = "%@ free";
 "onboarding.models.installed" = "Installed";
 "onboarding.models.offline.title" = "Not connected to the internet";
-"onboarding.models.offline" = "Connect to the internet to download the models.";
+"onboarding.models.offline" = "Connect to the internet to start the download.";
 "onboarding.uv.title" = "Speech tools required";
 "onboarding.uv.installing" = "Installing the speech tools…";
 "onboarding.setup.blocked.title_offline" = "Not connected to the internet";
