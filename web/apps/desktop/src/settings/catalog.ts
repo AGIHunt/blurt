@@ -174,9 +174,9 @@ export const SECTIONS: Record<string, Key> = {
  * in Dictation → Options) leads its section. The pen only latches on / off (no hold-to-draw key: recording.md §4.6),
  * and the tray menu can't be opened from a key: "menu" opens the window (the Mac's "main"). */
 export const SHORTCUT_SECTIONS: { section: string; actions: string[] }[] = [
-  { section: 'shortcuts.capture', actions: ['record', 'snap', 'text', 'translate', 'voice'] },
-  { section: 'shortcuts.recording', actions: ['pause', 'pen', 'stop'] },
   { section: 'shortcuts.dictation', actions: ['edit', 'reformat'] },
+  { section: 'shortcuts.capture', actions: ['snap', 'voice', 'text', 'translate', 'record'] },
+  { section: 'shortcuts.recording', actions: ['pause', 'pen', 'stop'] },
   { section: 'shortcuts.open', actions: ['project', 'cards', 'menu'] },
 ];
 /** The action's name on the page (the Mac's capture.action.<name>): Windows' "menu" is the Mac's "main". */

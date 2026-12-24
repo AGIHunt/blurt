@@ -96,6 +96,8 @@ enum Msg {
     Combo(bool),
     /// the setup assistant's drawn dictation key (`drawn_key`)
     Drawn(bool),
+    /// the setup assistant's keyboard went away while a take was listening (`page_left`)
+    PageLeft,
     Frame(Vec<f32>),
     /// a job came back from the speech server: (take, slot, text or error code, ms)
     Heard(u64, Slot, Result<String, String>, u64),
@@ -259,6 +261,13 @@ pub fn combo_key(down: bool) {
 pub fn drawn_key(down: bool) {
     if let Some(tx) = INBOX.get() {
         let _ = tx.send(Msg::Drawn(down));
+    }
+}
+
+/// The setup assistant's keyboard went away while a take was listening (onboarding.rs): the take is cancelled, as Esc.
+pub fn page_left() {
+    if let Some(tx) = INBOX.get() {
+        let _ = tx.send(Msg::PageLeft);
     }
 }
 
@@ -1046,7 +1055,7 @@ impl Engine {
                         self.last_key = k.code;
                         self.key_after_copy = true;
                     }
-                    if !self.prefs.enabled || (ours && crate::onboarding::holds_dictation(&self.app)) {
+                    if !self.prefs.enabled || (ours && k.down && crate::onboarding::holds_dictation(&self.app)) {
                         continue;
                     }
                     // another cancel key was chosen: a plain Esc is any other key to the trigger, and the chosen one is Esc
@@ -1085,7 +1094,7 @@ impl Engine {
                     }
                     self.key_down = down;
                     crate::onboarding::dictation_key(&self.app, down);
-                    if crate::onboarding::holds_dictation(&self.app) {
+                    if down && crate::onboarding::holds_dictation(&self.app) {
                         continue;
                     }
                     let out = self.trigger.handle(Event::Key { code, down, time: keys_win::now() });
@@ -1100,12 +1109,18 @@ impl Engine {
                         let _ = tx.send(m);
                     }
                 }
+                Ok(Msg::PageLeft) => {
+                    if self.take.is_some() {
+                        self.trigger.reset(false, false);
+                        self.cancel(false);
+                    }
+                }
                 Ok(Msg::Combo(down)) => {
                     if !self.prefs.enabled || self.trigger.key.combo().is_none() {
                         continue;
                     }
                     crate::onboarding::dictation_key(&self.app, down);
-                    if crate::onboarding::holds_dictation(&self.app) {
+                    if down && crate::onboarding::holds_dictation(&self.app) {
                         continue;
                     }
                     let out = self.trigger.handle(Event::Press { down, time: keys_win::now() });

@@ -107,7 +107,9 @@ export function KeyboardStep({ title, detail, hints, foot, blocked, screen, keys
 
   useEffect(() => {
     move('dictation', down);
-    if (down) setShown('dictation');
+    if (!down) return;
+    setShown('dictation');
+    field?.box.current?.focus(); // (a click elsewhere took the keyboard from it: the words must still land there)
   }, [down]);
   // (a feature turned off elsewhere takes its key with it)
   useEffect(() => {

@@ -312,6 +312,8 @@ function snapNote() {
   let waitingWords = false;
   let accepted = false;
   let wordsInField: string | null = null;
+  let composing = false; // an input method's composition is under way in the field
+  let late: { said: string | null } | null = null; // final words that came during it
   let erased = false; // the words heard were deleted, all of them: they are not the note
   let takenRaw: string | null = null;
   let finalWords: string | null = null;
@@ -544,6 +546,11 @@ function snapNote() {
 
   /** The final words of what was said are in (NoteBubble.wordsIn). */
   function wordsIn(said: string | null) {
+    // an input method is composing in the field: writing into it would break the composition off
+    if (composing) {
+      late = { said };
+      return;
+    }
     waitingWords = false;
     if (editMode || erased) return render(); // a re-record's words are the card's, once it is saved
     const w = clean(said);
@@ -557,6 +564,7 @@ function snapNote() {
       if (field.value.startsWith(takenRaw)) settleTaken(takenRaw, w);
     } else if (accepted) {
       setField(joined(w, field.value));
+      finalWords = wordsInField; // (what was typed before they came is part of them now)
     }
     render();
   }
@@ -908,10 +916,11 @@ function snapNote() {
   }
 
   // ---- input: the keys are NoteKeys
-  let composing = false;
   field.addEventListener('compositionstart', () => (composing = true));
   field.addEventListener('compositionend', () => {
     composing = false;
+    if (late) wordsIn(late.said);
+    late = null;
     onInput();
   });
   function perform(a: Action): boolean {
@@ -1023,6 +1032,10 @@ function snapNote() {
     render();
   }
   field.addEventListener('input', onInput);
+  // pasted text goes on from the words heard, as typed text does
+  field.addEventListener('paste', () => {
+    if (!picking && goesOnFromWords(keyState())) takeWords();
+  }, true);
   addEventListener('keyup', (e) => {
     if (e.key === 'Alt') e.preventDefault(); // (its release would put the window in menu mode)
   });

@@ -212,11 +212,15 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
       setKeyDown(down);
       if (down) setHeard(true);
     };
+    // (let go of in another window, its release never comes here)
+    const away = () => setKeyDown(false);
     window.addEventListener('keydown', on, true);
     window.addEventListener('keyup', on, true);
+    window.addEventListener('blur', away);
     return () => {
       window.removeEventListener('keydown', on, true);
       window.removeEventListener('keyup', on, true);
+      window.removeEventListener('blur', away);
     };
   }, [probe, key]);
   // the same for what comes through onboarding.rs: a combination as the key, the other shortcuts
@@ -333,11 +337,11 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
     const idle = { label: 'Blurt', line: withKey(`welcome.keys.screen${hold}`) };
     const block = step === 'try' ? tryBlock : null;
     let [title, detail] = says ? say('look') : say('say');
-    let screen = idle;
+    // (its key does nothing yet: the small screen doesn't ask for it)
+    let screen = says ? { label: '', line: 'Blurt' } : idle;
     const hints: string[] = [];
     if (block) {
       [title, detail] = blocked(block);
-      // its key does nothing yet: the small screen doesn't ask for it
       screen = block === 'downloading' ? { label: t('welcome.keys.downloading'), line: dl && dl.total_mb > 0 ? `${percent(dl)}%` : '…' } : { label: '', line: 'Blurt' };
     } else if (step === 'try' && tried) {
       [title, detail] = [t('welcome.keys.done'), withKey(`welcome.keys.done${hold}.detail`)];
@@ -544,7 +548,8 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
       {action ? (
         <button className="primary" onClick={action.run} disabled={action.disabled}>{action.title}</button>
       ) : (
-        <button className="primary" onClick={next} data-testid="welcome-next">{t(last ? 'welcome.done' : 'welcome.next')}</button>
+        // (the model's Download is this step's main button while it is offered)
+        <button className={step === 'models' && ms === 'offer' && !models?.selected_cloud ? '' : 'primary'} onClick={next} data-testid="welcome-next">{t(last ? 'welcome.done' : 'welcome.next')}</button>
       )}
     </footer>
   );

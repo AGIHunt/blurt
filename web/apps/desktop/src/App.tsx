@@ -1699,7 +1699,8 @@ export default function App() {
       if (e.code !== 'AltRight' && e.code !== 'AltLeft') return;
       if (document.querySelector('.st-key.rec')) return; // a shortcut field is recording keys: Alt is part of the combo
       if (e.code === 'AltRight') e.preventDefault(); // a lone right Alt would put the window in menu mode (the next key lost)
-      if (document.querySelector('[data-key-probe]')) return; // the Welcome's key check: the press only checks the key
+      // the Welcome's key check: the press only checks the key (a release goes on: it may end a press from before it)
+      if (e.type === 'keydown' && document.querySelector('[data-key-probe]')) return;
       if (!e.repeat) void api.dictationKey(e.code, e.type === 'keydown').catch(() => {});
     };
     window.addEventListener('keydown', on, true);

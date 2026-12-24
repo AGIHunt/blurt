@@ -30,7 +30,7 @@
     --b-surface: #fefefe;
     --b-line: rgb(0 0 0 / 0.12);
     --b-fg: rgb(0 0 0 / 0.85);
-    --b-fg2: rgb(0 0 0 / 0.5);
+    --b-fg2: rgb(0 0 0 / 0.56);
     --b-fg3: rgb(0 0 0 / 0.26);
     --b-fill: rgb(0 0 0 / 0.06);
     --b-press: rgb(0 0 0 / 0.1);
@@ -179,6 +179,13 @@ body.snap:not(.edit) .bubble .bg {
 }
 body.snap:not(.edit) .bubble.apart .bg {
   filter: var(--b-shadow);
+}
+/* (never over the picture it belongs to) */
+body.snap:not(.edit) .bubble.apart[data-side='below'] .bg {
+  clip-path: inset(-1px -60px -60px);
+}
+body.snap:not(.edit) .bubble.apart[data-side='above'] .bg {
+  clip-path: inset(-60px -60px -1px);
 }
 body.snap:not(.edit) .bubble .bg path {
   stroke: var(--selection);

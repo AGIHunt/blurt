@@ -219,7 +219,7 @@ pub fn handle_url(app: &AppHandle, raw: &str) {
         // confirmFromURL; recording.md §1.2). Linux: Wayland's system shortcuts are these links, so they go straight on
         "record" | "snap"
             if cfg!(windows)
-                && !app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false)
+                && !mainwin::in_front(app)
                 && !app.state::<AppState>().capture.recording()
                 && capabilities::allows(&host, &capabilities::off_now(), false) =>
         {

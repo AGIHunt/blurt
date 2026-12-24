@@ -314,6 +314,20 @@ fn start(_: &AppHandle, _: Vec<PathBuf>) -> Result<bool, String> {
     Ok(false)
 }
 
+/// The main window is the one in front. On Windows the system is asked: the window's own `is_focused` turns false when
+/// the web view inside it takes the keyboard (tauri #11323), which it does as soon as it shows.
+pub fn in_front(app: &AppHandle) -> bool {
+    let Some(w) = app.get_webview_window("main") else { return false };
+    #[cfg(windows)]
+    let front = {
+        let now = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+        w.hwnd().is_ok_and(|h| h.0 as isize == now.0 as isize)
+    };
+    #[cfg(not(windows))]
+    let front = w.is_focused().unwrap_or(false);
+    front
+}
+
 /// A window's X11 id by its label (None: not open, or not an X11 window). The app runs under XWayland on GNOME: a
 /// portal dialog given it as parent opens over that window instead of behind the app in front. Main thread only.
 #[cfg(target_os = "linux")]

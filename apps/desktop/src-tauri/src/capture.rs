@@ -512,6 +512,11 @@ fn rec_chrome(app: &AppHandle, e: &StatusEvent) {
     match e {
         StatusEvent::Other(v) if v["ev"] == "countdown" => {
             let n = v["n"].as_u64().unwrap_or(0);
+            // Esc came before the recorder was up to hear it (it clears what was asked of it when it starts): again
+            if n > 0 && cap.take.lock().unwrap().as_ref().is_some_and(|t| t.cancel) {
+                let _ = cap.control(Control::Discard);
+                return;
+            }
             chrome::countdown(app, region, n, v["total"].as_u64().unwrap_or(n));
             if n > 0 {
                 chrome::sound(app, "rec-tick");

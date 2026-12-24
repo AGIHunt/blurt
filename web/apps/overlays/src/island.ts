@@ -460,6 +460,13 @@ function voiceHint(): string {
   return s;
 }
 
+/** The same line with its keys drawn as keys. */
+function voiceHintHtml(): string {
+  let s = esc(voiceHint());
+  for (const k of [S.hotkeys.voice, 'Esc']) if (k) s = s.replace(esc(k), () => keysHtml(k));
+  return s;
+}
+
 // the take just ended: the dot and the time turn into the ok check and its length for 1.6 s (RecordingDone)
 let recDone: null | { text: string; until: number } = null;
 /** capture lines that came during the take's ✓ moment, shown in order when it ends (see the 'toast' op) */
@@ -714,7 +721,7 @@ function penLine(): string {
   // on: the pencil in the ear says so; the line is the keys (the Mac's KeyLine: keycap + label pairs)
   if (r.pen && !r.paused) return `<div class="penline">${cap('Esc')}<span>${esc(t('island.rec.pen_off'))}</span>${cap('Shift')}<span>${esc(t('island.rec.pen_box'))}</span>${cap('Alt')}<span>${esc(t('island.rec.pen_ellipse'))}</span></div>`;
   if (!S.hotkeys.pen || penTakes > 3 || r.paused) return '';
-  return `<div class="penline">${cap(S.hotkeys.pen)}<span>${esc(t('island.rec.pen_keys'))}</span></div>`;
+  return `<div class="penline">${cap(S.hotkeys.pen)}<span>${esc(t('island.rec.pen_keys'))}</span>${cap('Shift')}<span>${esc(t('island.rec.pen_box'))}</span>${cap('Alt')}<span>${esc(t('island.rec.pen_ellipse'))}</span></div>`;
 }
 
 // ------------------------------------------------------------------ voice note (IslandContent.buildVoice)
@@ -729,7 +736,7 @@ function voiceBody() {
       : `<button class="chip${structured ? ' on' : ''}" data-a="voice.structured" aria-pressed="${structured}">${ic('list', 13)}<span>${esc(t('island.voice.structured'))}</span></button>`;
   const dest = S.project ? t('island.voice.goes_to', { project: S.project.name }) : t('island.voice.goes_card');
   return `<div class="voice-body"><div class="vrow">${mascotHtml('listening', { size: 32 })}${waveHtml(40, 'big track')}${done}</div>
-    <div class="vrow2">${chip}<span class="sub" data-voice-hint>${esc(voiceHint())}</span><span class="grow"></span><span class="sub dest" title="${esc(dest)}">${esc(dest)}</span></div></div>`;
+    <div class="vrow2">${chip}<span class="sub" data-voice-hint="${esc(voiceHint())}">${voiceHintHtml()}</span><span class="grow"></span><span class="sub dest" title="${esc(dest)}">${esc(dest)}</span></div></div>`;
 }
 
 // ------------------------------------------------------------------ the drawer: switcher and drop targets
@@ -1014,7 +1021,10 @@ const islandBottom = () => (visible() ? TOP + islandH : TOP + PILL_H);
 function ticks() {
   for (const el of island.querySelectorAll<HTMLElement>('[data-voice-hint]')) {
     const h = voiceHint();
-    if (el.textContent !== h) el.textContent = h;
+    if (el.dataset.voiceHint !== h) {
+      el.dataset.voiceHint = h;
+      el.innerHTML = voiceHintHtml();
+    }
   }
   if (S.voice && voiceElapsed() >= VOICE_HINT_S && island.querySelector('[data-voice-end]')) render();
   for (const el of island.querySelectorAll<HTMLElement>('[data-clock]')) {

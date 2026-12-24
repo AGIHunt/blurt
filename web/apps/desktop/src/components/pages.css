@@ -224,6 +224,9 @@
   box-shadow: none;
   font-size: 15px;
 }
+.app .hm-search input::placeholder {
+  color: var(--mute);
+}
 .app .hm-search input:focus {
   border-color: var(--brand-ink);
   background: var(--raise);
@@ -253,9 +256,6 @@
 }
 .app button.hm-key.dim {
   color: var(--mute);
-}
-.hm-key.dim .keycaps {
-  opacity: 0.4;
 }
 /* what stands in the way: the words in the attention ink, its fix a link after them */
 .hm-troubles {
@@ -313,6 +313,9 @@
 }
 .hm-row.sel {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.app .hm-row.sel mark {
+  background: color-mix(in srgb, var(--brand) 48%, transparent);
 }
 .hm-row.sel:focus {
   background: var(--brand-tint);
@@ -429,6 +432,11 @@
 .hm-empty-title {
   font-size: 28px;
   font-weight: 700;
+}
+/* no key to press yet: what stands in the way is said above, so this is the quiet line */
+.hm-empty-title.quiet {
+  font-size: 17px;
+  font-weight: 600;
 }
 .hm-empty-line {
   color: var(--mute);

@@ -88,11 +88,6 @@ pub fn dictation_key(app: &AppHandle, down: bool) {
     }
 }
 
-fn in_front(app: &AppHandle) -> bool {
-    use tauri::Manager;
-    app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false)
-}
-
 /// The page in front takes the shortcuts for itself: these five, on the keyboard.
 fn page_takes(page: u8, action: &str) -> bool {
     matches!(page, PAGE_KEYS | PAGE_KEYS_ONLY_SAY) && matches!(action, "snap" | "voice" | "text" | "translate" | "record")
@@ -101,7 +96,7 @@ fn page_takes(page: u8, action: &str) -> bool {
 /// A shortcut was pressed with the keyboard in front: it says there what it does, and nothing is captured. True when
 /// taken.
 pub fn takes(app: &AppHandle, action: &str) -> bool {
-    if !page_takes(PAGE.load(Ordering::SeqCst), action) || !in_front(app) {
+    if !page_takes(PAGE.load(Ordering::SeqCst), action) || !crate::mainwin::in_front(app) {
         return false;
     }
     let _ = app.emit("onboarding://key", json!({ "action": action }));
@@ -112,7 +107,7 @@ pub fn takes(app: &AppHandle, action: &str) -> bool {
 /// the page then, App.tsx; a combination is the system's shortcut and comes here.)
 #[cfg_attr(not(dict), allow(dead_code))]
 pub fn holds_dictation(app: &AppHandle) -> bool {
-    matches!(PAGE.load(Ordering::SeqCst), PAGE_KEYS_ONLY_SAY | PAGE_KEY_CHECK) && in_front(app)
+    matches!(PAGE.load(Ordering::SeqCst), PAGE_KEYS_ONLY_SAY | PAGE_KEY_CHECK) && crate::mainwin::in_front(app)
 }
 
 /// A take listens, or no longer does (engine.rs, at every change of what the island shows).
@@ -132,17 +127,22 @@ pub fn level(app: &AppHandle, v: f32) {
 }
 
 /// What the page shows: "keys", "keys_say" (the dictation key only moves), "check" (the dictation step), else nothing.
+/// A take said there ends with it: the next step only checks the key, so nothing on it could stop the take.
 #[tauri::command]
 pub fn onboarding_page(page: Option<String>) {
-    PAGE.store(
-        match page.as_deref() {
-            Some("keys") => PAGE_KEYS,
-            Some("keys_say") => PAGE_KEYS_ONLY_SAY,
-            Some("check") => PAGE_KEY_CHECK,
-            _ => PAGE_NONE,
-        },
-        Ordering::SeqCst,
-    );
+    let now = match page.as_deref() {
+        Some("keys") => PAGE_KEYS,
+        Some("keys_say") => PAGE_KEYS_ONLY_SAY,
+        Some("check") => PAGE_KEY_CHECK,
+        _ => PAGE_NONE,
+    };
+    let was = PAGE.swap(now, Ordering::SeqCst);
+    #[cfg(dict)]
+    if was == PAGE_KEYS && now != PAGE_KEYS && LISTENING.load(Ordering::SeqCst) {
+        crate::dictation::engine::page_left();
+    }
+    #[cfg(not(dict))]
+    let _ = was;
 }
 
 /// The drawn dictation key pressed / let go with the mouse: the key itself, whichever it is.

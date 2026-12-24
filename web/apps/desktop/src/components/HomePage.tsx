@@ -376,9 +376,9 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
         {!loaded ? null : feed.entries.length === 0 ? (
           <div className="hm-empty" data-testid="home-empty">
             {searching ? <p className="hm-empty-none">{t('home.search.none')}</p>
-              : !keys.length ? <p className="hm-empty-title">{t('home.empty.all_off')}</p>
+              : !keys.length ? <p className="hm-empty-title quiet">{t('home.empty.all_off')}</p>
               : has('dictation') && !noModel ? <p className="hm-empty-title">{t(hold ? 'home.empty.press_hold' : 'home.empty.press', { a: keyInText(dictKey, i18n().lang).trimEnd() })}</p>
-              : <p className="hm-empty-title">{t('home.empty.title')}</p>}
+              : <p className="hm-empty-title quiet">{t('home.empty.title')}</p>}
             {!searching && has('dictation') && has('cards') && <p className="hm-empty-line">{t('home.empty.detail')}</p>}
           </div>
         ) : (

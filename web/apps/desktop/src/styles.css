@@ -1116,14 +1116,26 @@ tr.conflict td:first-child {
   width: 136px;
   min-width: 0;
 }
-/* the footer's Back: a neutral filled button with no outline (the Mac's), beside the brand Next */
-.wl-footer > button:not(.primary):not(.link) {
-  background: var(--chip);
+/* the footer's Back: a plain key beside the primary one (the Mac's quietKey) */
+.app .wl-footer > button:not(.primary):not(.link) {
+  background: var(--key-plain-face);
   border-color: transparent;
-  box-shadow: none;
+  box-shadow:
+    0 2px 0 var(--key-plain-wall),
+    0 0 0 0.5px var(--key-rim),
+    0 2px 0 0.5px var(--key-rim);
+  color: var(--key-plain-ink);
+  transform: translateY(-1px);
 }
-.wl-footer > button:not(.primary):not(.link):hover {
-  background: var(--hover, var(--chip));
+.app .wl-footer > button:not(.primary):not(.link):hover {
+  background: color-mix(in srgb, var(--key-plain-face), var(--key-plain-ink) 6%);
+}
+.app .wl-footer > button:not(.primary):not(.link):active {
+  box-shadow:
+    0 0.5px 0 var(--key-plain-wall),
+    0 0 0 0.5px var(--key-rim),
+    0 0.5px 0 0.5px var(--key-rim);
+  transform: translateY(0.5px);
 }
 .wl-state.good {
   color: var(--ink-2);
@@ -1153,7 +1165,7 @@ tr.conflict td:first-child {
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
-  margin: 0 0 12px 42px;
+  margin: 0 0 12px 44px;
 }
 /* the download across the content column: the bar, "412 MB of 950 MB", a regular Stop (the Mac's s05_download) */
 .mprog.wide {

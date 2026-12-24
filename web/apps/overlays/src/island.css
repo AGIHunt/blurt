@@ -192,7 +192,7 @@
   --key-size: 10.5px;
   margin-left: 3px;
 }
-.pill-in:has(.ear.r .keycaps) {
+.island:not(.ears-open) .pill-in:has(.ear.r .keycaps) {
   padding-right: 10px;
 }
 /* the listening ear's right side on one rhythm: [marks 6 apart] 8 [target · clock] (the Mac's earClock: the
@@ -703,7 +703,7 @@ button.row:hover::before,
 
 /* recording, open: one grid with the ears, 14 px in */
 .rec-body {
-  padding: 36px 14px 14px;
+  padding: 36px 14px 8px;
 }
 .rec-body .controls {
   display: flex;
@@ -806,7 +806,7 @@ button.row:hover::before,
 
 /* voice note, open: two rows on the body's edges (18 px in) */
 .voice-body {
-  padding: 34px 18px 12px;
+  padding: 34px 18px 6px;
 }
 .vrow {
   display: flex;
@@ -827,6 +827,10 @@ button.row:hover::before,
   height: 24px;
   margin-top: 4px;
   white-space: nowrap;
+}
+.vrow2 .sub .keycaps {
+  --key-size: 10.5px;
+  margin-right: 2px;
 }
 .vrow2 .sub {
   overflow: hidden;
