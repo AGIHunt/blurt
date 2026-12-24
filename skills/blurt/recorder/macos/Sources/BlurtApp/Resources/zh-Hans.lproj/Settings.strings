@@ -675,7 +675,8 @@
 "onboarding.keys.text" = "框选屏幕上的文字即可拷贝。";
 "onboarding.keys.translate" = "框选屏幕上的文字即可翻译。";
 "onboarding.keys.translate_needs" = "翻译需要云端模型，可在“设置 > 模型与 API”中添加。";
-"onboarding.keys.record" = "边录屏边讲解，由 AI Agent 整理成问题和待办。";
+"onboarding.keys.translate_later" = "翻译需要云端模型，可在后面的步骤中添加。";
+"onboarding.keys.record" = "边录屏边讲解，由电脑上的 AI Agent（如 Claude Code）整理成问题和待办。";
 "onboarding.keys.only_here" = "设置完成后，可在任何 App 中使用此快捷键。";
 "onboarding.keys.works" = "可在任何 App 中使用此快捷键。";
 "onboarding.keys.back" = "按 %@ 回到听写";

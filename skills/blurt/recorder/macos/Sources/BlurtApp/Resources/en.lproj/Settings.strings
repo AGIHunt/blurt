@@ -678,7 +678,8 @@
 "onboarding.keys.text" = "Drag over text anywhere on the screen to copy it.";
 "onboarding.keys.translate" = "Drag over text anywhere on the screen to translate it.";
 "onboarding.keys.translate_needs" = "To translate, add a cloud model in Settings > Models & API.";
-"onboarding.keys.record" = "Record the screen while you talk. Your AI agent turns the recording into issues and tasks.";
+"onboarding.keys.translate_later" = "To translate, add a cloud model in a later step.";
+"onboarding.keys.record" = "Record the screen while you talk. An AI agent on your computer, such as Claude Code, turns the recording into issues and tasks.";
 "onboarding.keys.only_here" = "After setup, this shortcut works in any app.";
 "onboarding.keys.works" = "This shortcut works in any app.";
 "onboarding.keys.back" = "Press %@ to go back to dictation";

@@ -675,7 +675,7 @@ struct OnboardingView: View {
             hint = nil
         }
         return ZStack(alignment: .bottom) {
-            KeyboardPage(m: m.keyboard, title: title, detail: detail, hint: hint, screen: screen, ready: m.tried) {
+            KeyboardPage(m: m.keyboard, title: title, detail: detail, hint: hint, screen: screen, ready: m.tried || !m.firstRun, later: m.step == 0 && m.steps > 1) {
                 switch st {
                 case .say, .done: KeyboardField(m: m.keyboard, text: $m.tryText, focused: $tryFocused)
                 case .block(.downloading(let done, let total)): downloadField(done, total)

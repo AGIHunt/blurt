@@ -330,6 +330,8 @@ struct KeyboardPage<Middle: View>: View {
     var screen: (label: String, line: String)
     /// Set up: the other keys work in every app from here on.
     var ready = false
+    /// The step where a cloud model can be added is still to come.
+    var later = false
     @ViewBuilder var middle: Middle
 
     static var art: CGFloat { 496 }
@@ -367,9 +369,10 @@ struct KeyboardPage<Middle: View>: View {
                 middle.padding(.top, 26).opacity(key == .fn ? 1 : 0).frame(height: key == .fn ? nil : 0, alignment: .top).clipped()
                     .accessibilityHidden(key != .fn)
                 if key == .fn {
-                    if let h = hint { small(h).padding(.top, 18) }
+                    // (the keys it speaks of are not heard while a take listens)
+                    if let h = hint { small(h).padding(.top, 18).opacity(m.listening ? 0 : 1) }
                 } else {
-                    small(T(key == .translate && !ScreenTextCopy.canTranslate ? "onboarding.keys.translate_needs" : ready ? "onboarding.keys.works" : "onboarding.keys.only_here")).padding(.top, 26)
+                    small(T(key == .translate && !ScreenTextCopy.canTranslate ? (later ? "onboarding.keys.translate_later" : "onboarding.keys.translate_needs") : ready ? "onboarding.keys.works" : "onboarding.keys.only_here")).padding(.top, 26)
                     if Dictation.enabled { back.padding(.top, 22) }
                 }
             }
