@@ -10,13 +10,15 @@ import android.graphics.Path
 import android.graphics.RectF
 
 object KeyMarks {
-    val names = setOf("apps", "tabNext", "tabPrevious", "tabNew", "tabClose", "selectAll", "edit")
+    val names = setOf("apps", "tabNext", "tabPrevious", "tabNew", "tabClose", "selectAll", "edit", "copyTerminal", "transfer")
 
     /** The mark's own size, in dp (it's drawn at `scale` dp per unit). */
     fun size(name: String): Pair<Float, Float> = when (name) {
         "apps" -> 36f to 18f
         "selectAll" -> 26f to 20f
         "edit" -> 25f to 20f
+        "copyTerminal" -> 22f to 20f
+        "transfer" -> 18f to 20f
         else -> 24f to 18f
     }
 
@@ -35,6 +37,8 @@ object KeyMarks {
             "tabClose" -> { window(c, p); line(c, p, 9.9f, 9.6f, 14.1f, 13.8f); line(c, p, 14.1f, 9.6f, 9.9f, 13.8f) }
             "selectAll" -> selectAll(c, p)
             "edit" -> edit(c, p)
+            "copyTerminal" -> copyTerminal(c, p)
+            "transfer" -> transfer(c, p)
         }
         c.restore()
     }
@@ -89,6 +93,34 @@ object KeyMarks {
         c.rotate(-45f)
         c.drawPath(Path().apply { moveTo(0f, 0f); lineTo(3.4f, -2.1f); lineTo(14f, -2.1f); lineTo(14f, 2.1f); lineTo(3.4f, 2.1f); close() }, p)
         c.drawLine(11f, -2.1f, 11f, 2.1f, p)
+    }
+
+    /** Copy in a terminal: Copy's two pages, a prompt on the one in front. */
+    private fun copyTerminal(c: Canvas, p: Paint) {
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 1.5f
+        // one path: the marks are translucent, and strokes drawn one by one would double where they meet
+        c.drawPath(Path().apply {
+            // the page behind, as much of it as shows
+            moveTo(3.6f, 14f); quadTo(1.5f, 14f, 1.5f, 12f); lineTo(1.5f, 3.6f); quadTo(1.5f, 1.2f, 3.9f, 1.2f); lineTo(13.4f, 1.2f); quadTo(15.4f, 1.2f, 15.4f, 3.2f)
+            addRoundRect(RectF(6f, 5.4f, 21f, 18.6f), 2.6f, 2.6f, Path.Direction.CW)
+            // ›_
+            moveTo(9.4f, 9.4f); lineTo(12f, 12f); lineTo(9.4f, 14.6f)
+            moveTo(14f, 14.8f); lineTo(17.4f, 14.8f)
+        }, p)
+    }
+
+    /** Files either way: a page with an arrow up and down on it. Two bare arrows said nothing about what goes (2026-12-25). */
+    private fun transfer(c: Canvas, p: Paint) {
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 1.5f
+        c.drawPath(Path().apply {
+            moveTo(11f, 1.2f); lineTo(4.4f, 1.2f); quadTo(1.8f, 1.2f, 1.8f, 3.8f); lineTo(1.8f, 16.2f); quadTo(1.8f, 18.8f, 4.4f, 18.8f)
+            lineTo(13.6f, 18.8f); quadTo(16.2f, 18.8f, 16.2f, 16.2f); lineTo(16.2f, 6.4f); lineTo(11f, 1.2f); lineTo(11f, 6.4f); lineTo(16.2f, 6.4f)
+            moveTo(9f, 8.4f); lineTo(9f, 15.8f)
+            moveTo(6.9f, 10.4f); lineTo(9f, 8.3f); lineTo(11.1f, 10.4f)
+            moveTo(6.9f, 13.8f); lineTo(9f, 15.9f); lineTo(11.1f, 13.8f)
+        }, p)
     }
 
     /** Text selected: the lines between the two handles a phone shows. */

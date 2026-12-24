@@ -76,7 +76,7 @@ final class ModifierRow: UIInputView {
         let o = order()
         return o.count == 4 ? o : RemoteHost.shown.modifierOrder
     }
-    private var buttons: [(UIButton, RemoteModifiers?)] = []
+    private var buttons: [(KeyButton, RemoteModifiers?)] = []
 
     init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 400, height: 48), inputViewStyle: .keyboard)
@@ -95,12 +95,10 @@ final class ModifierRow: UIInputView {
             heightAnchor.constraint(equalToConstant: 48),
         ])
         func style(_ title: String) -> UIButton.Configuration {
-            var c = UIButton.Configuration.filled()
+            var c = UIButton.Configuration.plain()
             c.title = title
-            c.baseBackgroundColor = Theme.slabPressed
-            c.baseForegroundColor = Theme.mark
+            c.baseForegroundColor = KeyTone.raised.paint.ink
             c.contentInsets = .zero
-            c.cornerStyle = .medium
             // one line: "Shift" in a tenth of a phone's width was "Shif / t"
             c.titleLineBreakMode = .byClipping
             c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { a in
@@ -110,9 +108,16 @@ final class ModifierRow: UIInputView {
             }
             return c
         }
+        // as light as the keyboard's own keys under it
+        func key(_ c: UIButton.Configuration, _ act: @escaping () -> Void) -> KeyButton {
+            let b = KeyButton(configuration: c, primaryAction: UIAction { _ in act() })
+            b.radius = 8
+            b.tone = .raised
+            return b
+        }
         var first: UIButton?
         func add(_ title: String, mods: RemoteModifiers? = nil, _ act: @escaping () -> Void) {
-            let b = UIButton(configuration: style(title), primaryAction: UIAction { _ in act() })
+            let b = key(style(title), act)
             row.addArrangedSubview(b)
             if let f = first { b.widthAnchor.constraint(equalTo: f.widthAnchor).isActive = true } else { first = b }
             buttons.append((b, mods))
@@ -150,7 +155,7 @@ final class ModifierRow: UIInputView {
         // the way to the computer keyboard, first, where the switch is on that keyboard; as wide as its words
         var c = style(String(localized: "Computer"))
         c.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 10)
-        let computer = UIButton(configuration: c, primaryAction: UIAction { [weak self] _ in Haptics.tick(); self?.onComputer?() })
+        let computer = key(c) { [weak self] in Haptics.tick(); self?.onComputer?() }
         computer.setContentHuggingPriority(.required, for: .horizontal)
         computer.setContentCompressionResistancePriority(.required, for: .horizontal)
         computer.accessibilityLabel = String(localized: "Computer Keyboard")
@@ -169,10 +174,10 @@ final class ModifierRow: UIInputView {
             let locked = s.locked.isSuperset(of: m), once = s.held.isSuperset(of: m) && !locked
             var c = b.configuration
             c?.title = h.name(m)
-            c?.baseBackgroundColor = locked ? Theme.slabLatched : Theme.slabPressed
-            c?.baseForegroundColor = locked ? .black : Theme.mark
-            c?.background.strokeColor = once ? Theme.slabLatched : nil
-            c?.background.strokeWidth = once ? 1.5 : 0
+            b.tone = locked ? .latched : .raised
+            b.staysDown = locked || once
+            b.outlined = once
+            c?.baseForegroundColor = b.tone?.paint.ink
             b.configuration = c
         }
     }

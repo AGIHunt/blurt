@@ -81,9 +81,11 @@ final class HostDeckTests: XCTestCase {
             // Win or Super alone, for Start or Activities; Ctrl+Shift+C where a Mac has ⌃C
             XCTAssertEqual(main[14].action, .chord(RemoteChord(.command, ""), cycle: false))
             XCTAssertEqual(main[15].action, .chord(RemoteChord([.control, .shift], "C"), cycle: false))
-            XCTAssertEqual(main[15].face(on: h), "C")
-            XCTAssertEqual(main[15].detail(on: h), "Ctrl+Shift")
-            XCTAssertEqual(main[13].face(on: h), "K")
+            // a picture over the whole shortcut, as on the keys beside them: C over Ctrl+Shift said nothing (2026-12-25)
+            XCTAssertEqual(main[15].face(on: h), "mark:copyTerminal")
+            XCTAssertEqual(main[15].detail(on: h), "Ctrl+Shift+C")
+            XCTAssertEqual(main[13].face(on: h), "sf:pencil.line")
+            XCTAssertEqual(main[13].detail(on: h), "Ctrl+K")
             XCTAssertEqual(main[14].detail(on: h), h == .windows ? "Win" : "Super")
             XCTAssertEqual(Deck.appsKey(for: h).action, .chord(RemoteChord(.option, "Tab"), cycle: true))
         }
@@ -91,6 +93,24 @@ final class HostDeckTests: XCTestCase {
         XCTAssertEqual(Deck.standard(for: .windows).sections[0].slots[7].action, .chord(RemoteChord(.command, "Tab"), cycle: false), "Task View")
         XCTAssertEqual(Deck.standard(for: .linux).sections[0].slots[7].action, .chord(RemoteChord(.option, "`"), cycle: true))
         XCTAssertEqual(Deck.appsKey(for: .mac).action, .chord(RemoteChord(.command, "Tab"), cycle: true))
+    }
+
+    /// A page of a PC's: every shortcut with a modifier has its whole name under it, and nothing on 常用 is a bare letter.
+    func testAPCsShortcutsAreNamedWhole() {
+        for h in [RemoteHost.windows, .linux] {
+            for s in Deck.standard(for: h).sections[0].slots {
+                guard case let .chord(c, _) = s.action else { continue }
+                XCTAssertEqual(s.detail(on: h), h.label(c), s.title(on: h))
+                XCTAssertTrue(s.face(on: h).hasPrefix("sf:") || s.face(on: h).hasPrefix("mark:"), s.title(on: h))
+            }
+            // one you made yourself has no picture: the key large, and the whole of it under that
+            let mine = KeySlot(.chord(RemoteChord(.control, "B"), cycle: false))
+            XCTAssertEqual(mine.face(on: h), "B")
+            XCTAssertEqual(mine.detail(on: h), "Ctrl+B")
+        }
+        for (_, m) in Deck.pictures where m.hasPrefix("mark:") { XCTAssertNotNil(KeyMarks.image(String(m.dropFirst(5))), m) }
+        XCTAssertNotNil(KeyMarks.image("transfer"))
+        XCTAssertNotNil(UIImage(systemName: "pencil.line"))
     }
 
     /// Everything taken off a page is in the picker.

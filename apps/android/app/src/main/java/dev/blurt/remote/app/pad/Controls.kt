@@ -7,7 +7,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -19,11 +18,17 @@ import dev.blurt.remote.app.Remote
 import dev.blurt.remote.app.Theme
 import dev.blurt.remote.app.dp
 import dev.blurt.remote.app.keys.Icons
+import dev.blurt.remote.app.keys.KeyCap
+import dev.blurt.remote.app.keys.KeyMarks
+import dev.blurt.remote.app.keys.KeyPress
+import dev.blurt.remote.app.keys.KeyTone
 import dev.blurt.remote.core.RemoteChord
 import dev.blurt.remote.core.RemoteModifiers
 import dev.blurt.remote.core.ToMac
+import kotlin.math.min
 
-/** A symbol on a slab or on nothing; lit (a pale slab, a dark mark) while what it controls is on, as a held modifier is. */
+/** A symbol, on a key at the sides in landscape and by itself in a row of icons. Lit while what it controls is on: the key stays down and is a step
+ *  lighter, the icon has a grey patch. Not white: over a picture, white was the brightest thing on the screen (founder, 2026-11-10). */
 class IconButton(c: Context, var icon: String, label: String) : View(c) {
     var slab = false
         set(v) { field = v; invalidate() }
@@ -39,8 +44,7 @@ class IconButton(c: Context, var icon: String, label: String) : View(c) {
     private var down = false
     private var heldFired = false
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-    private val r = RectF()
-    private val path = Path()
+    private val cap = KeyPress(this)
     private val hold = Runnable { if (down && onHold != null) { heldFired = true; Haptics.grab(); onHold?.invoke() } }
 
     init {
@@ -49,46 +53,31 @@ class IconButton(c: Context, var icon: String, label: String) : View(c) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        r.set(0f, 0f, width.toFloat(), height.toFloat())
-        if (slab || lit || down) {
-            p.color = when { lit -> Theme.slabLatched; down -> Theme.slabPressed; else -> Theme.slab }
-            canvas.drawRoundRect(r, Theme.KEY_RADIUS.dp, Theme.KEY_RADIUS.dp, p)
+        val w = width.toFloat()
+        var cy = height / 2f
+        if (slab) {
+            cap.set(lit || down, still = !isLaidOut)
+            cy = KeyCap.draw(canvas, 0f, 0f, w, height.toFloat(), if (lit) KeyTone.STRONG else KeyTone.PLAIN, p, down = cap.at, pressed = down) +
+                (height - KeyCap.wall(height.toFloat())) / 2
+        } else if (lit || down) {
+            // the size of a key's face, not the whole tall slot
+            val pw = min(w, 40.dp) / 2
+            val ph = min(height.toFloat(), 32.dp) / 2
+            p.color = Theme.slabPressed
+            canvas.drawRoundRect(w / 2 - pw, cy - ph, w / 2 + pw, cy + ph, 9.dp, 9.dp, p)
         }
-        p.color = if (lit) Color.BLACK else tint
-        if (icon == TRANSFER) drawTransfer(canvas) else {
+        val ink = if (lit) Theme.mark else tint
+        if (icon.startsWith("mark:")) KeyMarks.draw(canvas, icon.removePrefix("mark:"), w / 2, cy, 0.95f.dp, ink) else {
+            p.color = ink
             p.typeface = Fonts.symbols(context)
             p.textSize = 21.dp
             val fm = p.fontMetrics
-            canvas.drawText(Icons.char(icon), width / 2f, height / 2f - (fm.ascent + fm.descent) / 2, p)
+            canvas.drawText(Icons.char(icon), w / 2, cy - (fm.ascent + fm.descent) / 2, p)
         }
         if (dot) {
             p.color = Theme.attn
-            canvas.drawCircle(width / 2f + 12.dp, height / 2f - 10.dp, 3.5f.dp, p)
+            canvas.drawCircle(w / 2 + 12.dp, cy - 10.dp, 3.5f.dp, p)
         }
-    }
-
-    /** Two arrows, up and down, the symbols' weight: files going either way (the font has no such symbol). */
-    private fun drawTransfer(canvas: Canvas) {
-        val cx = width / 2f
-        val cy = height / 2f
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = 1.6f.dp
-        p.strokeCap = Paint.Cap.ROUND
-        p.strokeJoin = Paint.Join.ROUND
-        // smaller than the cell, as the other icons' glyphs sit in theirs (founder, 2026-11-26: edge to edge looked heavy)
-        val dx = 3f.dp
-        val half = 5.5f.dp
-        val head = 2.8f.dp
-        // one path for both: separate strokes overlap where the head meets the shaft, and the translucent mark doubles into a bright dot there
-        path.rewind()
-        // up, on the left
-        path.moveTo(cx - dx, cy + half); path.lineTo(cx - dx, cy - half)
-        path.moveTo(cx - dx - head, cy - half + head); path.lineTo(cx - dx, cy - half); path.lineTo(cx - dx + head, cy - half + head)
-        // down, on the right
-        path.moveTo(cx + dx, cy - half); path.lineTo(cx + dx, cy + half)
-        path.moveTo(cx + dx - head, cy + half - head); path.lineTo(cx + dx, cy + half); path.lineTo(cx + dx + head, cy + half - head)
-        canvas.drawPath(path, p)
-        p.style = Paint.Style.FILL
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -169,9 +158,13 @@ class ModifierRow(c: Context, private val onComputer: () -> Unit, private val on
     private val mods = mutableListOf<Pair<Key, Int>>()
 
     inner class Key(val label: String, val icon: String?, val act: () -> Unit) : View(context) {
-        var lit = false
+        /** held for the next key: outlined. Locked: filled, as in the dock */
+        var once = false
+            set(v) { field = v; invalidate() }
+        var locked = false
             set(v) { field = v; invalidate() }
         private var down = false
+        private val cap = KeyPress(this)
         private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
         init {
@@ -180,12 +173,14 @@ class ModifierRow(c: Context, private val onComputer: () -> Unit, private val on
         }
 
         override fun onDraw(canvas: Canvas) {
-            p.color = if (lit) Theme.slabLatched else if (down) Theme.slabPressed else Theme.slab
-            canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), 8.dp, 8.dp, p)
-            p.color = if (lit) Color.BLACK else Theme.mark
+            val h = height.toFloat()
+            val tone = if (locked) KeyTone.LATCHED else KeyTone.PLAIN
+            cap.set(down || once || locked, still = !isLaidOut)
+            val dy = KeyCap.draw(canvas, 0f, 0f, width.toFloat(), h, tone, p, 8.dp, cap.at, down, if (once) 1.5f.dp else 0f)
+            p.color = tone.ink
             if (icon != null) { p.typeface = Fonts.symbols(context); p.textSize = 20.dp } else { p.typeface = Fonts.text; p.textSize = if (label.length > 2) 14.dp else 17.dp }
             val fm = p.fontMetrics
-            canvas.drawText(if (icon != null) Icons.char(icon) else label, width / 2f, height / 2f - (fm.ascent + fm.descent) / 2, p)
+            canvas.drawText(if (icon != null) Icons.char(icon) else label, width / 2f, dy + (h - KeyCap.wall(h)) / 2 - (fm.ascent + fm.descent) / 2, p)
         }
 
         @SuppressLint("ClickableViewAccessibility")
@@ -241,7 +236,11 @@ class ModifierRow(c: Context, private val onComputer: () -> Unit, private val on
 
     fun refresh() {
         val held = Remote.sticky.held
-        for ((k, m) in mods) k.lit = (held and m) == m
+        val locked = Remote.sticky.locked
+        for ((k, m) in mods) {
+            k.locked = (locked and m) == m
+            k.once = (held and m) == m && !k.locked
+        }
     }
 }
 
@@ -257,6 +256,7 @@ class DisplayButton(c: Context) : View(c) {
     var onHold: (() -> Unit)? = null
     private var down = false
     private var held = false
+    private val cap = KeyPress(this)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val r = RectF()
     private val hold = Runnable { if (down) { held = true; Haptics.grab(); onHold?.invoke() } }
@@ -267,14 +267,18 @@ class DisplayButton(c: Context) : View(c) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (slab || down) {
+        val cx = width / 2f
+        var cy = height / 2f - 1.dp
+        if (slab) {
+            cap.set(down, still = !isLaidOut)
+            cy = KeyCap.draw(canvas, 0f, 0f, width.toFloat(), height.toFloat(), KeyTone.PLAIN, p, down = cap.at, pressed = down) +
+                (height - KeyCap.wall(height.toFloat())) / 2 - 1.dp
+        } else if (down) {
             p.style = Paint.Style.FILL
-            p.color = if (down) Theme.slabPressed else Theme.slab
+            p.color = Theme.slabPressed
             r.set(0f, 0f, width.toFloat(), height.toFloat())
             canvas.drawRoundRect(r, Theme.KEY_RADIUS.dp, Theme.KEY_RADIUS.dp, p)
         }
-        val cx = width / 2f
-        val cy = height / 2f - 1.dp
         // the screen and its stand, the weight of the symbols beside it
         p.style = Paint.Style.STROKE
         p.strokeWidth = 1.5f.dp

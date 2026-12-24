@@ -1,10 +1,11 @@
 // The talk key is the Mac's dictation key, in the corner by the thumb. It behaves as the key does there: tap to start and tap
-// to stop, hold to talk, double tap to send. Mint while it listens, the only mint on the screen.
+// to stop, hold to talk, double tap to send. The one key with a colour at rest (KeyCap): mint, as the dictation key is on the computer. While it
+// listens it stays down, and the voice's level moves in it.
 import BlurtRemoteKit
 import UIKit
 
 final class TalkBar: UIView {
-    private let fillLayer = CALayer()
+    private let cap = KeyCapView()
     private let levelLayer = LevelLayer()
     private let icon = UIImageView()
     private let label = UILabel()
@@ -14,25 +15,16 @@ final class TalkBar: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = Theme.talkRest
-        layer.cornerRadius = Theme.keyRadius
-        layer.cornerCurve = .continuous
-        clipsToBounds = true
-        fillLayer.backgroundColor = Theme.mint.cgColor
-        fillLayer.opacity = 0
-        layer.addSublayer(fillLayer)
-        layer.addSublayer(levelLayer)
+        addSubview(cap)
+        cap.face.layer.addSublayer(levelLayer)
         icon.image = UIImage(systemName: "mic.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular))
         icon.contentMode = .center
-        icon.tintColor = Theme.mint
         label.font = .systemFont(ofSize: 10, weight: .medium)
         label.textAlignment = .center
-        label.textColor = Theme.mark
         label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.7
-        spinner.color = Theme.mark
         spinner.hidesWhenStopped = true
-        for v in [icon, label, spinner] as [UIView] { addSubview(v) }
+        for v in [icon, label, spinner] as [UIView] { cap.face.addSubview(v) }
         isAccessibilityElement = true
         accessibilityTraits = .button
         show(.idle)
@@ -42,9 +34,10 @@ final class TalkBar: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        fillLayer.frame = bounds
-        let h = bounds.height
-        // the mic and its word together in the middle, as on the keys beside it
+        cap.frame = bounds
+        cap.layoutIfNeeded()
+        let h = cap.face.bounds.height
+        // the mic and its word together in the middle of the face, as on the keys beside it
         let top = (h - 37) / 2
         icon.frame = CGRect(x: 0, y: top, width: bounds.width, height: 24)
         spinner.center = icon.center
@@ -58,14 +51,8 @@ final class TalkBar: UIView {
         phase = p
         isUserInteractionEnabled = edit != .listening
         accessibilityTraits = edit == .listening ? [.button, .notEnabled] : .button
-        let on = p == .listening
-        CATransaction.begin()
-        CATransaction.setAnimationDuration(0.12)
-        fillLayer.opacity = on ? 1 : 0
-        CATransaction.commit()
-        icon.tintColor = on ? Theme.onMint : Theme.mint
-        if !on { levelLayer.frame = .zero }
-        label.textColor = on ? Theme.onMint : p == .unavailable ? Theme.faint : Theme.mark
+        paint()
+        if p != .listening { levelLayer.frame = .zero }
         icon.isHidden = p == .transcribing || p == .polishing
         if p == .transcribing || p == .polishing { spinner.startAnimating() } else { spinner.stopAnimating() }
         label.text = switch p {
@@ -78,22 +65,33 @@ final class TalkBar: UIView {
         setNeedsLayout()
     }
 
+    /// Off on the computer, it's a key like any other: mint would say it can be pressed.
+    private func paint() {
+        let on = phase == .listening, off = phase == .unavailable, tone = off ? KeyTone.plain : .mint
+        cap.show(tone, pressed: down && !on, held: on)
+        icon.tintColor = off ? tone.paint.small : tone.paint.ink
+        label.textColor = icon.tintColor
+        spinner.color = icon.tintColor
+    }
+
     /// The level moves the fill a little, so a glance says the mic hears you.
     func level(_ l: Float) {
         guard phase == .listening else { return }
-        levelLayer.show(l, in: bounds)
+        levelLayer.show(l, in: cap.face.bounds)
     }
 
     override func touchesBegan(_ t: Set<UITouch>, with e: UIEvent?) {
-        if phase != .listening { backgroundColor = Theme.slabPressed }
+        // down at once: opening the microphone takes a moment
+        down = true
+        paint()
         down = VoicePress.down(.talk)
-        if !down { backgroundColor = Theme.talkRest }
+        if !down { paint() }
     }
 
     private func up() {
         guard down else { return }
         down = false
-        backgroundColor = Theme.talkRest
+        paint()
         VoicePress.up(.talk)
     }
 

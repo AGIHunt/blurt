@@ -25,8 +25,10 @@ struct KeyEditor: View {
                 Text("With the keys put away in landscape, esc, delete and return stay by the thumb.").font(.footnote).foregroundStyle(.secondary)
                 LazyVGrid(columns: columns, spacing: 5) {
                     ForEach(deck.dock) { tile($0, removable: false) }
-                    Image(systemName: "mic.fill").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 44)
-                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(white: 0.06)))
+                    // the talk key: it stays where it is, so it's faint
+                    Image(systemName: "mic.fill").foregroundStyle(Color(KeyTone.mint.paint.ink)).padding(.bottom, KeyCapView.wall(44))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(KeyCapBack(tone: .mint)).opacity(0.45)
                 }
                 ForEach(deck.sections.indices, id: \.self) { n in
                     HStack {
@@ -121,11 +123,12 @@ struct KeyEditor: View {
     private func face(_ s: KeySlot, removable: Bool) -> some View {
         ZStack(alignment: .topTrailing) {
             VStack(spacing: 2) {
-                KeyFaceView(face: s.face)
-                if let c = s.detail { Text(c).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7) }
+                KeyFaceView(face: s.face).foregroundStyle(Color(s.tone.paint.ink))
+                if let c = s.detail { Text(c).font(.system(size: 8)).foregroundStyle(Color(s.tone.paint.small)).lineLimit(1).minimumScaleFactor(0.7) }
             }
+            .padding(.bottom, KeyCapView.wall(44))
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(white: 0.13)))
+            .background(KeyCapBack(tone: s.tone))
             if removable {
                 Button { update { $0.remove(s.id) } } label: {
                     Image(systemName: "minus.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, Color(white: 0.3))
@@ -297,12 +300,15 @@ struct KeyFaceEditor: View {
     }
 
     private var preview: some View {
-        VStack(spacing: 2) {
-            KeyFaceView(face: slot.face, font: .title3)
-            if let c = slot.detail { Text(c).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1) }
+        // on a card, where a plain key's grey is the card's own
+        let tone = slot.tone == .plain ? KeyTone.raised : slot.tone
+        return VStack(spacing: 2) {
+            KeyFaceView(face: slot.face, font: .title3).foregroundStyle(Color(tone.paint.ink))
+            if let c = slot.detail { Text(c).font(.system(size: 10)).foregroundStyle(Color(tone.paint.small)).lineLimit(1) }
         }
+        .padding(.bottom, KeyCapView.wall(56))
         .frame(width: 64, height: 56)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(white: 0.16)))
+        .background(KeyCapBack(tone: tone))
     }
 }
 
