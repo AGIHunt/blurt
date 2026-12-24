@@ -96,8 +96,15 @@ final class ModelSetup: ObservableObject {
     var dictationReady: Bool {
         // macOS's recogniser, unless the app's own answer says dictation can't run yet (it picked a model still missing a file)
         if systemReady, DictationModels.shared.dictationReady != false { return true }
-        guard let d = parts.first(where: { $0.kind == .dictation }) else { return DictationModels.shared.dictationReady == true }
-        return d.installed || finished.contains(d.id) || DictationModels.shared.dictationReady == true
+        guard let d = parts.first(where: { $0.kind == .dictation }) else { return listReady }
+        return d.installed || finished.contains(d.id) || listReady
+    }
+    /// The model list says dictation can run. It counts macOS's recogniser as there without looking for the language's
+    /// files, so with that one picked the files decide: a first try would fail without them.
+    private var listReady: Bool {
+        let d = DictationModels.shared
+        guard d.dictationReady == true else { return false }
+        return d.asr?.selected != AppleSpeech.modelID || system == .installed || AppleSpeech.ready()
     }
     /// The recogniser is the one coming down now (or waiting): its own bar on the Try-it step.
     var dictationProgress: (done: Double, total: Double)? {

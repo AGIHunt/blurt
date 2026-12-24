@@ -156,6 +156,13 @@ enum AppleSpeech {
     static func knownAssets(_ locale: String) -> Assets? { lock.withLock { known[locale] } }
     private static func remember(_ locale: String, _ a: Assets) { lock.withLock { known[locale] = a } }
 
+    /// macOS has said the current language's files aren't here yet (still fetching, or the fetch failed); false while it
+    /// hasn't been asked.
+    static var waitsForFiles: Bool {
+        guard available, let l = locale(), let a = knownAssets(l) else { return false }
+        return a == .supported || a == .downloading
+    }
+
     /// Ready to recognise now in this locale: the engine, and the language's files on this Mac.
     static func ready(_ locale: String? = locale()) -> Bool {
         guard available, let l = locale else { return false }

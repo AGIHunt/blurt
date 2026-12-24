@@ -1267,7 +1267,7 @@ struct DictationStatusBanner: View {
         case .off:
             Button(T("main.dictation.open_settings")) { m.openSettings() }
         case .needsPermission:
-            Button(T("dictation.menu.turn_on")) { m.turnOn() }.buttonStyle(.brand)
+            Button(T("settings.perm.setup")) { m.turnOn() }.buttonStyle(.brand)
         case .noModel:
             if let j = models.offerJob {
                 Button(T("main.dictation.banner.download")) { Dictation.getSpeechModel(from: "page", job: j) }.buttonStyle(.brand)
@@ -1422,7 +1422,7 @@ struct DictationEmptyView: View {
             VStack(spacing: 8) {
                 pill(T("dictation.menu.turn_on.tip", Dictation.keyInline), .warn)
                 // the one thing standing in the way: this view's primary
-                Button(T("dictation.menu.turn_on")) { m.turnOn() }.buttonStyle(.brand).keyboardShortcut(.defaultAction)
+                Button(T("settings.perm.setup")) { m.turnOn() }.buttonStyle(.brand).keyboardShortcut(.defaultAction)
             }
         case .noModel:
             VStack(spacing: 8) {

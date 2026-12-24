@@ -1294,10 +1294,10 @@ struct OnboardingView: View {
         let missing = guide.missing(.dictation)
         if m.tried ? missing.contains(where: { $0 != .fnKey }) : !missing.isEmpty { return .permissions }
         if m.tried { return nil }
+        // only the recogniser itself blocks trying it: its own bar (first: with macOS's files stuck, this one is on its way)
+        if let p = models.dictationProgress { return .downloading(done: p.done, total: p.total) }
         // macOS's recogniser: only its language files can still be coming
         if models.startNow, !models.dictationReady, !models.systemReady { return .system }
-        // only the recogniser itself blocks trying it: its own bar
-        if let p = models.dictationProgress { return .downloading(done: p.done, total: p.total) }
         if models.dictationReady { return nil }
         if m.speechStep == .needsUV { return .noTools }
         guard models.loaded || m.speechStep == .blocked else { return .checking }  // the list is still being read

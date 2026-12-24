@@ -409,7 +409,9 @@ struct HomeEmpty: View {
         if m.searching { return T("home.search.none") }
         if Capability.allCases.allSatisfy({ !$0.isOn }) { return T("home.empty.all_off") }
         // (dictation off, or not ready to hear: no key to press yet)
-        return Capability.dictation.isOn && !m.troubles.contains { $0.capability == .dictation }
+        let hears = !m.troubles.contains { $0.capability == .dictation }
+            && !(DictationModels.shared.asr?.selected == AppleSpeech.modelID && AppleSpeech.waitsForFiles)
+        return Capability.dictation.isOn && hears
             ? T(Dictation.mode == .hold ? "home.empty.press_hold" : "home.empty.press", pressing: Dictation.keyCaps.joined(separator: " ")) : T("home.empty.title")
     }
     private var detail: String? {
