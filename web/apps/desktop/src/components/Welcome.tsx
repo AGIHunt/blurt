@@ -274,14 +274,16 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
   const keyCaps = key === 'either_option' ? ['Alt'] : (KEYS as readonly string[]).includes(key) ? [keyName] : keysOf(keyName);
   const mode = ['auto', 'tap', 'hold'].includes(onb.dictation.mode) ? onb.dictation.mode : 'auto';
 
-  type TryBlock = 'off' | 'mic' | 'downloading' | 'no_model' | 'tools' | null;
+  type TryBlock = 'off' | 'mic' | 'checking' | 'downloading' | 'no_model' | 'installing' | 'tools' | null;
   const tryBlock: TryBlock = (() => {
     if (!win || tried) return null;
     if (!onb.dictation.enabled) return 'off';
     if (micBlocked) return 'mic';
     if (ready) return null;
-    if (ms === 'downloading' || ms === 'waiting' || ms === 'checking') return 'downloading';
+    if (ms === 'checking') return 'checking';
+    if (ms === 'downloading' || ms === 'waiting') return 'downloading';
     if (ms === 'offer' || ms === 'failed') return 'no_model';
+    if (ms === 'tools') return 'installing';
     return 'tools';
   })();
 
@@ -337,6 +339,8 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
     const idle = { label: 'Blurt', line: withKey(`welcome.keys.screen${hold}`) };
     const block = step === 'try' ? tryBlock : null;
     let [title, detail] = says ? say('look') : say('say');
+    // (Linux, opened again: nothing here can hear it, but it works everywhere else already)
+    if (says && !win && !firstRun) detail = withKey(`welcome.keys.look_again${hold}.detail`);
     // (its key does nothing yet: the small screen doesn't ask for it)
     let screen = says ? { label: '', line: 'Blurt' } : idle;
     const hints: string[] = [];
@@ -368,6 +372,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
             }
           },
         }}>
+        {block === 'no_model' && room && onSettings && <button type="button" className="wl-link" onClick={() => onSettings('storage')}>{t('models.show_storage')}</button>}
         {block === 'downloading' && dl && <div className="ks-field"><ModelProgress dl={dl} total={modelSize} wide /></div>}
       </KeyboardStep>
     );
@@ -519,10 +524,15 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
         return [t('welcome.try.off'), t('welcome.try.off_detail')];
       case 'mic':
         return [t('welcome.try.no_mic'), t(mic?.device ? 'welcome.mic.denied_detail' : 'welcome.mic.none_detail')];
+      case 'checking':
+        return [t('welcome.models.checking'), ''];
+      case 'installing':
+        return [t('welcome.tools.title'), t('welcome.tools.detail')];
       case 'downloading':
         return [t('welcome.try.downloading'), t('welcome.try.downloading_detail')];
       case 'no_model':
-        return [t('welcome.try.no_model'), t('welcome.try.no_model_detail')];
+        // (not enough space: the button does nothing until there is room, so the line says so, as on step 3)
+        return [t('welcome.try.no_model'), room ? roomLine(room) : t('welcome.try.no_model_detail')];
       default:
         return [t('welcome.tools.failed'), t('welcome.tools.failed_detail')];
     }

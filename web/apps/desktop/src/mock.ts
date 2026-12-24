@@ -928,13 +928,14 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
       mockDict.ds = args.model ?? null;
       return r(undefined);
     case 'model_download':
+      if (param('space') === 'short') throw 'disk_full:2998:1400'; // ?space=short: no room for the model
       if (mdl) throw new Error('a download is already running');
       mockDownload(args.id);
       return r(undefined);
     // the Welcome (onboarding.rs): ?view=welcome or ?welcome=1 shows it; ?dictation=0 is Linux (no dictation steps);
-    // ?mic=denied|none, ?uv=failed for the other states
+    // ?mic=denied|none, ?uv=failed|running for the other states
     case 'onboarding_get':
-      return r({ ...onb, uv: param('uv') !== 'failed' || onb.uvRetried, uv_state: param('uv') === 'failed' && !onb.uvRetried ? 'failed' : 'done', first_download_pending: false,
+      return r({ ...onb, uv: !['failed', 'running'].includes(param('uv') ?? '') || onb.uvRetried, uv_state: ['failed', 'running'].includes(param('uv') ?? '') && !onb.uvRetried ? param('uv') : 'done', first_download_pending: false,
         dictation: { available: param('dictation') !== '0', key: mockCfg.record?.dictation?.key ?? 'right_option', mode: 'auto', enabled: !mockOff().includes('dictation') }, off: mockOff() });
     case 'onboarding_step':
       onb.step = args.step;

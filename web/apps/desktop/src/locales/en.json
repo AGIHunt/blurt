@@ -1202,6 +1202,8 @@
   "welcome.keys.look.detail": "After setup, press once to start and again to stop.\nYour words are typed at the cursor, in any app.",
   "welcome.keys.look_hold": "Hold {key}\nto dictate",
   "welcome.keys.look_hold.detail": "After setup, hold it while you talk, then release.\nYour words are typed at the cursor, in any app.",
+  "welcome.keys.look_again.detail": "Press once to start and again to stop.\nYour words are typed at the cursor, in any app.",
+  "welcome.keys.look_again_hold.detail": "Hold it while you talk, then release.\nYour words are typed at the cursor, in any app.",
   "welcome.keys.done": "You’re all set",
   "welcome.keys.done.detail": "In any app, press {key} and start talking.",
   "welcome.keys.done_hold.detail": "In any app, hold {key} and start talking.",

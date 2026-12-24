@@ -8,7 +8,7 @@
 //     where its words land when it ends;
 //   · a click on a drawn key is the key's own press.
 // `says`: nothing on this PC can recognise speech yet (a first run before the speech model). The key then only moves.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { keyTone } from '@blurt/ui';
 import { Keys } from '@blurt/ui/react';
 import { listen } from '../api';
@@ -175,7 +175,7 @@ export function KeyboardStep({ title, detail, hints, foot, blocked, screen, keys
         </h1>
         <p className="ks-detail">{main ? detail : t(`welcome.keys.${shown}`)}</p>
         {/* the field stays where it is under what a key says, so it keeps the keyboard */}
-        <div className="ks-mid" hidden={!field && !children} data-away={main ? undefined : ''} aria-hidden={!main || undefined}>
+        <div className="ks-mid" hidden={!field && !Children.toArray(children).length} data-away={main ? undefined : ''} aria-hidden={!main || undefined}>
           {field && (
             <div className="ks-field" onClick={() => field.box.current?.focus()} data-testid="welcome-try">
               <textarea ref={field.box} rows={1} value={field.value} placeholder={listening ? '' : t('welcome.keys.placeholder')} aria-label={t('welcome.keys.placeholder')}
