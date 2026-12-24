@@ -155,6 +155,13 @@ final class ModelSetup: ObservableObject {
         return home.appendingPathComponent("hub")
     }
 
+    /// Looks whether macOS's files are already here, and asks for nothing (the first run's first step): with them the
+    /// keyboard page hears from the start.
+    func lookSystem() {
+        guard AppleSpeech.available, system != .installed, let l = AppleSpeech.locale() else { return }
+        Task { if await AppleSpeech.assets(l) == .installed { prepareSystem() } }
+    }
+
     /// macOS's language files asked for (nothing to fetch when they are here); dictation re-reads its model then.
     func prepareSystem() {
         guard AppleSpeech.available, system != .installed else { return }

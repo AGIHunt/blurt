@@ -73,15 +73,12 @@ final class BorderView: NSView {
     }
 }
 
-/// The 3-2-1 before a take (v0.9-userfix: the old one was a grey disc with a red rim and two loose pills under it,
-/// not the island's family). Now a piece of the island over the area about to be recorded: the island's black
-/// (`#000`, radius 24, the window's soft shadow), the number in a thin ring that drains once a second in `rec` — the
-/// recording is committed (system.md §3.1 / §4) — Peep listening beside "Get ready" (eye wide, swelling), the keys that pause and
-/// finish (white 60 %), and "Start now" as the island's tint chip in mint. A click anywhere on it starts at once, as
-/// before. Restrained: the ring is the one thing that moves — it drains once over the whole countdown, on the number's
-/// own clock (the time left of `total`: at "3" of 3 it is between full and two thirds, at "2" between two thirds and
-/// one third), linear, the number swapped with a 0.14 s fade; Reduce Motion keeps the ring full and still. `hold`
-/// (tests): the clock stops part-way through the number's second.
+/// The 3-2-1 before a take: a strip hung from the island, the recording key's colour lit along its lower edge — the
+/// number in a thin ring that drains once over the whole countdown, "Get ready" over the keys that pause and finish,
+/// "Start now" at the right end. A click anywhere on it starts at once. It stood over the middle of the area before
+/// (a panel 232 pt wide), on the very thing the user was about to show. The ring goes by the number's own clock (the
+/// time left of `total`: at "3" of 3 it is between full and two thirds), linear, the number swapped with a 0.14 s fade;
+/// Reduce Motion keeps the ring full and still. `hold` (tests): the clock stops part-way through the number's second.
 final class CountdownView: NSView {
     var n = 3 { didSet { if n != oldValue { numberChanged() } } }
     /// The countdown's length (its first number): the ring is the time left of it.
@@ -89,12 +86,15 @@ final class CountdownView: NSView {
     var onSkip: (() -> Void)?
     /// tests: the ring stays at this much (no animation)
     var held: CGFloat?
+    /// one shape with the island above it (Island.hangs): its upper corners are square
+    private(set) var joined = false
+    /// The one on screen.
+    private(set) static weak var current: CountdownView?
 
-    private let panel = NSView()
+    private let body = CALayer(), wall = CALayer()
     private let track = CAShapeLayer()
     private let ring = CAShapeLayer()
     private let number = NSTextField(labelWithString: "")
-    private let chick = MascotView(size: 26, backdrop: .dark)
     private let title = NSTextField(labelWithString: Loc.t("capture.countdown.ready", table: "Capture"))
     /// the keys that pause and finish the take, as keycaps ("[⌥P] Pause  [⌥S] Finish"); nil when both are off
     private let hint: KeyLine? = {
@@ -102,102 +102,86 @@ final class CountdownView: NSView {
             .filter { !$0.0.isEmpty }.map { (key: $0.0, word: Loc.t($0.1, table: "Capture")) }
         return pairs.isEmpty ? nil : KeyLine(KeyLine.pairs(pairs), size: 11.5, color: NSColor(white: 1, alpha: 0.6))
     }()
-    private var start: IslandButton?
-    static let ringD: CGFloat = 92
+    private let start: IslandButton
+    static let ringD: CGFloat = 38, height: CGFloat = 66, inset: CGFloat = 18
 
-    override var isFlipped: Bool { true }
+    override var isFlipped: Bool { false }
     override func mouseDown(with event: NSEvent) { onSkip?() }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override init(frame: NSRect) {
+        start = IslandButton(title: Loc.t("capture.countdown.start_now", table: "Capture"),
+                             tip: Loc.t("capture.countdown.skip", table: "Capture"), fill: BrandColor.Island.tint, action: {})
         super.init(frame: frame)
         wantsLayer = true
-        panel.wantsLayer = true
-        panel.layer?.backgroundColor = NSColor.black.cgColor
-        panel.layer?.cornerRadius = 24
-        panel.layer?.borderWidth = 0.5
-        panel.layer?.borderColor = NSColor(white: 1, alpha: 0.12).cgColor
-        panel.shadow = {
-            let s = NSShadow()
-            s.shadowColor = NSColor(white: 0, alpha: 0.35)
-            s.shadowBlurRadius = 24
-            s.shadowOffset = NSSize(width: 0, height: -8)
-            return s
-        }()
-        addSubview(panel)
+        body.backgroundColor = NSColor.black.cgColor
+        wall.backgroundColor = BrandColor.Key.coral.face.cgColor
+        for l in [wall, body] { l.cornerCurve = .continuous; l.cornerRadius = 20; layer?.addSublayer(l) }
         for l in [track, ring] {
             l.fillColor = nil
             l.lineWidth = 3
             l.lineCap = .round
-            panel.layer?.addSublayer(l)
+            layer?.addSublayer(l)
         }
         track.strokeColor = NSColor(white: 1, alpha: 0.12).cgColor
         ring.strokeColor = BrandColor.Island.rec.cgColor
-        number.font = NSFont.monospacedDigitSystemFont(ofSize: 44, weight: .semibold)
+        number.font = NSFont.monospacedDigitSystemFont(ofSize: 19, weight: .semibold)
         number.textColor = NSColor(white: 1, alpha: 0.92)
         number.alignment = .center
         number.wantsLayer = true
         title.font = NSFont.systemFont(ofSize: 14, weight: .semibold)
         title.textColor = NSColor(white: 1, alpha: 0.92)
-        for v in [number, title, hint, chick].compactMap({ $0 }) as [NSView] { panel.addSubview(v) }
-        let b = IslandButton(title: Loc.t("capture.countdown.start_now", table: "Capture"),
-                             tip: Loc.t("capture.countdown.skip", table: "Capture"), fill: BrandColor.Island.tint) { [weak self] in self?.onSkip?() }
-        b.fg = BrandColor.Island.fill
-        b.setFrameSize(NSSize(width: b.frame.width, height: 24))
-        panel.addSubview(b)
-        start = b
-        chick.play(.listening)
+        start.action = { [weak self] in self?.onSkip?() }
+        start.fg = BrandColor.Island.fill
+        start.setFrameSize(NSSize(width: start.frame.width, height: 24))
+        for v in [number, title, hint, start].compactMap({ $0 }) as [NSView] { addSubview(v) }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         numberChanged()
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// The panel's own size (its text decides the width); the window around it needs `panelMargin` more each side
-    /// for the shadow.
-    var panelSize: NSSize {
-        let titleW = ceil(title.intrinsicContentSize.width)
-        let hintW = hint?.frame.width ?? 0
-        let w = max(232, max(hintW, 26 + 8 + titleW) + 48)
-        let h: CGFloat = 20 + CountdownView.ringD + 16 + 26 + (hintW > 0 ? 10 + KeyLine.capH : 0) + 14 + 24 + 18
-        return NSSize(width: w, height: h)
+    /// Its frame on the screen that is about to be recorded: hung from the island when that is where the island is (as
+    /// wide as it, edge on edge), else by itself under the menu bar.
+    func place(on screen: NSScreen) -> NSRect {
+        CountdownView.current = self
+        let words = max(ceil(title.intrinsicContentSize.width), hint?.frame.width ?? 0)
+        let need = 2 * CountdownView.inset + CountdownView.ringD + 12 + words + 16 + start.frame.width
+        let h = CountdownView.height + IslandLayout.panelEdge
+        let isl = island.frameOnScreen, here = island.screen?.frame == screen.frame, w = island.restingWidth
+        let cards = here ? hanging.shownBottom : nil
+        joined = here && island.joins && !island.open && cards == nil && need <= w
+        let width = joined ? w : max(need, IslandLayout.livePanelMinWidth)
+        let top = joined ? isl.minY + 1 : (cards ?? (here ? isl.minY : screen.visibleFrame.maxY)) - LiveTranscript.gap
+        let mid = here ? isl.midX : screen.frame.midX
+        return NSRect(x: (mid - width / 2).rounded(), y: top - h, width: width, height: h)
     }
-    static let panelMargin: CGFloat = 40
 
     override func layout() {
         super.layout()
-        let startW = start?.frame.width ?? 0
-        let titleW = ceil(title.intrinsicContentSize.width)
-        let size = panelSize
-        let w = size.width, h = size.height
-        let showsHint = hint != nil
-        panel.frame = NSRect(x: (bounds.width - w) / 2, y: (bounds.height - h) / 2, width: w, height: h)
-        // panel coordinates (not flipped: from the bottom)
-        var y = h - 20 - CountdownView.ringD
-        let ringRect = CGRect(x: (w - CountdownView.ringD) / 2, y: y, width: CountdownView.ringD, height: CountdownView.ringD)
+        let foot = IslandLayout.panelEdge, d = CountdownView.ringD, mid = foot + CountdownView.height / 2
+        let ringRect = CGRect(x: CountdownView.inset, y: mid - d / 2, width: d, height: d)
         let path = CGMutablePath()
         // from 12 o'clock, clockwise as it drains (the stroke's end goes back toward the top)
-        path.addArc(center: CGPoint(x: ringRect.midX, y: ringRect.midY), radius: ringRect.width / 2 - 1.5,
+        path.addArc(center: CGPoint(x: ringRect.midX, y: ringRect.midY), radius: d / 2 - 1.5,
                     startAngle: .pi / 2, endAngle: .pi / 2 - 2 * .pi, clockwise: true)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        body.frame = NSRect(x: 0, y: foot, width: bounds.width, height: bounds.height - foot)
+        wall.frame = NSRect(x: 0, y: 0, width: bounds.width, height: min(bounds.height, 44))
+        body.maskedCorners = joined ? [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+            : [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        wall.maskedCorners = body.maskedCorners
         track.path = path
         ring.path = path
         CATransaction.commit()
         let nh = ceil(number.intrinsicContentSize.height)
-        number.frame = NSRect(x: ringRect.minX, y: ringRect.midY - nh / 2, width: ringRect.width, height: nh)
-        y -= 16 + 26
-        let groupW = 26 + 8 + titleW
-        let gx = (w - groupW) / 2
-        chick.frame = NSRect(x: gx, y: y, width: 26, height: 26)
-        let th = ceil(title.intrinsicContentSize.height)
-        title.frame = NSRect(x: gx + 34, y: y + (26 - th) / 2, width: titleW + 2, height: th)
-        if showsHint {
-            y -= 10 + KeyLine.capH
-            if let k = hint { k.frame.origin = NSPoint(x: ((w - k.frame.width) / 2).rounded(), y: y - (k.frame.height - KeyLine.capH) / 2) }
-        }
-        y -= 14 + 24
-        start?.frame.origin = NSPoint(x: (w - startW) / 2, y: y)
+        number.frame = NSRect(x: ringRect.minX, y: ringRect.midY - nh / 2, width: d, height: nh)
+        let x = ringRect.maxX + 12, th = ceil(title.intrinsicContentSize.height), kh = hint?.frame.height ?? 0
+        let lines = th + (hint == nil ? 0 : 5 + kh)
+        title.frame = NSRect(x: x, y: (mid + lines / 2 - th).rounded(), width: ceil(title.intrinsicContentSize.width) + 2, height: th)
+        hint?.frame.origin = NSPoint(x: x + 1, y: (mid - lines / 2).rounded())
+        start.frame.origin = NSPoint(x: bounds.width - CountdownView.inset - start.frame.width, y: (mid - 12).rounded())
     }
 
     private func numberChanged() {
@@ -234,6 +218,13 @@ final class CountdownView: NSView {
     }
 
     func hold(at progress: CGFloat) { held = progress; drain() }
+
+    /// Off the screen: the island goes back to its own shape.
+    func closed() {
+        guard CountdownView.current === self else { return }
+        CountdownView.current = nil
+        island.wake()
+    }
 }
 
 /// One line of what was just said, under the island while recording (record.live_caption, default on). Recorded with

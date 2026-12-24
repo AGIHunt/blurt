@@ -393,7 +393,7 @@ struct HomeEmpty: View {
         if Capability.allCases.allSatisfy({ !$0.isOn }) { return T("home.empty.all_off") }
         // (dictation off, or not ready to hear: no key to press yet)
         return Capability.dictation.isOn && !m.troubles.contains { $0.capability == .dictation }
-            ? T("home.empty.press", Dictation.keyShort.trimmingCharacters(in: .whitespaces)) : T("home.empty.title")
+            ? T(Dictation.mode == .hold ? "home.empty.press_hold" : "home.empty.press", pressing: Dictation.keyCaps.joined(separator: " ")) : T("home.empty.title")
     }
     private var detail: String? {
         m.searching || Capability.allCases.allSatisfy { !$0.isOn } ? nil : T("home.empty.detail")

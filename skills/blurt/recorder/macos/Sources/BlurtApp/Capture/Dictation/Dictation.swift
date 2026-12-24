@@ -1046,7 +1046,7 @@ final class Dictation {
         if Dictation.contextOn { DictationField.wakeWebAccessibility(NSWorkspace.shared.frontmostApplication) }
         // no speech model (or no speech tools to run one): nothing to listen for (the start says so) — and nothing
         // to warm, nothing downloaded
-        guard !speechModelMissing, !speechToolsMissing else { return }
+        guard !speechModelMissing, !speechToolsMissing, !firstRunExplains else { return }
         readMachine()
         warm()
         guard Dictation.precapture, !listening, voice == nil, canListen(toast: false) else { return }
@@ -1190,6 +1190,8 @@ final class Dictation {
 
     /// Not while recording (it owns the mic) or while a voice note listens. (Without a speech model the key-down and the
     /// start already refused: `speechModelMissing`.)
+    private var firstRunExplains: Bool { MainActor.assumeIsolated { KeyboardModel.holdsDictation } }
+
     private func canListen(toast: Bool) -> Bool {
         if (NSApp.delegate as? App)?.rec != nil {
             if toast { island.toast(Loc.t("dictation.toast.recording_busy", table: "Dictation"), key: Dictation.toastKey) }
@@ -1383,6 +1385,13 @@ final class Dictation {
         guard !listening else {
             trigger.reset(active: false, keepTap: true)
             emit(["event": "dictation_start_refused", "phase": phase.rawValue])
+            return
+        }
+        // the first run's keyboard, before anything here can recognise speech: the key only moves
+        guard !firstRunExplains else {
+            trigger.reset(active: false, keepTap: true)
+            dropPrecapture()
+            emit(["event": "dictation_start_refused", "why": "first_run"])
             return
         }
         // no speech model: say so (with the way to get one) instead of listening to words that can't be recognised

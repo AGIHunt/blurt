@@ -786,6 +786,9 @@ def native_binary(build: bool = True) -> Path | None:
     # the sounds of a take (DictationSound: assets/sounds/build.py)
     shutil.copytree(SWIFT_DIR / "Sources" / "BlurtApp" / "Resources" / "Sounds", APP_BUNDLE / "Contents" / "Resources" / "Sounds",
                     dirs_exist_ok=True)
+    # the first run's keyboard: the board, its keys going down, where each face is (assets/brand/keyboard)
+    shutil.copytree(SWIFT_DIR / "Sources" / "BlurtApp" / "Resources" / "Keyboard", APP_BUNDLE / "Contents" / "Resources" / "Keyboard",
+                    dirs_exist_ok=True)
     if AGENTS_JSON.exists():
         shutil.copy(AGENTS_JSON, APP_BUNDLE / "Contents" / "Resources" / "agents.json")
     # the organising run's text, shared with the Windows/Linux app (BlurtCore OrganizerPrompt)

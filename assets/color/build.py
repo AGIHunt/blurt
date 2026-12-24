@@ -164,6 +164,11 @@ def check_contrast() -> list[str]:
             for m in ("light", "dark", "any"):
                 if m in k:
                     need(f"key.{name} {m}: its letter on its face", contrast(k[m]["ink"], k[m]["face"]), k["min"])
+    st = T["stage"]
+    for mode in ("light", "dark"):
+        for ink in ("ink", "soft"):
+            for on in ("ground", "field"):
+                need(f"stage.{ink} on stage.{on} ({mode})", contrast(over(st[ink][mode], st[on][mode]), st[on][mode]), 7 if ink == "ink" else 4.5)
     # the AI-working hairline: quiet (a translucent ink) but visible on every surface of its appearance; one colour
     wk = T["brand"]["working"]
     for mode in ("light", "dark", "island"):
@@ -249,7 +254,7 @@ def swift_field(layers) -> str:
 
 SWIFT_TEMPLATE = r'''// @@HEADER@@
 // The API every surface uses: docs/design/system.md §2 (tokens), §5.1 (recipes). Views built on it (BrandButton,
-// FieldView, GlowLayer, WorkingOutline, gradient text) live in Icons/BrandViews.swift.
+// FieldView, WorkingOutline, gradient text) live in Icons/BrandViews.swift.
 import AppKit
 import QuartzCore
 
@@ -308,6 +313,11 @@ enum BrandColor {
 @@keys@@
     }
 
+    /// The first run's window, under the drawn keyboard; nowhere else.
+    enum Stage {
+@@stage@@
+    }
+
     /// Item kinds (icon tints): light / dark sRGB, ≥ 3:1 on every surface.
     enum Kind {
         static let palette: [String: (UInt32, UInt32)] = [
@@ -350,23 +360,14 @@ enum BrandGradient {
     static let mint = BrandColor.srgb(@@mint@@)
     static let blue = BrandColor.srgb(@@blue@@)
 
-    /// gradient.linear: the base (capture stroke, level bars, listening glow); `BrandColor.on` text on it
+    /// gradient.linear: the base (capture stroke, level bars); `BrandColor.on` text on it
     static let linearStops: [(UInt32, CGFloat)] = @@linear@@
-    /// gradient.button: the base hue path, deeper, for white bold text (≥ @@button_min@@:1 everywhere)
-    static let buttonStops: [(UInt32, CGFloat)] = @@button@@
-    static let buttonHover: CGFloat = @@button_hover@@
-    static let buttonPressed: CGFloat = @@button_pressed@@
-    /// gradient.text: the onboarding title only (≥ @@text_pt@@ pt); deeper on light, the base on dark
+    /// gradient.text: hero numbers only (≥ @@text_pt@@ pt); deeper on light, the base on dark
     static let textLightStops: [(UInt32, CGFloat)] = @@text_light@@
     static let textDarkStops: [(UInt32, CGFloat)] = @@text_dark@@
     static let textMinPoints: CGFloat = @@text_pt@@
     /// gradient.spectrum: the onboarding hero art only (a still, blurred glow behind the mascot)
     static let spectrumStops: [(UInt32, CGFloat)] = @@spectrum@@
-    /// gradient.glow: the island's listening aura
-    static let glowOpacity: CGFloat = @@glow_opacity@@
-    static let glowRange: ClosedRange<CGFloat> = @@glow_min@@...@@glow_max@@
-    static let glowBlur: CGFloat = @@glow_blur@@
-    static let glowFadeIn: CFTimeInterval = @@glow_fade@@
     /// grain: overlay noise on field / deep surfaces ≥ minSize pt only
     static let grainLight: CGFloat = @@grain_light@@
     static let grainDark: CGFloat = @@grain_dark@@
@@ -392,7 +393,6 @@ enum BrandGradient {
     }
 
     static func linear(_ dir: Direction = .diagonal, flipped: Bool = false) -> CAGradientLayer { layer(linearStops, dir, flipped: flipped) }
-    static func button(flipped: Bool = false) -> CAGradientLayer { layer(buttonStops, .diagonal, flipped: flipped) }
     static func textStops(dark: Bool) -> [(UInt32, CGFloat)] { dark ? textDarkStops : textLightStops }
 
     /// A CGGradient for drawing with CGContext (sRGB).
@@ -518,20 +518,14 @@ def gen_swift() -> str:
             keys += [f"        /// {k['use']}"] + [f"        static let {name}{'' if m == 'any' else m.capitalize()}: Paint = {paint(k[m])}"
                                                    for m in ("light", "dark", "any") if m in k]
     rep["keys"] = "\n".join(keys)
+    rep["stage"] = "\n".join(f"        static let {n} = {swift_color(T['stage'][n])}" for n in ("ground", "ink", "soft", "field"))
     rep["gap_lo"], rep["gap_hi"] = (str(x) for x in T["kind"]["customHueGap"])
     rep["green"], rep["mint"], rep["blue"] = (sx(G["stops"][k]) for k in ("green", "mint", "blue"))
     rep["linear"] = swift_stops(stops(G["linear"]["stops"]))
-    b = G["button"]
-    rep["button"] = swift_stops(stops(b["stops"]))
-    rep["button_min"] = f"{b['onMin']:g}"
-    rep["button_hover"], rep["button_pressed"] = f"{b['hover']:g}", f"{b['pressed']:g}"
     rep["text_light"] = swift_stops(stops(G["text"]["light"]["stops"]))
     rep["text_dark"] = swift_stops(stops(G["text"]["dark"]["stops"]))
     rep["text_pt"] = f"{G['text']['minPoints']:g}"
     rep["spectrum"] = swift_stops(stops(G["spectrum"]["stops"]))
-    gl = G["glow"]
-    rep.update(glow_opacity=f"{gl['opacity']:g}", glow_min=f"{gl['min']:g}", glow_max=f"{gl['max']:g}",
-               glow_blur=f"{gl['blur']:g}", glow_fade=f"{gl['fadeIn']:g}")
     rep["working_width"] = f"{B['working']['width']:g}"
     gr = G["grain"]
     rep.update(grain_light=f"{gr['light']:g}", grain_dark=f"{gr['dark']:g}", grain_min=f"{gr['minSize']:g}")
@@ -614,6 +608,10 @@ def css_vars(mode: str, island: bool = False) -> list[str]:
     add("brand-gradient-h", css_lin(lin, "90deg"))
     add("brand-button", css_lin(stops(G["button"]["stops"]), "to bottom right"))
     add("on-brand-button", G["button"]["on"].lower())
+    if not island:
+        # the primary button as a key (base.css .btn.primary): its face, the wall under it, its words
+        for part in ("face", "wall", "ink"):
+            add(f"key-{part}", T["key"]["primary"][mode][part].lower())
     tx = G["text"]["dark" if (island or mode == "dark") else "light"]
     add("brand-text", css_lin(stops(tx["stops"]), "90deg"))
     if island:

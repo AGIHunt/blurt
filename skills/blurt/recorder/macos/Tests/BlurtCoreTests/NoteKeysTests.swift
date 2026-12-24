@@ -196,6 +196,16 @@ final class NoteKeysTests: XCTestCase {
         XCTAssertFalse(S(mode: .fresh, voice: .listening).wordsShowing)
     }
 
+    /// Typing goes on from the words heard: they are taken first, as with Tab — in a fresh snap's note, and not while an
+    /// input method composes or a list has the keys.
+    func testTypingGoesOnFromTheWordsHeard() {
+        XCTAssertTrue(S(mode: .fresh, voice: .words).goesOnFromWords)
+        XCTAssertFalse(S(mode: .fresh, voice: .listening).goesOnFromWords)
+        XCTAssertFalse(S(mode: .fresh, voice: .words, typed: "x").goesOnFromWords)
+        XCTAssertFalse(S(mode: .edit, voice: .words).goesOnFromWords)
+        XCTAssertFalse(S(mode: .recording).goesOnFromWords)
+    }
+
     // MARK: Recording & Items off — no place chip, no type chip (State.filing false)
 
     func testWithoutFilingTabNeverOpensThePlaces() {

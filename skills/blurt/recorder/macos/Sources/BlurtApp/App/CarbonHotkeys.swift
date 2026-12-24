@@ -37,6 +37,7 @@ func installHotkeyHandler() {
             }
             return
         }
+        if MainActor.assumeIsolated({ KeyboardModel.takes(a) }) { return }       // the first run's keyboard: it says what the key does
         HotkeySettings.shared.pressed(.action(a))
         if let k = a.hk { hotkeyHandler?(k) } else if a == .openMain { AppEnvironment.mainWindow?.show() }
     }

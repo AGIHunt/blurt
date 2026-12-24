@@ -84,6 +84,9 @@
   --brand-gradient-h: linear-gradient(90deg, #66d97a 0%, #61dbbd 45%, #4aabe2 100%);
   --brand-button: linear-gradient(to bottom right, #028932 0%, #02866f 45%, #087eb3 100%);
   --on-brand-button: #ffffff;
+  --key-face: #22302c;
+  --key-wall: #0c1412;
+  --key-ink: #ffffff;
   --brand-text: linear-gradient(90deg, #14983c 0%, #07957c 45%, #248cc2 100%);
   --brand-field: 
     radial-gradient(75% 48% at 62% -12%, #80e991 0%, rgba(128, 233, 145, 0.00) 100%),
@@ -124,6 +127,9 @@
   --brand-gradient-h: linear-gradient(90deg, #66d97a 0%, #61dbbd 45%, #4aabe2 100%);
   --brand-button: linear-gradient(to bottom right, #028932 0%, #02866f 45%, #087eb3 100%);
   --on-brand-button: #ffffff;
+  --key-face: #f2f4f3;
+  --key-wall: #a9b0ad;
+  --key-ink: #10201c;
   --brand-text: linear-gradient(90deg, #66d97a 0%, #61dbbd 45%, #4aabe2 100%);
   --brand-field: 
     radial-gradient(75% 48% at 62% -12%, #5bcf6e 0%, rgba(91, 207, 110, 0.00) 100%),

@@ -49,6 +49,7 @@
 "home.key.record" = "Record";
 "home.entry.no_note" = "No note";
 "home.empty.press" = "Press %@ and say something";
+"home.empty.press_hold" = "Hold %@ and say something";
 "home.empty.detail" = "Your dictation, snaps and voice notes appear here.";
 "home.entry.snap" = "Snap";
 "home.entry.voice" = "Voice note";

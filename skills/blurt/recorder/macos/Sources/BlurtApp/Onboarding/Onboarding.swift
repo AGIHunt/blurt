@@ -1,19 +1,12 @@
 // The setup assistant (docs/design/desktop-app.md §2.2, docs/design/capabilities.md) — four steps at most, every one
 // skippable (BlurtCore OnboardingFlow):
-//   1. what do you want to use — the five capabilities (BlurtCore Capabilities: Dictation, Cards, Text & Translation,
-//      Recording & Items, Remote Control) as one rounded list, System Settings' inset group (visual gate 2026-11-21):
-//      a row is its glyph, its name with its keys after it as quiet labelled hints ("⌥ A Snap  ⌥ V Voice note": which
-//      key does what, never four caps that read as one chord), one line that never wraps, and exactly one control on
-//      the right, its switch. Every row one height; the list in the middle of the space under the subtitle; a 12 pt
-//      footnote under it links to Settings → Shortcuts. All on: a new user just presses Next; one who wants less turns
-//      the rest off here (Capability.set — the same switches as Home's and Settings → General's, so the keys are given
-//      back at once). The phone's pairing is the phone row's tooltip (it happens on the Remote Control page). Steps
-//      2–4 are dictation's: with Dictation switched off this step is the whole assistant — its primary is Done and
-//      "Open Blurt at login" is the footer's checkbox where the step dots were (a row added under the list would move
-//      the list under the pointer as Dictation's switch flips). On the first run nothing of dictation's is read
-//      until this step is left with Dictation on (`startDictationSetup`: macOS's language files, the model list), and
-//      no model downloads unasked (the founder, 2026-11-21): the models step offers the recogniser with its size and
-//      the free space;
+//   1. the keyboard (KeyboardPage.swift): the website's six keys, drawn with the user's own shortcuts. Press the real
+//      dictation key and the drawn one goes down; where this Mac can already recognise speech the words land in the
+//      page's field, elsewhere the page only says what the key does. ⌥ and a letter shows what that key does, and does
+//      nothing else here. Which features are on isn't asked: all are, and Settings → General turns them off. Nothing of
+//      dictation's is read before the key is pressed or the step is left (`startDictationSetup`: macOS's language
+//      files, the model list), and no model downloads unasked (the founder, 2026-11-21). With Dictation off this step
+//      is the whole assistant: it opens on what ⌥A does, its primary is Done;
 //   2. dictation — two groups as Settings draws them (OnbGroup: a 12 pt heading, the rows in a box), Keyboard and
 //      Permissions; the lead says what the step is for, the rows carry the status. The key first (a pop-up as wide as
 //      its longest choice, ChoicePopup as the language row; it decides which lines the list below has, so changing it
@@ -47,37 +40,27 @@
 //      Mac comes back online. Its sentence blames the network only when macOS says the Mac is offline
 //      (SpeechSetup.Cause; online it points at a proxy or VPN), Try Again shows Checking… for at least a second with
 //      the footer kept, and a retry still blocked says when it tried;
-//   4. try it — a practice card that hugs what it holds: the box the words land in, then a short checklist under a
-//      hairline — what to do (the key as a keycap by a hollow ring), swapped in place for "It works" with the ok check
-//      once the first dictation lands, then (double-tap send on) the second item: the double tap as two keycaps and
-//      what it does in a chat, checked once the double tap came (Dictation.sendAttempts; no Return goes into Blurt's
-//      own window). A soft accent ring only while the empty box waits; after, the neutral edge, so Done is the one
-//      colour left. While dictation can't be tried, the card is a notice that says why (permissions, the recogniser
-//      still coming down with its bar, no model, the tools) and the footer's primary is the fix — never a button that
-//      does nothing; with the recogniser in and polish still downloading it says dictation works already. While Cards
-//      is on, one quiet line under the card teaches the card: ⌥A as keycaps, snap, drag it into a chat (the gesture
-//      new users missed) — a tip, not a row. "Open Blurt at login" is the step's one row, a plain setting right under
-//      the practice (on the first time: dictation needs Blurt running; reopened later, as it is now); Done applies it and
-//      closes.
-// The headline is the welcome on the first step, then the step's own name and one line. Wherever the dictation key is
-// explained, so is the double tap (it presses Return). The models' downloads are the app's one download manager's
-// (App/ModelDownloads.swift): closing the assistant mid-download says they carry on, and where to see them. Sizes:
-// modelSize, as everywhere.
+//   4. try it — the keyboard again, now with what is still missing said in its headline (the permissions, no model, the
+//      speech tools) and the footer's primary as the fix, or how far the recogniser has come in the field's place. A
+//      take that landed (here or on the first step) turns the headline into "all set" and the hint into the double tap
+//      that sends. "Open Blurt at login" is the footer's checkbox (on the first time: dictation needs Blurt running;
+//      reopened later, as it is now); Done applies it and closes.
+// The models' downloads are the app's one download manager's (App/ModelDownloads.swift): closing the assistant
+// mid-download says they carry on, and where to see them. Sizes: modelSize, as everywhere.
 // Connecting agents (the blurt skill + MCP) is not in the assistant: Settings → Agents.
 // Shown once on first launch (config app.onboarded), again from Settings → General or blurt://onboarding. Closing it
 // counts as Skip; quitting Blurt doesn't (App.terminating): the next launch opens it again on the step it was on
 // (app.onboarding_step), and no "the models carry on" line is said for downloads the quit stopped.
 //
-// Look (docs/design/system.md §3.4): a fixed-width hero panel on the left — the field (light) / deep (dark) with grain,
-// a soft still spectrum glow behind the mascot (none with Reduce Transparency; the one place the spectrum appears) —
-// then the steps: the title in gradient text and one line, the step's rows (OnboardingKit.swift: one row language,
-// rows over hairlines as in Settings, a neutral glyph column, one trailing element on one right edge), and the footer:
-// the step dots, one quiet way past, Back, and one brand primary: the step's own action while it is still to do, with
-// "Skip This Step" beside it (going on without it; the window's close button ends the whole assistant), else Next /
-// Done with "Skip Setup" (dogfood 2026-11-21: Skip Setup and Not Now side by side couldn't be told apart). Every row's glyph is the line family (BlurtIcon: the text cursor is dictation, the
-// keyboard only Input Monitoring; globe, mic, accessibility, screen, cloud, power), one weight on every step. Done closes
-// (Peep already peeps and hops on the last step; no bloom). The window is sized before it is centred (it opened
-// against the menu bar, its left edge on the screen's middle, when centred at zero size).
+// Look (docs/design/system.md §3.4): one window, the stage (BrandColor.Stage: the website's yellow, its night in dark).
+// The keyboard steps are all stage; on steps 2 and 3 Peep stands on a side panel of it and the rows are on the window's
+// own ground (OnboardingKit.swift: one row language, rows over hairlines as in Settings, a neutral glyph column, one
+// trailing element on one right edge). The footer: the step dots, one quiet way past, Back, and one primary: the step's
+// own action while it is still to do, with "Skip This Step" beside it (going on without it; the window's close button
+// ends the whole assistant), else Next / Done with "Skip Setup" (dogfood 2026-11-21: Skip Setup and Not Now side by side
+// couldn't be told apart). Every row's glyph is the line family (BlurtIcon), one weight on every step. The window is
+// sized before it is centred (it opened against the menu bar, its left edge on the screen's middle, when centred at
+// zero size).
 // Test builds never register a login item (an event says what would have happened) and never ask macOS for anything
 // (SystemAccess.swift); BLURT_TEST_WARM_FAIL names a script that stands in for the warm-up's first one (a failure).
 import AppKit
@@ -150,22 +133,25 @@ final class OnboardingModel: ObservableObject {
         }
     }
 
-    /// The capabilities switched off: the first step's switches (and Home's or Settings', flipped while this is open).
+    /// The capabilities switched off (Settings', flipped while this is open).
     @Published var off = Capability.off
     var dictationOn: Bool { !off.contains(.dictation) }
-    /// Four with Dictation (the first step, then its permissions, its speech model, try it); one without.
+    /// Four with Dictation (the keyboard, then its permissions, its speech model, try it); one without.
     var steps: Int { OnboardingFlow.steps(off: off) }
-    /// this is the first run (as it opened): its first step asks what to use before anything of dictation's is fetched
+    /// this is the first run (as it opened): nothing of dictation's is fetched before its key is pressed or the first step left
     let firstRun = Onboarding.needed
     /// dictation's setup was started (macOS's language files asked for, the model list read): once per opening
     private(set) var dictationSetUp = false
+    /// The dictation key was pressed on the first step before anything could hear it, and macOS's files still aren't here
+    @Published var waitsForSystem = false
+    let keyboard = KeyboardModel()
 
-    /// A switch of the first step: written as Home's and Settings' are (CapabilityWatch re-registers the shortcuts,
-    /// stops or starts dictation and the phone server).
-    func setCapability(_ c: Capability, on: Bool) {
-        guard Capability.set(c, on: on) else { return }
-        off = Capability.off
-        emit(["event": "onboarding_capability", "id": c.rawValue, "on": on, "steps": steps])
+    /// The key pressed on a first step that can't hear yet: that asks for dictation, so its setup starts now (macOS's
+    /// language files take a blink when they are on the disk; else the page says they are coming).
+    func keyPressed() {
+        guard keyboard.explainsOnly, step == 0, dictationOn else { return }
+        startDictationSetup(asked: true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.waitsForSystem = true }
     }
 
     private var capabilityWatch: Any?
@@ -185,7 +171,7 @@ final class OnboardingModel: ObservableObject {
     var close: () -> Void = {}
     func finish() {
         // skipped on the first step: dictation, left on, still gets what the assistant would have started for it
-        startDictationSetup(leaving: true)
+        startDictationSetup(asked: true)
         Config.shared.set("app.onboarded", true)
         Config.shared.set(Onboarding.stepKey, nil)
         close()
@@ -204,6 +190,7 @@ final class OnboardingModel: ObservableObject {
         uv = ScriptRunner.shared.uvPath
         // dictation's own: macOS's language files (no uv needed) and, with uv, the models — once dictation is wanted
         startDictationSetup()
+        if !dictationSetUp, dictationOn { ModelSetup.shared.lookSystem() }
         guard uv != nil else {
             // installed quietly (UVSetup); the step says it is coming, Install uv stays for a failure
             if !uvFailed { installUV(via: "onboarding") }
@@ -216,20 +203,19 @@ final class OnboardingModel: ObservableObject {
     var wantsDictationSetup: Bool { OnboardingFlow.setsUpDictation(off: Capability.off, firstRun: firstRun, step: step) }
 
     /// Dictation's own setup: macOS's language files, the model list (ModelSetup.load; nothing downloads until the
-    /// user asks on the models step). Not before the first run's first step is
-    /// answered, and never with Dictation off. `leaving`: the assistant is closing from that first step (Skip Setup,
-    /// the close button) with Dictation still on — as if it had been passed.
-    func startDictationSetup(leaving: Bool = false) {
-        guard leaving ? Capability.dictation.isOn && !dictationSetUp : wantsDictationSetup else { return }
+    /// user asks on the models step). Not before the first run's first step is left, and never with Dictation off.
+    /// `asked`: its key was pressed there, or the assistant is closing from it (Skip Setup, the close button).
+    func startDictationSetup(asked: Bool = false) {
+        guard asked ? Capability.dictation.isOn && !dictationSetUp : wantsDictationSetup else { return }
         dictationSetUp = true
         ModelSetup.shared.prepareSystem()
         guard uv != nil else { return }         // (uv arriving calls appear() again)
         Task { await ModelSetup.shared.load() }
     }
 
-    static let heroWidth: CGFloat = 200
-    static let contentWidth: CGFloat = 640
-    static let height: CGFloat = 560
+    static let heroWidth: CGFloat = 240
+    static let contentWidth: CGFloat = 720
+    static let height: CGFloat = 596
 
     static let uvInstallCommand = UVSetup.installCommand
 
@@ -337,8 +323,9 @@ final class OnboardingModel: ObservableObject {
 
     // MARK: try it
 
-    /// The last step shows: watch for the next dictation to land.
+    /// A keyboard step shows: watch for the next dictation to land.
     func startTry() {
+        guard !tried || !sendTried else { return }
         tryBaseline = Dictation.shared.lastResult?["id"] as? String
         tryTimer?.invalidate()
         tryTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in
@@ -400,13 +387,22 @@ struct OnboardingView: View {
     /// Set Up with Agent…'s sheet, from the cloud polish row's chevron
     @State private var agentSheet = false
 
+    /// The first step and the last are the keyboard, the ones between are rows.
+    var onKeyboard: Bool { m.step == 0 || m.step == 3 }
+
     var body: some View {
-        HStack(spacing: 0) {
-            OnboardingHero(m: m)
-                .frame(width: OnboardingModel.heroWidth)
-                .ignoresSafeArea()          // up under the transparent title bar
-            content
-                .frame(width: OnboardingModel.contentWidth)
+        ZStack {
+            if onKeyboard {
+                keyboardStep.ignoresSafeArea()          // up under the transparent title bar
+            } else {
+                HStack(spacing: 0) {
+                    OnboardingHero(m: m)
+                        .frame(width: OnboardingModel.heroWidth)
+                        .ignoresSafeArea()
+                    content
+                        .frame(width: OnboardingModel.contentWidth)
+                }
+            }
         }
         .frame(width: OnboardingModel.heroWidth + OnboardingModel.contentWidth, height: OnboardingModel.height)
         .onAppear { perms.start(); models.shown = true; m.appear(); m.watchNetwork() }
@@ -421,7 +417,7 @@ struct OnboardingView: View {
             emit(["event": "onboarding", "step": s])
             // the first run: where it is, so a quit brings it back here
             if Onboarding.needed { Config.shared.set(Onboarding.stepKey, s) }
-            // past "what do you want to use" with Dictation on: its setup starts now (the models, in the background)
+            // past the first step: dictation's setup starts now (macOS's files, the model list)
             if s > 0, !m.dictationSetUp { m.startDictationSetup() }
         }
         // a model came down: the network works — speech tools that failed earlier are set up again quietly
@@ -483,10 +479,10 @@ struct OnboardingView: View {
 
     var content: some View {
         VStack(spacing: 0) {
-            // a large headline in gradient text (flat brand ink with Increase Contrast) and one line under it
+            // a large headline and one line under it
             let h = heading
             VStack(alignment: .leading, spacing: 6) {
-                Text(h.title).font(.system(size: 24, weight: .bold)).brandGradientText()
+                Text(h.title).font(.system(size: 24, weight: .bold))
                     .accessibilityAddTraits(.isHeader)
                 Text(h.detail).font(.system(size: 13)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -496,10 +492,8 @@ struct OnboardingView: View {
 
             Group {
                 switch m.step {
-                case 0: welcome
                 case 1: permissions
-                case 2: modelsStep
-                default: tryIt
+                default: modelsStep
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -521,14 +515,13 @@ struct OnboardingView: View {
     /// Where you are (the dots), the one way out of the whole assistant, Back, and the one primary.
     var footer: some View {
         HStack(spacing: 8) {
-            // (one step — Dictation off — has nothing to count: "Open Blurt at login" takes the place, as a Mac
-            // assistant's checkbox, so the first step's list never moves when Dictation is switched)
-            if m.steps > 1 {
-                StepDots(step: m.step, count: m.steps).padding(.trailing, 10)
-            } else {
+            // (one step — Dictation off — has nothing to count). The last step's one setting is a Mac assistant's
+            // checkbox beside them
+            if m.steps > 1 { StepDots(step: m.step, count: m.steps, stage: onKeyboard).padding(.trailing, 10) }
+            if last {
                 Toggle(T("settings.general.login"), isOn: $m.openAtLogin)
                     .toggleStyle(.checkbox).font(.system(size: 12))
-                    .help(T("onboarding.login.detail_keys"))
+                    .help(T(m.dictationOn ? "onboarding.login.detail" : "onboarding.login.detail_keys")).padding(.trailing, 14)
             }
             let nextTitle = last ? T("onboarding.done") : T("onboarding.next")
             // the one quiet way past sits on the left with the dots — the right keeps Back and the one primary
@@ -546,7 +539,7 @@ struct OnboardingView: View {
                     .buttonStyle(.brand).keyboardShortcut(.defaultAction)
             }
         }
-        .padding(.horizontal, OnbMetrics.inset).padding(.top, 14).padding(.bottom, 18)
+        .padding(.horizontal, onKeyboard ? 56 : OnbMetrics.inset).padding(.top, 14).padding(.bottom, onKeyboard ? 26 : 18)
     }
 
     /// The footer's one quiet way past, a plain 12 pt text button: while the step's own action is the primary, going on
@@ -555,20 +548,19 @@ struct OnboardingView: View {
     @ViewBuilder var quietSkip: some View {
         if pending {
             Button(T("onboarding.skip_step")) { advance() }
-                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.secondary)
+                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(quiet)
         } else if !last {
             Button(T("onboarding.skip_setup")) { m.finish() }
-                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(.secondary)
+                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(quiet)
         }
     }
+    private var quiet: Color { onKeyboard ? Color(nsColor: BrandColor.Stage.soft) : .secondary }
 
     // MARK: the download under every step
 
     /// A download runs and this step has no bar of its own for it (BlurtCore ModelDownloadNotice.assistantLine).
     var showsDownloadLine: Bool {
-        var bar = false
-        if m.step == 3, case .downloading? = tryBlock { bar = true }
-        return ModelDownloadNotice.assistantLine(downloading: ModelDownloads.shared.active, modelsStep: m.step == 2, tryShowsBar: bar)
+        ModelDownloadNotice.assistantLine(downloading: ModelDownloads.shared.active, modelsStep: m.step == 2, tryShowsBar: false)
     }
 
     /// "Downloading speech models in the background · 1.2 of 5.9 GB · Stop", and — only while macOS's recogniser
@@ -602,16 +594,14 @@ struct OnboardingView: View {
     /// The headline and its line for the step showing.
     var heading: (title: String, detail: String) {
         switch m.step {
-        case 0: return (T("onboarding.welcome_blurt"), T("onboarding.subtitle"))
         // what the step is for, in both states: the rows carry the status (and Next says it is done)
         case 1: return (T("onboarding.dictation.title"), T("onboarding.dictation.detail"))
         // "on this Mac, nothing uploaded" only while that is true (not with the cloud key dictating on macOS 13–15)
         // without macOS's recogniser the step leads with the cloud keys: the line says both ways, not "nothing is uploaded"
         // start now: "Dictation works now. Two optional extras…", the step's two boxes say which two
-        case 2: return (T("onboarding.models"), T(models.startNow ? "onboarding.start.lead"
+        default: return (T("onboarding.models"), T(models.startNow ? "onboarding.start.lead"
                                                   : speechKey && models.dictationReady ? "onboarding.start.detail"
                                                   : "onboarding.models.detail_cloud"))
-        default: return (T("onboarding.try"), T("onboarding.try.subtitle"))
         }
     }
 
@@ -623,127 +613,106 @@ struct OnboardingView: View {
         .accessibilityElement(children: .combine)
     }
 
-    // MARK: 1 welcome
+    // MARK: 1 and 4 the keyboard
 
-    /// The dictation key as keycaps.
-    static func dictationCaps(_ k: DictationTrigger.Key) -> [String] {
-        switch k {
-        case .fn: return [Dictation.keyName(.fn)]          // "Fn", as on Home, Shortcuts and the menus
-        case .rightOption: return [T("onboarding.cap.right_option")]
-        case .eitherOption: return ["⌥"]
-        case .rightCommand: return [T("onboarding.cap.right_command")]
-        case .rightControl: return [T("onboarding.cap.right_control")]
-        case .combo(let c): return Keycaps.keys(c)
+    /// Where the keyboard page stands: something can be said (`say`), only looked at (`look`: nothing recognises speech
+    /// yet, or Dictation is off), a take has landed (`done`, on the last step), or something is still missing (`block`).
+    enum KeyboardState { case say, look, done, block(TryBlock) }
+
+    var hears: Bool { m.dictationOn && (m.tried || models.dictationReady) }
+
+    var keyboardState: KeyboardState {
+        guard m.dictationOn else { return .look }
+        if m.step == 0 {
+            if hears { return .say }
+            return m.waitsForSystem && models.startNow ? .block(.system) : .look
         }
+        if let b = tryBlock { return .block(b) }
+        return m.tried ? .done : hears ? .say : .look
     }
 
-    var welcome: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // the list (and its footnote) in the middle of the space between the subtitle and the footer: never pressed
-            // up under the subtitle with an empty band over the footer
-            Spacer(minLength: 6)
-            OnbGroup(title: nil) {
-                ForEach(Array(Capability.allCases.enumerated()), id: \.element) { i, c in
-                    capabilityRow(c, first: i == 0)
+    var keyboardStep: some View {
+        let st = keyboardState, caps = Dictation.keyCaps.joined(separator: " "), hold = m.dictationMode == .hold
+        let idle = (label: "Blurt", line: T(hold ? "onboarding.keys.screen_hold" : "onboarding.keys.screen", pressing: caps))
+        var title = "", detail = "", hint: String? = otherKeysHint, screen = idle
+        switch st {
+        case .say:
+            title = T(hold ? "onboarding.keys.say_hold" : "onboarding.keys.say", pressing: caps)
+            detail = T(hold ? "onboarding.keys.say_hold.detail" : "onboarding.keys.say.detail")
+        case .look:
+            title = T(hold ? "onboarding.keys.look_hold" : "onboarding.keys.look", pressing: caps)
+            detail = T(hold ? "onboarding.keys.look_hold.detail" : "onboarding.keys.look.detail")
+        case .done:
+            title = T("onboarding.keys.done")
+            detail = T(hold ? "onboarding.keys.done_hold.detail" : "onboarding.keys.done.detail", pressing: caps)
+            // the double tap that sends: said here, before it surprises in a chat
+            if Dictation.doubleTapSend { hint = T("onboarding.try.send") }
+        case .block(let b):
+            (title, detail) = blockWords(b)
+            if case .downloading(let done, let total) = b { screen = (T("onboarding.keys.downloading.screen"), percent(done, total)) }
+            hint = nil
+        }
+        return ZStack(alignment: .bottom) {
+            KeyboardPage(m: m.keyboard, title: title, detail: detail, hint: hint, screen: screen) {
+                switch st {
+                case .say, .done: KeyboardField(m: m.keyboard, text: $m.tryText, focused: $tryFocused)
+                case .block(.downloading(let done, let total)): downloadField(done, total)
+                default: EmptyView()
                 }
             }
-            // the keys are changed in Settings: a footnote of the list (12 pt secondary, the link in brand ink)
-            Text(keysNote).font(.system(size: 12)).foregroundStyle(.secondary).tint(Color.brandInk)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, OnbMetrics.boxInset).padding(.top, 8)
-                .environment(\.openURL, OpenURLAction { _ in
-                    AppEnvironment.settings?.show(pane: SettingsPane.shortcuts.rawValue)
-                    return .handled
-                })
-            // (Dictation off, this step is the whole assistant: "Open Blurt at login" is the footer's checkbox, so turning
-            // Dictation off or on never moves the list under the pointer)
-            Spacer(minLength: 6)
+            footer
         }
+        .background(Color(nsColor: BrandColor.Stage.ground))
+        .onAppear {
+            m.keyboard.explainsOnly = !hears
+            m.keyboard.onDictationKey = { [weak m] in m?.keyPressed() }
+            if !m.dictationOn { m.keyboard.shown = .snap }
+            m.startTry()
+            // the field, where there is one; else nothing (not the first button, with its ring)
+            DispatchQueue.main.async { if hears { tryFocused = true } else { Onboarding.shared.clearFocus() } }
+        }
+        .onChange(of: hears) { h in
+            m.keyboard.explainsOnly = !h
+            if h { DispatchQueue.main.async { tryFocused = true } }
+        }
+        .onDisappear { m.stopTry() }
     }
 
-    /// "You can change these keys in Settings → Shortcuts.", the pane's name a link to it.
-    var keysNote: AttributedString {
-        let mark = "\u{FFFC}"
-        let parts = T("onboarding.use.keys_note", mark).components(separatedBy: mark)
-        var a = AttributedString(parts.first ?? "")
-        var link = AttributedString(T("onboarding.use.keys_note.link"))
-        link.link = URL(string: "blurt-onboarding:shortcuts")
-        link.foregroundColor = Color.brandInk
-        a += link
-        if parts.count > 1 { a += AttributedString(parts.dropFirst().joined(separator: mark)) }
-        return a
+    /// "Hold ⌥ Option and press a letter…" while the shortcuts are ⌥ and a letter; the user's own are just "the others".
+    var otherKeysHint: String {
+        let own = KeyboardKey.allCases.filter { $0 != .fn }.map(\.caps).filter { !$0.isEmpty }
+        return T(own.allSatisfy { $0.count == 2 && $0[0] == "⌥" } ? "onboarding.keys.hint" : "onboarding.keys.hint_other")
     }
 
-    /// The capability's glyph (the line family, as the rest of the assistant).
-    static func capabilityIcon(_ c: Capability) -> BlurtIcon {
-        switch c {
-        // the metaphors Home, General and the sidebars use (character.cursor.ibeam, text.viewfinder), in our line family
-        case .dictation: return .characterCursor
-        case .cards: return .cards
-        case .screenText: return .textViewfinder
-        case .recording: return .record
-        case .phone: return .phone
-        }
+    func percent(_ done: Double, _ total: Double) -> String {
+        (total > 0 ? min(done / total, 1) : 0).formatted(.percent.precision(.fractionLength(0)).locale(Loc.locale))
     }
 
-    /// Its keys, each with what it does (a shortcut that isn't set has none): Fn Tap or hold to talk · ⌥ A Snap,
-    /// ⌥ V Voice note · ⌥ C Copy text, ⌥ T Translate · ⌥ R Record · —.
-    func capabilityKeys(_ c: Capability) -> [(caps: [String], label: String)] {
-        func key(_ a: HotAction, _ label: String) -> (caps: [String], label: String)? {
-            let caps = KeyCaps.split(hk(a))
-            return caps.isEmpty ? nil : (caps, T(label))
-        }
-        switch c {
-        case .dictation:
-            let gesture: String
-            switch m.dictationMode {
-            case .hold: gesture = "onboarding.use.key.hold"
-            case .tap: gesture = "onboarding.use.key.tap"
-            case .auto: gesture = "onboarding.use.key.auto"
+    /// How far the recogniser has come, in the field's place.
+    func downloadField(_ done: Double, _ total: Double) -> some View {
+        VStack(spacing: 10) {
+            HStack {
+                Text(T("onboarding.keys.downloaded"))
+                Spacer()
+                Text(percent(done, total)).fontWeight(.semibold).monospacedDigit()
             }
-            return [(OnboardingView.dictationCaps(m.dictationKey), T(gesture))]
-        case .cards: return [key(.snap, "onboarding.use.key.snap"), key(.voice, "onboarding.use.key.voice")].compactMap { $0 }
-        case .screenText: return [key(.text, "onboarding.use.key.text"), key(.translateText, "onboarding.use.key.translate")].compactMap { $0 }
-        case .recording: return [key(.toggleRecord, "onboarding.use.key.record")].compactMap { $0 }
-        case .phone: return []
+            .font(.system(size: 15))
+            ProgressView(value: min(done, total), total: max(total, 1)).progressViewStyle(.linear).tint(Color.brandInk)
         }
+        .padding(.horizontal, 18).frame(width: 372, height: 72)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color(nsColor: BrandColor.Stage.field)))
+        .accessibilityElement(children: .combine)
     }
 
-    /// What it does, in one line that fits the row: Home's line where it fits and names no key, else the assistant's
-    /// own (the keys are on the title's line, so the line never names them).
-    func capabilityWhat(_ c: Capability) -> String {
-        switch c {
-        case .screenText, .phone: return T("feature.\(c.rawValue).what")
-        default: return T("onboarding.use.\(c.rawValue).line")
-        }
-    }
-
-    /// One capability: its glyph, its name with its keys after it, one line, its switch. Off: the glyph, the name and
-    /// the keys step back (the keys are given back to the other apps), the line stays readable.
-    func capabilityRow(_ c: Capability, first: Bool) -> some View {
-        let on = !m.off.contains(c), name = T("feature.\(c.rawValue)")
-        // the phone's pairing is said where it happens (the Remote Control page): here it is the tooltip
-        let help = c == .phone ? T("onboarding.use.phone.help", T("feature.phone")) : nil
-        return OnbListRow(image: OnboardingView.capabilityIcon(c).image(size: 16), title: name, detail: capabilityWhat(c),
-                          first: first, help: help, muted: !on) {
-            // two shortcuts well apart, so ⌥ A Snap and ⌥ V Voice note never read as one chord
-            HStack(alignment: .firstTextBaseline, spacing: 16) {
-                ForEach(Array(capabilityKeys(c).enumerated()), id: \.offset) { _, k in OnbKeyHint(caps: k.caps, label: k.label) }
-            }
-        } trailing: {
-            Toggle(name, isOn: Binding(get: { !m.off.contains(c) }, set: { m.setCapability(c, on: $0) })).labelsHidden()
-                .toggleStyle(BrandSwitchStyle(label: name))
-                .accessibilityHint(capabilityWhat(c))
-        }
-    }
-
-    /// "Open Blurt at login": the last row of the last step, Try it (with Dictation off the first step is the whole
-    /// assistant, and it is the footer's checkbox there): a setting as in Settings, no glyph tile, no hairline over it.
-    var loginRow: some View {
-        OnbRow(image: nil, title: T("settings.general.login"),
-               detail: T(m.dictationOn ? "onboarding.login.detail" : "onboarding.login.detail_keys"), first: true) {
-            Toggle(T("settings.general.login"), isOn: $m.openAtLogin).labelsHidden()
-                .toggleStyle(BrandSwitchStyle(label: T("settings.general.login")))
+    func blockWords(_ b: TryBlock) -> (String, String) {
+        switch b {
+        case .permissions:
+            let names = ListFormatter.localizedString(byJoining: guide.missing(.dictation).map(PermissionGuide.name))
+            return (T("onboarding.try.needs_permissions"), T("onboarding.try.needs_permissions.detail", names))
+        case .downloading: return (T("onboarding.try.asr_downloading"), T("onboarding.try.asr_downloading.detail"))
+        case .noModel: return (T("onboarding.try.no_model"), T("onboarding.try.no_model.detail"))
+        case .tools: return (T("onboarding.try.blocked"), T("onboarding.try.blocked.detail"))
+        case .system: return (T("onboarding.start.assets.title"), T("onboarding.start.assets.detail"))
         }
     }
 
@@ -1288,127 +1257,6 @@ struct OnboardingView: View {
         }
     }
 
-    var tryIt: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // one place for the practice: the card, or (while it can't be tried) why, in about the card's own size
-            if let b = tryBlock {
-                tryNotice(b).frame(height: OnboardingView.tryHeight)
-            } else {
-                practice
-            }
-            if tryBlock == nil, !m.tried, models.downloading, models.dictationReady, !showsDownloadLine {
-                // dictation works already; polish (and the voice-note model) are still coming
-                Text(T("onboarding.try.polish_coming", size(models.restMB))).font(.system(size: 12)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true).padding(.top, 10)
-            }
-            // the card, while Cards is on: the one gesture new users missed — one quiet line under the practice (a tip,
-            // not a row: the one row of this step is a setting)
-            if OnboardingFlow.teachesCard(off: m.off, step: m.step) {
-                let caps = KeyCaps.split(hk(.snap))
-                HStack(alignment: .center, spacing: 8) {
-                    if !caps.isEmpty { KeyCaps(caps) }
-                    Text(T("onboarding.try.card.detail")).font(.system(size: 12)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.top, 14)
-                .accessibilityElement(children: .combine)
-            }
-            // the one setting of the step follows the practice (one column, top down; the room left is under it, not
-            // a hole between the card and a row pushed down to the footer)
-            loginRow.padding(.top, 18)
-            Spacer(minLength: 0)
-        }
-        .onAppear {
-            m.startTry()
-            if tryBlock == nil { DispatchQueue.main.async { tryFocused = true } }
-        }
-        .onDisappear { m.stopTry() }
-    }
-
-    /// A notice standing in for the practice card (permissions, the recogniser coming down…): about the card's height.
-    static let tryHeight: CGFloat = 150
-    /// The card's text inset: the words and the checklist start on one column.
-    static let tryInset: CGFloat = 14
-
-    @ViewBuilder func tryNotice(_ b: TryBlock) -> some View {
-        switch b {
-        case .permissions:
-            let names = ListFormatter.localizedString(byJoining: guide.missing(.dictation).map(PermissionGuide.name))
-            OnbNotice(kind: .attention, title: T("onboarding.try.needs_permissions"), detail: T("onboarding.try.needs_permissions.detail", names),
-                      centered: true)
-        case .downloading(let done, let total):
-            OnbNotice(kind: .working, title: T("onboarding.try.asr_downloading"), detail: T("onboarding.try.asr_downloading.detail"),
-                      centered: true) {
-                HStack(spacing: 12) {
-                    ProgressView(value: min(done, total), total: max(total, 1)).tint(Color.brandInk)
-                    Text(T("onboarding.models.progress", size(done), size(total))).font(.system(size: 12).monospacedDigit())
-                        .foregroundStyle(.secondary).fixedSize()
-                }
-                .padding(.top, 4)
-            }
-        case .noModel:
-            OnbNotice(kind: .attention, title: T("onboarding.try.no_model"), detail: T("onboarding.try.no_model.detail"), centered: true)
-        case .tools:
-            OnbNotice(kind: .error, title: T("onboarding.try.blocked"), detail: T("onboarding.try.blocked.detail"), centered: true)
-        case .system:
-            OnbNotice(kind: .working, title: T("onboarding.start.assets.title"), detail: T("onboarding.start.assets.detail"), centered: true)
-        }
-    }
-
-    /// The practice card: the box the words land in, then a short checklist under a hairline — first what to do (the
-    /// key as a keycap by a hollow ring), swapped in place for "It works" with the ok check once the first dictation
-    /// lands; then (double-tap send on) the second item, the double tap as two keycaps, checked once it came. The card
-    /// hugs what it holds. Its edge is the inset box's neutral one (Settings' boxes); a soft accent ring only while the
-    /// empty box waits for the first dictation, so after it the one coloured thing left is Done.
-    var practice: some View {
-        let caps = OnboardingView.dictationCaps(m.dictationKey)
-        let ringed = tryFocused && !m.tried
-        return VStack(alignment: .leading, spacing: 0) {
-            TextField(T("onboarding.try.placeholder"), text: $m.tryText, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(.system(size: 15))
-                .lineLimit(m.tried ? 1...5 : 2...5)
-                .focused($tryFocused)
-                .padding(.horizontal, OnboardingView.tryInset).padding(.vertical, 12)
-            OnbHairline().padding(.horizontal, 12)
-            VStack(alignment: .leading, spacing: 8) {
-                if m.tried {
-                    tryItem(done: true, caps: nil, text: T("onboarding.try.works"))
-                    // the second exercise: the double tap that sends (taught here, before it surprises in a chat)
-                    if Dictation.doubleTapSend {
-                        tryItem(done: m.sendTried, caps: caps + caps, text: T("onboarding.try.send"))
-                    }
-                } else {
-                    tryItem(done: false, caps: caps,
-                            text: T(m.dictationMode == .hold ? "onboarding.try.how.hold" : "onboarding.try.how"))
-                }
-            }
-            .padding(.horizontal, OnboardingView.tryInset).padding(.vertical, 11)
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .fixedSize(horizontal: false, vertical: true)         // its own height, never stretched to the login row
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.035)))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.5))
-        // the focus ring, as macOS draws one: a soft accent halo just outside the edge
-        .overlay(RoundedRectangle(cornerRadius: 11.5, style: .continuous).stroke(Color.brandAccent.opacity(0.4), lineWidth: 3)
-            .padding(-1.5).opacity(ringed ? 1 : 0))
-        .contentShape(Rectangle())
-        .onTapGesture { tryFocused = true }
-    }
-
-    /// One item of the practice checklist: a hollow ring that becomes the ok check (the shape twin), the keys as
-    /// keycaps, one line. Done reads in the primary ink, what is still to do in the secondary.
-    func tryItem(done: Bool, caps: [String]?, text: String) -> some View {
-        HStack(alignment: .center, spacing: 10) {
-            StatusDot(tone: done ? .good : .off, diameter: 13)
-            if let c = caps, !c.isEmpty { KeyCaps(c) }
-            Text(text).font(.system(size: 13)).foregroundStyle(done ? .primary : .secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(minHeight: 20)
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(T(done ? "onboarding.try.item_done" : "onboarding.try.item_todo"))
-    }
 }
 
 /// One permission of the dictation step: its glyph, name and why, then one trailing element — Allowed (with the ok
@@ -1499,36 +1347,18 @@ struct OnbPermissionRow: View {
     }
 }
 
-/// The hero side panel (§3.4): Peep on paper (night in dark mode) with a soft mint light behind it — never on the brand
-/// gradient (Peep's own body is the gradient: no gradient on gradient). Peep, the 3D clay render in the light set for
-/// the panel, turns to say hello on the first steps, then idles (a breath and a blink), and peeps and hops on the last
-/// step. It sits a little above the middle, where the eye puts the centre. Flat paper with Reduce Transparency.
+/// The side panel of the steps with rows (§3.4): Peep on the stage, a little above the middle, where the eye puts the
+/// centre; it turns to say hello, then idles (a breath and a blink).
 struct OnboardingHero: View {
     @ObservedObject var m: OnboardingModel
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let dark = scheme == .dark
         GeometryReader { g in
-            ZStack {
-                // paper #F3EFE8 → #EDE8E0 (the brand book's backdrop); night #1D1C1B → #151413, the temperature of the
-                // dark window beside it (a blue-grey night read as a second, colder surface next to the warm grey page)
-                LinearGradient(colors: dark ? [Color(red: 0.114, green: 0.110, blue: 0.106), Color(red: 0.082, green: 0.078, blue: 0.075)]
-                                            : [Color(red: 0.953, green: 0.937, blue: 0.910), Color(red: 0.929, green: 0.910, blue: 0.878)],
-                               startPoint: .top, endPoint: .bottom)
-                if !reduceTransparency {
-                    // the mint light has to be seen on paper (at a quarter it was the paper's own colour): the panel is
-                    // Peep's place, not an empty margin
-                    RadialGradient(colors: [Color(nsColor: BrandColor.srgb(0x61DBBD)).opacity(dark ? 0.20 : 0.42), .clear],
-                                   center: .center, startRadius: 0, endRadius: 140)
-                        .frame(width: 300, height: 300)
-                        .position(x: g.size.width / 2, y: g.size.height * 0.45)
-                }
-                // (the first step always says hello — also when, with Dictation off, it is the last)
-                MascotImage(clip: m.step > 0 && m.step == m.steps - 1 ? .done : .hello, then: .idle, size: 108, backdrop: dark ? .dark : .light)
-                    .frame(width: 108, height: 108)
-                    .position(x: g.size.width / 2, y: g.size.height * 0.45)
-            }
+            Color(nsColor: BrandColor.Stage.ground)
+            MascotImage(clip: .hello, then: .idle, size: 120, backdrop: scheme == .dark ? .dark : .light)
+                .frame(width: 120, height: 120)
+                .position(x: g.size.width / 2, y: g.size.height * 0.45)
         }
         .clipped()
         .accessibilityHidden(true)
@@ -1595,7 +1425,7 @@ final class Onboarding: NSObject, NSWindowDelegate {
         // a quit closes it too: that is no skip — the next launch opens the assistant again, on the step it was on —
         // and the downloads stop with the app (no "they carry on" line)
         if App.terminating {
-            MainActor.assumeIsolated { ModelSetup.shared.shown = false; model?.stopTry() }
+            MainActor.assumeIsolated { ModelSetup.shared.shown = false; model?.stopTry(); model?.keyboard.stop() }
             window = nil
             model = nil
             return
@@ -1605,18 +1435,21 @@ final class Onboarding: NSObject, NSWindowDelegate {
         // the view's onDisappear doesn't come when the window closes: from now on the island says how the models went
         MainActor.assumeIsolated {
             // closed on the first step with Dictation on: what the assistant would have started for it starts now
-            model?.startDictationSetup(leaving: true)
+            model?.startDictationSetup(asked: true)
             ModelSetup.shared.shown = false
             ModelSetup.shared.closedWhileDownloading()       // "the models carry on in the background · Show"
             // closed while speech couldn't be set up: the one line that says dictation won't work yet, and the way back
             if model?.speechStep == .blocked { Dictation.shared.notSetUp(from: "onboarding_closed") }
             model?.stopTry()
+            model?.keyboard.stop()
         }
         window = nil
         model = nil
     }
 
     var windowNumber: Int? { window?.windowNumber }
+    var isKey: Bool { window?.isKeyWindow ?? false }
+    func clearFocus() { window?.makeFirstResponder(nil) }
 
     /// The Mac is online again (NetworkWatch): an open assistant whose speech setup was blocked tries again.
     func backOnline() { MainActor.assumeIsolated { model?.backOnline() } }
@@ -1636,8 +1469,8 @@ final class Onboarding: NSObject, NSWindowDelegate {
         guard let m = model else { return emit(["event": "onboarding_state", "shown": false]) }
         switch a.first ?? "state" {
         case "step": m.step = OnboardingFlow.clamp(Int(a.count > 1 ? a[1] : "") ?? m.step, off: m.off)
-        // use ID on|off: a switch of the first step
-        case "use": if a.count > 2, let c = Capability(rawValue: a[1]) { m.setCapability(c, on: a[2] != "off") }
+        // key fn|A|V|C|T|R [hold] · listen WORDS|PENDING, listen off: the drawn keyboard (KeyboardModel.test)
+        case "key", "listen": m.keyboard.test(a)
         case "setup": m.walked = true; PermissionGuide.shared.start(.dictation, source: .onboarding)
         case "download": ModelSetup.shared.start()
         case "stop": ModelSetup.shared.cancel()

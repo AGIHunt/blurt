@@ -244,9 +244,9 @@ def screens(app: App) -> list[tuple[str, str, list[tuple[str, str]]]]:
     for sc in MAIN_SCOPES:
         # (a feature's page is left on its Settings tab by the settings above: its own tab here)
         s.append(("main", f"main {sc}", [("wp6", f"main {sc}"), ("wp6", "settingstab main")]))
-    # Home with a feature off (one card fewer, the line that says so), and before anything was used (what each does)
+    # Home with a feature off (one key fewer), and searching
     s.append(("main", "main home, one off", [("wp6", "main home"), ("shell", "capability recording off")]))
-    s.append(("main", "main home, first use", [("shell", "capability recording on"), ("shell", "home used none")]))
+    s.append(("main", "main home, searching", [("shell", "capability recording on"), ("shell", "home search 优惠码")]))
     s.append(("main", "main selection", [("wp6", "main all"), ("wp6", "mainsel 0")]))
     s.append(("main", "main job", [("wp6", "main inbox"), ("wp6", "mainfakejob process")]))
     s.append(("main", "main job done", [("wp6", "mainfakejob clear")]))
@@ -323,7 +323,7 @@ def grid_problems(app: "App", pane: str) -> list[dict]:
 
 MIN_SIZE_SCREENS = {"settings general", "settings dictation", "settings speech", "settings shortcuts", "settings agents",
                     "settings privacy", "settings storage", "settings recording", "settings cards", "settings screentext", "settings remote",
-                    "settings search", "main home", "main home, one off", "main home, first use", "main cards", "main screen_text", "main phone",
+                    "settings search", "main home", "main home, one off", "main home, searching", "main cards", "main screen_text", "main phone",
                     "main inbox", "main all", "main dictation", "main selection", "main empty first", "sessions window"}
 
 

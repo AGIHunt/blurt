@@ -2065,14 +2065,26 @@ struct DictationDetailView: View {
         }
     }
 
-    /// One primary and one ⋯ menu. "Turn into Item" (⌘↩) is the pane's brand primary; while the AI writes the item
+    /// Copy first — what a dictation is opened again for —, then "Turn into Item" (⌘↩), then the ⋯ menu. While the AI writes the item
     /// the same button — the same width, nothing beside it moves — reads "Writing Item…" with the spinner, on the
     /// primary's neutral fill. Once made, it is a plain "Show Item BA-43". The rest — Correct, the copies, Add to Lab
     /// and Delete (also ⌫ and the list's context menu) — is in the ⋯ menu.
     func actions(_ e: DictationEntry) -> some View {
         let busy = m.working.contains(e.id)
         let failed = DictationDetailView.isFailed(e)
+        let copied = m.copied == "detail"
         return HStack(spacing: 10) {
+            if !failed {
+                let copy = Button { m.copy(e.finalText, from: "detail") } label: {
+                    // both titles laid out, so the button keeps its width as it says so
+                    ZStack {
+                        Text(T("dictation.history.copy")).opacity(copied ? 0 : 1)
+                        Text(T("main.dictation.copied")).opacity(copied ? 1 : 0)
+                    }
+                }
+                .accessibilityLabel(T(copied ? "main.dictation.copied" : "dictation.history.copy"))
+                if bannerHasPrimary { copy } else { copy.buttonStyle(.brand) }
+            }
             if let it = e.item, let uid = e.itemUID {
                 Button(T("main.dictation.show_item", it)) { AppEnvironment.mainWindow?.reveal(uid: uid) }
             } else if !failed {
@@ -2122,13 +2134,8 @@ struct DictationDetailView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(writing)
                 .accessibilityAddTraits(.updatesFrequently)
-        } else if bannerHasPrimary {
-            Button { m.makeItem(e) } label: { titles }
-                .help(T("dictation.history.make_item.tip"))
-                .accessibilityLabel(T("dictation.history.make_item"))
         } else {
             Button { m.makeItem(e) } label: { titles }
-                .buttonStyle(.brand)
                 .keyboardShortcut(.return, modifiers: .command)
                 .help(T("dictation.history.make_item.tip"))
                 .accessibilityLabel(T("dictation.history.make_item"))

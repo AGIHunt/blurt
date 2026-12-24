@@ -208,13 +208,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let v = CountdownView()
         v.total = max(n, total ?? n)
         let r = toNS(region)
-        let screen = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: r.midX, y: r.midY)) })?.frame
-        let w = overlayWindow(OverlayFit.frame(region: r, panel: v.panelSize, margin: CountdownView.panelMargin, screen: screen),
-                              view: v)
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: r.midX, y: r.midY)) }) ?? NSScreen.main else { return then() }
+        // hung from the island, over none of what is about to be recorded but the screen's top (CountdownView)
+        let w = overlayWindow(v.place(on: screen), view: v)
         w.ignoresMouseEvents = false
+        w.hasShadow = true
         OwnWindows.mark(w, .countdown)          // never in the video (the take starts once it is gone, and it is left out)
         w.orderFrontRegardless()
         countdownWin = w
+        island.wake()                   // as wide as the strip, its lower corners square
+        if v.joined { island.orderFront() }
         MenuGlyph.shared.countdown = true            // Peep listens in the menu bar too
         var left = n
         var fired = false
@@ -226,6 +229,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             fired = true
             timer?.invalidate()
             w.orderOut(nil)
+            v.closed()
             MenuGlyph.shared.countdown = false
             self?.countdownCancel = nil
             if self?.countdownWin === w { self?.countdownWin = nil }

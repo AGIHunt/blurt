@@ -71,6 +71,9 @@ final class LiveTranscript {
     /// A voice edit's take shows also with the live words off: without them nothing would say what listens, or how it ends.
     private var always = false
     private var allowed: Bool { always || LiveTranscript.enabled }
+    /// The first run's keyboard page shows a take's words in its own field, where they will land (KeyboardModel): true
+    /// when it took them, and nothing comes out from under the island.
+    var elsewhere: ((_ words: String, _ pending: String) -> Bool)?
     /// lets the pointer through but over the buttons
     private var pointer: Timer?
 
@@ -115,6 +118,7 @@ final class LiveTranscript {
         guard !(c + q).isEmpty, c != text || q != pending else { return }
         text = c
         pending = q
+        if source == .dictation, elsewhere?(c, q) == true { return }
         view.show(committed: c, pending: q, animated: !reduceMotion)
         emit(["event": "live_text", "source": source?.rawValue ?? "", "chars": c.count + q.count, "pending": q.count,
               "session": s])
@@ -126,7 +130,7 @@ final class LiveTranscript {
     func showTyped(_ typed: String, session s: Int, seconds: Double) {
         guard s == session, LiveTranscript.enabled else { return }
         let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return end(session: s) }
+        guard !t.isEmpty, source != .dictation || elsewhere?(t, "") != true else { return end(session: s) }
         view.setListening(false)
         view.setTyped(true)
         if t != text || !pending.isEmpty {

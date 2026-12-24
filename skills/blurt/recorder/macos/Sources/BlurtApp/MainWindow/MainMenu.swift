@@ -170,7 +170,8 @@ enum MainMenu {
                                     item(T("menu.zoom"), #selector(NSWindow.performZoom(_:)), "", target: nil)])
         // ⌘/ (as Linear and Raycast): AppKit keeps ⇧⌘/ (⌘?) for the Help menu's search field, so that key never
         // reached this item
-        let help = menu(T("menu.help"), [item(T("menu.shortcuts"), #selector(MainWindowController.mShortcuts), "/", [.command]),
+        let help = menu(T("menu.help"), [item(T("onboarding.welcome_blurt"), #selector(MainWindowController.mWelcome)),
+                                         item(T("menu.shortcuts"), #selector(MainWindowController.mShortcuts), "/", [.command]),
                                          item(T("menu.website"), #selector(MainWindowController.mHelp))]
                                         + (Updater.shared.available ? [.separator()] + updates() : []))
         NSApp.helpMenu = help
@@ -198,6 +199,7 @@ extension MainWindowController {
     @objc func mFind() { focusSearch() }
     @objc func mGo(_ i: NSMenuItem) { (i.representedObject as? String).flatMap(Scope.init(key:)).map(go) }
     @objc func mGoProject(_ i: NSMenuItem) { (i.representedObject as? String).map { reveal(project: $0) } }
+    @objc func mWelcome() { Onboarding.shared.show() }       // the first run's keyboard again
     @objc func mShortcuts() { showShortcuts() }
     @objc func mDictationHistory() { showDictation() }
     @objc func mDictationLab() { showDictationLab() }

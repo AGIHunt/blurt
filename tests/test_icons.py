@@ -372,8 +372,7 @@ def test_mac_mascot_is_peep_frames():
     island = (app / "Capture/Island/Island.swift").read_text()
     assert ".peepLevel(.talking, Dictation.shared.levels)" in island and ".peepLevel(.listening" in island
     assert "playChick(ok ? .done : .error)" in ears
-    assert "MascotView(size: 26, backdrop: .dark)" in (app / "Capture/Chrome.swift").read_text()
-    assert ".done : .hello, then: .idle" in (app / "Onboarding/Onboarding.swift").read_text()
+    assert "clip: .hello, then: .idle" in (app / "Onboarding/Onboarding.swift").read_text()
     for gone in ("ChickenArt", "HenView", "HenMood", "drawEgg", "eggImage", "BLURT_MASCOT_DIR"):
         assert gone not in src, gone
 

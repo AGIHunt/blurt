@@ -138,45 +138,70 @@ final class InkTests: XCTestCase {
         XCTAssertFalse(InkHint.shows(alreadyShown: InkHint.times))
     }
 
-    // MARK: the bubble's dock
+    // MARK: the note joins its picture
 
-    func testTheBubbleDocksBesideTheSelectionNeverOverIt() {
-        let screen = CGRect(x: 0, y: 0, width: 1512, height: 944)
-        let bubble = CGSize(width: 340, height: 90)
-        // room on the right: there, its top at the selection's top
-        var sel = CGRect(x: 200, y: 300, width: 500, height: 300)
-        var d = BubbleDock.place(bubble: bubble, selection: sel, screen: screen)
-        XCTAssertEqual(d.side, .right)
-        XCTAssertEqual(d.origin, CGPoint(x: 712, y: 510))
-        XCTAssertFalse(CGRect(origin: d.origin, size: bubble).intersects(sel))
-        // near the right edge: it flips to the left
-        sel = CGRect(x: 900, y: 300, width: 500, height: 300)
-        d = BubbleDock.place(bubble: bubble, selection: sel, screen: screen)
-        XCTAssertEqual(d.side, .left)
-        XCTAssertEqual(d.origin.x, 900 - 12 - 340)
-        XCTAssertFalse(CGRect(origin: d.origin, size: bubble).intersects(sel))
-        // a wide selection: below it, its right edge at the selection's
-        sel = CGRect(x: 100, y: 300, width: 1300, height: 500)
-        d = BubbleDock.place(bubble: bubble, selection: sel, screen: screen)
-        XCTAssertEqual(d.side, .below)
-        XCTAssertEqual(d.origin, CGPoint(x: 1400 - 340, y: 300 - 12 - 90))
-        // wide and low: above it
-        sel = CGRect(x: 100, y: 20, width: 1300, height: 700)
-        XCTAssertEqual(BubbleDock.place(bubble: bubble, selection: sel, screen: screen).side, .above)
-        // a selection near the top: the bubble stays on the screen
-        sel = CGRect(x: 100, y: 880, width: 300, height: 60)
-        d = BubbleDock.place(bubble: bubble, selection: sel, screen: screen)
-        XCTAssertEqual(d.side, .right)
-        XCTAssertLessThanOrEqual(d.origin.y + bubble.height, screen.maxY - 8)
-        // the whole screen: inside, in the corner — the only time it covers the picture
-        d = BubbleDock.place(bubble: bubble, selection: screen, screen: screen)
-        XCTAssertEqual(d.side, .inside)
-        XCTAssertTrue(screen.contains(CGRect(origin: d.origin, size: bubble)))
+    private let screen = CGRect(x: 0, y: 0, width: 1512, height: 944)
+    private func note(_ sel: CGRect, height: CGFloat = 78, reserve: CGFloat = 60, held: NoteJoin.Side? = nil,
+                      on s: CGRect? = nil) -> (frame: CGRect, side: NoteJoin.Side) {
+        let s = s ?? screen, size = CGSize(width: NoteJoin.width(least: 340, selection: sel, screen: s), height: height)
+        let p = NoteJoin.place(note: size, selection: sel, screen: s, reserve: reserve, held: held)
+        return (CGRect(origin: p.origin, size: size), p.side)
+    }
+
+    func testTheNoteIsAsWideAsItsPictureAndHangsFromIt() {
+        let sel = CGRect(x: 200, y: 300, width: 500, height: 300)
+        let n = note(sel)
+        XCTAssertEqual(n.side, .below)
+        // edge on edge: the picture's line runs on as the note's, with no gap and no cover
+        XCTAssertEqual(n.frame, CGRect(x: 198, y: 222, width: 504, height: 78))
+        XCTAssertEqual(n.frame.maxY, sel.minY)
+    }
+
+    func testASmallPicturesNoteKeepsRoomForItsControls() {
+        XCTAssertEqual(NoteJoin.width(least: 340, selection: CGRect(x: 0, y: 0, width: 80, height: 40), screen: screen), 340)
+    }
+
+    /// Under a wide picture the note is clearly narrower, never a few points short of its corner.
+    func testAWidePicturesNoteStopsAtAReadableLine() {
+        func w(_ sel: CGFloat) -> CGFloat { NoteJoin.width(least: 340, selection: CGRect(x: 0, y: 0, width: sel, height: 400), screen: screen) }
+        XCTAssertEqual(w(784), 788)
+        XCTAssertEqual(w(936), 940)
+        XCTAssertEqual(w(937), 780)
+        XCTAssertEqual(w(1400), 780)
+        XCTAssertLessThanOrEqual(NoteJoin.width(least: 340, selection: CGRect(x: 0, y: 0, width: 300, height: 90),
+                                                screen: CGRect(x: 0, y: 0, width: 320, height: 480)), 304)
+    }
+
+    func testWithNoRoomUnderThePictureTheNoteStandsOnIt() {
+        let low = CGRect(x: 200, y: 40, width: 500, height: 300)
+        let n = note(low)
+        XCTAssertEqual(n.side, .above)
+        XCTAssertEqual(n.frame.minY, low.maxY)
+        // room for the words still to come is part of "room", so it doesn't change sides while the user talks
+        let tight = CGRect(x: 200, y: 100, width: 500, height: 300)
+        XCTAssertEqual(note(tight, reserve: 60).side, .above)
+        XCTAssertEqual(note(tight, reserve: 0).side, .below)
+        // and once it is somewhere it stays there while it fits at all
+        XCTAssertEqual(note(tight, held: .below).side, .below)
+        XCTAssertEqual(note(tight, height: 120, held: .below).side, .above)
+    }
+
+    func testAPictureAsTallAsTheScreenHasItsNoteInside() {
+        let n = note(CGRect(x: 100, y: 0, width: 1300, height: 940))
+        XCTAssertEqual(n.side, .inside)
+        XCTAssertTrue(screen.contains(n.frame))
+        XCTAssertEqual(n.frame.midX, 750)
+    }
+
+    func testTheNoteStaysOnTheScreenAndOnItsDisplay() {
+        // a small picture in the right corner: the note is wider, pushed back in
+        let n = note(CGRect(x: 1450, y: 500, width: 60, height: 60))
+        XCTAssertLessThanOrEqual(n.frame.maxX, screen.maxX - 8)
         // a second display, left of the main one (negative x): its own coordinates
         let left = CGRect(x: -1920, y: 0, width: 1920, height: 1080)
-        d = BubbleDock.place(bubble: bubble, selection: CGRect(x: -1900, y: 400, width: 600, height: 300), screen: left)
-        XCTAssertEqual(d.side, .right)
-        XCTAssertTrue(left.contains(CGRect(origin: d.origin, size: bubble)))
+        let m = note(CGRect(x: -1900, y: 400, width: 600, height: 300), on: left)
+        XCTAssertEqual(m.side, .below)
+        XCTAssertTrue(left.contains(m.frame))
     }
 
     // MARK: the project chip

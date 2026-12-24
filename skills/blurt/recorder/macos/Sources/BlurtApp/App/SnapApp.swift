@@ -479,7 +479,7 @@ extension App {
                   "esc": HotkeyCenter.shared.isRegisteredRaw(HK.pickEsc.rawValue), "busy": busy])
         case "pickerlegend": picker?.toggleLegend()     // = ? in the area picker: the key legend back (or away)
         case "countdown":                               // countdown N X,Y,W,H [hold] [of=T] | close: the 3-2-1 over that area
-            if arg == "close" { countdownWin?.orderOut(nil); countdownWin = nil; MenuGlyph.shared.countdown = false; return }   // alone (no take); hold:
+            if arg == "close" { countdownWin?.orderOut(nil); countdownWin = nil; CountdownView.current?.closed(); MenuGlyph.shared.countdown = false; return }   // alone (no take); hold:
             let a = arg.split(separator: " ").map(String.init)                             // it stays at N
             let p = (a.count > 1 ? a[1] : "").split(separator: ",").compactMap { Double($0) }
             guard let n = Int(a.first ?? ""), p.count == 4 else { return }

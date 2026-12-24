@@ -3,9 +3,8 @@
 //
 //   BrandButton       primary button: the deeper button gradient, white bold title (AppKit)
 //   BrandButtonStyle  the same for SwiftUI
-//   GradientLabel     gradient text for large headlines / hero numbers (AppKit); `.brandGradientText()` in SwiftUI
+//   GradientLabel     gradient text for large headlines / hero numbers (AppKit)
 //   FieldView         the field (light) / deep (dark) with grain, for heroes and empty-state art; `BrandField` in SwiftUI
-//   GlowLayer         the listening aura: the base gradient, blurred
 //   WorkingOutline    "AI is working on this": one static 1 pt brand-ink hairline (`.aiWorking` in SwiftUI)
 //   BrandMarkView     the empty states' mark: Peep alone, idling (Icons/Mascot.swift); MascotImage in SwiftUI
 //
@@ -176,25 +175,6 @@ extension ButtonStyle where Self == BrandButtonStyle {
     static var brand: BrandButtonStyle { BrandButtonStyle() }
 }
 
-/// Gradient text for large headlines and hero numbers only (≥ BrandGradient.textMinPoints pt): the deeper text
-/// gradient on light, the base on dark; flat brand ink under Increase Contrast.
-struct BrandGradientText: ViewModifier {
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    func body(content: Content) -> some View {
-        if contrast == .increased || BrandColor.increaseContrast {
-            content.foregroundStyle(Color.brandInk)
-        } else {
-            content.foregroundStyle(BrandGradient.swiftUI(BrandGradient.textStops(dark: scheme == .dark), start: .leading, end: .trailing))
-        }
-    }
-}
-
-extension View {
-    func brandGradientText() -> some View { modifier(BrandGradientText()) }
-}
-
 // MARK: - GradientLabel (AppKit)
 
 /// A one- or two-line label drawn in the text gradient (large headlines, hero numbers). Under Increase Contrast it is
@@ -293,61 +273,6 @@ struct BrandField: NSViewRepresentable {
     var cornerRadius: CGFloat = 0
     func makeNSView(context: Context) -> FieldView { let v = FieldView(); v.cornerRadius = cornerRadius; return v }
     func updateNSView(_ v: FieldView, context: Context) { v.cornerRadius = cornerRadius; v.needsDisplay = true }
-}
-
-// MARK: - Glow
-
-enum GlowLayer {
-    /// A soft, blurred strip of `stops` (horizontal), `size` points, as an image for a layer's contents. Cached.
-    private static var cache: [String: CGImage] = [:]
-
-    static func image(_ stops: [(UInt32, CGFloat)], size: CGSize, blur: CGFloat, scale: CGFloat = 2) -> CGImage? {
-        let key = "\(stops.map { $0.0 })|\(Int(size.width))x\(Int(size.height))|\(blur)|\(scale)"
-        if let c = cache[key] { return c }
-        let pad = blur * 2
-        let W = Int((size.width + pad * 2) * scale), H = Int((size.height + pad * 2) * scale)
-        guard W > 0, H > 0, let ctx = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: 0,
-                                                space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        ctx.scaleBy(x: scale, y: scale)
-        let r = CGRect(x: pad, y: pad, width: size.width, height: size.height)
-        ctx.addPath(CGPath(roundedRect: r, cornerWidth: min(r.height, r.width) / 2, cornerHeight: min(r.height, r.width) / 2, transform: nil))
-        ctx.clip()
-        BrandGradient.draw(stops, in: r, ctx: ctx, .horizontal)
-        guard let sharp = ctx.makeImage() else { return nil }
-        let ci = CIImage(cgImage: sharp).clampedToExtent()
-            .applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: blur * scale])
-            .cropped(to: CGRect(x: 0, y: 0, width: W, height: H))
-        let out = CIContext(options: nil).createCGImage(ci, from: ci.extent)
-        cache[key] = out
-        return out
-    }
-
-    /// A layer showing the listening aura (base gradient) of `size`; place it centred under what listens. Its frame is
-    /// larger than `size` by the blur on every side. nil with Reduce Transparency.
-    static func make(size: CGSize, stops: [(UInt32, CGFloat)] = BrandGradient.linearStops,
-                     blur: CGFloat = BrandGradient.glowBlur) -> CALayer? {
-        if reduceTransparency { return nil }
-        let l = CALayer()
-        l.contents = image(stops, size: size, blur: blur)
-        l.contentsGravity = .resize
-        l.bounds = CGRect(x: 0, y: 0, width: size.width + blur * 4, height: size.height + blur * 4)
-        l.opacity = Float(BrandGradient.glowOpacity)
-        return l
-    }
-
-    /// Fade a glow layer in (200 ms) or out.
-    static func fade(_ l: CALayer?, visible: Bool, opacity: CGFloat = BrandGradient.glowOpacity) {
-        guard let l else { return }
-        let to: Float = visible ? Float(opacity) : 0
-        if l.opacity == to { return }
-        let a = CABasicAnimation(keyPath: "opacity")
-        a.fromValue = l.presentation()?.opacity ?? l.opacity
-        a.toValue = to
-        a.duration = BrandGradient.glowFadeIn
-        l.add(a, forKey: "fade")
-        l.opacity = to
-    }
 }
 
 // MARK: - AI working

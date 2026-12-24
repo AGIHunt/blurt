@@ -49,6 +49,7 @@
 "home.key.record" = "录屏";
 "home.entry.no_note" = "无备注";
 "home.empty.press" = "按一下 %@，说句话";
+"home.empty.press_hold" = "按住 %@，说句话";
 "home.empty.detail" = "听写、截图和语音备注会显示在这里。";
 "home.entry.snap" = "截图";
 "home.entry.voice" = "语音备注";

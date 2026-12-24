@@ -143,10 +143,7 @@
 "capture.note.ph_mic_gone" = "Mic disconnected. Type a note";
 "capture.note.ph_no_mic" = "Mic unavailable. Type a note";
 "capture.note.ph_mic_off" = "Microphone is off for Blurt. Type a note";
-"capture.note.st_voice" = "Tab accept · type to replace";
-"capture.note.st_voice_short" = "Tab accept";
 "capture.note.st_pick" = "↑↓ choose · ↩ pick · Esc back";
-"capture.note.stage_hint" = "Drag to draw · ⇧ box · ⌥ ellipse · ⇧⌥ arrow · Esc discards";
 "capture.note.st_copy" = "↩ Save as Card · ⌘↩ Copy and Finish";
 "capture.note.st_copy_short" = "↩ Save · ⌘↩ Copy";
 "capture.ink.strip" = "Markup tools";

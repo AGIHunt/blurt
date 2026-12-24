@@ -143,10 +143,7 @@
 "capture.note.ph_mic_gone" = "麦克风已断开，可输入文字";
 "capture.note.ph_no_mic" = "麦克风不可用，可输入文字";
 "capture.note.ph_mic_off" = "Blurt 没有麦克风权限，可输入文字";
-"capture.note.st_voice" = "Tab 采用识别结果 · 直接打字可替换";
-"capture.note.st_voice_short" = "Tab 采用";
 "capture.note.st_pick" = "↑↓ 选择 · ↩ 确定 · Esc 返回";
-"capture.note.stage_hint" = "拖动绘制 · ⇧ 方框 · ⌥ 椭圆 · ⇧⌥ 箭头 · Esc 丢弃";
 "capture.note.st_copy" = "↩ 存为卡片 · ⌘↩ 拷贝并完成";
 "capture.note.st_copy_short" = "↩ 存为卡片 · ⌘↩ 拷贝";
 "capture.ink.strip" = "标注工具";

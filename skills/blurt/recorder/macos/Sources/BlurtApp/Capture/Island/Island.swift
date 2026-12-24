@@ -703,12 +703,13 @@ final class Island: NSObject, IslandHosting {
     /// Dictation or a voice note is on (or their words, or ⌥T's card, still hang under the island): the closed island is
     /// as wide as what hangs under it, from the start, so no step shows when the words come.
     private var liveWide: Bool {
-        guard !isRecording else { return LiveTranscript.shared.shown || ScreenTextCard.shared.shown }
-        return LiveTranscript.shared.shown || ScreenTextCard.shared.shown
+        let hanging = LiveTranscript.shared.shown || ScreenTextCard.shared.shown || CountdownView.current != nil
+        guard !isRecording else { return hanging }
+        return hanging
             || LiveTranscript.enabled && (VoiceInput.shared.active || Dictation.shared.busy || Dictation.shared.sendQueued || testLive)
     }
-    /// The live words or ⌥T's card are joined under it: one black shape, so the island has no lower corners of its own.
-    private var hangs: Bool { LiveTranscript.shared.joined || ScreenTextCard.shared.joined }
+    /// The live words, ⌥T's card or a recording's countdown are joined under it: one black shape, so the island has no lower corners of its own.
+    private var hangs: Bool { LiveTranscript.shared.joined || ScreenTextCard.shared.joined || CountdownView.current?.joined == true }
     /// Something can hang joined under it: not under a toast, which is as wide as its own line.
     var joins: Bool { toastNow == nil }
     private var testLive: Bool { testPeep.map { [.talking, .listening].contains($0.state) } ?? false || testWorking != nil }

@@ -6,17 +6,18 @@ import BlurtCore
 
 enum ProjectLook {
     /// Hues that hold up on the island's black, distinct from each other and from the brand mint: no .systemTeal /
-    /// .systemMint (they read as brand). The index is hashed from the id, so projects that had teal or mint changed
-    /// colour once, in v0.8.
+    /// .systemMint (they read as brand). Which one: ProjectColors.
     static let palette: [NSColor] = [.systemBlue, .systemOrange, .systemGreen, .systemPurple, .systemPink, .systemIndigo,
                                      .systemBrown, .systemYellow]
 
+    /// No two projects share a colour while there are colours left (BlurtCore ProjectColors).
     static func color(_ p: Project) -> NSColor {
         guard !p.isInbox else { return .systemGray }
-        var h: UInt32 = 2166136261                       // FNV-1a: stable across launches, unlike hashValue
-        for b in p.id.utf8 { h = (h ^ UInt32(b)) &* 16777619 }
-        return palette[Int(h % UInt32(palette.count))]
+        let ids = ProjectStore.shared.projects.map(\.id)
+        if assigned.ids != ids { assigned = (ids, ProjectColors.assign(ids, of: palette.count)) }
+        return palette[assigned.colors[p.id] ?? ProjectColors.hashed(p.id, of: palette.count)]
     }
+    private static var assigned: (ids: [String], colors: [String: Int]) = ([], [:])
 
     /// A project's name in a menu (the status menu's Project ▸, Open Recent, Go, Move to Project): cut in the middle
     /// past 40 characters, "Customer Onboarding Redes…Q1 2027 Launch", so one long name doesn't widen the whole menu to
