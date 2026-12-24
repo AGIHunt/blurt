@@ -470,9 +470,13 @@ still frame, the one-shots and the blink don't play. The recording status item s
 
 The @1x frames (a 1x display, such as most external monitors) keep their edges' coverage, a little sharpened
 (`derive2d.py` glyph_1x, smoothstep over 10–90 % coverage). Until 2026-12-08 they were snapped to whole pixels: a user on a 1x
-display saw a flat cut at the back of the head and a square eye (「左边脑袋看起来被削了一截」). The eye and the beak gap
-still sit on whole pixels, so they stay clean holes. Only the @1x frames changed; the app's clips came from their own
-no-shadow renders, so `import_peep.py`'s other files were not taken.
+display saw a flat cut at the back of the head and a square eye (「左边脑袋看起来被削了一截」). The eye still
+sits on whole pixels, so it stays a clean hole.
+
+The beak at rest is one small cone (since 2026-12-25, with the new beak): the model's fine mouth line is under half a
+pixel at 18 pt, and the 2 pt gap the old beak kept open made two thin prongs of the new one. It is drawn 15 % longer
+than the model's, and opens into a V from 10° on, its halves then up to 70 % thicker (`derive2d.py` `GLYPH`): at the
+model's own thickness they were under 1 pt and faded out.
 
 ### 3.7 Review page and overlays (web)
 
@@ -625,8 +629,9 @@ brand gradients.
 
 Peep replaces the 4A line chick and its colour mascot. It is a soft 3D clay chick: a gradient sphere (`#66D97A` →
 `#61DBBD` → `#4AABE2`, mixed a little toward warm grey as clay), two glossy black eyes with one highlight each (the far
-eye hidden behind the head in the side view), and a dark slate two-part beak (`#1F2B29`; on black the slate one step
-lighter, `#4A5D5B`, never white). The beak is the voice, the eyes are the mind. The brand book
+eye hidden behind the head in the side view), and a small dark slate beak, one cone with a fine line for the mouth
+(`#1F2B29`; on black the slate one step lighter, `#4A5D5B`, never white; the founder's choice, 2026-12-25 — until then
+two separate cones, always a little open, a third of the body long). The beak is the voice, the eyes are the mind. The brand book
 (`blurt-media/brand-book/`) defines it; the single source is the Blender model `blurt-media/logo/peep/peep.py`, and
 everything in this repo comes from its release package through `assets/brand/import_peep.py` (`assets/brand/README.md`).
 Nothing here draws Peep.
@@ -635,6 +640,12 @@ Nothing here draws Peep.
 notifications, empty states, About; 3D vector (a shaded SVG) for 24–56 px and wherever a raster can't go — the 32 px
 icon slot, the review page's top bar; the flat mark for 16–24 px — the 16 px icon slot, favicons; the template glyph
 for the menu bar (18 pt only).
+
+**Two beaks, by size** (`peep.py` `PEEP_BEAK`): the plain one reaches 0.23 R past the body, 4 px on the island's 24 pt
+Peep at @2x, which is a dot. Pictures where Peep is under 60 px or pt — the island, the menu bar, the tray, the vector and flat
+marks, the app icon at 128 px and under, and macOS 26's icon, whose one layer serves every size (in the Dock Peep is about
+50 px) — take `bead-s`, the same beak half as large again (0.36 R); everything else takes
+`bead`. Never both in one view.
 
 - **App icon**: the dark tile everywhere, in light and in dark mode (founder, 2026-12-11; the paper tile before), Peep's body
   60 % of it. macOS 26: an Icon
@@ -648,10 +659,12 @@ for the menu bar (18 pt only).
 ### 6.1 The mascot
 
 **Peep is the mascot.** Every moment that showed the chick shows Peep, from frames rendered in Blender: sprite sheets
-per clip in two light sets — **paper** (light backgrounds: onboarding, empty states, About, notifications) and
-**dark** (the notch, dark mode: the dark-notch beak) — played by `Icons/Mascot.swift` (`MascotView`, `MascotLayer`,
+per clip in three sets — **paper** (light backgrounds: onboarding, empty states, About, notifications), **dark** (the
+notch: the larger beak, for Peep under 60 pt) and **dark-l** (dark mode at 60 pt and up: the plain beak, as on light;
+also the clips paper lacks) — played by `Icons/Mascot.swift` (`MascotView`, `MascotLayer`,
 `MascotImage`) at 30 fps on one shared timer, only while something plays. The layer's square is Peep at rest; the hop,
-the shake and the contact shadow reach past it (the sheet's bleed), never clipped.
+and the shake reach past it (the sheet's bleed), never clipped. The square is 1.313 body heights, so Peep's body has
+the size it had before the beak got shorter.
 
 | State | Motion | Where |
 |---|---|---|
@@ -674,7 +687,8 @@ the shake and the contact shadow reach past it (the sheet's bleed), never clippe
 - **Restraint**: Peep is illustration, not UI; it never sits on the brand gradient (its body is the gradient), and
   only one Peep moves at a time on a screen.
 - **Web** (Windows / Linux overlays, Tauri): the same states from the same renders — `@blurt/icons/mascot` plays the
-  notch set's sheets (`assets/brand/import_peep.py --only windows`), the ear talking with the level, listening,
+  dark sets' sheets (`assets/brand/import_peep.py --only windows`: the larger beak for the island, the plain one for the
+  window), the ear talking with the level, listening,
   thinking with the count; the welcome hello, the empty states idle; the tray is Peep's flat mark.
 
 ## 7. Typography (as used today)

@@ -1,8 +1,9 @@
 // The mascot is Peep, the brand character: a soft 3D clay chick (a gradient sphere, two glossy eyes, a dark slate beak)
 // rendered in Blender from one model (blurt-media/logo/peep/peep.py). Nothing here draws it: the frames come from the
 // Peep release package as sprite sheets (assets/brand/import_peep.py → Resources/Peep/<set>-<state>.webp, peep.json),
-// in two light sets — `paper` for light backgrounds, `dark` for the notch and dark mode (its beak keeps an edge on
-// black). The clips (BlurtCore PeepState): idle (breath and a blink), hello, listening, talking (the beak; driven by the
+// in two lights — `paper` for light backgrounds, `dark` for the notch and dark mode (its beak keeps an edge on black) —
+// and, on dark, two beaks: under 60 pt (`dark`, the island's) it is drawn larger, or it would be a dot; `dark-l` has
+// the plain one. The clips (BlurtCore PeepState): idle (breath and a blink), hello, listening, talking (the beak; driven by the
 // voice level where there is one), thinking (the eye looks round), done (a peep and a hop), error (a shake, a droop).
 //
 //   let v = MascotView(clip: .done, size: 44, backdrop: .dark); v.play(.done) { … }   AppKit
@@ -89,9 +90,11 @@ final class PeepSprites {
         if let s = (j["stills"] as? [String: Any])?["done"] as? Int { stillDone = s }
     }
 
-    /// The set for a backdrop: paper on light when it has the clip, else dark (the notch's, and dark mode's).
-    func set(dark: Bool, clip: PeepState) -> String {
-        !dark && sets["paper"]?.clips[clip] != nil ? "paper" : "dark"
+    /// The set for a backdrop and a size: paper on light when it has the clip, else the dark light's, with the larger
+    /// beak under 60 pt (the island).
+    func set(dark: Bool, clip: PeepState, points: CGFloat) -> String {
+        if !dark, sets["paper"]?.clips[clip] != nil { return "paper" }
+        return points >= 60 && sets["dark-l"]?.clips[clip] != nil ? "dark-l" : "dark"
     }
 
     func clip(_ c: PeepState, set: String = "dark") -> PeepClip? { sets[set]?.clips[c] }
@@ -148,7 +151,7 @@ final class MascotLibrary {
     func image(_ c: MascotClip, at time: Double? = nil, points: CGFloat, scale: CGFloat = 2, dark: Bool = false,
                backdrop: CGColor? = nil, bleed: CGFloat = 0) -> CGImage? {
         let lib = PeepSprites.shared
-        let set = lib.set(dark: dark, clip: c)
+        let set = lib.set(dark: dark, clip: c, points: points)
         guard let sheet = lib.sets[set], let k = sheet.clips[c] else { return nil }
         let index = time.map { PeepPlayback.frame(at: $0, clip: k, loops: c.loops) }
             ?? (c == .done ? min(k.frames - 1, lib.stillDone) : PeepPlayback.stillFrame(c, clip: k))
@@ -198,8 +201,8 @@ final class MascotLibrary {
                 if CGFloat(f.width) != lib.sets["dark"]?.cell { problems.append("dark/\(c.rawValue)#\(i): \(f.width) px") }
             }
         }
-        for c in [PeepState.idle, .hello, .done] where lib.frame(c, set: "paper", index: 0) == nil {
-            problems.append("paper/\(c.rawValue): missing")
+        for s in ["paper", "dark-l"] {
+            for c in [PeepState.idle, .hello, .done] where lib.frame(c, set: s, index: 0) == nil { problems.append("\(s)/\(c.rawValue): missing") }
         }
         if lib.clip(.talking)?.open.count != lib.clip(.talking)?.frames { problems.append("talking: no beak openings") }
         return problems
@@ -207,7 +210,7 @@ final class MascotLibrary {
 }
 
 /// A layer that plays one clip at a time from the frames. Its frame is Peep's square; the frames sit on a sublayer
-/// the sheet's bleed larger on every side (not clipped), so a hop or the shadow is not cut off.
+/// the sheet's bleed larger on every side (not clipped), so a hop is not cut off.
 final class MascotLayer: CALayer {
     private let art = CALayer()
     private(set) var clip: MascotClip?
@@ -251,6 +254,10 @@ final class MascotLayer: CALayer {
         }
     }
 
+    private func sheetSet(_ c: MascotClip) -> String {
+        PeepSprites.shared.set(dark: dark, clip: c, points: min(bounds.width, bounds.height))
+    }
+
     /// Plays `c` from its start (a loop runs until stop / another play). `completion` after a one-shot's end.
     func play(_ c: MascotClip, completion: (() -> Void)? = nil) {
         clip = c
@@ -284,14 +291,14 @@ final class MascotLayer: CALayer {
 
     private func showStill(_ c: MascotClip) {
         let lib = PeepSprites.shared
-        guard let k = lib.clip(c, set: lib.set(dark: dark, clip: c)) else { return }
+        guard let k = lib.clip(c, set: sheetSet(c)) else { return }
         show(index: c == .done ? min(k.frames - 1, lib.stillDone) : PeepPlayback.stillFrame(c, clip: k))
     }
 
     fileprivate func step(_ now: CFTimeInterval) -> Bool {
         guard let c = clip else { return false }
         let lib = PeepSprites.shared
-        guard let k = lib.clip(c, set: lib.set(dark: dark, clip: c)) else { return false }
+        guard let k = lib.clip(c, set: sheetSet(c)) else { return false }
         let dt = now - lastTick
         lastTick = now
         if c == .talking, let lv = level {
@@ -337,7 +344,7 @@ final class MascotLayer: CALayer {
     private func redraw(force: Bool) {
         guard let c = clip, bounds.width >= 1 else { return }
         let lib = PeepSprites.shared
-        let set = lib.set(dark: dark, clip: c)
+        let set = sheetSet(c)
         guard let sheet = lib.sets[set], let cell = lib.cell(c, set: set, index: max(0, shownIndex)) else { return }
         let side = min(bounds.width, bounds.height)
         let b = sheet.bleed

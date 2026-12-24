@@ -116,7 +116,7 @@ def test_peep_is_imported_from_its_release_package():
         assert not (brand / gone).exists(), gone
     m = json.loads((PEEP / "peep.json").read_text())
     assert set(m["sets"]["dark"]["clips"]) == set(STATES), "the notch plays every state"
-    assert {"idle", "hello", "done"} <= set(m["sets"]["paper"]["clips"])
+    assert {"idle", "hello", "done"} <= set(m["sets"]["paper"]["clips"]) <= set(m["sets"]["dark-l"]["clips"]), "60 pt and up"
     assert set(m["glyph"]["clips"]) == set(STATES)
     for name, st in m["sets"].items():
         for clip in st["clips"]:
@@ -289,8 +289,8 @@ def test_cards_have_one_look():
 
 
 def test_web_mascot_is_peep():
-    """Windows / Linux show Peep as the Mac does: @blurt/icons/mascot plays the release package's clay sheets (the notch
-    set without the contact shadow, cut per tier by import_peep.py — `s` for the island, `l` for the app window), each
+    """Windows / Linux show Peep as the Mac does: @blurt/icons/mascot plays the release package's clay sheets (the dark
+    sets, cut per tier by import_peep.py — `s` for the island, `l` for the app window), each
     app importing only its tier; the island's ear talks with the voice while you dictate, listens to a voice note and
     thinks while captures are organised; the welcome says hello, the empty states idle. The Tauri app's icons and tray
     are Peep's tiles and flat mark. The 1A chick's strips are gone."""
