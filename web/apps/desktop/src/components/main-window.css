@@ -1975,8 +1975,8 @@ body.mw-resizing * {
   white-space: nowrap;
 }
 .app .mw-sheet .mw-sheet-foot button.primary:disabled {
-  background: var(--brand-button);
-  color: var(--on-brand-button);
+  background: var(--key-face);
+  color: var(--key-ink);
   opacity: 0.4;
 }
 
@@ -2097,8 +2097,8 @@ body.mw-resizing * {
   opacity: 0.45;
 }
 .app .mw-sel-acts button.primary:disabled {
-  background: var(--brand-button);
-  color: var(--on-brand-button);
+  background: var(--key-face);
+  color: var(--key-ink);
 }
 .app .mw-sel-acts .mw-icon-btn {
   background: none !important;

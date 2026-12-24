@@ -268,13 +268,11 @@ final class HomeModel: ObservableObject {
         switch c {
         case .dictation:
                         let taken = troubles.contains { $0.capability == .dictation && ["quit_other", "dictation_settings"].contains($0.fixKind) }
-            return [HomeKey(id: "dictation", caps: Dictation.keyCaps, name: T("home.key.dictation"), tone: .mint, tip: T("feature.dictation.what", Dictation.keyShort), dim: taken)]
+            return [HomeKey(id: "dictation", caps: Dictation.keyCaps, name: T("home.key.dictation"), tone: .mint, tip: T("feature.dictation.what", Dictation.keyCaps.joined(separator: " ")), dim: taken)]
         case .cards: return [key(.snap, "home.key.snap"), key(.voice, "home.key.voice")].compactMap { $0 }
         case .screenText:
             // copying needs nothing; translating needs a model (ScreenTextCopy.needsModel: no cloud model and no local one)
-            let noModel = ScreenTextCopy.translateCloud == nil && Dictation.shared.polishModel == nil
-            return [key(.text, "home.key.text"),
-                    key(.translateText, "home.key.translate", unavailable: noModel ? Loc.t("capture.text.translate_needs_model", table: "Capture") : nil)].compactMap { $0 }
+            return [key(.text, "home.key.text"), key(.translateText, "home.key.translate", unavailable: ScreenTextCopy.canTranslate ? nil : Loc.t("capture.text.translate_needs_model", table: "Capture"))].compactMap { $0 }
         case .recording: return [key(.toggleRecord, "home.key.record")].compactMap { $0 }
         case .phone: return []
         }

@@ -288,6 +288,8 @@ final class ScreenTextCopy {
     }
     /// The cloud model ⌥T translates with: the Translate job's (Settings → Models), nil when it runs on this Mac.
     static var translateCloud: [String: Any]? { CloudStore.payload(.translate) }
+    /// Something can translate: a cloud model or a local one (else ⌥T says what it needs; Home and the first run say it first).
+    static var canTranslate: Bool { translateCloud != nil || Dictation.shared.polishModel != nil }
 
     static func warmTranslator() {
         guard translateCloud == nil, !WarmServer.running("polish-serve") else { return }

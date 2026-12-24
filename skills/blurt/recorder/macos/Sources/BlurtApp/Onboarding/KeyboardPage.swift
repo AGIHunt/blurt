@@ -293,7 +293,7 @@ private struct KeyboardLegend: View {
                     if !key.caps.isEmpty { caps }
                     name.font(.system(size: 19, weight: .semibold)).minimumScaleFactor(0.6)
                 }
-                .padding(.horizontal, 9)
+                .padding(.horizontal, 15)       // clear of the key's rounded shoulder ("Translate")
             }
         }
         .lineLimit(1)
@@ -358,7 +358,7 @@ struct KeyboardPage<Middle: View>: View {
                 if key == .fn {
                     if let h = hint { small(h).padding(.top, 18) }
                 } else {
-                    small(T(ready ? "onboarding.keys.works" : "onboarding.keys.only_here")).padding(.top, 26)
+                    small(T(key == .translate && !ScreenTextCopy.canTranslate ? "onboarding.keys.translate_needs" : ready ? "onboarding.keys.works" : "onboarding.keys.only_here")).padding(.top, 26)
                     if Dictation.enabled { back.padding(.top, 22) }
                 }
             }

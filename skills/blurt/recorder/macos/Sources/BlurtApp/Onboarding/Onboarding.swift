@@ -599,7 +599,7 @@ struct OnboardingView: View {
         // "on this Mac, nothing uploaded" only while that is true (not with the cloud key dictating on macOS 13–15)
         // without macOS's recogniser the step leads with the cloud keys: the line says both ways, not "nothing is uploaded"
         // start now: "Dictation works now. Two optional extras…", the step's two boxes say which two
-        default: return (T("onboarding.models"), T(models.startNow ? "onboarding.start.lead"
+        default: return (T("onboarding.models"), T(models.startNow ? (models.systemReady ? "onboarding.start.lead" : "onboarding.start.lead_soon")
                                                   : speechKey && models.dictationReady ? "onboarding.start.detail"
                                                   : "onboarding.models.detail_cloud"))
         }

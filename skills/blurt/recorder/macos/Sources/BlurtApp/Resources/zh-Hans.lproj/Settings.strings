@@ -146,7 +146,7 @@
 "onboarding.login.detail_keys" = "快捷键随时可用。";
 "onboarding.try.asr_downloading" = "语音模型正在下载";
 "onboarding.try.no_model" = "听写需要语音模型";
-"onboarding.try.send" = "说完后双击 %@，可直接发送。";
+"onboarding.try.send" = "在聊天中，说完后双击 %@ 可直接发送消息。";
 "settings.storage.dictation_history" = "听写历史";
 "settings.storage.dictation_audio" = "听写录音";
 "settings.storage.dictation_lab" = "听写测试台";
@@ -510,9 +510,10 @@
 "onboarding.start.detail" = "已可开始听写。以下两项为可选，可提高准确度。";
 "onboarding.start.ready.title" = "macOS 语音识别";
 "onboarding.start.lead" = "已可开始听写。以下两项为可选，可提高准确度。";
+"onboarding.start.lead_soon" = "下载完成后即可听写。以下两项为可选，可提高准确度。";
 "onboarding.start.ready.mixed" = "已就绪 · 可识别句中的英文单词";
 "onboarding.start.ready.one" = "已就绪 · 系统自带，无需下载";
-"onboarding.start.assets.line" = "macOS 正在下载语音模型（约 400 MB）";
+"onboarding.start.assets.line" = "正在下载 · 约 400 MB";
 "onboarding.optional" = "可选";
 "onboarding.local.title" = "本机语音模型";
 "onboarding.local.detail" = "比 macOS 识别更准，可离线使用";
@@ -662,10 +663,11 @@
 "onboarding.keys.placeholder" = "说的话会显示在这里";
 "onboarding.keys.hint" = "按住 ⌥ Option 再按图中的字母键，可查看其他功能。";
 "onboarding.keys.hint_other" = "按其他快捷键，可查看对应的功能。";
-"onboarding.keys.snap" = "框选屏幕上的区域并说出备注，存为卡片。卡片可拖入任何 App。";
-"onboarding.keys.voice" = "说一段话，存为一张卡片。";
+"onboarding.keys.snap" = "框选截图并添加备注，存为卡片。卡片可拖入任何 App。";
+"onboarding.keys.voice" = "说一段话，存为卡片。卡片可拖入任何 App。";
 "onboarding.keys.text" = "框选屏幕上的文字即可拷贝。";
 "onboarding.keys.translate" = "框选屏幕上的文字即可翻译。";
+"onboarding.keys.translate_needs" = "翻译需要云端模型或本机润色模型。";
 "onboarding.keys.record" = "边录屏边讲解，由 Agent 整理成问题和待办。";
 "onboarding.keys.only_here" = "设置完成后，可在任何 App 中使用此快捷键。";
 "onboarding.keys.works" = "可在任何 App 中使用此快捷键。";
@@ -673,4 +675,4 @@
 "onboarding.keys.screen" = "按一下 %@";
 "onboarding.keys.screen_hold" = "按住 %@";
 "onboarding.keys.downloaded" = "已下载";
-"onboarding.keys.downloading.screen" = "下载中";
+"onboarding.keys.downloading.screen" = "正在下载";

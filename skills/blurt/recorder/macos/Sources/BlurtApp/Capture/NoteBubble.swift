@@ -1272,6 +1272,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         // (the field's cell draws its text 2 pt in: the text starts on the text column)
         let fieldW = right - textX + 2
         let fieldH = fieldHeight(fieldW - 4, max: pic ? 90 : 220)
+        laidField = (fieldW - 4, pic ? 90 : 220, fieldH)
         let footH = NoteBubble.footH
         let pickH = picking ? pick.height : pickingKind ? kindPick.height : 0
         // (a caret up or down takes its height; one at the side, its width — the card keeps the same inner size)
@@ -1855,7 +1856,15 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         statusLine = (line, NoteBubble.shortLine(line), mode == .recording ? .left : .right)
         status.attributedStringValue = NoteBubble.keyLine(line, alignment: statusLine.alignment)
         if status.frame.width > 0 { fitStatus() }
+        // the prompt sizes the field too: a note opened over the last one's words kept their second line
+        if panel != nil, let f = laidField, fieldHeight(f.width, max: f.cap) != f.height {
+            laidField = nil
+            DispatchQueue.main.async { [weak self] in if self?.panel != nil { self?.layout() } }
+        }
     }
+
+    /// The field as `layout` sized it.
+    private var laidField: (width: CGFloat, cap: CGFloat, height: CGFloat)?
 
     /// The mic-off line went up once this run (the placeholder says it every time).
     static var saidMicDenied = false
