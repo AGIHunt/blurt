@@ -649,6 +649,7 @@ struct OnboardingView: View {
             if Dictation.doubleTapSend { hint = T("onboarding.try.send", pressing: caps) }
         case .block(let b):
             (title, detail) = blockWords(b)
+            screen = ("", "Blurt")          // its key does nothing yet: the small screen doesn't ask for it
             if case .downloading(let done, let total) = b { screen = (T("onboarding.keys.downloading.screen"), percent(done, total)) }
             hint = nil
         }
