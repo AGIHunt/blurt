@@ -171,7 +171,7 @@ private struct HomeKeyButton: View {
         let ring: Bool
         func makeBody(configuration c: Configuration) -> some View {
             HStack(spacing: 8) {
-                KeyCaps(key.caps, size: 13, tone: key.tone, pressed: c.isPressed).opacity(key.dim ? 0.4 : 1)
+                KeyCaps(key.caps, size: 13, tone: key.tone, pressed: c.isPressed)
                 Text(key.name).font(.system(size: 13)).lineLimit(1).fixedSize().foregroundStyle(key.dim ? .secondary : .primary)
             }
             .contentShape(Rectangle())
@@ -395,7 +395,8 @@ struct HomeEmpty: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Text(title).font(.system(size: m.searching ? EmptyState.titleSize : 28, weight: m.searching ? .regular : .bold))
+            Text(title).font(.system(size: m.searching ? EmptyState.titleSize : pressing ? 28 : 17,
+                                     weight: m.searching ? .regular : pressing ? .bold : .semibold))
                 .foregroundStyle(m.searching ? .secondary : .primary)
                 .multilineTextAlignment(.center)
             if let d = detail { Text(d).font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center) }
@@ -405,13 +406,16 @@ struct HomeEmpty: View {
         .padding(.top, max(72, room * 0.26))
     }
 
+    /// The page's one large line is a key to press. With dictation off, or not ready to hear, there is none yet: what
+    /// stands in the way is said above, so the line is a quiet one.
+    private var pressing: Bool {
+        Capability.dictation.isOn && !m.troubles.contains { $0.capability == .dictation }
+            && !(DictationModels.shared.asr?.selected == AppleSpeech.modelID && AppleSpeech.waitsForFiles)
+    }
     private var title: String {
         if m.searching { return T("home.search.none") }
         if Capability.allCases.allSatisfy({ !$0.isOn }) { return T("home.empty.all_off") }
-        // (dictation off, or not ready to hear: no key to press yet)
-        let hears = !m.troubles.contains { $0.capability == .dictation }
-            && !(DictationModels.shared.asr?.selected == AppleSpeech.modelID && AppleSpeech.waitsForFiles)
-        return Capability.dictation.isOn && hears
+        return pressing
             ? T(Dictation.mode == .hold ? "home.empty.press_hold" : "home.empty.press", pressing: Dictation.keyCaps.joined(separator: " ")) : T("home.empty.title")
     }
     private var detail: String? {

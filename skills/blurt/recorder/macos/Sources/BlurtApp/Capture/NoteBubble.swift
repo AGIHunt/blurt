@@ -13,9 +13,10 @@
 //        appended after typed text cleanly. The stream's final words replace the taken ones while they are untouched,
 //        so the card says what the bubble shows; committed before they land, or after an edit, the field is the note.
 //        With no words to take, Tab opens the place list (the chip) as before.
-//      typing — over the grey words it replaces them: the mic stops, the take is set aside (an emptied field shows the
-//        words again, and ↩ then keeps them; ↩ with text drops the recording). Before anything was said it makes a
-//        typed note. Only committed text counts as typing (NoteTyping: not an IME composition).
+//      typing — goes on from the words heard: the first key takes them into the field and lands after them, the mic
+//        stops (NoteKeys goesOnFromWords). All of them deleted: they are not wanted (`erased`), the note is empty and
+//        their recording goes. Before anything was said it makes a typed note. Only committed text counts as typing
+//        (NoteTyping: not an IME composition).
 //      Esc (NoteEsc) — typed text first; then the shot is discarded: Trash, "Discarded · Undo" for 5 s.
 //    "Silence" is relative to the room (BlurtCore NoteEndpointer: an adaptive noise floor); drawing on the picture
 //    pushes the no-speech stop out (NoteEndpointer.activity).
@@ -956,6 +957,11 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     private var waitingWords = false
     /// Tab took the words heard: the field holds them (black) and the keyboard has the note — no grey words any more
     private var accepted = false
+    /// The words heard were taken into the field and all of them deleted there: they are not wanted. They don't show
+    /// again, words still coming are dropped, and their recording goes when the note closes.
+    private var erased = false
+    /// final words that came while an input method was composing in the field
+    private var lateWords: String??
     /// the words taken with Tab, as they are in the field: an edit of them replaces them (NoteEdit); nil = none (yet)
     private var wordsInField: String?
     /// …exactly as they were put in the field (the final words take their place while the field still starts with them)
@@ -1038,6 +1044,8 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         wordsInField = nil
         takenRaw = nil
         accepted = false
+        erased = false
+        lateWords = nil
         voiceDone = false
         waitingWords = false
         heard = ("", "")
@@ -1536,7 +1544,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         let st = mode == .listen && VoiceInput.shared.streams ? VoiceNoteStream(id: "note-\(ShotBatch.name(s.n))-\(Int(Date().timeIntervalSince1970))",
                                                    interim: VoiceInput.liveWords) : nil
         st?.onLive = { [weak self] committed, pending in
-            guard let self = self, self.stream === st else { return }
+            guard let self = self, self.stream === st, !self.erased else { return }
             self.heard = (committed, pending)
             self.refreshStatus()
             self.layout()
@@ -1638,7 +1646,11 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     /// them stays, the caret with it), so the card says what the bubble shows; once the words themselves were edited,
     /// the field is the note (NoteEdit). Taken before any words were heard: they go in before what was typed since.
     private func wordsIn(_ said: String?) {
+        // an input method is composing in the field: writing into it would break the composition off (textChanged brings
+        // them once it is done)
+        if (field.currentEditor() as? NSTextView)?.hasMarkedText() == true { lateWords = .some(said); return }
         waitingWords = false
+        guard !erased else { return }
         guard let w = CardNote.clean(said) else {
             // no words in it after all (or they couldn't be had): nothing grey to keep unless the live words were seen
             if (heard.committed + heard.pending).isEmpty && !accepted { voiceKept = false }
@@ -1651,6 +1663,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
             if field.stringValue.hasPrefix(raw) { settleTaken(raw, into: w) }
         } else if accepted {
             setField(NoteBubble.joined(w, then: field.stringValue))
+            shot?.said = wordsInField           // (what was typed before they came is part of them now)
         }
         refreshStatus()
         layout()
@@ -2042,6 +2055,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
 
     private func textChanged() {
         let marked = (field.currentEditor() as? NSTextView).flatMap { $0.hasMarkedText() ? $0.markedRange() : nil }
+        if marked == nil, let said = lateWords { lateWords = nil; wordsIn(said) }
         let committed = NoteTyping.committed(field.stringValue, marked: marked)
         var now = NoteTyping.typed(field.stringValue, marked: marked)
         // the words taken with Tab, in the field: only a change to them is typing (an edit of the words)
@@ -2051,12 +2065,15 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         if now && !typed { perform(NoteKeys.action(.typing, keyState), key: .typing) }
         // typing goes on into the note: the type list steps away
         if pickingKind, marked == nil { closeKinds() }
-        // the words taken with Tab, all deleted: they are the grey words again (↩ keeps them, Tab takes them again)
+        // the words heard, all deleted: the note is empty and stays so (showing them again put back what the user had
+        // just taken out)
         if accepted, wordsInField != nil, marked == nil, committed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            accepted = false
+            erased = true
+            heard = ("", "")
             wordsInField = nil
             takenRaw = nil
-            emit(["event": "note_words_untaken", "n": shot?.n ?? 0])
+            waitingWords = false
+            emit(["event": "note_words_erased", "n": shot?.n ?? 0])
         }
         if field.stringValue != (wordsInField ?? "") { inkUndoFirst = false; inkRedoFirst = false }
         typed = now
@@ -2626,9 +2643,9 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         // Esc on a fresh shot discards it; what was said, typed and drawn goes with it, and comes back with Undo
         let discard = !save && mode == .listen
         let rel = takeRel ?? canonicalVoice(s)
-        // typed over the words heard (a fresh shot only: in an edit the text was there before the re-record; the words
-        // taken with Tab are not typing)
-        let hadTyping = mode == .listen && !accepted && wordsInField == nil && typed
+        // typed over the words heard, or the words all deleted (a fresh shot only: in an edit the text was there before the
+        // re-record; the words taken with Tab are not typing)
+        let hadTyping = erased || mode == .listen && !accepted && wordsInField == nil && typed
             && !field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if let v = voice {
             // kept: something was said (words seen count) — unless the note was typed over it: typing replaces the words

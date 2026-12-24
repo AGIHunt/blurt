@@ -88,6 +88,24 @@ class NoteUndo(unittest.TestCase):
         self.do(f"snapregion 100,100,400,300 {self.png}", settle=1.5)
         self.undo_and_redo("")
 
+    def test_the_words_heard_all_deleted_stay_away(self):
+        self.do(f"snapregion 100,100,400,300 {self.png}", settle=1.5)
+        self.do("notewords 这个保存按钮颜色太浅了")
+        # the first key takes the words into the field and lands after them (NoteKeys goesOnFromWords)
+        self.do("notekey tab")
+        now = self.ask("notestate", "note_state")
+        self.assertEqual((now["field"], now["taken"]), ("这个保存按钮颜色太浅了", True))
+        self.do("noteclear")
+        now = self.ask("notestate", "note_state")
+        self.assertEqual((now["field"], now["heard"], now["words_in_field"], now["typed"]), ("", "", None, False))
+        # words that come in late don't put them back
+        self.do("notewords 这个保存按钮颜色太浅了，换成主色")
+        self.assertEqual(self.ask("notestate", "note_state")["field"], "")
+        # and a note typed since is the note alone
+        self.do("notetype 改成主色")
+        now = self.ask("notestate", "note_state")
+        self.assertEqual((now["field"], now["typed"]), ("改成主色", True))
+
     def test_edit_note_undone_to_what_it_said(self):
         self.do(f"snapregion 100,100,400,300 {self.png}", settle=1.5)
         self.do("notetype hello")
