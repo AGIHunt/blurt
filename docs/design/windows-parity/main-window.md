@@ -381,6 +381,11 @@ Mac 那边的定稿见 capabilities.md §5.5、desktop-app.md §2.2、system.md 
   - Linux 和关掉听写时只有这一步，主按钮是「完成」。Linux 的听写要的权限在第一次听写时问。
   - “在前面”问系统（`mainwin::in_front`，`GetForegroundWindow`），不问 Tauri 的 `is_focused`：WebView2 一拿走键盘它就变成 false（tauri #11323），
     那样快捷键会真的截图、录屏。
+  - 岛的窗口不拿键盘（`overlay::show_quietly`）：tao 用 `SW_SHOW` 显示窗口，Blurt 在前面时连 `WS_EX_NOACTIVATE` 的窗口也会被激活。启动后约 1 秒
+    岛出现，键盘就从主窗口跑到岛上，首次引导听不到按键，Alt+Shift+A 会真的截图（2026-12-25 在 Windows Server 2022 上逐毫秒记录到）。
+    现在显示后马上把键盘还给原来的窗口（27 毫秒）。先自己用 `SW_SHOWNOACTIVATE` 显示没有用：tao 会先清掉可见标记再显示一次。
+  - 标题用 700：Segoe UI 没有 800，会落到 Black。
+  - 最后一步说此刻真实的情况：语音工具还在装、模型列表还在加载、空间不够（写明需要和可用多少），各说各的，不笼统说“未安装”。
   - 在键盘那一步开始的听写，离开那一步就取消（`engine::page_left`，和按 Esc 一样，录音留在历史里）：下一步只检查按键，没有办法停它。
   - 还不能听写时小屏幕只写 Blurt，不叫人按键；听写时不提其他键，因为那时按了也没有反应。
 - 以前第 1 步的五个开关没有了，原因同 Mac：还没用过，答不上来。

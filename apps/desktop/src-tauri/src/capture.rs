@@ -272,12 +272,14 @@ impl Capture {
         self.control(Control::Discard)
     }
 
-    /// Esc in the countdown: nothing is recorded.
-    pub fn cancel_countdown(&self) -> Result<(), String> {
+    /// Esc in the countdown: nothing is recorded. The strip goes with the key, not when record.py has heard it (up to a
+    /// second later on Windows, with the count still running).
+    pub fn cancel_countdown(&self, app: &AppHandle) -> Result<(), String> {
         match self.take.lock().unwrap().as_mut() {
             Some(t) if t.countdown => t.cancel = true,
             _ => return Ok(()),
         }
+        chrome::countdown(app, None, 0, 0);
         if self.recording() {
             self.control(Control::Discard)?;
         }
@@ -751,7 +753,11 @@ fn finished(app: &AppHandle, session: &str, res: Result<StatusEvent, blurt_captu
                 t.job.step("finalize", "done", None);
                 t.job.finish("done", None);
             }
-            Some("discarded") => t.job.finish("cancelled", None),
+            Some("discarded") => {
+                t.job.finish("cancelled", None);
+                // record.py cleared the folder made for it; only an empty one is removed
+                let _ = std::fs::remove_dir(&t.session);
+            }
             _ => t.job.finish("failed", Some(("io", v["msg"].as_str().unwrap_or("recording failed")))),
         }
     }

@@ -173,7 +173,7 @@ pub fn dispatch(app: &AppHandle, action: &str) {
             Ok(())
         }
         // Esc in the 3-2-1 (capture/chrome.rs)
-        "countdownesc" => st.capture.cancel_countdown(),
+        "countdownesc" => st.capture.cancel_countdown(app),
         "penesc" => {
             capture::set_pen(app, Some(false));
             Ok(())
