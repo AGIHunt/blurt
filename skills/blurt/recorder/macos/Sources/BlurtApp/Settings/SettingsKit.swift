@@ -961,40 +961,9 @@ struct SettingsOutlinedButtonStyle: ButtonStyle {
     }
 }
 
-/// A page's one primary (Speech's recommended Download): the button gradient with a white title, as `.brand` — and in
-/// dark mode a step deeper (the gradient under 14 % black), so the white title stays over 4.5 : 1 there too, where the
-/// lighter window around it lifts how the gradient reads (system.md §9).
+/// A page's one primary (Speech's recommended Download): the `.brand` key.
 struct SettingsPrimaryButtonStyle: ButtonStyle {
-    @Environment(\.isEnabled) private var enabled
-    @Environment(\.colorScheme) private var scheme
-    @State private var hovering = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
-        return configuration.label
-            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(enabled ? Color.white : Color(nsColor: .tertiaryLabelColor))
-            .padding(.horizontal, 14).frame(minHeight: 24)
-            .background {
-                if enabled {
-                    shape.fill(BrandGradient.swiftUI(BrandGradient.buttonStops))
-                        .overlay(shape.fill(Color.black.opacity(scheme == .dark ? 0.14 : 0)))
-                        .overlay(shape.fill(configuration.isPressed ? Color.black.opacity(1 - BrandGradient.buttonPressed)
-                                            : hovering && scheme != .dark ? Color.white.opacity(BrandGradient.buttonHover - 1) : .clear))
-                        .overlay(alignment: .top) {
-                            Rectangle().fill(Color.white.opacity(0.18)).frame(height: 1).padding(.horizontal, 4)
-                        }
-                        .clipShape(shape)
-                        .shadow(color: Color(red: 4 / 255, green: 38 / 255, blue: 30 / 255).opacity(0.25), radius: 0.5, y: 1)
-                } else {
-                    shape.fill(Color.primary.opacity(0.06))
-                }
-            }
-            .contentShape(shape)
-            .onHover { hovering = $0 }
-            .animation(.easeOut(duration: 0.12), value: hovering)
-    }
+    func makeBody(configuration: Configuration) -> some View { BrandButtonStyle().makeBody(configuration: configuration) }
 }
 
 /// A plain text button in `brand.ink` (§3.4: "Change in Speech…"), not the system's link blue.

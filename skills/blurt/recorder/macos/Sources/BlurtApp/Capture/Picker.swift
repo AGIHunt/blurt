@@ -558,15 +558,15 @@ final class SelectionOutline: NSView {
 }
 
 /// A button on the capture chrome (the picker's toolbar), title first and its key after it in white 60 % ("Snap  ↩",
-/// "Full screen  F", "Cancel  esc") — the action bar's one grammar, so no glyph has to be guessed. The primary takes
-/// `gradient` (BrandGradient.buttonStops) with a white semibold title — hover is a white film (×1.04), pressed a black
-/// one (×0.92) — and `icon`, one of our line glyphs before the title (Record leads with the island's record glyph,
+/// "Full screen  F", "Cancel  esc") — the action bar's one grammar, so no glyph has to be guessed. The primary
+/// is the white key (KeyCapArt) with `icon`, one of our line glyphs before the title (Record leads with the island's record glyph,
 /// Snap with its snap frame). The others are the capture chrome's one secondary control: white 10 %, 16 % under the
 /// pointer (CaptureGlass.control), as the island's round buttons.
 final class PillButton: NSButton {
     var fill: NSColor = CaptureGlass.control
     var fg: NSColor = .white
-    var gradient: [(UInt32, CGFloat)]?
+    /// the toolbar's one primary: the white key
+    var primary = false
     var icon: BlurtIcon?
     var key: String?
     var hovering = false { didSet { needsDisplay = true } }
@@ -574,13 +574,13 @@ final class PillButton: NSButton {
     private static let keyFont = NSFont.systemFont(ofSize: 12, weight: .medium)
 
     convenience init(_ title: String, icon: BlurtIcon? = nil, fill: NSColor = CaptureGlass.control,
-                     gradient: [(UInt32, CGFloat)]? = nil, fg: NSColor = .white, key: String? = nil,
+                     primary: Bool = false, fg: NSColor = .white, key: String? = nil,
                      target: AnyObject, action: Selector) {
         self.init(frame: .zero)
         self.title = title
         self.fill = fill
-        self.gradient = gradient
-        self.fg = fg
+        self.primary = primary
+        self.fg = primary ? BrandColor.Key.white.ink : fg
         self.icon = icon
         self.key = key
         self.target = target
@@ -601,22 +601,10 @@ final class PillButton: NSButton {
     override func draw(_ dirty: NSRect) {
         let r = bounds.insetBy(dx: 0.5, dy: 0.5)
         let shape = NSBezierPath(roundedRect: r, xRadius: r.height / 2, yRadius: r.height / 2)
-        if let g = gradient, let ctx = NSGraphicsContext.current?.cgContext {
-            NSGraphicsContext.saveGraphicsState()
-            shape.addClip()
-            BrandGradient.draw(g, in: r, ctx: ctx, .diagonal, flipped: isFlipped)
-            if isHighlighted {
-                NSColor(white: 0, alpha: 1 - BrandGradient.buttonPressed).setFill()
-                shape.fill()
-            } else if hovering {
-                NSColor(white: 1, alpha: BrandGradient.buttonHover - 1).setFill()
-                shape.fill()
-            }
-            // a 1 pt inner highlight along the top, as on BrandButton
-            NSColor(white: 1, alpha: 0.18).setFill()
-            let top = isFlipped ? r.minY : r.maxY - 1
-            NSRect(x: r.minX + r.height * 0.3, y: top, width: r.width - r.height * 0.6, height: 1).fill()
-            NSGraphicsContext.restoreGraphicsState()
+        var mid = bounds.midY
+        if primary {
+            let p = BrandColor.Key.white
+            mid = KeyCapArt.body(in: bounds, paint: p, dark: true, pressed: isHighlighted, film: hovering && !isHighlighted ? KeyCapArt.hoverFilm(p) : nil).midY
         } else {
             (isHighlighted ? NSColor(white: 1, alpha: 0.22) : hovering ? CaptureGlass.controlHover : fill).setFill()
             shape.fill()
@@ -629,11 +617,11 @@ final class PillButton: NSButton {
         if let ic = icon {
             let side: CGFloat = 15
             ic.image(size: side, color: fg, weight: 1.15)
-                .draw(in: NSRect(x: x, y: (bounds.height - side) / 2, width: side, height: side))
+                .draw(in: NSRect(x: x, y: mid - side / 2, width: side, height: side))
             x += lead
         }
-        s.draw(at: NSPoint(x: x, y: (bounds.height - s.size().height) / 2))
-        if let k = k { k.draw(at: NSPoint(x: x + ceil(s.size().width) + 8, y: (bounds.height - k.size().height) / 2)) }
+        s.draw(at: NSPoint(x: x, y: mid - s.size().height / 2))
+        if let k = k { k.draw(at: NSPoint(x: x + ceil(s.size().width) + 8, y: mid - k.size().height / 2)) }
     }
 }
 
@@ -666,7 +654,7 @@ final class PickerToolbar: NSView {
         let snap = controller?.snapMode == true
         // the one primary action: the button gradient, a white title led by the island's own glyph (record / snap)
         let primary = PillButton(snap ? Loc.t("capture.picker.snap", table: "Capture") : Loc.t("capture.picker.start", table: "Capture"),
-                                 icon: snap ? .snap : .record, gradient: BrandGradient.buttonStops, fg: .white, key: "↩",
+                                 icon: snap ? .snap : .record, primary: true, key: "↩",
                                  target: self, action: #selector(start))
         views.append(primary)
         var x: CGFloat = 6

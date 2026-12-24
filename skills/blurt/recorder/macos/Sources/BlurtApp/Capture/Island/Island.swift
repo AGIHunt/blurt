@@ -178,12 +178,10 @@ final class Island: NSObject, IslandHosting {
     let content = IslandContent()
     private let clip = FlippedView()
     private var driver: MotionDriver?
-    /// The listening aura (gradient.glow) under the island while dictation or a voice note listens: fades in over
-    /// 200 ms (a tap-started dictation's only after the double-tap window: `Dictation.glowOn`) and out when it stops, follows the level — 60–100 % of its strength (no faster than 0.6 s). Never while recording (red
-    /// owns that moment) or idle; none with Reduce Transparency; no breathing with Reduce Motion.
-    private var glow: CALayer?
-    private var glowAmount: CGFloat = 0
-    private var glowBreath: CGFloat = 0.5
+    /// The lit lower edge: the island as a key, its wall 3 pt under it in the colour of the key at work (`edgeColor`). It
+    /// comes out in 110 ms and goes the same way; with live words joined under the island their panel has it instead.
+    private let edge = CAShapeLayer()
+    private var edgeAmount: CGFloat = 0
 
     private var w = Spring(200, response: 0.42, damping: 0.78)
     private var h = Spring(32, response: 0.42, damping: 0.78)
@@ -625,11 +623,9 @@ final class Island: NSObject, IslandHosting {
         shape.shadowOpacity = 0
         shape.shadowRadius = 8                 // flat (BA-8): enough to part the open island from the page under it
         shape.shadowOffset = CGSize(width: 0, height: 3)
-        if let g = GlowLayer.make(size: CGSize(width: 240, height: 26), blur: 18) {     // under the shape: its lower part shows
-            g.opacity = 0
-            root.addSublayer(g)
-            glow = g
-        }
+        edge.actions = EarSlot.noActions
+        edge.isHidden = true
+        root.addSublayer(edge)
         root.addSublayer(shape)
         ears.addSublayer(left.layer)
         ears.addSublayer(right.layer)
@@ -694,19 +690,46 @@ final class Island: NSObject, IslandHosting {
             // each side as wide as its own content: "✓ Sent" widens the right ear only; a moment on one side grows that side
             let n = earNeed
             if n.left == 0, n.right == 0, let r = geo.rest { return (r.width, r.height, 10, 0) }
+            if liveWide { return (IslandLayout.liveWidth(notchWidth: geo.notchW), geo.notchH, hangs ? 0 : geo.top > 0 ? geo.notchH / 2 : 12, 0) }
             // beside a punch hole a capsule, as macOS's island it wraps; a notch's ears have 10 pt corners
             return (geo.notchW + n.left + n.right, geo.notchH, geo.top > 0 ? geo.notchH / 2 : 10,
                     IslandLayout.earShift(left: n.left, right: n.right))
         }
-        var cw = max(120, (e.left ? left.width + 24 : 0) + (e.right ? right.width + 24 : 0) + (anyEar ? 8 : 0))
-        // live text hangs under it: the capsule takes the panel's width family (as the notch with its ears does), so
-        // the two read as one shape, not a 340 pt panel under a 120 pt pill
-        if anyEar, LiveTranscript.shared.shown { cw = max(cw, IslandLayout.liveCapsuleWidth()) }
-        // ⌥T's card hangs under it (ScreenTextCard, the live panel's family): the same widening, ears or not
-        let card = ScreenTextCard.shared.shown
-        if card { cw = max(cw, IslandLayout.liveCapsuleWidth()) }
-        return (anyEar || revealed || card ? max(cw, revealed && !anyEar ? 150 : 0) : 120, 30, 15, 0)
+        if liveWide { return (IslandLayout.livePanelMinWidth, 30, hangs ? 0 : 15, 0) }
+        let cw = max(120, (e.left ? left.width + 24 : 0) + (e.right ? right.width + 24 : 0) + (anyEar ? 8 : 0))
+        return (anyEar || revealed ? max(cw, revealed && !anyEar ? 150 : 0) : 120, 30, 15, 0)
     }
+
+    /// Dictation or a voice note is on (or their words, or ⌥T's card, still hang under the island): the closed island is
+    /// as wide as what hangs under it, from the start, so no step shows when the words come.
+    private var liveWide: Bool {
+        guard !isRecording else { return LiveTranscript.shared.shown || ScreenTextCard.shared.shown }
+        return LiveTranscript.shared.shown || ScreenTextCard.shared.shown
+            || LiveTranscript.enabled && (VoiceInput.shared.active || Dictation.shared.busy || Dictation.shared.sendQueued || testLive)
+    }
+    /// The live words or ⌥T's card are joined under it: one black shape, so the island has no lower corners of its own.
+    private var hangs: Bool { LiveTranscript.shared.joined || ScreenTextCard.shared.joined }
+    /// Something can hang joined under it: not under a toast, which is as wide as its own line.
+    var joins: Bool { toastNow == nil }
+    private var testLive: Bool { testPeep.map { [.talking, .listening].contains($0.state) } ?? false || testWorking != nil }
+
+    /// The colour of what is going on, for the lit lower edge: the key's own. Idle, sent, saved: none.
+    var edgeColor: NSColor? {
+        if let rec = rec, rec.sessionStart.isValid, RecordingDone.text == nil {
+            return rec.isPaused ? BrandColor.Island.attn : BrandColor.Key.coral.face
+        }
+        if VoiceInput.shared.active { return BrandColor.Key.white.wall }
+        if Dictation.shared.busy {
+            // (a tap that may still become a double tap waits: Dictation.glowOn)
+            return Dictation.shared.phase == .listening ? (Dictation.shared.glowOn ? BrandColor.Key.mint.wall : nil) : Island.workingEdge
+        }
+        if let tp = testPeep, CACurrentMediaTime() < tp.until {
+            return tp.state == .talking ? BrandColor.Key.mint.wall : tp.state == .listening ? BrandColor.Key.white.wall : nil
+        }
+        return testWorking != nil || Dictation.shared.sendQueued ? Island.workingEdge : nil
+    }
+    /// transcribing, polishing: the same colour, turned down
+    static let workingEdge = BrandColor.Key.mint.wall.blended(withFraction: 0.5, of: .black) ?? BrandColor.Key.mint.wall
 
     /// A toast's shape is never narrower than this: the notch with both ears, or the capsule's minimum — and its
     /// content spans all of it (IslandLayout.toast), so the text lines up with the island's edges.
@@ -716,8 +739,6 @@ final class Island: NSObject, IslandHosting {
     /// panel goes by it, so its words don't re-wrap while the shape springs — nor when a toast (⇧'s style, "nothing
     /// heard") grows the island for a few seconds during a take.
     var restingWidth: CGFloat { target(toast: false).w }
-    /// The island has a notch (its live panel's corners follow: 14 under the notch, 15 under the capsule).
-    var onNotch: Bool { geo.notch }
 
     private var capsuleVisible: Bool {
         // a drawn notch (no notch on this screen) is left out at rest when the user said so (app.island_idle); a punch
@@ -753,6 +774,7 @@ final class Island: NSObject, IslandHosting {
         if newsUntil > 0, now >= newsUntil { newsUntil = 0; newsCount = 0; updateEars() }    // the news is old: the ear goes
         let t = target()
         w.target = t.w; h.target = t.h; r.target = t.r; dx.target = t.dx
+        if hangs { r.snap() }                 // (no corner shows for a moment above the words)
         vis.target = capsuleVisible ? 1 : 0
         let reduce = reduceMotion
         if reduce {
@@ -792,7 +814,7 @@ final class Island: NSObject, IslandHosting {
             ears.transform = CATransform3DIdentity
         }
         layoutEars(rect, now: now)
-        updateGlow(dt, under: rect)
+        updateEdge(dt, under: rect)
         // the open content: from the top of the shape (home and the drawer use the ears row, beside the notch),
         // revealed as it grows, clipped to it — only the bottom corners round
         let cw = content.preferredWidth
@@ -844,48 +866,40 @@ final class Island: NSObject, IslandHosting {
         // come 20 times a second, Peep's frames 30) at 30 Hz. A resting toast needs no frames (the idle poll keeps its
         // clock), and with nothing at all to move the link stops.
         let small = left.animating || right.animating || isRecording
-            || VoiceInput.shared.active || Dictation.shared.busy || dictationMoment || momentUntil > 0 || glowAmount > 0 || newsUntil > 0
+            || VoiceInput.shared.active || Dictation.shared.busy || dictationMoment || momentUntil > 0 || newsUntil > 0
             || helloUntil > 0 || testWorking != nil || testPeep != nil
-        driver?.maxFPS = moving || (glowAmount > 0 && glowAmount < 1) ? 120 : 30
-        return moving || small
+        let lighting = edgeAmount > 0 && edgeAmount < 1
+        driver?.maxFPS = moving || lighting ? 120 : 30
+        return moving || small || lighting || (edgeAmount > 0) != (edgeColor != nil)
     }
 
     /// Dictation or a voice note hears you (not while the mic is still starting, not while recording).
-    private var listening: Bool {
-        !isRecording && (VoiceInput.shared.active || Dictation.shared.glowOn)
-    }
+    private var listening: Bool { !isRecording && (VoiceInput.shared.active || Dictation.shared.glowOn) }
 
-    /// The listening aura: centred on the island's bottom edge (inside a transaction without actions).
-    private func updateGlow(_ dt: CGFloat, under rect: CGRect) {
-        guard let g = glow else { return }
-        let on = listening && !reduceTransparency
-        let step = dt / CGFloat(BrandGradient.glowFadeIn)
-        glowAmount = on ? min(1, glowAmount + step) : max(0, glowAmount - step)
-        if reduceMotion {
-            glowBreath = 0.5
-        } else {
-            let lvl = CGFloat((VoiceInput.shared.active ? VoiceInput.shared.levels.last : Dictation.shared.levels.last) ?? 0)
-            glowBreath += (min(1, max(0, lvl)) - glowBreath) * min(1, dt / 0.6)
-        }
-        // it follows the voice (quieter in a pause), so it says "heard", not "on"
-        let opacity = glowAmount * BrandGradient.glowOpacity * (0.6 + 0.4 * glowBreath)
-        g.opacity = Float(opacity) * shape.opacity
-        guard glowAmount > 0 else { return }
-        let pad: CGFloat = 18 * 4
-        g.bounds = CGRect(x: 0, y: 0, width: rect.width * 0.8 + pad, height: 22 + pad)
-        g.position = CGPoint(x: rect.midX, y: rect.maxY + 4)
+    /// The lit edge: the island's own outline, 3 pt lower, under it (inside a transaction without actions).
+    private func updateEdge(_ dt: CGFloat, under rect: CGRect) {
+        let color = hangs ? nil : edgeColor
+        if let c = color { edge.fillColor = c.cgColor }
+        let step = reduceMotion ? 1 : dt / 0.11
+        edgeAmount = color != nil ? min(1, edgeAmount + step) : max(0, edgeAmount - step)
+        edge.isHidden = edgeAmount <= 0 || shape.opacity <= 0
+        guard !edge.isHidden else { return }
+        edge.opacity = shape.opacity
+        // (only its foot shows: the rest is behind the black, so it needs no shoulders)
+        let drop = IslandLayout.edge * Ease.outCubic(edgeAmount), foot = min(rect.height, max(r.value * 2, rect.height / 2))
+        edge.path = Island.path(CGRect(x: rect.minX, y: rect.maxY - foot + drop, width: rect.width, height: foot), radius: r.value, shoulders: true, shoulder: 0)
     }
 
     /// The island's outline: flush top (with small concave shoulders on a notch screen), rounded bottom corners;
     /// a capsule / rounded rect without a notch.
-    static func path(_ r: CGRect, radius: CGFloat, shoulders: Bool) -> CGPath {
+    static func path(_ r: CGRect, radius: CGFloat, shoulders: Bool, shoulder: CGFloat = 6) -> CGPath {
         let p = CGMutablePath()
         let rad = min(radius, r.height / 2, r.width / 2)
         guard shoulders else {
             p.addRoundedRect(in: r, cornerWidth: rad, cornerHeight: rad)
             return p
         }
-        let s: CGFloat = min(6, r.height / 3)
+        let s: CGFloat = min(shoulder, r.height / 3)
         p.move(to: CGPoint(x: r.minX - s, y: r.minY))
         p.addQuadCurve(to: CGPoint(x: r.minX, y: r.minY + s), control: CGPoint(x: r.minX, y: r.minY))
         p.addLine(to: CGPoint(x: r.minX, y: r.maxY - rad))
@@ -946,6 +960,11 @@ final class Island: NSObject, IslandHosting {
         }
     }
 
+    /// The keys at the right ear's end. A shortcut shows its key alone ("V" of ⌥V); one with none set, nothing.
+    private static var dictationCap: EarCap? { EarCap(key: Dictation.keyCap, tone: .mint) }
+    private static var voiceCap: EarCap? { KeyCaps.split(hk(.voice)).last.map { EarCap(key: $0, tone: .white) } }
+    private static var recordCap: EarCap? { KeyCaps.split(hk(.toggleRecord)).last.map { EarCap(key: $0, tone: .coral) } }
+
     func updateEars() {
         defer {
             // the menu-bar Peep reads the same state (talking, listening, thinking); it holds still while Peep is here
@@ -963,7 +982,7 @@ final class Island: NSObject, IslandHosting {
             // while the pen is latched (⌥D) it takes the clicks and Esc — or its key is held — the ear shows the pen
             let snaps = rec.snaps?.count ?? 0
             right.set(rec.penSticky || rec.inkOn ? .glyph(.pencil, pulse: false, lit: true) : snaps > 0 ? .count(icon: .snap, n: snaps, tint: nil)
-                : rec.isPaused ? .none : .level(rec.micLevel))
+                : rec.isPaused ? .none : .level(rec.micLevel), cap: Island.recordCap)
         } else if VoiceInput.shared.active {
             // one live meter at a time: the open island has the big waveform, so the ear shows the mic there
             // Peep listens (eye wide, swelling) with the wave beside it; open, the row under the ears has both
@@ -972,16 +991,17 @@ final class Island: NSObject, IslandHosting {
             // on the clock still toggles it (clicked(at:)). For the note's first seconds, how it ends instead ("⌥V to
             // finish"): closed, the ears showed only Peep, the wave and 0:02, and a first-time user had no way out
             let v = VoiceInput.shared
-            right.set(!open && v.elapsed < Island.voiceHintSeconds ? .text(IslandContent.voiceEndHint(), mono: false)
-                                                                   : .text(Island.clock(v.elapsed), mono: true))
+            let hint = !open && v.elapsed < Island.voiceHintSeconds
+            right.set(hint ? .text(IslandContent.voiceEndHint(), mono: false) : .text(Island.clock(v.elapsed), mono: true), cap: hint ? nil : Island.voiceCap)
         } else if Dictation.shared.busy {
             // dictation never opens the island: ears only, so the app being typed into keeps the whole screen
+            let fn = Island.dictationCap
             switch Dictation.shared.phase {
             case .listening where !Dictation.shared.micLive:
                 // the mic is still starting (a Bluetooth headset takes ~1 s): Peep waits, not talking until audio
                 // arrives, so the user knows when to start
                 left.set(.peep(.idle))
-                right.set(.dots)
+                right.set(.dots, cap: fn)
             case .listening:
                 // Peep talks: its beak follows your voice, the mirrored level beside it
                 left.set(.peepLevel(.talking, Dictation.shared.levels))
@@ -992,22 +1012,22 @@ final class Island: NSObject, IslandHosting {
                 let mark: BlurtIcon? = Dictation.shared.editListening ? .pencil : Dictation.shared.listeningStyle == .structured ? .list
                     : Dictation.shared.listeningStyle == .verbatim ? .quote : nil
                 switch (mark, Dictation.shared.listeningTranslate) {
-                case let (m?, true): right.set(.iconsText(m, .languages, clock, attn: ending))
-                case let (m?, false): right.set(.iconText(m, clock, attn: ending))
-                case (nil, true): right.set(.iconText(.languages, clock, attn: ending))
-                case (nil, false): right.set(.text(clock, mono: true, attn: ending))
+                case let (m?, true): right.set(.iconsText(m, .languages, clock, attn: ending), cap: fn)
+                case let (m?, false): right.set(.iconText(m, clock, attn: ending), cap: fn)
+                case (nil, true): right.set(.iconText(.languages, clock, attn: ending), cap: fn)
+                case (nil, false): right.set(.text(clock, mono: true, attn: ending), cap: fn)
                 }
             default:
                 // transcribing, polishing: Peep thinks (its eye looks round)
                 left.set(.peep(.thinking))
-                right.set(.dots)
+                right.set(.dots, cap: fn)
             }
         } else if let tp = testPeep, CACurrentMediaTime() < tp.until {
             let t = CACurrentMediaTime() - tp.since
             let voice = (0..<12).map { Island.testVoice(t - Double(11 - $0) * 0.05) }
             switch tp.state {
-            case .talking: left.set(.peepLevel(.talking, voice)); right.set(.text(Island.clock(t + 4), mono: true))
-            case .listening: left.set(.peepLevel(.listening, voice)); right.set(.text(Island.clock(t + 2), mono: true))
+            case .talking: left.set(.peepLevel(.talking, voice)); right.set(.text(Island.clock(t + 4), mono: true), cap: Island.dictationCap)
+            case .listening: left.set(.peepLevel(.listening, voice)); right.set(.text(Island.clock(t + 2), mono: true), cap: Island.voiceCap)
             case .thinking: _ = peepAcross(.thinking(n: 3))
             case .done: _ = peepAcross(.sorted(since: tp.since, ok: true, n: 5))
             case .error: _ = peepAcross(.sorted(since: tp.since, ok: false, n: 0))
@@ -1015,11 +1035,11 @@ final class Island: NSObject, IslandHosting {
             }
         } else if let tw = testWorking, CACurrentMediaTime() < tw.until, tw.until > 0 {
             left.set(.peep(.thinking))
-            right.set(.dots)
+            right.set(.dots, cap: Island.dictationCap)
         } else if Dictation.shared.sendQueued {
             // a double tap's Return waits for the paste to land (~0.6 s): sending, not idle
             left.set(.peep(.thinking))
-            right.set(.dots)
+            right.set(.dots, cap: Island.dictationCap)
         } else if let m = moment, CACurrentMediaTime() < momentUntil {
             // a done moment says itself where the user is looking, without growing the island into a toast: Peep's
             // peep and hop on the left, the ok check and the words on the right
@@ -1090,7 +1110,8 @@ final class Island: NSObject, IslandHosting {
         let y = geo.top + geo.row / 2
         // a toast during a live take (dictation, a voice note) widens the island under the ears: they ride out to its
         // corners as the open recording island's do, instead of floating mid-island beside a 480 pt line
-        let liveToast = !open && toastNow != nil && h.value > geo.row + 4 && (Dictation.shared.busy || VoiceInput.shared.active)
+        let wide = !open && drawer == nil && toastNow == nil && liveWide
+        let liveToast = wide || !open && toastNow != nil && h.value > geo.row + 4 && (Dictation.shared.busy || VoiceInput.shared.active)
         if isRecording && (open || h.value > geo.row + 4) || liveToast {
             // the recording island open (and while it opens or closes): the ears ride the shape's edges, 14 pt in, so
             // the time stands over the pause circle and the right ear's glyph over Finish — one grid, as an expanded

@@ -10,6 +10,9 @@
 // keyboard in the same 20 pt strip, the filled tray a blob at 11 pt. No implicit animations: a new state replaces the
 // old at once, never drawn over it.
 //
+// The right ear ends with the key the state belongs to (EarCap: a mint fn, a white V, a coral R), the island's lower edge
+// lit in the same colour (Island.edgeColor).
+//
 // Peep (the brand character, Icons/Mascot.swift; the dark-notch frames) is in the ear for what Blurt is doing: it talks
 // while you dictate (its beak with your voice, the level beside it), listens to a voice note (the wave beside it),
 // thinks while a take is transcribed or captures are organised (with the count), peeps and hops when something is done
@@ -48,6 +51,15 @@ extension Loc {
         f.numberStyle = .decimal
         return f.string(from: n as NSNumber) ?? "\(n)"
     }
+}
+
+/// The key a state belongs to, as the ear shows it.
+struct EarCap: Equatable {
+    static let height: CGFloat = 18
+    var key: String
+    var tone: KeyTone
+    /// held down now (dictation while its key is held)
+    var pressed = false
 }
 
 final class EarSlot {
@@ -123,6 +135,9 @@ final class EarSlot {
     private let level = CAGradientLayer()
     private let levelMask = CAShapeLayer()
     private let chick = MascotLayer()
+    /// the key this state belongs to, after the content (the right ear: fn while dictation listens, R while recording)
+    private let capLayer = CALayer()
+    private(set) var cap: EarCap?
     /// The voice level Peep's beak follows while it talks (the newest of the levels the ear was given).
     private var liveLevel: Float = 0
     /// How long the done clip (a peep and a hop) takes, before "+n" is all that is left.
@@ -163,11 +178,11 @@ final class EarSlot {
         levelMask.strokeColor = NSColor.black.cgColor
         levelMask.lineCap = .round
         level.mask = levelMask
-        for l in [icon, icon2, label, dot, bars, level, chick] { layer.addSublayer(l); l.isHidden = true }
+        for l in [icon, icon2, label, dot, bars, level, chick, capLayer] { layer.addSublayer(l); l.isHidden = true }
         // nothing changes by itself: a CATextLayer renders its new string at the next display pass, outside the
         // transaction that disabled actions, so its implicit 0.25 s "contents" fade drew the new number over the old
         // one ("15" over "0:02" right after a take)
-        for l in [layer, icon, icon2, label, dot, bars, level, levelMask, chick] { l.actions = EarSlot.noActions }
+        for l in [layer, icon, icon2, label, dot, bars, level, levelMask, chick, capLayer] { l.actions = EarSlot.noActions }
         for l in [icon, icon2] {
             l.contentsGravity = .resizeAspect
             l.contentsScale = 2
@@ -189,8 +204,9 @@ final class EarSlot {
     }
 
 
-    func set(_ c: Content) {
-        guard c != content else { return }
+    func set(_ c: Content, cap k: EarCap? = nil) {
+        guard c != content || k != cap else { return }
+        cap = k
         if !c.sameKind(content) { since = CACurrentMediaTime() }
         content = c
         CATransaction.begin()
@@ -348,6 +364,13 @@ final class EarSlot {
         case .news(let n):
             line(.inbox, color: EarSlot.countGlyphColor)
             text("+" + Loc.number(n), color: NSColor(white: 1, alpha: 0.92))
+        }
+        capLayer.isHidden = k == nil
+        if let k = k, let pic = KeyCapArt.image(k.key, height: EarCap.height, size: 10.5, tone: k.tone, pressed: k.pressed) {
+            if x > 0 { x += 8 }
+            capLayer.contents = pic.image
+            capLayer.frame = CGRect(x: x, y: -EarCap.height / 2, width: pic.size.width, height: pic.size.height)
+            x += pic.size.width
         }
         width = x
         layer.bounds = CGRect(x: 0, y: -10, width: max(1, x), height: 20)

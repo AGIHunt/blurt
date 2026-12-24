@@ -21,11 +21,10 @@
 //  • the ears (IslandLayout.earNeed): each side as wide as its own content needs — a "✓ Sent" in the right ear never
 //    widens the left one, whose keyboard keeps its place and its 56 pt.
 //  • time left (IslandLayout.timeLeft): rounded up, so the clock and the time left always add up to the limit.
-//  • the live-text panel (IslandLayout.livePanelWidth): the island's lower half, not a second pop-up — as wide as
-//    the island when it is open (a voice note), else a little wider than its ears, in one width family; the width
-//    is the island's without a toast (one during a take never re-wraps the words). On a capsule (no notch) the
-//    island itself widens to `liveCapsuleWidth` while live text shows, so the pair is the notch's proportions there
-//    too, and the panel's corners are the capsule's (15; under the notch 14, under the open island 22).
+//  • the live-text panel (IslandLayout.liveWidth, livePanelWidth): the island's lower half, one black surface with it —
+//    the island takes the panel's width when the take starts (its ears at the outer edges), and the words come out
+//    from under it with no gap and no step in width. The width is the island's without a toast (one during a take
+//    never re-wraps the words). Corners 20, under the open island 22.
 //  • the live-text panel's lines (IslandLayout.liveLines): the last three while the take listens, newest at the
 //    bottom; once its text has gone in (typed), from the top, up to eight — a Structured list keeps its heading and
 //    its first item in view before a double tap sends it — and a fade on the last line when there is more.
@@ -178,21 +177,20 @@ public enum IslandLayout {
         Int(max(0, limit - elapsed).rounded(.up))
     }
 
-    /// The live-text panel's width under an island `islandWidth` wide (its resting width, so the words don't
-    /// re-wrap while it springs): the same width when it is open (`open`), else the ears plus 24 pt a side —
-    /// never narrower than `minWidth` (a line has to hold a phrase), never wider than the open island.
-    public static func livePanelWidth(islandWidth: CGFloat, open: Bool, minWidth: CGFloat = livePanelMinWidth,
-                                      openWidth: CGFloat = 480, screenWidth: CGFloat) -> CGFloat {
-        let w = open ? islandWidth : min(openWidth, max(minWidth, islandWidth + 48))
-        return min(w, screenWidth - 32)
+    /// The closed island's width while a take listens or something hangs joined under it (live words, ⌥T's card): one
+    /// width from the first moment to the last word, so nothing grows sideways when the words come. The ears stand at
+    /// its outer edges.
+    public static func liveWidth(notchWidth: CGFloat) -> CGFloat { max(livePanelMinWidth, notchWidth + 2 * liveEar) }
+    static let liveEar: CGFloat = 88
+
+    /// The live-text panel's width: the island's own (its resting width, so the words don't re-wrap while it springs),
+    /// never narrower than a line that holds a phrase.
+    public static func livePanelWidth(islandWidth: CGFloat, open: Bool, screenWidth: CGFloat) -> CGFloat {
+        min(open ? islandWidth : max(livePanelMinWidth, islandWidth), screenWidth - 32)
     }
 
     /// The narrowest the live panel is (a line has to hold a phrase).
     public static let livePanelMinWidth: CGFloat = 340
-
-    /// The capsule's width while live text hangs under it: the panel's minimum less its 24 pt a side — about the
-    /// notch with its ears (297 pt), so the island and its lower half keep one proportion on every screen.
-    public static func liveCapsuleWidth(panelMin: CGFloat = livePanelMinWidth) -> CGFloat { panelMin - 48 }
 
     /// The live panel's lines while listening: the last three, newest at the bottom.
     public static let liveListeningLines = 3
@@ -211,8 +209,12 @@ public enum IslandLayout {
     /// the island has closed (`open`) — the note is over and its card has the words.
     public static func livePanelGoes(laidOutOpen: Bool, open: Bool) -> Bool { laidOutOpen && !open }
 
-    /// The live panel's corner radius: the open island's 22, else the notch's panel 14, the capsule's 15.
-    public static func livePanelRadius(open: Bool, notch: Bool) -> CGFloat { open ? 22 : notch ? 14 : 15 }
+    /// The live panel's corner radius: the open island's 22, else 20.
+    public static func livePanelRadius(open: Bool) -> CGFloat { open ? 22 : 20 }
+
+    /// The lit lower edge: how much of the wall shows under the island alone, and under the words.
+    public static let edge: CGFloat = 3
+    public static let panelEdge: CGFloat = 4
 }
 
 public enum CardShape {

@@ -159,6 +159,11 @@ def check_contrast() -> list[str]:
             if "onWhite" in t:
                 for mode in ("light", "dark"):
                     need(f"{group}.{name} white on {mode}", contrast("#FFFFFF", t[mode]), t["onWhite"])
+    for name, k in T["key"].items():
+        if isinstance(k, dict):
+            for m in ("light", "dark", "any"):
+                if m in k:
+                    need(f"key.{name} {m}: its letter on its face", contrast(k[m]["ink"], k[m]["face"]), k["min"])
     # the AI-working hairline: quiet (a translucent ink) but visible on every surface of its appearance; one colour
     wk = T["brand"]["working"]
     for mode in ("light", "dark", "island"):
@@ -295,6 +300,12 @@ enum BrandColor {
         static let err = @@i_err@@
         static let info = @@i_info@@
         static let markup = @@i_markup@@
+    }
+
+    /// A key as the app draws it (KeyCap): its face, the wall under it, its letter.
+    enum Key {
+        typealias Paint = (face: NSColor, wall: NSColor, ink: NSColor)
+@@keys@@
     }
 
     /// Item kinds (icon tints): light / dark sRGB, ≥ 3:1 on every surface.
@@ -499,6 +510,14 @@ def gen_swift() -> str:
         rep["i_" + n] = swift_static(S[n], "island")
     rep["kinds"] = "\n".join(f'            "{k}": ({sx(T["kind"][k]["light"])}, {sx(T["kind"][k]["dark"])}),'
                              for k in ("issue", "idea", "note", "task"))
+    def paint(k: dict) -> str:
+        return "(" + ", ".join(f"srgb({sx(k[p])})" for p in ("face", "wall", "ink")) + ")"
+    keys = []
+    for name, k in T["key"].items():
+        if isinstance(k, dict):
+            keys += [f"        /// {k['use']}"] + [f"        static let {name}{'' if m == 'any' else m.capitalize()}: Paint = {paint(k[m])}"
+                                                   for m in ("light", "dark", "any") if m in k]
+    rep["keys"] = "\n".join(keys)
     rep["gap_lo"], rep["gap_hi"] = (str(x) for x in T["kind"]["customHueGap"])
     rep["green"], rep["mint"], rep["blue"] = (sx(G["stops"][k]) for k in ("green", "mint", "blue"))
     rep["linear"] = swift_stops(stops(G["linear"]["stops"]))

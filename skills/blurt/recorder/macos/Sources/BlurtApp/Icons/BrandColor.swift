@@ -53,6 +53,25 @@ enum BrandColor {
         static let markup = srgb(0xFF5C3D, 1)
     }
 
+    /// A key as the app draws it (KeyCap): its face, the wall under it, its letter.
+    enum Key {
+        typealias Paint = (face: NSColor, wall: NSColor, ink: NSColor)
+        /// every key
+        static let plainLight: Paint = (srgb(0xFDFDFC), srgb(0xCFD3D0), srgb(0x1B1F1E))
+        static let plainDark: Paint = (srgb(0x474C4A), srgb(0x1F2221), srgb(0xF4F6F5))
+        /// the key in use on the island (a voice note's V)
+        static let white: Paint = (srgb(0xFBFCFA), srgb(0xC3CBC6), srgb(0x10201C))
+        /// a page's one primary button (on black it is the white key)
+        static let primaryLight: Paint = (srgb(0x22302C), srgb(0x0C1412), srgb(0xFFFFFF))
+        static let primaryDark: Paint = (srgb(0xF2F4F3), srgb(0xA9B0AD), srgb(0x10201C))
+        /// the dictation key
+        static let mint: Paint = (srgb(0x61DBBD), srgb(0x36B295), srgb(0x04261E))
+        /// the recording key; its word always stands beside it
+        static let coral: Paint = (srgb(0xFF5A3C), srgb(0xC23A20), srgb(0xFFFFFF))
+        /// a phone is controlling this computer
+        static let sky: Paint = (srgb(0x69B4E8), srgb(0x3F86B8), srgb(0x10201C))
+    }
+
     /// Item kinds (icon tints): light / dark sRGB, ≥ 3:1 on every surface.
     enum Kind {
         static let palette: [String: (UInt32, UInt32)] = [

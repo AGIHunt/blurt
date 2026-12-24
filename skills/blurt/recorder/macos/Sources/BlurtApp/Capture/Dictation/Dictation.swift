@@ -844,7 +844,17 @@ final class Dictation {
         }
     }
     /// The key as keycaps: one, or a combination's ("⌃", "Space").
-    static var keyCaps: [String] { key.combo.map(Keycaps.keys) ?? [keyName] }
+    static var keyCaps: [String] { key == .fn ? ["fn"] : key.combo.map(Keycaps.keys) ?? [keyName] }
+    /// The key as one small cap (the island's ear): what is printed on it.
+    static var keyCap: String {
+        switch key {
+        case .fn: return "fn"
+        case .rightOption, .eitherOption: return "⌥"
+        case .rightCommand: return "⌘"
+        case .rightControl: return "⌃"
+        case .combo(let c): return Keycaps.keys(c).last ?? ""
+        }
+    }
     /// The key's short name, for the island's one line ("tap right Option to talk", "单按右 Option 开始说话").
     static var keyShort: String { keyShort(key) }
     static func keyShort(_ k: DictationTrigger.Key) -> String {

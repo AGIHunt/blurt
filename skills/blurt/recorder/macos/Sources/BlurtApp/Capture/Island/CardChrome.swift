@@ -57,7 +57,7 @@ enum KeyHint {
     }
 
     /// Draws into the current NSGraphicsContext (y up), the caps from `origin`.
-    static func draw(_ items: [Item], at origin: CGPoint, ink: NSColor, cap: NSColor) {
+    static func draw(_ items: [Item], at origin: CGPoint, ink: NSColor, dark: Bool) {
         var x = origin.x
         let y = origin.y
         for (i, it) in items.enumerated() {
@@ -65,7 +65,7 @@ enum KeyHint {
             for (j, k) in it.keys.enumerated() {
                 if j > 0 { x += capGap }
                 let w = capW(k)
-                KeyCap.draw(k, in: NSRect(x: x, y: y, width: w, height: capH), ink: ink, fill: cap)
+                KeyCapArt.draw(k, in: NSRect(x: x, y: y, width: w, height: capH), size: KeyCap.size, tone: .plain, dark: dark)
                 x += w
             }
             x += verbGap
@@ -82,8 +82,7 @@ enum KeyHint {
         return renderImage(sz) { ctx in
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
-            draw(items, at: .zero, ink: dark ? NSColor(white: 1, alpha: 0.55) : NSColor(white: 0, alpha: 0.5),
-                 cap: dark ? NSColor(white: 1, alpha: 0.1) : NSColor(white: 0, alpha: 0.07))
+            draw(items, at: .zero, ink: dark ? NSColor(white: 1, alpha: 0.55) : NSColor(white: 0, alpha: 0.5), dark: dark)
             NSGraphicsContext.restoreGraphicsState()
         }
     }
@@ -102,7 +101,8 @@ final class KeyHintView: NSView {
     }
     override var intrinsicContentSize: NSSize { KeyHint.size(items) }
     override func draw(_ dirtyRect: NSRect) {
-        KeyHint.draw(items, at: CGPoint(x: 0, y: (bounds.height - KeyHint.capH) / 2), ink: .secondaryLabelColor, cap: .quaternaryLabelColor)
+        KeyHint.draw(items, at: CGPoint(x: 0, y: (bounds.height - KeyHint.capH) / 2), ink: .secondaryLabelColor,
+                     dark: KeyCapArt.isDark(effectiveAppearance))
     }
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .staticText }

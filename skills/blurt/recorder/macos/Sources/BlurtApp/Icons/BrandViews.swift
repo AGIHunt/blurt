@@ -26,19 +26,14 @@ extension NSView {
 
 // MARK: - BrandButton
 
-/// The one primary action of a view: the button gradient (green → teal → azure, deep enough for white text at
-/// ≥ 4.5:1), a white semibold title, a 1 pt inner top highlight and a 1 pt shadow. Hover 1.04, pressed 0.92; disabled is
-/// a neutral fill. `radius` nil = a pill.
+/// The one primary action of a view: a key with words on it (KeyCapArt, `primary`: dark on a light page, light on a dark
+/// one), its face down on its wall while it is pressed. Disabled: a flat neutral fill, no wall.
 final class BrandButton: NSButton {
-    private let fill = CAGradientLayer()
-    private let shade = CALayer()          // hover / pressed: a white or black film over the gradient
-    private let highlight = CALayer()
-    var radius: CGFloat? = 7 { didSet { needsLayout = true } }
     var fontSize: CGFloat = 13 { didSet { updateTitle(); invalidateIntrinsicContentSize() } }
     var hPad: CGFloat = 14 { didSet { invalidateIntrinsicContentSize() } }
-    /// a key after the title, lighter (white 70 %, regular): "Done ↩" — the shortcut said once, on the button
+    /// a key after the title, lighter (70 %, regular): "Done ↩" — the shortcut said once, on the button
     var keyHint: String? { didSet { updateTitle(); invalidateIntrinsicContentSize() } }
-    private var hovering = false { didSet { updateShade() } }
+    private var hovering = false { didSet { needsDisplay = true } }
 
     convenience init(title: String, target: AnyObject?, action: Selector?) {
         self.init(frame: .zero)
@@ -57,28 +52,19 @@ final class BrandButton: NSButton {
         isBordered = false
         bezelStyle = .regularSquare
         setButtonType(.momentaryChange)
-        wantsLayer = true
         focusRingType = .default
-        BrandGradient.layer(BrandGradient.buttonStops, .diagonal, flipped: false, into: fill)
-        layer?.addSublayer(fill)
-        fill.addSublayer(shade)
-        highlight.backgroundColor = NSColor(white: 1, alpha: 0.18).cgColor
-        fill.addSublayer(highlight)
-        layer?.shadowColor = NSColor(srgbRed: 4 / 255, green: 38 / 255, blue: 30 / 255, alpha: 1).cgColor
-        layer?.shadowOpacity = 0.25
-        layer?.shadowRadius = 1
-        layer?.shadowOffset = CGSize(width: 0, height: -1)
-        layer?.masksToBounds = false
         updateTitle()
     }
 
     override var title: String { didSet { updateTitle(); invalidateIntrinsicContentSize() } }
-    override var isEnabled: Bool { didSet { updateTitle(); needsLayout = true } }
-    override var isHighlighted: Bool { didSet { updateShade() } }
+    override var isEnabled: Bool { didSet { updateTitle(); needsDisplay = true } }
+    override var isHighlighted: Bool { didSet { needsDisplay = true } }
     override var allowsVibrancy: Bool { false }
 
+    private var paint: BrandColor.Key.Paint { KeyTone.primary.paint(dark: KeyCapArt.isDark(effectiveAppearance)) }
+
     private func updateTitle() {
-        let fg: NSColor = isEnabled ? .white : .tertiaryLabelColor
+        let fg: NSColor = isEnabled ? paint.ink : .tertiaryLabelColor
         let p = NSMutableParagraphStyle()
         p.alignment = .center
         // (`title` reads back the attributed title, key and all: a redraw — isEnabled flipping — never adds it twice)
@@ -88,54 +74,38 @@ final class BrandButton: NSButton {
         if let k = keyHint {
             t.append(NSAttributedString(string: "  " + k, attributes: [
                 .font: NSFont.systemFont(ofSize: fontSize - 1, weight: .regular),
-                .foregroundColor: isEnabled ? NSColor(white: 1, alpha: 0.7) : NSColor.tertiaryLabelColor, .paragraphStyle: p]))
+                .foregroundColor: isEnabled ? fg.withAlphaComponent(0.7) : NSColor.tertiaryLabelColor, .paragraphStyle: p]))
         }
         attributedTitle = t
     }
 
-    private func updateShade() {
-        CATransaction.begin()
-        CATransaction.setAnimationDuration(0.12)
-        if isHighlighted {
-            shade.backgroundColor = NSColor(white: 0, alpha: 1 - BrandGradient.buttonPressed).cgColor
-        } else if hovering && isEnabled {
-            shade.backgroundColor = NSColor(white: 1, alpha: BrandGradient.buttonHover - 1).cgColor
-        } else {
-            shade.backgroundColor = NSColor.clear.cgColor
-        }
-        CATransaction.commit()
-    }
-
     override var intrinsicContentSize: NSSize {
         let w = attributedTitle.size().width
-        return NSSize(width: ceil(w + hPad * 2), height: max(24, ceil(fontSize * 1.85)))
+        return NSSize(width: ceil(w + hPad * 2), height: max(26, ceil(fontSize * 2)))
     }
 
-    override func layout() {
-        super.layout()
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        let r = radius ?? bounds.height / 2
-        fill.frame = bounds
-        fill.cornerRadius = r
-        fill.masksToBounds = true
-        shade.frame = bounds
-        highlight.frame = CGRect(x: r * 0.6, y: bounds.height - 1, width: max(0, bounds.width - r * 1.2), height: 1)
+    override func draw(_ dirtyRect: NSRect) {
+        let dark = KeyCapArt.isDark(effectiveAppearance)
+        var face = bounds
         if isEnabled {
-            BrandGradient.layer(BrandGradient.buttonStops, .diagonal, flipped: false, into: fill)
-            fill.backgroundColor = nil
-            highlight.isHidden = false
-            layer?.shadowOpacity = 0.25
+            let p = paint
+            face = KeyCapArt.body(in: bounds, paint: p, dark: dark, pressed: isHighlighted, film: hovering && !isHighlighted ? KeyCapArt.hoverFilm(p) : nil)
         } else {
-            fill.colors = nil
-            fill.backgroundColor = (isDarkAppearance ? NSColor(white: 1, alpha: 0.08) : NSColor(white: 0, alpha: 0.06)).cgColor
-            highlight.isHidden = true
-            layer?.shadowOpacity = 0
+            (dark ? NSColor(white: 1, alpha: 0.08) : NSColor(white: 0, alpha: 0.06)).setFill()
+            let r = KeyCapArt.radius(bounds.height)
+            NSBezierPath(roundedRect: bounds, xRadius: r, yRadius: r).fill()
         }
-        CATransaction.commit()
+        let s = attributedTitle.size()
+        attributedTitle.draw(in: NSRect(x: face.midX - ceil(s.width) / 2 - 1, y: face.midY - s.height / 2, width: ceil(s.width) + 2, height: s.height))
     }
 
-    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsLayout = true }
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func drawFocusRingMask() {
+        let r = KeyCapArt.radius(bounds.height)
+        NSBezierPath(roundedRect: bounds, xRadius: r, yRadius: r).fill()
+    }
+
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); updateTitle(); needsDisplay = true }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -145,12 +115,6 @@ final class BrandButton: NSButton {
     }
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
-
-    override func drawFocusRingMask() {
-        let r = radius ?? bounds.height / 2
-        NSBezierPath(roundedRect: bounds, xRadius: r, yRadius: r).fill()
-    }
-    override var focusRingMaskBounds: NSRect { bounds }
 }
 
 // MARK: - SwiftUI
@@ -178,37 +142,33 @@ extension BrandGradient {
     }
 }
 
-/// The primary button in SwiftUI: the button gradient, white semibold title.
+/// The primary button in SwiftUI: BrandButton's key.
 struct BrandButtonStyle: ButtonStyle {
-    var pill = false
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.colorScheme) private var scheme
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: pill ? 100 : 7, style: .continuous)
+        let height: CGFloat = 26, wall = KeyCapArt.wall(height), down = configuration.isPressed ? wall - 0.5 : 0
+        let shape = RoundedRectangle(cornerRadius: KeyCapArt.radius(height), style: .continuous)
+        let p = KeyTone.primary.paint(dark: scheme == .dark)
         // one line at its own width: squeezed by its neighbours it never wraps a glyph per line (dogfood v0.9)
         return configuration.label
             .lineLimit(1).fixedSize(horizontal: true, vertical: false)
             .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(enabled ? Color.white : Color(nsColor: .tertiaryLabelColor))
-            .padding(.horizontal, 14).frame(minHeight: 24)
+            .foregroundStyle(enabled ? Color(nsColor: p.ink) : Color(nsColor: .tertiaryLabelColor))
+            .padding(.horizontal, 14).frame(minHeight: height - wall)
             .background {
                 if enabled {
-                    shape.fill(BrandGradient.swiftUI(BrandGradient.buttonStops))
-                        .overlay(shape.fill(configuration.isPressed ? Color.black.opacity(1 - BrandGradient.buttonPressed)
-                                            : hovering ? Color.white.opacity(BrandGradient.buttonHover - 1) : .clear))
-                        .overlay(alignment: .top) {
-                            Rectangle().fill(Color.white.opacity(0.18)).frame(height: 1).padding(.horizontal, 4)
-                        }
-                        .clipShape(shape)
-                        .shadow(color: Color(red: 4 / 255, green: 38 / 255, blue: 30 / 255).opacity(0.25), radius: 0.5, y: 1)
-                } else {
-                    shape.fill(Color.primary.opacity(0.06))
+                    shape.fill(Color(nsColor: p.face)).overlay(shape.fill(hovering && !configuration.isPressed ? Color(nsColor: KeyCapArt.hoverFilm(p)) : .clear))
                 }
             }
+            .offset(y: enabled ? down : 0)
+            .padding(.bottom, enabled ? wall : 0)
+            .background { if enabled { shape.fill(Color(nsColor: p.wall)).padding(.top, down) } else { shape.fill(Color.primary.opacity(0.06)) } }
+            .frame(minHeight: height)
             .contentShape(shape)
             .onHover { hovering = $0 }
-            .animation(.easeOut(duration: 0.12), value: hovering)
     }
 }
 
