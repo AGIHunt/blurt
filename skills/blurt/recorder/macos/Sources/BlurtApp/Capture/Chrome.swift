@@ -96,12 +96,9 @@ final class CountdownView: NSView {
     private let ring = CAShapeLayer()
     private let number = NSTextField(labelWithString: "")
     private let title = NSTextField(labelWithString: Loc.t("capture.countdown.ready", table: "Capture"))
-    /// Esc, which calls it off, and the key that will end the take ("[esc] Cancel  [⌥S] Finish")
-    private let hint: KeyLine? = {
-        let pairs = [("esc", "capture.picker.cancel"), (hk(.finish), "capture.countdown.finish")]
-            .filter { !$0.0.isEmpty }.map { (key: $0.0, word: Loc.t($0.1, table: "Capture")) }
-        return pairs.isEmpty ? nil : KeyLine(KeyLine.pairs(pairs), size: 11.5, color: NSColor(white: 1, alpha: 0.6))
-    }()
+    /// The one key that does something now ("[esc] Cancel"). Finish beside it read as a pair that works already.
+    private let hint = KeyLine(KeyLine.pairs([(key: "esc", word: Loc.t("capture.picker.cancel", table: "Capture"))]),
+                               size: 11.5, color: NSColor(white: 1, alpha: 0.6))
     private let start: IslandButton
     static let ringD: CGFloat = 38, height: CGFloat = 66, inset: CGFloat = 18
 
@@ -133,7 +130,7 @@ final class CountdownView: NSView {
         title.textColor = NSColor(white: 1, alpha: 0.92)
         start.action = { [weak self] in self?.onSkip?() }
         start.setFrameSize(NSSize(width: start.frame.width, height: 24))
-        for v in [number, title, hint, start].compactMap({ $0 }) as [NSView] { addSubview(v) }
+        for v in [number, title, hint, start] as [NSView] { addSubview(v) }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         numberChanged()
@@ -144,7 +141,7 @@ final class CountdownView: NSView {
     /// wide as it, edge on edge), else by itself under the menu bar.
     func place(on screen: NSScreen) -> NSRect {
         CountdownView.current = self
-        let words = max(ceil(title.intrinsicContentSize.width), hint?.frame.width ?? 0)
+        let words = max(ceil(title.intrinsicContentSize.width), hint.frame.width)
         let need = 2 * CountdownView.inset + CountdownView.ringD + 12 + words + 16 + start.frame.width
         let h = CountdownView.height + IslandLayout.panelEdge
         let isl = island.frameOnScreen, here = island.screen?.frame == screen.frame, w = island.restingWidth
@@ -176,10 +173,10 @@ final class CountdownView: NSView {
         CATransaction.commit()
         let nh = ceil(number.intrinsicContentSize.height)
         number.frame = NSRect(x: ringRect.minX, y: ringRect.midY - nh / 2, width: d, height: nh)
-        let x = ringRect.maxX + 12, th = ceil(title.intrinsicContentSize.height), kh = hint?.frame.height ?? 0
-        let lines = th + (hint == nil ? 0 : 5 + kh)
+        let x = ringRect.maxX + 12, th = ceil(title.intrinsicContentSize.height), kh = hint.frame.height
+        let lines = th + 5 + kh
         title.frame = NSRect(x: x, y: (mid + lines / 2 - th).rounded(), width: ceil(title.intrinsicContentSize.width) + 2, height: th)
-        hint?.frame.origin = NSPoint(x: x + 1, y: (mid - lines / 2).rounded())
+        hint.frame.origin = NSPoint(x: x + 1, y: (mid - lines / 2).rounded())
         start.frame.origin = NSPoint(x: bounds.width - CountdownView.inset - start.frame.width, y: (mid - 12).rounded())
     }
 

@@ -39,8 +39,6 @@
 "capture.card.tip_hint" = "Click to copy · Drag into any app";
 "capture.card.tip_keys" = "← → Choose · ↩ Copy · ⌫ Delete · esc Close";
 "capture.change" = "Change";
-"capture.countdown.finish" = "Finish";
-"capture.countdown.pause" = "Pause";
 "capture.countdown.ready" = "Get ready";
 "capture.countdown.skip" = "Skip the countdown and start recording now";
 "capture.countdown.start_now" = "Start now";

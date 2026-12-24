@@ -120,7 +120,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .toggleRec: rec != nil ? command("stop") : (busy ? nil : startRecording(useLast: false))
         case .menu: popMenu()
         case .pickEnter: picker?.finish(true)
-        case .pickEsc: if countdownCancel != nil, rec != nil { return command("discard") }; picker?.finish(false); ScreenTextCopy.shared.cancel()
+        case .pickEsc: if countdownCancel != nil { return command("discard") }; picker?.finish(false); ScreenTextCopy.shared.cancel()
         case .pickFull: picker?.fullScreen()
         case .pickLast: picker?.useLast()
         case .voice, .project, .voiceEsc, .cards, .cardsEsc, .dictationEsc, .reformat, .edit, .editApply, .editDiscard, .text, .translateText, .translateEsc: captureHotkey(k)     // K7 (P5, SnapApp.swift)
@@ -134,10 +134,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // was recorded, so the take just ends — no "Recording not saved" (no frames), and the countdown's timer can't
         // start the stopped take afterwards. Start Over begins the countdown again (2026-11-27; Windows does the same,
         // windows-parity/recording.md §3.8).
-        if ["stop", "discard", "videoonly", "restart"].contains(c), let cancel = countdownCancel, let r = rec {
+        if ["stop", "discard", "videoonly", "restart"].contains(c), let cancel = countdownCancel {
             cancel()
             emit(["event": "countdown_cancelled", "by": c])
-            r.stop(discard: true, restart: c == "restart")
+            rec?.stop(discard: true, restart: c == "restart")
             return
         }
         switch c {

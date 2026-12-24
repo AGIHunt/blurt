@@ -713,7 +713,7 @@ struct OnboardingView: View {
         case .permissions:
             // (what 🌐 does is a setting of macOS's, not a permission: said in its own words when it is all that is left)
             let permissions = guide.missing(.dictation).filter { $0 != .fnKey }
-            guard !permissions.isEmpty else { return (T("onboarding.guide.fn_headline"), T("onboarding.try.globe.detail")) }
+            guard !permissions.isEmpty else { return (T("onboarding.try.globe"), T("onboarding.try.globe.detail")) }
             let list = ListFormatter()
             list.locale = Loc.locale
             let names = permissions.map(PermissionGuide.name)

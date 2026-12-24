@@ -267,7 +267,7 @@ final class HomeModel: ObservableObject {
         }
         switch c {
         case .dictation:
-            return [HomeKey(id: "dictation", caps: Dictation.keyCaps, name: T("home.key.dictation"), tone: .mint, tip: T("feature.dictation.what", Dictation.keyCaps.joined(separator: " ")),
+            return [HomeKey(id: "dictation", caps: Dictation.keyCaps, name: T("home.key.dictation"), tone: .mint, tip: T("feature.dictation.what", pressing: Dictation.keyCaps.joined(separator: " ")),
                             dim: troubles.contains { $0.capability == .dictation })]
         case .cards: return [key(.snap, "home.key.snap"), key(.voice, "home.key.voice")].compactMap { $0 }
         case .screenText:
@@ -405,7 +405,7 @@ final class HomeModel: ObservableObject {
         if Capability.screenText.isOn {
             for e in ScreenTextHistory.shared.load().lazy.filter({ has($0.text, $0.source, $0.app) }).prefix(HomeFeed.limit) {
                 screenTexts[e.id] = e
-                sts.append(.init(kind: .screenText, key: e.id, time: e.time, source: T(e.translated || e.wasInterrupted ? "home.key.translate" : "home.key.text")
+                sts.append(.init(kind: .screenText, key: e.id, time: e.time, source: T(e.translated || e.wasInterrupted ? "home.entry.translation" : "home.entry.text")
                                     + (AppNames.display(name: e.app, bundle: e.bundle).map { " · " + $0 } ?? ""),
                                  text: ScreenTextEntry.preview(e.text)))
             }

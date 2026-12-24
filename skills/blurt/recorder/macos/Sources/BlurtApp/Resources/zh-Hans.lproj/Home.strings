@@ -22,7 +22,7 @@
 
 /* 每项能力一句话：它做什么，带句号。用在“设置 > 通用”的开关下面（听写的一句也是主页上它的键的提示）。%@ 是听写键的短名（Dictation.keyShort：
    “ Fn”“右 Option”，Fn 自带前面的空格） */
-"feature.dictation.what" = "按%@ 说话，文字输入到光标处。";
+"feature.dictation.what" = "按 %@ 说话，文字输入到光标处。";
 "feature.cards.what" = "截图和语音备注保存为刘海下方的卡片，可拖入任何 App。";
 "feature.screen_text.what" = "框选屏幕上的文字，拷贝或翻译。";
 "feature.recording.what" = "边录屏边讲解，由 Agent 整理成事项，按项目归类。";
@@ -53,6 +53,8 @@
 "home.empty.detail" = "听写、截图和语音备注会显示在这里。";
 "home.entry.snap" = "截图";
 "home.entry.voice" = "语音备注";
+"home.entry.text" = "取字";
+"home.entry.translation" = "翻译";
 "home.entry.file" = "文件";
 "home.entry.open" = "打开";
 "home.entry.copy_title" = "拷贝标题";

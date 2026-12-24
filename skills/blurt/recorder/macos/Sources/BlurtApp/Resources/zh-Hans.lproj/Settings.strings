@@ -405,7 +405,8 @@
 "onboarding.setup.blocked.title_offline" = "未连接互联网";
 "onboarding.setup.blocked.title" = "语音工具安装失败";
 "onboarding.try.needs_permissions.detail" = "请允许%@权限。";
-"onboarding.try.globe.detail" = "否则按此键时会同时触发 macOS 的功能。";
+"onboarding.try.globe" = "按 fn 时，macOS 也会响应";
+"onboarding.try.globe.detail" = "请点按“更改 Fn 键设置…”，然后选择“不执行任何操作”。";
 "onboarding.try.asr_downloading.detail" = "下载完成后即可在此试用。";
 "onboarding.try.no_model.detail" = "请点按“下载模型”。下载会在后台进行。";
 "onboarding.try.download" = "下载模型";
@@ -653,7 +654,7 @@
 "onboarding.keys.say" = "按一下 %@，\n说句话";
 "onboarding.keys.say.detail" = "再按一下停止。\n文字会输入到光标处，适用于任何 App。";
 "onboarding.keys.say_hold" = "按住 %@，\n说句话";
-"onboarding.keys.say_hold.detail" = "松开停止。\n文字会输入到光标处，适用于任何 App。";
+"onboarding.keys.say_hold.detail" = "松开即可停止。\n文字会输入到光标处，适用于任何 App。";
 "onboarding.keys.look" = "按 %@ 听写";
 "onboarding.keys.look.detail" = "完成设置后，按一下开始，再按一下停止。\n文字会输入到光标处，适用于任何 App。";
 "onboarding.keys.look_hold" = "按住 %@ 听写";

@@ -39,8 +39,6 @@
 "capture.card.tip_hint" = "点按拷贝 · 拖进任意 App";
 "capture.card.tip_keys" = "← → 选择 · ↩ 拷贝 · ⌫ 删除 · esc 关闭";
 "capture.change" = "更改";
-"capture.countdown.finish" = "完成";
-"capture.countdown.pause" = "暂停";
 "capture.countdown.ready" = "准备开始";
 "capture.countdown.skip" = "跳过倒计时，立即开始录屏";
 "capture.countdown.start_now" = "现在开始";

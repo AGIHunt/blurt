@@ -53,6 +53,8 @@
 "home.empty.detail" = "Your dictations, snaps and voice notes appear here.";
 "home.entry.snap" = "Snap";
 "home.entry.voice" = "Voice note";
+"home.entry.text" = "Copied text";
+"home.entry.translation" = "Translation";
 "home.entry.file" = "File";
 "home.entry.open" = "Open";
 "home.entry.copy_title" = "Copy Title";
