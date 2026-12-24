@@ -9,14 +9,15 @@
 //                  row has its one button (Copy; Open for an item) in the time's place. Nothing yet: the key to press
 // The keyboard: ↑ ↓ line by line, ← → along the keys (home.ts `walk`), Tab with the timeline as one stop, Enter the row's
 // action, Ctrl+C copies, Esc empties the search or lets go of the row, a letter goes to the search.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@blurt/icons';
-import { keyTone } from '@blurt/ui';
+import { keysOf, keyTone } from '@blurt/ui';
 import { Keys, KindIcon } from '@blurt/ui/react';
 import { api, listen, type AppStatus, type CardInfo, type DictationHistory, type HotkeyRow, type ItemRow, type ScreenTextEntry } from '../api';
 import { feedDays, feedId, mergeFeed, phoneNeedsAttention, SHOWN_KEYS, type Capability, type FeedEntry, type FeedKind } from '../capabilities';
 import * as D from '../dictation';
 import { found, homeKeys, walk } from '../home';
+import { printed, sharedModifiers } from '../keyboardart';
 import { i18n, t } from '../i18n';
 import type { Place } from '../places';
 import { useRemoteStatus } from '../settings/phone';
@@ -190,6 +191,10 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
     const h = hk(k.id);
     return h && h.spec !== 'off' && h.label ? [{ id: k.id, label: h.label, dim: BAD.has(h.result), tip: t(`welcome.keys.${k.id}`) }] : [];
   });
+  // (Alt, Shift in front of every letter is the heaviest thing on a quiet page: said once when it is the same for all)
+  const combos = keys.filter((k) => k.id !== 'dictation');
+  const shared = combos.length > 1 ? sharedModifiers(combos.map((k) => keysOf(k.label))) : null;
+  const first = keys.findIndex((k) => k.id !== 'dictation');
   const press = (id: string) => {
     if (id === 'dictation') return onGo('dictation'); // it types where the cursor is: its page says how
     if (id === 'snap') return onSnap();
@@ -352,12 +357,16 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
         </div>
 
         {!searching && keys.length > 0 && (
-          <div className="hm-keys" data-n={keys.length}>
-            {keys.map((k) => (
-              <button key={k.id} type="button" className={`hm-key${k.dim ? ' dim' : ''}`} data-stop={`key:${k.id}`} title={k.tip} data-testid={`home-key-${k.id}`} onClick={() => press(k.id)}>
-                <Keys label={k.label} tone={keyTone(k.id)} size={13} />
-                <span>{t(`home.key.${k.id}`)}</span>
-              </button>
+          <div className={`hm-keys${shared ? ' one' : ''}`}>
+            {keys.map((k, i) => (
+              <Fragment key={k.id}>
+                {/* what all of them start with, once, before the first of them */}
+                {shared && k.id !== 'dictation' && i === first && <span className="hm-mods" aria-hidden><Keys label={shared} size={13} />+</span>}
+                <button type="button" className={`hm-key${k.dim ? ' dim' : ''}`} data-stop={`key:${k.id}`} title={k.tip} aria-label={`${k.label} ${t(`home.key.${k.id}`)}`} data-testid={`home-key-${k.id}`} onClick={() => press(k.id)}>
+                  <Keys label={shared && k.id !== 'dictation' ? printed(keysOf(k.label), shared) : k.label} tone={keyTone(k.id)} size={13} />
+                  <span>{t(`home.key.${k.id}`)}</span>
+                </button>
+              </Fragment>
             ))}
           </div>
         )}

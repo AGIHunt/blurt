@@ -232,13 +232,26 @@
   background: var(--raise);
   outline: none;
 }
-/* the shortcuts with their names, spread over the column; where they don't fit, three to a row on one grid */
+/* the shortcuts with their names, spread over the column: one line when they share what to hold (.one), else three to a row */
 .hm-keys {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, max-content));
   justify-content: space-between;
   gap: 12px 24px;
   margin-top: 18px;
+}
+.hm-keys.one {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 14px;
+}
+.hm-mods {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: -4px;
+  color: var(--mute);
+  font-size: 13px;
 }
 .app button.hm-key {
   display: inline-flex;

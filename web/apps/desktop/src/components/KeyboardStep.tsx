@@ -231,7 +231,7 @@ export function KeyboardStep({ title, detail, hints, foot, blocked, screen, keys
                 <>
                   <span className={`ks-print${id === 'dictation' ? ' long' : ''}`} data-tone={keyTone(id)} style={onFace(w, CAP, face)} aria-hidden>
                     {label && <b style={{ fontSize: id === 'dictation' ? fit(label, 34, 700, 130) : fit(label, label.length === 1 ? 34 : 30, 700, 72) }}>{label}</b>}
-                    <span style={{ fontSize: id === 'dictation' ? fit(name, 30, 600, 118) : fit(name, 19, 600, 72) }}>{name}</span>
+                    <span style={{ fontSize: id === 'dictation' ? fit(name, 30, 600, 118) : fit(name, 19, 600, 64) }}>{name}</span>
                   </span>
                   <button type="button" className="ks-key" onMouseDown={(e) => e.preventDefault()} {...act}
                     aria-label={[key.keys.join('+'), name].filter(Boolean).join(' ')} aria-description={id === 'dictation' ? undefined : t(`welcome.keys.${id}`)}

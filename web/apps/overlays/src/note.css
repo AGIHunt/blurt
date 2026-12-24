@@ -85,6 +85,18 @@
     0 8px 24px rgb(0 0 0 / 0.55);
   background: rgb(0 0 0 / 0.005);
 }
+/* a note joined over the picture's whole width: one shadow round both (note.ts says how far the note goes on) */
+.hole.noted {
+  box-shadow: 0 0 0 2px rgb(0 0 0 / 0.22);
+}
+.hole.noted::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: var(--over, 0) 0 var(--under, 0);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.55);
+}
 /* the whole screen taken: the line just inside its edge, so it shows */
 .hole.full {
   outline-offset: -2px;
@@ -170,21 +182,25 @@
   box-sizing: border-box;
   padding: 12px var(--pad) 10px;
 }
-/* a fresh snap's note, joined to its picture: one line round both, a shadow only when it stands by itself */
+/* a fresh snap's note, joined to its picture: one line and one shadow round both */
 body.snap:not(.edit) .bubble {
   --pad: 18px;
 }
+/* (wider than its picture, or past one side of it: its own shadow, as the picture's) */
 body.snap:not(.edit) .bubble .bg {
+  filter: drop-shadow(0 8px 12px rgb(0 0 0 / 0.55));
+}
+body.snap:not(.edit) .bubble.flush .bg {
   filter: none;
 }
 body.snap:not(.edit) .bubble.apart .bg {
   filter: var(--b-shadow);
 }
 /* (never over the picture it belongs to) */
-body.snap:not(.edit) .bubble.apart[data-side='below'] .bg {
+body.snap:not(.edit) .bubble[data-side='below'] .bg {
   clip-path: inset(-1px -60px -60px);
 }
-body.snap:not(.edit) .bubble.apart[data-side='above'] .bg {
+body.snap:not(.edit) .bubble[data-side='above'] .bg {
   clip-path: inset(-60px -60px -1px);
 }
 body.snap:not(.edit) .bubble .bg path {
@@ -294,14 +310,11 @@ body.snap:not(.edit) .bubble.in[data-side='inside'] {
   user-select: text;
 }
 .fieldwrap textarea::placeholder {
-  color: var(--b-fg3);
+  color: var(--b-fg2);
 }
 /* the words joined to a picture: the strongest thing under it */
 body.snap:not(.edit) .fieldwrap :is(textarea, .live) {
-  font: 500 17px/24px var(--font);
-}
-body.snap:not(.edit) .fieldwrap textarea::placeholder {
-  font-weight: 400;
+  font: 17px/24px var(--font); /* (Segoe has no 500: its letters came out semibold beside regular Chinese) */
 }
 body.snap:not(.edit) .glyph {
   height: 24px;

@@ -912,7 +912,15 @@ function snapNote() {
     bubble.classList.toggle('apart', !joined); // by itself it needs a shadow: white on white was its line alone
     bubble.dataset.side = d.side;
     Object.assign(bubble.style, { left: `${Math.round(d.x)}px`, top: `${Math.round(d.y)}px` });
-    drawJoined(over ? 'inside' : d.side, { left: joined && sel.x - NoteJoin.band <= d.x, right: joined && d.x + inner <= sel.x + sel.w + NoteJoin.band + 0.5 });
+    const squares = { left: joined && sel.x - NoteJoin.band <= d.x, right: joined && d.x + inner <= sel.x + sel.w + NoteJoin.band + 0.5 };
+    drawJoined(over ? 'inside' : d.side, squares);
+    // within the picture's width the two are one shape with one shadow, the picture's
+    const flush = squares.left && squares.right;
+    const longer = Math.max(0, d.side === 'below' ? Math.round(d.y) + h - (sel.y + sel.h) : sel.y - Math.round(d.y));
+    bubble.classList.toggle('flush', flush);
+    hole.classList.toggle('noted', flush);
+    hole.style.setProperty(d.side === 'below' ? '--under' : '--over', `${-longer}px`);
+    hole.style.removeProperty(d.side === 'below' ? '--over' : '--under');
   }
 
   // ---- input: the keys are NoteKeys
@@ -1124,6 +1132,7 @@ function snapNote() {
     if (out.flash) {
       // "Saved": the ok check in the glyph column, Done stands down; the picture has gone, so the card is one by itself
       bubble.classList.add('apart');
+      bubble.classList.remove('flush');
       drawJoined('inside', { left: false, right: false });
       bars.hidden = true;
       icon.hidden = false;

@@ -172,6 +172,10 @@
   font-weight: 600;
   line-height: 1.12;
 }
+/* (the flat of a key ends sooner on the right than its picture does) */
+.ks-print:not(.long) {
+  padding-right: 6px;
+}
 .ks-print[data-tone='coral'] {
   color: var(--key-coral-ink);
 }
