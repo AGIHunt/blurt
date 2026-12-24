@@ -64,34 +64,8 @@ kbd[data-down] {
   gap: 3px;
   vertical-align: middle;
 }
-/* the one filled button on the capture chrome's black (the island, the picker, the note, the countdown): the white key,
-   down on its wall while pressed; its wall's room is in its margin */
-.key-btn {
-  --kb-face: var(--key-white-face);
-  --kb-wall: var(--key-white-wall);
-  --kb-ink: var(--key-white-ink);
-  margin-bottom: 2px;
-  border: 0;
-  border-radius: 7.5px;
-  background: var(--kb-face);
-  box-shadow: 0 2px 0 var(--kb-wall);
-  color: var(--kb-ink);
-  font-weight: 600;
-  transition:
-    transform 110ms ease-out,
-    box-shadow 110ms ease-out;
-}
-.key-btn:hover {
-  background: color-mix(in srgb, var(--kb-face), var(--kb-ink) 8%);
-}
-.key-btn:active {
-  transform: translateY(1.5px);
-  box-shadow: 0 0.5px 0 var(--kb-wall);
-  transition-duration: 60ms;
-}
 @media (prefers-reduced-motion: reduce) {
-  kbd,
-  .key-btn {
+  kbd {
     transition: none;
   }
 }
