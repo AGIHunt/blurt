@@ -31,7 +31,7 @@ import { keysOf } from '@blurt/ui';
 import { KeyboardStep, type DrawnKey } from './KeyboardStep';
 import { useOff } from './useCapabilities';
 import { AddCloudModel, AddSpeechCloud, dictateInCloud, presetName, speechOffers, useCurated } from './DictationSettings';
-import { mb, ModelProgress, roomLine, useDictationModels } from './ModelDownload';
+import { mb, ModelProgress, useDictationModels } from './ModelDownload';
 
 export type StepId = 'keys' | 'dictation' | 'models' | 'try';
 
@@ -287,6 +287,9 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
     return 'tools';
   })();
 
+  /** how much is still to be freed before the model fits */
+  const short = (r: { need: number; free: number }) => t('welcome.try.no_space_detail', { size: mb(Math.max(r.need - r.free, 1)) });
+
   // ---- the step's own action, while it is still to do (nil: Next / Done is the primary)
   const action: { title: string; run: () => void; disabled?: boolean } | null = (() => {
     const openMic = { title: t('welcome.mic.open'), run: () => api.micSettings().catch((e) => onToast(String(e))) };
@@ -298,9 +301,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
     }
     if (step === 'try') {
       if (tryBlock === 'mic' && mic?.device) return openMic;
-      // (not enough space: downloading would only fail again)
-      if (tryBlock === 'no_model' && room && onSettings) return { title: t('models.show_storage'), run: () => onSettings('storage') };
-      if (tryBlock === 'no_model' && rec) return { title: t('welcome.models.download', { size: mb(rec.size_mb) }), run: () => download(rec.id) };
+      if (tryBlock === 'no_model' && rec) return { title: ms === 'failed' ? t('welcome.models.retry') : t('welcome.models.download', { size: mb(rec.size_mb) }), run: () => download(rec.id) };
       if (tryBlock === 'tools') return { title: t('welcome.models.retry'), run: ms === 'list_failed' ? () => load() : retrySetup };
     }
     return null;
@@ -352,7 +353,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
     } else if (step === 'try' && tried) {
       [title, detail] = [t('welcome.keys.done'), withKey(`welcome.keys.done${hold}.detail`)];
       // the double tap that sends: said here, before it surprises in a chat
-      if (doubleTap) hints.push(sent ? t('welcome.try.sent') : withKey('welcome.try.send_next'));
+      if (doubleTap) hints.push(sent ? withKey('welcome.try.sent') : withKey('welcome.try.send_next'));
     }
     // Windows' one fact the Mac has no need to say: closing the window leaves Blurt in the tray
     const foot = last ? t('welcome.tray') : null;
@@ -374,6 +375,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
             }
           },
         }}>
+        {block === 'no_model' && room && onSettings && <button type="button" className="wl-link" onClick={() => onSettings('storage')}>{t('models.show_storage')}</button>}
         {block === 'downloading' && dl && <div className="ks-field"><ModelProgress dl={dl} total={modelSize} wide /></div>}
       </KeyboardStep>
     );
@@ -415,7 +417,6 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
   // one size for one download: what the Download button promised, never a second figure
   const modelSize = Math.max(rec?.size_mb ?? 0, dl?.total_mb ?? 0);
   const percent = (d: { done_mb: number; total_mb: number }) => Math.min(99, Math.floor((d.done_mb / Math.max(d.total_mb, modelSize)) * 100));
-  const zh = i18n().lang === 'zh-Hans';
   // the row's trailing column says where it stands: Ready, the Download button, a spinner while it comes down
   const modelTrail = () => {
     if (!rec) return null;
@@ -429,7 +430,9 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
     if (models?.ready) return <button onClick={() => download(rec.id)}>{t('welcome.models.download', { size: mb(rec.size_mb) })}</button>;
     return null;
   };
-  const cloudOn = cloud?.services.find((s) => s.has_key);
+  // (a service that only hears speech doesn't polish or translate)
+  const cloudRoute = cloud?.routes?.translate ?? cloud?.routes?.polish;
+  const cloudOn = cloudRoute && cloud?.services.find((s) => s.id === cloudRoute.service && s.has_key);
   /** screen text is translated by a cloud model (screen_text/flow.rs: the translate job, else polish's) */
   const canTranslate = !!(cloud?.routes?.translate ?? cloud?.routes?.polish);
   // cloud recognition: offered beside the download (no download, more accurate; the recording goes to the service),
@@ -462,7 +465,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
       {ms === 'checking' && <Notice tone="busy" title={t('welcome.models.checking')} />}
       {/* one divided list, no section labels (the Mac's step 3): dictation's model, then the optional cloud model */}
       {rec && (
-        <Row icon="text-cursor" first title={t('welcome.models.kind')} detail={`${t('welcome.models.what')}${zh ? '' : ' '}${rec.name}`} testid="welcome-model">
+        <Row icon="text-cursor" first title={t('welcome.models.kind')} detail={rec.name} testid="welcome-model">
           {modelTrail()}
         </Row>
       )}
@@ -476,7 +479,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
           ) : ms === 'failed' && room ? (
             // not enough space: nothing started — how much is needed and free, and where to make room
             <span className="warn small" data-testid="welcome-model-room">
-              {roomLine(room)}
+              {short(room)}
               {onSettings && <> · <button type="button" className="wl-link" onClick={() => onSettings('storage')}>{t('models.show_storage')}</button></>}
             </span>
           ) : ms === 'failed' ? (
@@ -484,7 +487,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
           ) : (
             // its size and the free space before anything starts (the founder, 2026-11-21)
             <span className="dim small">
-              {models?.free_mb != null ? t('welcome.models.needed_free', { size: mb(rec.size_mb), free: mb(models.free_mb) }) : t('welcome.models.needed')}
+              {models?.free_mb != null ? t('welcome.models.needed_free', { free: mb(models.free_mb) }) : t('welcome.models.needed')}
             </span>
           )}
         </div>
@@ -524,7 +527,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
       case 'off':
         return [t('welcome.try.off'), t('welcome.try.off_detail')];
       case 'mic':
-        return [t('welcome.try.no_mic'), t(mic?.device ? 'welcome.mic.denied_detail' : 'welcome.mic.none_detail')];
+        return [t(mic?.device ? 'welcome.try.mic_off' : 'welcome.try.no_mic'), t(mic?.device ? 'welcome.mic.denied_detail' : 'welcome.mic.none_detail')];
       case 'checking':
         return [t('welcome.models.checking'), ''];
       case 'installing':
@@ -532,7 +535,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
       case 'downloading':
         return [t('welcome.try.downloading'), t('welcome.try.downloading_detail')];
       case 'no_model':
-        if (room) return [t('welcome.try.no_space'), t('welcome.try.no_space_detail', { size: mb(Math.max(room.need - room.free, 1)) })];
+        if (room) return [t('welcome.try.no_space'), short(room)];
         return [t('welcome.try.no_model'), t(ms === 'failed' ? 'welcome.models.failed' : 'welcome.try.no_model_detail')];
       default:
         return [t('welcome.tools.failed'), t('welcome.tools.failed_detail')];
