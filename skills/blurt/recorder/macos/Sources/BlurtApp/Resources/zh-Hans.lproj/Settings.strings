@@ -657,13 +657,13 @@
 "settings.kw.screentext.history_keep" = "历史, 记录, 保留, 天数, 永久, 不保存";
 /* The first run’s keyboard: %@ is the dictation key as printed on it */
 "onboarding.keys.say" = "按一下 %@，\n说句话";
-"onboarding.keys.say.detail" = "再按一下停止。\n在任何 App 中，文字都会输入到光标处。";
+"onboarding.keys.say.detail" = "再按一下停止。\n在任何 App 中，文字会输入到光标处。";
 "onboarding.keys.say_hold" = "按住 %@，\n说句话";
-"onboarding.keys.say_hold.detail" = "松开即可停止。\n在任何 App 中，文字都会输入到光标处。";
+"onboarding.keys.say_hold.detail" = "松开即可停止。\n在任何 App 中，文字会输入到光标处。";
 "onboarding.keys.look" = "按 %@ 听写";
-"onboarding.keys.look.detail" = "完成设置后，按一下开始，再按一下停止。\n在任何 App 中，文字都会输入到光标处。";
+"onboarding.keys.look.detail" = "完成设置后，按一下开始，再按一下停止。\n在任何 App 中，文字会输入到光标处。";
 "onboarding.keys.look_hold" = "按住 %@ 听写";
-"onboarding.keys.look_hold.detail" = "完成设置后，按住说话，松开停止。\n在任何 App 中，文字都会输入到光标处。";
+"onboarding.keys.look_hold.detail" = "完成设置后，按住说话，松开停止。\n在任何 App 中，文字会输入到光标处。";
 "onboarding.keys.done" = "设置完成";
 "onboarding.keys.done.detail" = "在任何 App 中按一下 %@ 即可听写。";
 "onboarding.keys.done_hold.detail" = "在任何 App 中按住 %@ 即可听写。";
