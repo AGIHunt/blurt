@@ -39,7 +39,7 @@
 "home.phone.look" = "查看";
 
 /* 最近：听写、卡片、事项按时间排在一起 */
-"home.search" = "搜索听写、卡片和事项";
+"home.search" = "搜索";
 "home.search.none" = "没有匹配的记录";
 "home.key.dictation" = "听写";
 "home.key.snap" = "截图";

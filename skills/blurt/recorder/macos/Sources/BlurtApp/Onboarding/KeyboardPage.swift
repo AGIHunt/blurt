@@ -89,6 +89,7 @@ enum KeyboardKey: String, CaseIterable {
 final class KeyboardModel: ObservableObject {
     /// How far each key is down: 0, 40 or 100 (the picture's three stages).
     @Published private(set) var depth: [KeyboardKey: Int] = [:]
+    private var goal: [KeyboardKey: Int] = [:]
     /// The key the page explains; `.fn` = dictation, the page itself.
     @Published var shown = KeyboardKey.fn
     @Published private(set) var listening = false
@@ -148,6 +149,7 @@ final class KeyboardModel: ObservableObject {
         timer?.invalidate()
         timer = nil
         depth = [:]
+        goal = [:]
         shown = .fn             // the next step starts on dictation
     }
 
@@ -168,18 +170,21 @@ final class KeyboardModel: ObservableObject {
     /// The real key's stroke, or a click on the drawn one: down, then up.
     func tap(_ k: KeyboardKey) {
         guard !listening || k == .fn else { return }
-        shown = k
+        if k != .fn || Dictation.enabled { shown = k }      // (with Dictation off its key says nothing here)
         set(k, down: true)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) { [weak self] in self?.set(k, down: false) }
     }
 
     func set(_ k: KeyboardKey, down: Bool) {
         let want = down ? 100 : 0
-        guard depth[k] ?? 0 != want else { return }
+        guard goal[k] ?? 0 != want else { return }
+        goal[k] = want
         guard !reduceMotion else { depth[k] = want; return }
         depth[k] = 40
+        // (to where it is going by then: a stroke shorter than this must not leave it down)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.045) { [weak self] in
-            if self?.depth[k] == 40 { self?.depth[k] = want }
+            guard let self = self else { return }
+            self.depth[k] = self.goal[k] ?? 0
         }
     }
 
@@ -321,6 +326,8 @@ struct KeyboardPage<Middle: View>: View {
     var detail: String
     var hint: String?
     var screen: (label: String, line: String)
+    /// Set up: the other keys work in every app from here on.
+    var ready = false
     @ViewBuilder var middle: Middle
 
     static var art: CGFloat { 496 }
@@ -351,7 +358,7 @@ struct KeyboardPage<Middle: View>: View {
                 if key == .fn {
                     if let h = hint { small(h).padding(.top, 18) }
                 } else {
-                    small(T("onboarding.keys.only_here")).padding(.top, 26)
+                    small(T(ready ? "onboarding.keys.works" : "onboarding.keys.only_here")).padding(.top, 26)
                     if Dictation.enabled { back.padding(.top, 22) }
                 }
             }

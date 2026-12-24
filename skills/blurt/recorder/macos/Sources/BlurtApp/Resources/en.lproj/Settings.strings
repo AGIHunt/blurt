@@ -146,7 +146,7 @@
 "onboarding.login.detail_keys" = "Keeps your shortcuts available.";
 "onboarding.try.asr_downloading" = "The speech model is downloading";
 "onboarding.try.no_model" = "Dictation needs a speech model";
-"onboarding.try.send" = "Double-tap the dictation key to type the text and send it.";
+"onboarding.try.send" = "When you finish talking, double-tap %@ to send.";
 "settings.storage.dictation_history" = "Dictation history";
 "settings.storage.dictation_audio" = "Dictation audio";
 "settings.storage.dictation_lab" = "Dictation Lab";
@@ -663,14 +663,15 @@
 "onboarding.keys.done.detail" = "In any app, press %@ and start talking.";
 "onboarding.keys.done_hold.detail" = "In any app, hold %@ and start talking.";
 "onboarding.keys.placeholder" = "Your words appear here";
-"onboarding.keys.hint" = "Hold ⌥ Option and press a letter to see what it does.";
+"onboarding.keys.hint" = "Hold ⌥ Option and press a letter shown here to see what it does.";
 "onboarding.keys.hint_other" = "Press another shortcut to see what it does.";
-"onboarding.keys.snap" = "Select part of the screen and say your note. Drag the card into any app.";
+"onboarding.keys.snap" = "Select part of the screen and say a note. It becomes a card you can drag into any app.";
 "onboarding.keys.voice" = "Say something and keep it as a card.";
 "onboarding.keys.text" = "Drag over text anywhere on the screen to copy it.";
 "onboarding.keys.translate" = "Drag over text anywhere on the screen to translate it.";
 "onboarding.keys.record" = "Record the screen while you talk. Your agent turns the recording into issues and tasks.";
 "onboarding.keys.only_here" = "After setup, this shortcut works in any app.";
+"onboarding.keys.works" = "This shortcut works in any app.";
 "onboarding.keys.back" = "Press %@ to go back to dictation";
 "onboarding.keys.screen" = "Press %@";
 "onboarding.keys.screen_hold" = "Hold %@";

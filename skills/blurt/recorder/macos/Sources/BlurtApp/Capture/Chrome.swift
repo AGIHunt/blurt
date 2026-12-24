@@ -153,7 +153,7 @@ final class CountdownView: NSView {
         joined = here && island.joins && !island.open && cards == nil && need <= w
         let width = joined ? w : max(need, IslandLayout.livePanelMinWidth)
         let top = joined ? isl.minY + 1 : (cards ?? (here ? isl.minY : screen.visibleFrame.maxY)) - LiveTranscript.gap
-        let mid = here ? isl.midX : screen.frame.midX
+        let mid = here ? island.notchMidX : screen.frame.midX
         return NSRect(x: (mid - width / 2).rounded(), y: top - h, width: width, height: h)
     }
 

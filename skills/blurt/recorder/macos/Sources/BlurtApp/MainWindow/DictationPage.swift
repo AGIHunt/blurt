@@ -2136,7 +2136,8 @@ struct DictationDetailView: View {
                 .accessibilityAddTraits(.updatesFrequently)
         } else {
             Button { m.makeItem(e) } label: { titles }
-                .keyboardShortcut(.return, modifiers: .command)
+                // ⌘↩ on a button of its own: a button whose key is ↩, whatever is held with it, is drawn as the default one
+                .background(Button("") { m.makeItem(e) }.keyboardShortcut(.return, modifiers: .command).opacity(0).accessibilityHidden(true))
                 .help(T("dictation.history.make_item.tip"))
                 .accessibilityLabel(T("dictation.history.make_item"))
         }

@@ -646,14 +646,14 @@ struct OnboardingView: View {
             title = T("onboarding.keys.done")
             detail = T(hold ? "onboarding.keys.done_hold.detail" : "onboarding.keys.done.detail", pressing: caps)
             // the double tap that sends: said here, before it surprises in a chat
-            if Dictation.doubleTapSend { hint = T("onboarding.try.send") }
+            if Dictation.doubleTapSend { hint = T("onboarding.try.send", pressing: caps) }
         case .block(let b):
             (title, detail) = blockWords(b)
             if case .downloading(let done, let total) = b { screen = (T("onboarding.keys.downloading.screen"), percent(done, total)) }
             hint = nil
         }
         return ZStack(alignment: .bottom) {
-            KeyboardPage(m: m.keyboard, title: title, detail: detail, hint: hint, screen: screen) {
+            KeyboardPage(m: m.keyboard, title: title, detail: detail, hint: hint, screen: screen, ready: m.tried) {
                 switch st {
                 case .say, .done: KeyboardField(m: m.keyboard, text: $m.tryText, focused: $tryFocused)
                 case .block(.downloading(let done, let total)): downloadField(done, total)
@@ -710,7 +710,7 @@ struct OnboardingView: View {
             let names = ListFormatter.localizedString(byJoining: guide.missing(.dictation).map(PermissionGuide.name))
             return (T("onboarding.try.needs_permissions"), T("onboarding.try.needs_permissions.detail", names))
         case .downloading: return (T("onboarding.try.asr_downloading"), T("onboarding.try.asr_downloading.detail"))
-        case .noModel: return (T("onboarding.try.no_model"), T("onboarding.try.no_model.detail"))
+        case .noModel: return (T("onboarding.try.no_model"), T(m.online == false ? "onboarding.models.offline" : "onboarding.try.no_model.detail"))
         case .tools: return (T("onboarding.try.blocked"), T("onboarding.try.blocked.detail"))
         case .system: return (T("onboarding.start.assets.title"), T("onboarding.start.assets.detail"))
         }

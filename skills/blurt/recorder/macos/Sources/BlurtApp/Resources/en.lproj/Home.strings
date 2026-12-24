@@ -39,7 +39,7 @@
 "home.phone.look" = "Show";
 
 /* Recent: dictations, cards and items in one timeline */
-"home.search" = "Search dictation, cards and items";
+"home.search" = "Search";
 "home.search.none" = "No matches";
 "home.key.dictation" = "Dictation";
 "home.key.snap" = "Snap";

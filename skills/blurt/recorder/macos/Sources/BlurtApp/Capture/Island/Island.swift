@@ -327,6 +327,10 @@ final class Island: NSObject, IslandHosting {
         return NSRect(x: p.frame.minX + shapeMinX, y: p.frame.maxY - geo.top - h.value, width: w.value, height: h.value)
     }
 
+    /// The notch's middle on its screen: where the island's own middle comes to rest once both its sides are out (at rest
+    /// one side may be longer).
+    var notchMidX: CGFloat { panel.map { $0.frame.minX + geo.cx } ?? frameOnScreen.midX }
+
     /// The shape's corner radius now (the hanging cards' lip joins its bottom corners).
     var cornerRadiusNow: CGFloat { r.value }
 
