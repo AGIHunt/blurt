@@ -66,7 +66,8 @@ def build_app(tmp: Path) -> Path:
     r = subprocess.run(["uv", "run", "-q", str(SCRIPTS / "record.py"), "build"], cwd=ROOT, env=env,
                        capture_output=True, text=True, timeout=1800)
     built = home / "Blurt.app"
-    if not (built / "Contents" / "MacOS" / "blurt-recorder").exists():
+    # (a build that failed leaves the one before it there: the tests would run on old code)
+    if "native recorder build failed" in r.stderr or not (built / "Contents" / "MacOS" / "blurt-recorder").exists():
         raise RuntimeError("build failed:\n" + r.stdout[-2000:] + r.stderr[-2000:])
     return built
 

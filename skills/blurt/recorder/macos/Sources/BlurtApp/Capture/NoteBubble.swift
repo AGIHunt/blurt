@@ -780,14 +780,14 @@ final class NotePanel: NSPanel {
     /// the stroke undo below. (Why a typing undo once never returned: controlTextDidChange.)
     override func performKeyEquivalent(with e: NSEvent) -> Bool {
         if e.type == .keyDown, NoteBubble.claimsBeforeTheMenu(e), onKey?(e) == true { return true }
-        return EditKeys.act(e, in: self) || super.performKeyEquivalent(with: e)
+        return PanelEditKeys.act(e, in: self) || super.performKeyEquivalent(with: e)
     }
 }
 
 /// ⌘X ⌘C ⌘V ⌘A ⌘Z in the text of a panel that types without activating the app. The Edit menu can't be left to answer them:
 /// opened at login, Blurt has no menu bar until its window first opens (becomeRegular), and while another app is in front
 /// NSApp finds no target for a menu's action. So they go to the panel's own text, as the menu would send them.
-enum EditKeys {
+enum PanelEditKeys {
     static func act(_ e: NSEvent, in w: NSWindow) -> Bool {
         guard e.type == .keyDown, w.isKeyWindow, w.firstResponder is NSTextView else { return false }
         let shift = e.modifierFlags.contains(.shift)

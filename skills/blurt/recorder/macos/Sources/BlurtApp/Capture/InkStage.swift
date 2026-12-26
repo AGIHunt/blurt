@@ -33,7 +33,7 @@ final class StagePanel: NSPanel {
     var allowsKey = false
     override var canBecomeKey: Bool { allowsKey }
     override var canBecomeMain: Bool { false }
-    override func performKeyEquivalent(with e: NSEvent) -> Bool { EditKeys.act(e, in: self) || super.performKeyEquivalent(with: e) }
+    override func performKeyEquivalent(with e: NSEvent) -> Bool { PanelEditKeys.act(e, in: self) || super.performKeyEquivalent(with: e) }
 }
 
 /// The dim around the frozen picture (black 42 %, as the picker's), and a click outside it.
