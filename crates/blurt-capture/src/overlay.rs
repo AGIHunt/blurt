@@ -372,6 +372,9 @@ pub struct PickerHooks {
     /// the monitor (physical px) as it is before the picker opens, as an image file — the loupe magnifies it (the Mac's
     /// LoupeStills), somewhere the host's asset protocol serves; None: no loupe
     pub still: fn(Region) -> Option<std::path::PathBuf>,
+    /// Esc reaches the picker even without the keyboard, or it has the keyboard anyway (false: a Wayland desktop where the
+    /// user hasn't allowed it — the picker doesn't name it)
+    pub esc: fn() -> bool,
 }
 
 static HOOKS: std::sync::OnceLock<PickerHooks> = std::sync::OnceLock::new();
@@ -431,6 +434,9 @@ pub fn pick_region_with<R: Runtime>(
     }
     params.insert("work", css_of(&work, (mr.x, mr.y), scale).map(|v| v.to_string()).join(","));
     if let Some(h) = HOOKS.get() {
+        if !(h.esc)() {
+            params.insert("esc", "0".into());
+        }
         if !matches!(purpose, Purpose::Text | Purpose::Translate) {
             if let Some(list) = (h.windows)() {
                 let wins: Vec<[f64; 4]> = list.iter().filter_map(|w| w.intersect(&mr)).map(|w| css_of(&w, (mr.x, mr.y), scale)).collect();

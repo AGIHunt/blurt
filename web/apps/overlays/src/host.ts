@@ -263,7 +263,7 @@ export async function ready(host: OverlayHost, kind: Kind, demo: (push: (event: 
   }
 }
 
-function platform() {
+export function platform() {
   return params.get('platform') ?? guessPlatform();
 }
 function guessPlatform() {

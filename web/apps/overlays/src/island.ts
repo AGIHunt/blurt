@@ -3464,7 +3464,13 @@ function apply(op: IslandOp) {
         return b.width > 0 && op.x >= b.left && op.x < b.right && op.y >= b.top && op.y < b.bottom;
       };
       offerOver = !op.out && !!liveText?.offer && inside(livePanel.querySelector('.lbtn')!);
-      if (op.out) hoverOut(); // off everything the island draws (cards and menus included)
+      if (op.out) {
+        // off everything the island draws (cards and menus included): Linux says it only here, no mouseleave comes at all
+        if (linuxDrops && cardHover) onCardsLeave();
+        if (linuxDrops) menuHover = false;
+        hoverOut();
+        if (linuxDrops) menuAway();
+      }
       else if ((island.classList.contains('shown') && inside(island)) || inside(hot)) hoverIn();
       break;
     }

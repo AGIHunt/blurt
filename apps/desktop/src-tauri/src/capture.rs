@@ -139,7 +139,7 @@ impl Control {
 
 pub fn overlay_config() -> OverlayConfig {
     // every area picker: a click takes the window under the pointer, the key legend the first few times (snap.rs)
-    overlay::set_picker_hooks(overlay::PickerHooks { windows: snap::visible_windows, hint: snap::hint_budget, still: snap::monitor_still });
+    overlay::set_picker_hooks(overlay::PickerHooks { windows: snap::visible_windows, hint: snap::hint_budget, still: snap::monitor_still, esc: || crate::hotkeys::esc_name().is_some() });
     #[cfg(windows)]
     overlay::set_focus_hook(focus::force);
     OverlayConfig {

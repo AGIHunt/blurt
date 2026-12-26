@@ -187,7 +187,7 @@ export function PortalKeyRow({ value }: { value: string }) {
 /** …and Esc, which GNOME asks about by itself: it is Blurt's only while it cancels something. */
 export function PortalCancelRow({ esc, bound }: { esc: string | null; bound: boolean }) {
   return (
-    <Row id="dictation.cancel_key">
+    <Row id="dictation.cancel_key" detail="">
       {esc ? <span className="st-key static"><Keys label={esc} size={12} /></span> : <button type="button" onClick={() => void api.askShortcuts(bound ? 'esc' : undefined).catch(() => {})}>{t('home.keys.add')}</button>}
     </Row>
   );

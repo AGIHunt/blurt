@@ -119,7 +119,11 @@ impl Combo {
             }
             .to_string())
             .collect();
-        v.push(if self.key.len() == 1 { self.key.to_lowercase() } else { self.key.clone() });
+        v.push(match KEYSYMS.iter().find(|(k, _)| *k == self.key) {
+            Some((_, sym)) => sym.to_string(),
+            None if self.key.len() == 1 => self.key.to_lowercase(),
+            None => self.key.clone(),
+        });
         v.join("+")
     }
 
@@ -167,6 +171,22 @@ fn mod_alias(t: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
+
+/// Keys whose name for the portal isn't ours: the keysym's (with "Space" or "/" GNOME says Disabled).
+const KEYSYMS: [(&str, &str); 12] = [
+    ("Space", "space"),
+    ("-", "minus"),
+    ("=", "equal"),
+    ("[", "bracketleft"),
+    ("]", "bracketright"),
+    (";", "semicolon"),
+    ("'", "apostrophe"),
+    (",", "comma"),
+    (".", "period"),
+    ("/", "slash"),
+    ("\\", "backslash"),
+    ("`", "grave"),
+];
 
 fn key_name(tok: &str) -> Option<String> {
     let mut ch = tok.chars();
@@ -408,8 +428,10 @@ pub fn pretty_trigger(s: &str) -> String {
     }
     let mut cs = key.chars();
     let first = cs.next().unwrap();
+    let ours = KEYSYMS.iter().find(|(_, sym)| *sym == key).map(|(k, _)| *k);
     parts.push(match key {
         "Escape" => "Esc".into(),
+        _ if ours.is_some() => ours.unwrap_or_default().into(),
         _ if key.chars().count() == 1 => key.to_uppercase(),
         _ => first.to_uppercase().collect::<String>() + cs.as_str(),
     });
@@ -507,6 +529,10 @@ fn apply_here(app: &AppHandle, recording: Option<bool>) -> Vec<Value> {
     // tray reads the rows there (hotkeys://changed → tray::menu → rows) — holding it across either deadlocks
     let mut fresh: Vec<(String, Value)> = Vec::new();
     for (a, c) in &combos {
+        // the pen's key is a recording's only, and Wayland gives none for a while: no row, and no line that names it
+        if wayland && *a == "pen" {
+            continue;
+        }
         let off = disabled.contains(a);
         let active = (RESIDENT.contains(a) || rec) && !off;
         let mut row = json!({"action": a, "active": active, "default": format!("opt+shift+{}", default_key(a))});
@@ -521,7 +547,7 @@ fn apply_here(app: &AppHandle, recording: Option<bool>) -> Vec<Value> {
         row["spec"] = json!(c.spec());
         row["label"] = json!(c.label());
         #[cfg(target_os = "linux")]
-        if mode == "portal" && !off && *a != "pen" {
+        if mode == "portal" && !off {
             // what works is what GNOME has, whatever the config says
             let l = portal::label(a);
             row["result"] = json!(if l.is_some() { "portal" } else { "unbound" });
@@ -545,8 +571,7 @@ fn apply_here(app: &AppHandle, recording: Option<bool>) -> Vec<Value> {
         } else {
             seen.insert(c.spec(), a);
             if wayland {
-                // (the pen has no key here: Wayland gives none for a recording's length)
-                row["result"] = json!(if mode == "portal" { "idle" } else if mode == "manual" { "manual" } else { "pending" });
+                row["result"] = json!(if mode == "manual" { "manual" } else { "pending" });
                 if mode == "manual" {
                     row["hint_url"] = json!(wayland_url(a));
                 }
@@ -691,14 +716,21 @@ pub fn reset(app: &AppHandle) -> Result<Vec<Value>, String> {
             .filter(|(a, c)| *a != "pen" && !off.contains(a) && portal::label(a).as_deref().and_then(parse) != *c)
             .map(|(a, c)| (a.to_string(), c))
             .collect();
-        if !moved.is_empty() && portal::change(moved) != portal::Answer::Bound {
+        let mut saved = Ok(());
+        if !moved.is_empty() && portal::change(moved, || saved = forget_keys()) != portal::Answer::Bound {
             return Ok(rows(app));
         }
+        saved?;
     }
+    forget_keys()?;
+    Ok(apply(app, None))
+}
+
+fn forget_keys() -> Result<(), String> {
     if settings::read_config().pointer("/record/hotkeys").is_some() {
         settings::merge(json!({"record": {"hotkeys": null}}))?;
     }
-    Ok(apply(app, None))
+    Ok(())
 }
 
 /// Dictation's two keys as they stand: {"key", "cancel"}, null where it isn't a combination (Settings → Dictation says a
@@ -802,17 +834,21 @@ fn set_with_portal(app: &AppHandle, action: &str, c: Combo) -> Value {
         let o = if o == portal::DICTATE { KEY.to_string() } else { o };
         return json!({"result": "duplicate", "action": o, "spec": c.spec(), "label": c.label()});
     }
-    if portal::label(a).as_deref().and_then(parse).as_ref() != Some(&c) {
-        match portal::change(vec![(a.to_string(), Some(c.clone()))]) {
+    // (GNOME's dialog lets the user take other keys than these)
+    let now = || {
+        let label = portal::label(a).unwrap_or_default();
+        (parse(&label).unwrap_or_else(|| c.clone()).spec(), label)
+    };
+    if portal::label(a).as_deref().and_then(parse).as_ref() == Some(&c) {
+        keep_keys(&[(action, c.spec())]);
+    } else {
+        match portal::change(vec![(a.to_string(), Some(c.clone()))], || keep_keys(&[(action, now().0)])) {
             portal::Answer::Bound => {}
             portal::Answer::Refused => return json!({"result": "declined", "spec": c.spec(), "label": c.label()}),
             portal::Answer::Failed => return json!({"result": "taken", "spec": c.spec(), "label": c.label()}),
         }
     }
-    // (GNOME's dialog lets the user take other keys than these)
-    let label = portal::label(a).unwrap_or_default();
-    let spec = parse(&label).unwrap_or(c).spec();
-    keep_keys(&[(action, spec.clone())]);
+    let (spec, label) = now();
     apply(app, None);
     json!({"result": "ok", "spec": spec, "label": label})
 }
@@ -823,9 +859,9 @@ pub fn swap(app: &AppHandle, action: &str, combo: &str, other: &str) -> Value {
     let Some(c) = parse(combo).filter(|_| with_portal(app)) else { return json!({"result": "invalid"}) };
     let id = |a: &str| if a == KEY { portal::DICTATE.to_string() } else { a.to_string() };
     let mine = portal::label(&id(action)).as_deref().and_then(parse);
-    match portal::change(vec![(id(action), Some(c.clone())), (id(other), mine.clone())]) {
+    let save = || keep_keys(&[(action, c.spec()), (other, mine.clone().map_or("off".into(), |m| m.spec()))]);
+    match portal::change(vec![(id(action), Some(c.clone())), (id(other), mine.clone())], save) {
         portal::Answer::Bound => {
-            keep_keys(&[(action, c.spec()), (other, mine.map_or("off".into(), |m| m.spec()))]);
             apply(app, None);
             json!({"result": "ok"})
         }
@@ -901,6 +937,7 @@ mod tests {
         assert_eq!(super::pretty_trigger("Press Escape"), "Esc");
         assert_eq!(super::pretty_trigger(""), "");
         assert_eq!(super::pretty_trigger("<Control><Alt>space"), "Ctrl+Alt+Space");
+        assert_eq!(super::pretty_trigger("Press <Control><Alt>slash"), "Ctrl+Alt+/");
         assert_eq!(super::pretty_trigger("Menu"), "Menu");
         assert_eq!(super::pretty_trigger("Press <Primary>t"), "Ctrl+T");
         assert_eq!(super::pretty_trigger("<odd"), "<odd");
@@ -923,6 +960,9 @@ mod tests {
         assert!(parse("alt+shift+-").unwrap().to_shortcut().is_some());
         assert!(parse("alt+F12").unwrap().to_shortcut().is_some());
         assert_eq!(parse("alt+shift+R").unwrap().xdg_trigger(), "ALT+SHIFT+r");
+        assert_eq!(parse("ctrl+alt+space").unwrap().xdg_trigger(), "CTRL+ALT+space");
+        assert_eq!(parse("alt+shift+/").unwrap().xdg_trigger(), "ALT+SHIFT+slash");
+        assert_eq!(parse("ctrl+F9").unwrap().xdg_trigger(), "CTRL+F9");
         if !cfg!(target_os = "macos") {
             assert_eq!(parse("opt+shift+R").unwrap().label(), "Alt+Shift+R");
         }

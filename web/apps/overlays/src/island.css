@@ -1021,9 +1021,12 @@ button.row:hover::before,
 .toastrow.quoting .lead-t {
   color: var(--fg2);
 }
-.toastrow.quoting .ttext {
+.toastrow:is(.quoting, .question) .ttext {
   box-sizing: border-box;
   flex-basis: calc(100% - 42px); /* its own width would put it on a line under the mark */
+}
+.toastrow.has-art:is(.quoting, .question) .ttext {
+  flex-basis: calc(100% - 50px);
 }
 /* a question (two answers): the text on its own line, the answers under it, right-aligned */
 .toastrow.question {

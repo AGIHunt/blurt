@@ -29,6 +29,8 @@ static BOUND: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
 /// the actions the last bind was for (config and capabilities then)
 static WANTED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 static LEDGER: Mutex<Option<Ledger>> = Mutex::new(None);
+/// keys GNOME is asked about, or has said yes to, that the config doesn't have yet ([`change`])
+static PENDING: Mutex<Vec<(String, Option<Combo>)>> = Mutex::new(vec![]);
 static TX: OnceLock<UnboundedSender<Cmd>> = OnceLock::new();
 
 enum Cmd {
@@ -114,6 +116,18 @@ fn wanted() -> Vec<(String, Option<Combo>)> {
     if !crate::dictation::keys::evdev_available() && !off.contains(&crate::capabilities::Capability::Dictation) {
         v.push((DICTATE.into(), None));
     }
+    overlay(v, &PENDING.lock().unwrap())
+}
+
+/// The config's shortcuts with the ones on their way into it: without them, what follows GNOME's yes (`follow`) saw a
+/// removed shortcut's new key as not wanted, and GNOME forgot it again.
+fn overlay(mut v: Vec<(String, Option<Combo>)>, pending: &[(String, Option<Combo>)]) -> Vec<(String, Option<Combo>)> {
+    for (a, c) in pending {
+        match v.iter_mut().find(|(x, _)| x == a) {
+            Some(w) => w.1 = c.clone(),
+            None => v.push((a.clone(), c.clone())),
+        }
+    }
     v
 }
 
@@ -157,8 +171,19 @@ pub fn suspend(on: bool) {
     }
 }
 
-/// Asks GNOME for these keys and waits for the user's answer (its dialog is over Blurt's window). Never on the main thread.
-pub fn change(keys: Vec<(String, Option<Combo>)>) -> Answer {
+/// Asks GNOME for these keys and waits for the user's answer (its dialog is over Blurt's window); on a yes `save` puts them
+/// into the config. Never on the main thread.
+pub fn change(keys: Vec<(String, Option<Combo>)>, save: impl FnOnce()) -> Answer {
+    *PENDING.lock().unwrap() = keys.clone();
+    let answer = ask_for(keys);
+    if answer == Answer::Bound {
+        save();
+    }
+    PENDING.lock().unwrap().clear();
+    answer
+}
+
+fn ask_for(keys: Vec<(String, Option<Combo>)>) -> Answer {
     let ask = if keys.is_empty() { Ask::All } else { Ask::These(keys.iter().map(|(a, _)| a.clone()).collect()) };
     let (tx, rx) = mpsc::channel();
     let Some(t) = TX.get() else { return Answer::Failed };
@@ -247,13 +272,9 @@ impl Keeper {
         self.suspended = false;
         let was = ledger();
         let mut led = was.clone();
-        let mut want = wanted();
-        for (a, c) in keys {
+        let want = overlay(wanted(), keys);
+        for (a, _) in keys {
             led.renew(a);
-            match want.iter_mut().find(|(x, _)| x == a) {
-                Some(w) => w.1 = c.clone(),
-                None => want.push((a.clone(), c.clone())),
-            }
         }
         *WANTED.lock().unwrap() = want.iter().map(|(a, _)| a.clone()).collect();
         let names: Vec<&str> = want.iter().map(|(a, _)| a.as_str()).collect();
@@ -354,14 +375,16 @@ async fn run(app: AppHandle, mut rx: UnboundedReceiver<Cmd>) {
     // nothing known yet (a first start, or the first with this file): everything is named, GNOME asks if it must. Later a
     // start without a window asks nothing, the question would come over whatever is being done
     let known = ledger_path().is_file();
-    let ask = if first || !known || window_comes(&app).await { Ask::Launch } else { Ask::Nothing };
+    let seen = first || window_comes(&app).await;
+    let ask = if seen || !known { Ask::Launch } else { Ask::Nothing };
     trace(&format!("bind: {ask:?}"));
     let answer = k.bind(ask, &[]).await;
     trace(&format!("answer: {answer:?}"));
     if answer == Answer::Failed {
         k.tell("manual");
     }
-    if first {
+    // Esc's own question, once: on a first start, and on the first with this version for whoever has the others already
+    if first || (seen && answer == Answer::Bound && ledger().esc.is_none()) {
         ask_esc(&app).await;
     }
     let a = app.clone();
@@ -640,6 +663,21 @@ pub fn add(app: &AppHandle, esc_only: bool) -> bool {
         });
         return esc::name().is_some();
     }
-    change(vec![]) == Answer::Bound
+    change(vec![], || ()) == Answer::Bound
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_key_on_its_way_into_the_config_is_wanted() {
+        let c = |s: &str| parse(s);
+        // snap has no key in the config yet: GNOME has just said yes to one
+        let v = overlay(vec![("record".into(), c("alt+shift+R"))], &[("snap".into(), c("alt+shift+K"))]);
+        assert_eq!(v.iter().map(|(a, _)| a.as_str()).collect::<Vec<_>>(), ["record", "snap"]);
+        // a changed one: the new key, once
+        let v = overlay(vec![("snap".into(), c("alt+shift+A"))], &[("snap".into(), c("alt+shift+K"))]);
+        assert_eq!(v, [("snap".to_string(), c("alt+shift+K"))]);
+    }
+}
