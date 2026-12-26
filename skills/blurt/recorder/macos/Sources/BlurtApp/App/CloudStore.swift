@@ -165,6 +165,7 @@ enum CloudStore {
         case "anthropic": return M("models.preset.anthropic")
         case "gemini": return M("models.preset.gemini")
         case "openrouter": return M("models.preset.openrouter")
+        case "trustedrouter": return M("models.preset.trustedrouter")
         case "custom-anthropic": return M("models.preset.custom_anthropic")
         default: return M("models.preset.custom_openai")
         }

@@ -384,6 +384,7 @@ def test_no_cloud_and_no_local_model_types_the_text_as_said(api, monkeypatch):
     ("https://api.z.ai/api/paas/v4", "thinking", {"type": "disabled"}),
     ("https://api.xiaomimimo.com/v1", "thinking", {"type": "disabled"}),
     ("https://openrouter.ai/api/v1", "reasoning", {"enabled": False}),
+    ("https://api.trustedrouter.com/v1", "reasoning", {"enabled": False}),
 ])
 def test_thinking_is_turned_off_where_the_service_allows_it(base, field, value):
     url, body, _ = C.request({"base_url": base, "model": "m", "protocol": "openai", "key": "k"}, [], 50)
@@ -397,6 +398,7 @@ def test_thinking_is_turned_off_where_the_service_allows_it(base, field, value):
     ("zhipu", "thinking", {"type": "disabled"}),
     ("xiaomi", "thinking", {"type": "disabled"}),
     ("openrouter", "reasoning", {"enabled": False}),
+    ("trustedrouter", "reasoning", {"enabled": False}),
 ])
 def test_thinking_is_turned_off_for_presets_on_custom_relay_urls(provider, field, value):
     cfg = {"provider": provider, "base_url": "https://relay.example.com/v1", "model": "m", "protocol": "openai", "key": "k"}
@@ -408,6 +410,13 @@ def test_thinking_is_turned_off_for_presets_on_custom_relay_urls(provider, field
     # a preset pointed at this computer gets the local servers' fields, not the preset's as well
     _, local_body, _ = C.request({**cfg, "base_url": "http://localhost:8080/v1"}, [], 50)
     assert local_body["reasoning_effort"] == "none" and "thinking" not in local_body and "enable_thinking" not in local_body
+
+
+def test_only_trustedrouter_is_told_the_app_name():
+    cfg = {"model": "m", "protocol": "openai", "key": "k"}
+    assert C.request({**cfg, "base_url": "https://api.trustedrouter.com/v1"}, [], 50)[2]["X-Title"] == "Blurt"
+    for base in ("https://openrouter.ai/api/v1", "https://api.deepseek.com", "http://localhost:8080/v1"):
+        assert "X-Title" not in C.request({**cfg, "base_url": base}, [], 50)[2]
 
 
 def test_openai_and_fixed_temperature_services_get_no_temperature():

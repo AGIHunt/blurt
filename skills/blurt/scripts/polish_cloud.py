@@ -289,6 +289,7 @@ THINKING_OFF = {
     "xiaomimimo.com": {"thinking": {"type": "disabled"}},       # Xiaomi MiMo
     "api.openai.com": {"reasoning_effort": "none"},
     "openrouter.ai": {"reasoning": {"enabled": False}},
+    "trustedrouter.com": {"reasoning": {"enabled": False}},
 }
 # Preset-level fallback when a service uses a custom base URL (third-party relay or enterprise gateway) whose host
 # doesn't match THINKING_OFF above. A relay that refuses the field gets one automatic retry without OPTIONAL fields.
@@ -299,7 +300,10 @@ PROVIDER_THINKING_OFF = {
     "zhipu": {"thinking": {"type": "disabled"}},
     "xiaomi": {"thinking": {"type": "disabled"}},
     "openrouter": {"reasoning": {"enabled": False}},
+    "trustedrouter": {"reasoning": {"enabled": False}},
 }
+# Headers only one service gets. X-Title names the app in TrustedRouter's usage view: a fixed word, nothing of the user's.
+SERVICE_HEADERS = {"api.trustedrouter.com": {"X-Title": "Blurt"}}
 # A server of the user's own on this computer: Ollama takes the first (qwen3:8b on one sentence: 0.2 s instead of 3–6 s,
 # 2026-12-11; it leaves the second alone), llama.cpp's server, vLLM and MLX's take the second.
 THINKING_OFF_LOCAL = {"reasoning_effort": "none", "chat_template_kwargs": {"enable_thinking": False}}
@@ -349,7 +353,7 @@ def request(cfg: dict, msgs: list[dict], max_tokens: int, json_object: bool = Fa
             body.update(extra)
     if json_object and (base, cfg["model"]) not in _no_json:
         body["response_format"] = {"type": "json_object"}
-    headers = {"Authorization": "Bearer " + cfg["key"], "Content-Type": "application/json"}
+    headers = {"Authorization": "Bearer " + cfg["key"], "Content-Type": "application/json", **SERVICE_HEADERS.get(host, {})}
     return url, body, headers
 
 

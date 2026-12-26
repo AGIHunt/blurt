@@ -47,6 +47,7 @@ final class CloudServicesTests: XCTestCase {
     func testAKeyNamesItsServiceOnlyWhenItsStartIsUnique() {
         XCTAssertEqual(CloudPreset.detect(key: "sk-ant-api03-abc"), "anthropic")
         XCTAssertEqual(CloudPreset.detect(key: " sk-or-v1-abc\n"), "openrouter")
+        XCTAssertEqual(CloudPreset.detect(key: "sk-tr-v1-abc"), "trustedrouter")
         XCTAssertEqual(CloudPreset.detect(key: "AIzaSyabc"), "gemini")
         XCTAssertEqual(CloudPreset.detect(key: "sk-proj-abc"), "openai")
         // a MiniMax Token Plan (subscription) key

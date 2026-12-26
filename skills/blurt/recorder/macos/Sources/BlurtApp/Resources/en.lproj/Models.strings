@@ -28,6 +28,7 @@
 "models.preset.anthropic" = "Anthropic";
 "models.preset.gemini" = "Google Gemini";
 "models.preset.openrouter" = "OpenRouter";
+"models.preset.trustedrouter" = "TrustedRouter";
 "models.preset.custom_openai" = "Custom API (OpenAI-compatible)";
 "models.preset.custom_anthropic" = "Custom API (Anthropic-compatible)";
 "models.preset.recommended" = "%@ (Recommended)";

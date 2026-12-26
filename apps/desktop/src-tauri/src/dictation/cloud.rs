@@ -100,6 +100,7 @@ pub const PRESETS: &[Preset] = &[
     Preset { id: "anthropic", protocol: "anthropic", endpoints: &[(None, "https://api.anthropic.com")] },
     Preset { id: "gemini", protocol: "openai", endpoints: &[(None, "https://generativelanguage.googleapis.com/v1beta/openai")] },
     Preset { id: "openrouter", protocol: "openai", endpoints: &[(None, "https://openrouter.ai/api/v1")] },
+    Preset { id: "trustedrouter", protocol: "openai", endpoints: &[(None, "https://api.trustedrouter.com/v1")] },
     Preset { id: "custom-openai", protocol: "openai", endpoints: &[] },
     Preset { id: "custom-anthropic", protocol: "anthropic", endpoints: &[] },
 ];

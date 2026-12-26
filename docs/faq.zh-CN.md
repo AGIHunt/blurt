@@ -103,7 +103,7 @@ Blurt 的数字来自自己的测试，只在一台机器上测过：Apple M5 Ma
 装好就能用系统自带的语音识别听写；在“设置 → 模型与 API”里选了模型才会下载。macOS 13–15 上要先下载模型，或填一个云端 Key。
 
 云端模型可选：“设置 → 模型与 API → 添加云端模型…”里列出了约十几家服务，比如 DeepSeek、阿里云百炼、火山方舟、Kimi、OpenAI、
-Anthropic、Gemini 和 OpenRouter，也可以填任何兼容的接口。云端听写可以用阿里云百炼或豆包语音。
+Anthropic、Gemini、OpenRouter 和 TrustedRouter，也可以填任何兼容的接口。云端听写可以用阿里云百炼或豆包语音。
 
 **支持哪些语言？** 听写测过中文、英文和中英混说。录屏：SenseVoice 支持中、英、日、韩、粤语；Whisper 支持 99 种语言。
 事项用你说的语言写。App 界面有英文和简体中文。

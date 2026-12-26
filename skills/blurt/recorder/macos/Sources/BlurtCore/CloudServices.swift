@@ -165,6 +165,9 @@ public struct CloudPreset: Hashable, Identifiable {
             CloudPreset(id: "openrouter", api: .openai, endpoints: [
                 CloudEndpoint(nil, "https://openrouter.ai/api/v1", key: "https://openrouter.ai/keys"),
             ], speech: false, allSeeImages: false, keyPrefixes: ["sk-or-"]),
+            CloudPreset(id: "trustedrouter", api: .openai, endpoints: [
+                CloudEndpoint(nil, "https://api.trustedrouter.com/v1", key: "https://trustedrouter.com/console/api-keys?utm_source=blurt"),
+            ], speech: false, allSeeImages: false, keyPrefixes: ["sk-tr-"]),
             CloudPreset(id: "custom-openai", api: .openai, endpoints: [], speech: false, allSeeImages: false, keyPrefixes: []),
             CloudPreset(id: "custom-anthropic", api: .anthropic, endpoints: [], speech: false, allSeeImages: false, keyPrefixes: []),
         ]
@@ -177,7 +180,7 @@ public struct CloudPreset: Hashable, Identifiable {
 
     public static func preset(_ id: String) -> CloudPreset? { all.first { $0.id == id } }
 
-    /// The service a pasted key belongs to, when its start says so (sk-ant-, sk-or-, AIza…); nil when it doesn't —
+    /// The service a pasted key belongs to, when its start says so (sk-ant-, sk-or-, sk-tr-, AIza…); nil when it doesn't —
     /// most services' keys start with a bare "sk-", and the key is never tried on a service to find out (it would go
     /// to a company it wasn't made for).
     public static func detect(key: String) -> String? {

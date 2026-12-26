@@ -320,7 +320,7 @@
 "settings.kw.speech.recognition" = "speech recognition, speech model, switch model, automatic, recommended, Qwen, Whisper, SenseVoice";
 "settings.kw.speech.dictation" = "dictation model, speech model, download, Qwen";
 "settings.kw.speech.polish" = "polish model, tidy, punctuation, Gemma";
-"settings.kw.speech.services" = "cloud, API key, secret key, token, LLM, provider, custom, proxy, DeepSeek, Qwen, Model Studio, Doubao, Moonshot, GLM, MiniMax, MiMo, OpenAI, Anthropic, Gemini, OpenRouter, base URL, Groq, Whisper, speech recognition";
+"settings.kw.speech.services" = "cloud, API key, secret key, token, LLM, provider, custom, proxy, DeepSeek, Qwen, Model Studio, Doubao, Moonshot, GLM, MiniMax, MiMo, OpenAI, Anthropic, Gemini, OpenRouter, TrustedRouter, base URL, Groq, Whisper, speech recognition";
 "settings.kw.speech.translate" = "translate, translation model, cloud";
 "settings.kw.speech.vision" = "OCR, screenshot, image, vision model, Copy Text from Screen";
 "settings.kw.speech.compare" = "compare, accuracy, mistakes, delay, latency, cost, price, privacy, cloud, recommended, which model";

@@ -117,7 +117,7 @@ macOS runs short of memory. On macOS 26, dictation starts with macOS's own speec
 until you choose a model in Settings → Models & API. On macOS 13–15, download a model or add a cloud key first.
 
 Cloud models are optional: Settings → Models & API → Add Cloud Model… lists about a dozen services, such as DeepSeek, Alibaba
-Cloud Model Studio, Volcengine, Kimi, OpenAI, Anthropic, Gemini and OpenRouter, or any compatible API. Cloud dictation
+Cloud Model Studio, Volcengine, Kimi, OpenAI, Anthropic, Gemini, OpenRouter and TrustedRouter, or any compatible API. Cloud dictation
 can use Model Studio or Volcengine Speech.
 
 **Which languages?** Dictation was tested in Chinese, English and mixed Chinese–English. Recordings: SenseVoice covers

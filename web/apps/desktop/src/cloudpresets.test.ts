@@ -21,6 +21,7 @@ describe('custom model presets', () => {
     expect(detectKey('sk-cp-abc123')).toBe('minimax'); // MiniMax Token Plan
     expect(detectKey(' sk-ant-api03-x\n')).toBe('anthropic');
     expect(detectKey('sk-or-v1-x')).toBe('openrouter');
+    expect(detectKey('sk-tr-v1-x')).toBe('trustedrouter');
     expect(detectKey('AIzaSyx')).toBe('gemini');
     expect(detectKey('sk-proj-x')).toBe('openai');
     expect(detectKey('sk-0123456789abcdef')).toBeNull();

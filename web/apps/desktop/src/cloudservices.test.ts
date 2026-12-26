@@ -10,7 +10,7 @@ describe('Add Cloud Model lists every service', () => {
   it('the curated ones not added yet, then every other preset, the user’s own last and always', () => {
     const { curated, others } = addSheetServices([], true);
     expect(curated).toEqual(['deepseek', 'dashscope', 'volcengine-speech']);
-    expect(others).toEqual(['volcengine', 'moonshot', 'zhipu', 'minimax', 'xiaomi', 'openai', 'anthropic', 'gemini', 'openrouter', 'custom-openai', 'custom-anthropic']);
+    expect(others).toEqual(['volcengine', 'moonshot', 'zhipu', 'minimax', 'xiaomi', 'openai', 'anthropic', 'gemini', 'openrouter', 'trustedrouter', 'custom-openai', 'custom-anthropic']);
   });
 
   it('a service added is gone from the list; the user’s own address never is', () => {

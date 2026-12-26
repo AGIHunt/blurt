@@ -55,6 +55,7 @@ export const TEXT_PRESETS: TextPreset[] = [
   { id: 'anthropic', protocol: 'anthropic', keyPrefixes: ['sk-ant-'], endpoints: [{ region: null, base: 'https://api.anthropic.com', page: 'https://platform.claude.com/settings/keys' }] },
   { id: 'gemini', protocol: 'openai', keyPrefixes: ['AIza'], endpoints: [{ region: null, base: 'https://generativelanguage.googleapis.com/v1beta/openai', page: 'https://aistudio.google.com/apikey' }] },
   { id: 'openrouter', protocol: 'openai', keyPrefixes: ['sk-or-'], endpoints: [{ region: null, base: 'https://openrouter.ai/api/v1', page: 'https://openrouter.ai/keys' }] },
+  { id: 'trustedrouter', protocol: 'openai', keyPrefixes: ['sk-tr-'], endpoints: [{ region: null, base: 'https://api.trustedrouter.com/v1', page: 'https://trustedrouter.com/console/api-keys?utm_source=blurt' }] },
   { id: 'custom-openai', protocol: 'openai', keyPrefixes: [], endpoints: [] },
   { id: 'custom-anthropic', protocol: 'anthropic', keyPrefixes: [], endpoints: [] },
 ];
@@ -82,7 +83,7 @@ export function editStart(s: { preset: string; region?: string; base_url?: strin
 export const regionAddress = (p: TextPreset, baseUrl: string, r: Region): string =>
   !baseUrl.trim() || p.endpoints.some((e) => e.base === baseUrl.trim()) ? (endpointOf(p, r)?.base ?? '') : baseUrl;
 
-/** The service a pasted key belongs to, when its start says so (sk-cp-, sk-ant-, sk-or-, AIza…); null when it
+/** The service a pasted key belongs to, when its start says so (sk-cp-, sk-ant-, sk-or-, sk-tr-, AIza…); null when it
  *  doesn't — most keys start with a bare "sk-", and a key is never tried on a service to find out. */
 export function detectKey(key: string): string | null {
   const k = key.trim();
