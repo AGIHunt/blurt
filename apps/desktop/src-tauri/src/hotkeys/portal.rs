@@ -139,10 +139,6 @@ pub fn follow(app: &AppHandle) {
         if TX.set(tx).is_err() {
             return;
         }
-        // a first run: GNOME asks about the shortcuts, and none works before the answer (mainwin.rs)
-        if crate::onboarding::needed() {
-            crate::mainwin::wait_for_shortcuts(app);
-        }
         *WANTED.lock().unwrap() = wanted().into_iter().map(|(a, _)| a).collect();
         tauri::async_runtime::spawn(run(app.clone(), rx));
         return;
@@ -206,9 +202,9 @@ async fn parent(app: &AppHandle) -> Option<WindowIdentifier> {
     Some(WindowIdentifier::from_xid(xid as std::os::raw::c_ulong))
 }
 
-/// Blurt's window is up within a few seconds, or this is a start that shows none (at login).
-async fn window_comes(app: &AppHandle) -> bool {
-    for _ in 0..30 {
+/// Blurt's window is up within a few seconds, or this is a start that shows none (at login; a first run always shows it).
+async fn window_comes(app: &AppHandle, first: bool) -> bool {
+    for _ in 0..if first { 100 } else { 30 } {
         if app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false)) {
             return true;
         }
@@ -357,10 +353,7 @@ async fn run(app: AppHandle, mut rx: UnboundedReceiver<Cmd>) {
             eprintln!("blurt: global shortcuts portal: {e}");
             *app.state::<Hotkeys>().mode.lock().unwrap() = "manual".into();
             let a = app.clone();
-            std::thread::spawn(move || {
-                super::apply(&a, None);
-                crate::mainwin::shortcuts_answered(&a);
-            });
+            std::thread::spawn(move || super::apply(&a, None));
             // nobody waits for an answer that can't come
             while let Some(c) = rx.recv().await {
                 if let Cmd::Bind { reply: Some(r), .. } = c {
@@ -375,7 +368,8 @@ async fn run(app: AppHandle, mut rx: UnboundedReceiver<Cmd>) {
     // nothing known yet (a first start, or the first with this file): everything is named, GNOME asks if it must. Later a
     // start without a window asks nothing, the question would come over whatever is being done
     let known = ledger_path().is_file();
-    let seen = first || window_comes(&app).await;
+    // the question comes over the window: asked before there is one, GNOME put it behind the app in front
+    let seen = window_comes(&app, first).await;
     let ask = if seen || !known { Ask::Launch } else { Ask::Nothing };
     trace(&format!("bind: {ask:?}"));
     let answer = k.bind(ask, &[]).await;
@@ -384,14 +378,11 @@ async fn run(app: AppHandle, mut rx: UnboundedReceiver<Cmd>) {
         k.tell("manual");
     }
     // Esc's own question, once: on a first start, and on the first with this version for whoever has the others already
-    if first || (seen && answer == Answer::Bound && ledger().esc.is_none()) {
+    if seen && answer == Answer::Bound && ledger().esc.is_none() {
         ask_esc(&app).await;
     }
     let a = app.clone();
-    std::thread::spawn(move || {
-        super::apply(&a, None);
-        crate::mainwin::shortcuts_answered(&a);
-    });
+    std::thread::spawn(move || super::apply(&a, None));
     loop {
         tokio::select! {
             Some(c) = rx.recv() => match c {

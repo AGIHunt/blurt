@@ -296,7 +296,7 @@ on Windows only). Home's Screen Text row says when GNOME hasn't allowed screensh
 ## Onboarding on Linux
 
 Five system dialogs, each asked where it makes sense, with one line of ours before it:
-1. Add Keyboard Shortcuts (first run, over Blurt's window, once the setup assistant is done): the dictation key and the
+1. Add Keyboard Shortcuts (first run, over Blurt’s window as soon as it is up): the dictation key and the
    record / snap / voice keys; then the same dialog for Esc alone.
 2. Remote Desktop (first run): "turn on Allow Remote Interaction — Blurt only uses it to press paste". Checked.
 3. Screenshot (first run, Blurt's window in front).
@@ -428,10 +428,9 @@ AT-SPI), `dictation/secret_linux.rs` (Secret Service), `capture/portal_linux.rs`
   - No shortcuts portal at all (hotkeys mode `manual`): no letters on the drawn keys, no "hold Alt+Shift and press a letter",
     no "This shortcut works in any app". Home shows those names dimmed. A click on a key still runs or explains it.
   - The same while GNOME's "Add Keyboard Shortcuts" isn't answered (`portal-pending`). That question used to open behind the
-    first run's window (1.4.1 too): Blurt's window was up first and had the keyboard, and GNOME puts a new window that may not
-    take it underneath. Now the window waits for the answer, then opens with the keys GNOME bound
-    (`mainwin.rs wait_for_shortcuts`). After 10 s without one it opens without asking for the keyboard, so it should lie under
-    the question. Only on a first run; later launches have no question. Type-checked for Linux, not yet run there.
+    first run's window. 1.5.0 held the window back until the answer; run on the VM (2026-12-27), the question then lay behind
+    whatever else was open, with only a "… is ready" notification. Now the window opens first and is named as the question's parent, so
+    GNOME puts it on top of it (§The shortcuts).
   - "Blurt stays in the tray when you close this window" is Windows' line alone: GNOME without the AppIndicator extension has
     no tray.
   Seen wrong on Ubuntu 26.04 (GNOME, portal, no `input` group, 2026-12-26: the first run and the island said Right Alt, GNOME
@@ -454,6 +453,5 @@ AT-SPI), `dictation/secret_linux.rs` (Secret Service), `capture/portal_linux.rs`
   help beside Start and stop.
 - The island's toast button by mouse under XWayland: hovering the toast can open the island before the click lands
   (seen with the test rig's pointer; "Allow typing" is also asked by itself, so dictation doesn't depend on it).
-- Tips that need keys the portal doesn't give ("Double-tap Shift…") still show.
 - No resting island (founder, above): not changed yet.
 - VS Code / Chromium with accessibility on, fractional scaling under XWayland, a real microphone, AltGr layouts, KDE.
