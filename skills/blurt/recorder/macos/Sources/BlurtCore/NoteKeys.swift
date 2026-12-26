@@ -13,8 +13,14 @@
 //    opens the place list (the chip), as before; a recording's note leaves Tab to the field.
 //  • typing over the words heard goes on from them (2026-12-25): they look like the note, in the text's own ink, so the
 //    first key takes them as Tab does (`goesOnFromWords`) and lands after them; ⌫ takes back their last character, ⌘A and
-//    a new word replace them. Typing before anything was said makes it a typed note (the mic stops, nothing is kept).
-//    In Edit Note, whose field holds the old note, typing sets a re-record's words aside (an emptied field shows them).
+//    a new word replace them. Whatever puts text in or works on it does the same (`Stroke`, NoteFieldEditor): ⌘V and the
+//    menu's Paste, ⌘A ⌘C ⌘X, the emoji panel, a service, a dead key. ⌘Z / ⇧⌘Z and a key that means nothing to a text don't:
+//    it goes on listening. Text that got in beside the words some other way (an input method that began before they were
+//    said) has them put in before it (`joinWords`).
+//    Something was said and its words aren't on the screen yet: text still takes them — they go in before it when they
+//    come (NoteWords) — but ⌫, an arrow or ⌘A have nothing to work on, and don't stop the mic. Typing before anything was
+//    said makes it a typed note (the mic stops, nothing is kept).
+//    In Edit Note, whose field holds the old note, typing leaves a re-record alone.
 //  • Esc (NoteEsc): typed text first, then the snap (with Undo); Edit Note puts the note back; a recording's note resumes.
 //  • an input method's composition keeps its own keys (↩ / Esc / Tab end or cancel the composition); with the place
 //    list open, Esc closes it and the other keys are the list's.
@@ -87,9 +93,12 @@ public enum NoteKeys {
         public var canCopy: Bool
         /// the field holds text — typed, or the words taken with Tab (which are not `typed`)
         public var hasText: Bool
+        /// some of the words said are on the screen (false: something was said, its words are still to come)
+        public var wordsSeen: Bool
 
         public init(mode: Mode, voice: Voice = .none, typed: String = "", composing: Bool = false, picking: Bool = false,
-                    pickingKind: Bool = false, filing: Bool = true, canCopy: Bool = false, hasText: Bool? = nil) {
+                    pickingKind: Bool = false, filing: Bool = true, canCopy: Bool = false, hasText: Bool? = nil, wordsSeen: Bool? = nil) {
+            self.wordsSeen = wordsSeen ?? (voice == .words)
             self.hasText = hasText ?? !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             self.mode = mode
             self.voice = voice
@@ -106,9 +115,44 @@ public enum NoteKeys {
             voice == .words && typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
 
-        /// a key with no meaning of its own here (a letter, ⌫, ←, ⌘A) goes on from the words heard: they become the
-        /// field's text first, as Tab takes them. A fresh snap's only: Edit Note's field holds the note already.
-        public var goesOnFromWords: Bool { mode == .fresh && wordsShowing && !hasText && !composing && !picking && !pickingKind }
+        /// text goes on from the words heard: they become the field's text first, as Tab takes them. A fresh snap's only:
+        /// Edit Note's field holds the note already. (The type list may be open: typing goes on into the note under it.)
+        public var goesOnFromWords: Bool { mode == .fresh && wordsShowing && !hasText && !composing && !picking }
+
+        /// The words heard become the field's text before `s` gets there.
+        public func takesWords(before s: Stroke) -> Bool {
+            switch s {
+            case .inserts: return goesOnFromWords
+            case .edits: return goesOnFromWords && wordsSeen
+            case .other: return false
+            }
+        }
+    }
+
+    /// What a key press, a menu command or an input method does to a text.
+    public enum Stroke: Equatable {
+        /// puts text in: a character, a dead key, ⌘V
+        case inserts
+        /// works on the text there is: ⌫, the arrows, ⌘A, ⌘C, ⌘X
+        case edits
+        /// neither: ⌘Z (a stroke of the pen, or typing), another ⌘ key, an F-key — and ↩ Tab Esc, which are `Key`s
+        case other
+    }
+
+    /// The stroke a key press is, from what it types with ⌘ ⌥ ⌃ ⇧ left out (NSEvent.charactersIgnoringModifiers; a dead
+    /// key has none).
+    public static func stroke(_ characters: String?, command: Bool, control: Bool) -> Stroke {
+        guard let c = characters?.lowercased(), let v = c.unicodeScalars.first?.value else { return command || control ? .other : .inserts }
+        switch v {
+        // ⌫ ⌦, the arrows, Home End, Page Up Page Down — ⌘, ⌥ or ⌃ with them only say how far
+        case 0x08, 0x7F, 0xF700...0xF703, 0xF728, 0xF729, 0xF72B...0xF72D: return .edits
+        case 0x03, 0x09, 0x0A, 0x0D, 0x19, 0x1B, 0xF704...0xF8FF: return .other
+        default: break
+        }
+        if command { return c == "v" ? .inserts : ["a", "c", "x"].contains(c) ? .edits : .other }
+        // ⌃A ⌃E ⌃F ⌃B ⌃N ⌃P move, ⌃D ⌃H ⌃K ⌃T change (the text system's own); ⌃Y puts back what ⌃K took
+        if control { return c == "y" ? .inserts : ["a", "e", "f", "b", "n", "p", "d", "h", "k", "t"].contains(c) ? .edits : .other }
+        return .inserts
     }
 
     public enum Action: Equatable {
@@ -128,8 +172,9 @@ public enum NoteKeys {
         case clearText
         /// Esc: a fresh snap is discarded (Undo); an edit is put back; a recording's note resumes
         case close
-        /// typing over the grey words: the mic stops and the words step aside (an emptied field shows them again)
-        case typeOver
+        /// text got into the field while words were heard and nothing took them first (an input method that began before
+        /// they were said): they go in before it, the mic stops
+        case joinWords
         /// typing before anything was said: a typed note, the mic stops
         case typedNote
         /// the snap's type: ⌘1–⌘4, ⌘0 none (nil) — the type list closes if it is open
@@ -197,10 +242,33 @@ public enum NoteKeys {
         case .typing:
             guard s.mode == .fresh else { return .pass }
             switch s.voice {
-            case .words: return .typeOver
+            case .words: return .joinWords
             case .listening: return .typedNote
             case .none: return .pass
             }
         }
+    }
+}
+
+/// The words heard, put into the note's field: in front of what was typed before they came, or in place of the live words
+/// taken earlier. What the user typed stays letter for letter, and the caret (or the selection) stays where it is in it.
+public enum NoteWords {
+    /// `taken`: the words the field starts with now (nil: none are in it). nil: the field doesn't start with them any more
+    /// — the user changed them, and the field is the note.
+    public static func settle(_ words: String, over taken: String?, field: String, selection: NSRange) -> (text: String, selection: NSRange)? {
+        let old = field as NSString, start = ((taken ?? "") as NSString).length
+        guard start == 0 || old.hasPrefix(taken ?? "") else { return nil }
+        let rest = old.substring(from: start)
+        let front = (start == 0 ? words + gap(words, rest) : words) as NSString
+        let moved = { (at: Int) in at >= start ? at - start + front.length : min(at, front.length) }
+        let from = moved(min(selection.location, old.length)), to = moved(min(NSMaxRange(selection), old.length))
+        return (front.appending(rest), NSRange(location: from, length: to - from))
+    }
+
+    /// "make it" and "blue" are two words; Chinese runs on, and so does a comma.
+    static func gap(_ words: String, _ typed: String) -> String {
+        guard let a = words.last, let b = typed.first, a.isASCII, b.isASCII else { return "" }
+        let word = { (c: Character) in c.isLetter || c.isNumber || c.isPunctuation }
+        return word(a) && word(b) && !",.;:!?)]}".contains(b) ? " " : ""
     }
 }

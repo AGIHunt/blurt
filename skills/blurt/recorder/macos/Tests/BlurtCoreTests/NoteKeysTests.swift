@@ -1,5 +1,5 @@
 // BlurtCore/NoteKeys.swift: the note bubble's keys in each of its states — ↩ commits (the grey words as they are),
-// ⇧↩ breaks the line, Tab takes the grey words (or opens the place list), typing replaces the words, Esc in two steps,
+// ⇧↩ breaks the line, Tab takes the grey words (or opens the place list), typing goes on from them, Esc in two steps,
 // and an input method's composition or the open place list keeps its own keys; ⌘1–⌘4 / ⌘0 the snap's type and the
 // type list's keys (NoteKind).
 import XCTest
@@ -82,10 +82,11 @@ final class NoteKeysTests: XCTestCase {
         XCTAssertEqual(NoteKeys.action(.shiftReturn, S(mode: .fresh, hasText: true)), .newLine)
     }
 
-    // MARK: typing — replaces the grey words
+    // MARK: typing — goes on from the grey words
 
-    func testTypingReplacesTheGreyWords() {
-        XCTAssertEqual(NoteKeys.action(.typing, S(mode: .fresh, voice: .words)), .typeOver)
+    func testTextThatGotInBesideTheWordsHasThemPutBeforeIt() {
+        XCTAssertEqual(NoteKeys.action(.typing, S(mode: .fresh, voice: .words)), .joinWords)
+        XCTAssertEqual(NoteKeys.action(.typing, S(mode: .fresh, voice: .words, typed: "x", wordsSeen: false)), .joinWords)
     }
 
     func testTypingBeforeSpeakingIsATypedNote() {
@@ -168,7 +169,8 @@ final class NoteKeysTests: XCTestCase {
     }
 
     func testTypingUnderTheTypeListGoesIntoTheNote() {
-        XCTAssertEqual(NoteKeys.action(.typing, S(mode: .fresh, voice: .words, pickingKind: true)), .typeOver)
+        XCTAssertEqual(NoteKeys.action(.typing, S(mode: .fresh, voice: .words, pickingKind: true)), .joinWords)
+        XCTAssertTrue(S(mode: .fresh, voice: .words, pickingKind: true).goesOnFromWords, "the words are not lost under an open list")
         XCTAssertEqual(NoteKeys.action(.typing, S(mode: .fresh, voice: .listening, pickingKind: true)), .typedNote)
     }
 
@@ -204,6 +206,77 @@ final class NoteKeysTests: XCTestCase {
         XCTAssertFalse(S(mode: .fresh, voice: .words, typed: "x").goesOnFromWords)
         XCTAssertFalse(S(mode: .edit, voice: .words).goesOnFromWords)
         XCTAssertFalse(S(mode: .recording).goesOnFromWords)
+    }
+
+    /// What becomes of the words heard when a key comes: text and what works on text take them, ⌘Z and the rest don't.
+    func testWhatTakesTheWordsHeard() {
+        let seen = S(mode: .fresh, voice: .words)
+        func stroke(_ c: String?, cmd: Bool = false, ctrl: Bool = false) -> NoteKeys.Stroke { NoteKeys.stroke(c, command: cmd, control: ctrl) }
+        // typing, a dead key (it types nothing yet), ⌘V
+        for s in [stroke("a"), stroke("你"), stroke(" "), stroke(""), stroke(nil), stroke("v", cmd: true), stroke("V", cmd: true)] {
+            XCTAssertEqual(s, .inserts)
+            XCTAssertTrue(seen.takesWords(before: s))
+        }
+        // ⌘A ⌘C ⌘X, ⌫ ⌦, the arrows (⌘← too), ⌃A
+        for s in [stroke("a", cmd: true), stroke("c", cmd: true), stroke("x", cmd: true), stroke("\u{7F}"), stroke("\u{F728}"),
+                  stroke("\u{F702}"), stroke("\u{F702}", cmd: true), stroke("\u{F700}"), stroke("a", ctrl: true)] {
+            XCTAssertEqual(s, .edits)
+            XCTAssertTrue(seen.takesWords(before: s))
+        }
+        // ⌘Z and ⇧⌘Z take back a stroke of the pen (or nothing): it goes on listening. Neither do ⌘W, ⌘, F5, ↩, Tab, Esc
+        for s in [stroke("z", cmd: true), stroke("Z", cmd: true), stroke("w", cmd: true), stroke(",", cmd: true), stroke("\u{F708}"),
+                  stroke("\r"), stroke("\t"), stroke("\u{19}"), stroke("\u{1B}"), stroke("r", ctrl: true), stroke(nil, cmd: true)] {
+            XCTAssertEqual(s, .other)
+            XCTAssertFalse(seen.takesWords(before: s))
+        }
+    }
+
+    /// Something was said, its words aren't on the screen yet: text goes on from them (they come in before it), but there
+    /// is nothing for ⌫, an arrow or ⌘A to work on — the mic stays on.
+    func testWordsNotOnTheScreenYet() {
+        let s = S(mode: .fresh, voice: .words, wordsSeen: false)
+        XCTAssertTrue(s.takesWords(before: .inserts))
+        XCTAssertFalse(s.takesWords(before: .edits))
+        XCTAssertFalse(s.takesWords(before: .other))
+        // nothing said: a typed note
+        XCTAssertFalse(S(mode: .fresh, voice: .listening).takesWords(before: .inserts))
+        // not Edit Note's, not a composition's, not the project filter's
+        XCTAssertFalse(S(mode: .edit, voice: .words).takesWords(before: .inserts))
+        XCTAssertFalse(S(mode: .fresh, voice: .words, composing: true).takesWords(before: .inserts))
+        XCTAssertFalse(S(mode: .fresh, voice: .words, picking: true).takesWords(before: .inserts))
+    }
+
+    // MARK: the words into the field (NoteWords)
+
+    private func settle(_ w: String, over raw: String? = nil, _ field: String, at: Int, length: Int = 0) -> String? {
+        NoteWords.settle(w, over: raw, field: field, selection: NSRange(location: at, length: length)).map { r in
+            let t = NSMutableString(string: r.text)
+            t.insert("]", at: NSMaxRange(r.selection)); t.insert("[", at: r.selection.location)
+            return t as String
+        }
+    }
+
+    func testWordsThatComeLateGoBeforeWhatWasTyped() {
+        // the space after "make it" was lost, and "blue" ran into it
+        XCTAssertEqual(settle("The button is grey.", "make it ", at: 8), "The button is grey. make it []")
+        // the caret, or a selection, stays where it is in the user's text
+        XCTAssertEqual(settle("The button is grey.", "make it blue", at: 5), "The button is grey. make []it blue")
+        XCTAssertEqual(settle("The button is grey.", "make it blue", at: 5, length: 2), "The button is grey. make [it] blue")
+        XCTAssertEqual(settle("按钮太灰了", "改成蓝色\n", at: 5), "按钮太灰了改成蓝色\n[]")
+        // no space before the user's own, a new line, or a comma
+        XCTAssertEqual(settle("grey", " blue", at: 5), "grey blue[]")
+        XCTAssertEqual(settle("grey", "\nblue", at: 5), "grey\nblue[]")
+        XCTAssertEqual(settle("grey", ", blue", at: 6), "grey, blue[]")
+        XCTAssertEqual(settle("grey", "(blue)", at: 6), "grey (blue)[]")
+        XCTAssertEqual(settle("grey", "", at: 0), "grey[]")
+    }
+
+    func testFinalWordsTakeTheLiveOnesPlace() {
+        XCTAssertEqual(settle("The button is grey.", over: "the button is", "the button is, make it blue ", at: 28), "The button is grey., make it blue []")
+        XCTAssertEqual(settle("Grey", over: "the button", "the button blue", at: 3), "Gre[]y blue", "a caret in the words stays in them")
+        XCTAssertEqual(settle("Grey", over: "the button", "the button blue", at: 10), "Grey[] blue")
+        // changed since: the field is the note
+        XCTAssertNil(settle("Grey", over: "the button", "a button", at: 0))
     }
 
     // MARK: Recording & Items off — no place chip, no type chip (State.filing false)

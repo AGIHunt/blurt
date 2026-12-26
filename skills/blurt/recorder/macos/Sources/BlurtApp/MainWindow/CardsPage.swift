@@ -188,10 +188,10 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
         let old = tiles.map(\.shot)
         let before = old.count
         let hangingShots = Array(snapper.cards.reversed()), usedShots = snapper.recentlyTaken
-        let q = query, finding = searching
+        let search = PageSearch(query), finding = searching
         let size = board.tile
-        let current = hangingShots.filter { CardsPage.matches($0, q) }.map { tile($0, used: false, size: size) }
-        let history = usedShots.filter { CardsPage.matches($0, q) }.map { tile($0, used: true, size: size) }
+        let current = hangingShots.filter { CardsPage.matches($0, search) }.map { tile($0, used: false, size: size) }
+        let history = usedShots.filter { CardsPage.matches($0, search) }.map { tile($0, used: true, size: size) }
         hovered = nil
         board.show([
             .init(title: T("cards.section.current"), count: current.count, note: nil, tiles: current,
@@ -221,9 +221,9 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
 
     /// What the search reads of a card: its note (typed and said), its name ("Snap · 19:05"), the type chosen for it,
     /// and the file a file card refers to. (Which app a card was used in is not recorded on a card.)
-    static func matches(_ s: Shot, _ query: String) -> Bool {
-        CardsPageRules.matches(query, fields: [s.words, s.plainName, s.itemKind.map { KindChip.name($0) },
-                                               s.ref.map { ($0 as NSString).lastPathComponent }])
+    static func matches(_ s: Shot, _ search: PageSearch) -> Bool {
+        search.isEmpty || search.matches([s.words, s.plainName, s.itemKind.map { KindChip.name($0) },
+                                          s.ref.map { ($0 as NSString).lastPathComponent }])
     }
 
     /// History's line while it has no card.
@@ -301,7 +301,8 @@ final class CardsPage: NSObject, FullPage, ObservableObject, CardTileHost, CardP
         search.currentEditor()?.selectAll(nil)
     }
 
-    private func setQuery(_ q: String) {
+    /// The search as typed (Home's "Show All Cards" brings its own).
+    func setQuery(_ q: String) {
         if search.stringValue != q { search.stringValue = q }
         guard q != query else { return }
         query = q

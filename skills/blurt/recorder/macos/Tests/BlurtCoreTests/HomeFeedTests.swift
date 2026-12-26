@@ -43,6 +43,24 @@ final class HomeFeedTests: XCTestCase {
         XCTAssertEqual(f.cut, [.dictation, .item])
     }
 
+    /// A search that found more than it shows says so with the kind's link; recordings have no page to go on to, so all of
+    /// them are there, in their place.
+    func testASearchLinksToWhatItCutAndNeverCutsRecordings() {
+        let ds = (0..<50).map { d("d\($0)", Double($0)) }
+        let rs = [0.5, 45, 300].map { HomeFeed.Entry(kind: .recording, key: "r\($0)", time: at($0), text: "grey button") }
+        let f = HomeFeed.merge(dictations: ds, cards: [c("c1", 0.7)], recordings: rs, items: [], limit: 40, whole: [.recording])
+        XCTAssertEqual(f.entries.filter { $0.kind == .recording }.map(\.key), ["r0.5", "r45.0", "r300.0"])
+        XCTAssertEqual(f.entries.count, 42)
+        XCTAssertEqual(f.entries.map(\.time), f.entries.map(\.time).sorted(by: >))
+        XCTAssertEqual(f.links(searching: true), [.dictation])
+        XCTAssertEqual(f.links(searching: false), [.dictation, .card, .recording])
+        // everything it found is there: no link
+        let few = HomeFeed.merge(dictations: [d("d1", 1)], cards: [c("c1", 2)], items: [i("i1", 3)], whole: [.recording])
+        XCTAssertEqual(few.links(searching: true), [])
+        // one more than the limit is enough to know
+        XCTAssertEqual(HomeFeed.merge(dictations: Array(ds.prefix(41)), cards: [], items: [], limit: 40).links(searching: true), [.dictation])
+    }
+
     func testAnOffCapabilitysRowsAreLeftOut() {
         let f = HomeFeed.merge(dictations: [d("d1", 1)], cards: [c("c1", 2)], items: [i("i1", 3)], off: [.cards, .recording])
         XCTAssertEqual(f.entries.map(\.id), ["dictation:d1"])

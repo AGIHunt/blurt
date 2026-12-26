@@ -52,6 +52,7 @@ final class ScreenTextPageModel: ObservableObject {
     @Published private(set) var entries: [ScreenTextEntry] = []
     @Published var query = "" { didSet { if query != oldValue { refilter() } } }
     @Published private(set) var shown: [ScreenTextEntry] = []
+    private var searched = SearchedTexts()
     @Published private(set) var days: [(day: Date, rows: [ScreenTextEntry])] = []
     @Published private(set) var selection: Set<String> = []
     @Published var pointed: String?
@@ -79,10 +80,10 @@ final class ScreenTextPageModel: ObservableObject {
     }
 
     private func refilter() {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        shown = q.isEmpty ? entries : entries.filter { e in
-            e.text.lowercased().contains(q) || (e.source?.lowercased().contains(q) ?? false) || (e.app?.lowercased().contains(q) ?? false)
-        }
+        // in words, as Home's search and the Cards page's (it opens here on what Home was searching)
+        let q = PageSearch(query)
+        shown = q.isEmpty ? entries : entries.filter { searched.matches($0.id, [$0.text, $0.source, $0.app], q) }
+        searched.keep(only: entries.map(\.id), of: entries.count)
         let cal = Calendar.current
         var out: [(day: Date, rows: [ScreenTextEntry])] = []
         for e in shown {

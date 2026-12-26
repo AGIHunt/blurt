@@ -8,7 +8,8 @@
 //             (live/transcript.jsonl, else transcript.json), Save Video Only (meta.json "video_only")
 //   state     from its newest process job (record.py take_state's rules): organising while a job runs, failed when the
 //             last one failed (until it is dismissed or retried), items once organised, video only, else unorganised
-//   actions   what the row offers in that state, the first being its click
+//   actions   what the row offers in that state
+//   opens     what a click, a double-click or ↩ does: it shows the recording, and never starts a run
 //   place     which recordings an items' place lists
 import Foundation
 
@@ -68,6 +69,28 @@ public enum Recordings {
 
     // MARK: facts
 
+    /// What a take's folder says, read once while its files stay the same: Home's search looks at every recording there is.
+    private struct Folder { var stamp: [Int], duration: Double?, videoOnly: Bool, firstLine: String? }
+    private static var folders: [String: Folder] = [:]
+    private static let foldersLock = NSLock()
+
+    private static func folder(_ dir: URL) -> Folder {
+        let stamp = ["meta.json", "live/transcript.jsonl", "transcript.json"].flatMap { f -> [Int] in
+            var st = stat()
+            guard stat(dir.appendingPathComponent(f).path, &st) == 0 else { return [0] }
+            return [Int(st.st_size), st.st_mtimespec.tv_sec, st.st_mtimespec.tv_nsec]
+        }
+        foldersLock.lock(); defer { foldersLock.unlock() }
+        if let k = folders[dir.path], k.stamp == stamp { return k }
+        let meta = (try? Data(contentsOf: dir.appendingPathComponent("meta.json")))
+            .flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]
+        let f = Folder(stamp: stamp, duration: meta["duration"] as? Double, videoOnly: meta["video_only"] as? Bool ?? false, firstLine: firstLine(dir))
+        folders[dir.path] = f
+        return f
+    }
+
+    /// How much of a transcript is read first, in bytes.
+    static let firstLook = 16 * 1024
     /// The longest first line kept (rows cut it further).
     static let lineMax = 160
 
@@ -76,12 +99,22 @@ public enum Recordings {
     public static func firstLine(_ session: URL) -> String? {
         func fold(_ s: String) -> String { s.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
         var found: String?
-        if let raw = try? String(contentsOf: session.appendingPathComponent("live/transcript.jsonl"), encoding: .utf8) {
-            for l in raw.split(separator: "\n") {
-                guard let o = (try? JSONSerialization.jsonObject(with: Data(l.utf8))) as? [String: Any],
-                      let t = (o["text"] as? String).map(fold), !t.isEmpty else { continue }
-                found = t
-                break
+        if let h = try? FileHandle(forReadingFrom: session.appendingPathComponent("live/transcript.jsonl")) {
+            defer { try? h.close() }
+            // (its beginning is enough, nearly always: an hour's take has a long file, and a search reads every take's)
+            var raw = (try? h.read(upToCount: firstLook)) ?? Data()
+            func said() -> String? {
+                for l in raw.split(separator: 0x0A) {
+                    guard let o = (try? JSONSerialization.jsonObject(with: Data(l))) as? [String: Any],
+                          let t = (o["text"] as? String).map(fold), !t.isEmpty else { continue }
+                    return t
+                }
+                return nil
+            }
+            found = said()
+            if found == nil, raw.count == firstLook, let rest = try? h.readToEnd() {
+                raw += rest
+                found = said()
             }
         }
         if found == nil, let d = try? Data(contentsOf: session.appendingPathComponent("transcript.json")),
@@ -98,19 +131,18 @@ public enum Recordings {
         guard s.mode == "video", !s.legacy else { return nil }
         let dir = s.url
         if let l = live, l.standardizedFileURL.path == dir.standardizedFileURL.path { return nil }
-        let meta = (try? Data(contentsOf: dir.appendingPathComponent("meta.json")))
-            .flatMap { (try? JSONSerialization.jsonObject(with: $0)) as? [String: Any] } ?? [:]
+        let said = folder(dir)
         let video = dir.appendingPathComponent("recording.mp4")
         return Facts(dir: s.dir, projectID: s.projectID, projectName: s.projectName, created: s.created,
-                     duration: s.duration ?? (meta["duration"] as? Double), itemCount: s.itemCount, processed: s.processed,
+                     duration: s.duration ?? said.duration, itemCount: s.itemCount, processed: s.processed,
                      processing: s.processing, video: FileManager.default.fileExists(atPath: video.path) ? video : nil,
-                     firstLine: firstLine(dir), videoOnly: meta["video_only"] as? Bool ?? false)
+                     firstLine: said.firstLine, videoOnly: said.videoOnly)
     }
 
-    /// The newest `limit` recordings the index knows.
-    public static func load(_ reader: IndexReader, live: URL? = nil, limit: Int = 40) -> [Facts] {
-        let rows = (try? reader.sessions(SessionQuery(limit: max(50, limit * 4)))) ?? []
-        return Array(rows.lazy.compactMap { facts($0, live: live) }.prefix(limit))
+    /// The newest `limit` recordings the index knows (nil: all of them).
+    public static func load(_ reader: IndexReader, live: URL? = nil, limit: Int? = 40) -> [Facts] {
+        let rows = (try? reader.sessions(SessionQuery(limit: limit.map { max(50, $0 * 4) } ?? 0))) ?? []
+        return Array(rows.lazy.compactMap { facts($0, live: live) }.prefix(limit ?? .max))
     }
 
     // MARK: state
@@ -125,8 +157,9 @@ public enum Recordings {
         jobs.filter { $0.type == .process && samePath($0.session, dir) }.max { $0.created < $1.created }
     }
 
-    public static func state(_ f: Facts, jobs: [Job]) -> State {
-        let j = job(of: f.dir, in: jobs)
+    public static func state(_ f: Facts, jobs: [Job]) -> State { state(f, job: job(of: f.dir, in: jobs)) }
+
+    private static func state(_ f: Facts, job j: Job?) -> State {
         if let j, j.isActive { return .organising(job: j.id, step: j.steps.first { $0.state == .running }?.id) }
         if j == nil, f.processing { return .organising(job: nil, step: nil) }
         if let j, j.state == .failed, !j.dismissed { return .failed(job: j.id, code: j.error?.code ?? "unknown") }
@@ -134,7 +167,16 @@ public enum Recordings {
         return f.videoOnly ? .videoOnly : .unorganised
     }
 
-    public static func rows(_ facts: [Facts], jobs: [Job]) -> [Row] { facts.map { Row(facts: $0, state: state($0, jobs: jobs)) } }
+    public static func rows(_ facts: [Facts], jobs: [Job]) -> [Row] {
+        // (the jobs by their folder first: every recording against every job took their paths apart each time)
+        var newest: [String: Job] = [:]
+        for j in jobs where j.type == .process {
+            guard let p = j.session?.standardizedFileURL.path else { continue }
+            if let k = newest[p], k.created >= j.created { continue }
+            newest[p] = j
+        }
+        return facts.map { Row(facts: $0, state: state($0, job: newest.isEmpty ? nil : newest[$0.url.standardizedFileURL.path])) }
+    }
 
     // MARK: actions
 
@@ -142,7 +184,14 @@ public enum Recordings {
         case review, progress, play, reveal, organise, retry, setUpAgent = "set_up_agent", copyRequest = "copy_request", dismiss
     }
 
-    /// What a row offers, the first being its click. `agent`: an agent can organise in the background (nil: not known
+    /// What a click, a double-click or ↩ on a row does: a failure's details, its items, how a run is getting on, else the
+    /// video (gone: its folder). Never a run of an agent, which costs money: that is its button's and its menu's.
+    public static func opens(_ r: Row) -> Action {
+        if case .failed = r.state { return .progress }
+        return actions(r, agent: nil).first { [.review, .progress, .play, .reveal].contains($0) } ?? .reveal
+    }
+
+    /// What a row offers. `agent`: an agent can organise in the background (nil: not known
     /// yet — as if it could).
     public static func actions(_ r: Row, agent: Bool?) -> [Action] {
         let can = agent != false

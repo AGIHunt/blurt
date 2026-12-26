@@ -156,14 +156,65 @@ public enum CardsPageRules {
 
     /// A card shows for `query` when every word of it is somewhere in the card's `fields` (its note, its name, the
     /// file it refers to). An empty search shows every card.
-    public static func matches(_ query: String, fields: [String?]) -> Bool {
-        let words = terms(query)
-        guard !words.isEmpty else { return true }
-        let hay = fields.compactMap { $0 }.map(fold)
-        return words.allSatisfy { w in hay.contains { $0.contains(w) } }
+    public static func matches(_ query: String, fields: [String?]) -> Bool { PageSearch(query).matches(fields) }
+
+    static func fold(_ s: String) -> String {
+        s.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil).precomposedStringWithCanonicalMapping
+    }
+}
+
+/// A page's search (Home's, the Cards page's, the dictations'), worked out once from what the field holds.
+public struct PageSearch: Equatable, Sendable {
+    /// as typed, without the spaces around it
+    public let text: String
+    /// its words (CardsPageRules.terms): each has to be somewhere in what is searched
+    public let terms: [String]
+    private let bytes: [[UInt8]]
+
+    public init(_ query: String) {
+        text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        terms = CardsPageRules.terms(query)
+        bytes = terms.map { Array($0.utf8) }
     }
 
-    private static func fold(_ s: String) -> String {
-        s.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
+    public var isEmpty: Bool { terms.isEmpty }
+
+    /// How long after a keystroke the results follow: a moment, so a word typed fast is searched once — and at once when
+    /// the field is emptied, which brings the page back.
+    public var wait: Double { isEmpty ? 0 : 0.12 }
+
+    public func matches(_ fields: [String?]) -> Bool { isEmpty || found(in: Self.folded(fields)) }
+
+    /// The fields as they are searched, one after the other (a word never has the line break between two in it).
+    static func folded(_ fields: [String?]) -> [UInt8] { Array(CardsPageRules.fold(fields.compactMap { $0 }.joined(separator: "\n")).utf8) }
+
+    func found(in hay: [UInt8]) -> Bool {
+        hay.withUnsafeBytes { h in
+            bytes.allSatisfy { w in w.withUnsafeBytes { memmem(h.baseAddress, h.count, $0.baseAddress, $0.count) != nil } }
+        }
+    }
+}
+
+/// What a list's entries say, as a search reads it: folded once and kept while the entry says the same (folding is most of
+/// a search — about 60 ms for 3,000 dictations, at every keystroke).
+public struct SearchedTexts {
+    private var kept: [String: (fields: [String?], folded: [UInt8])] = [:]
+    public init() {}
+
+    var count: Int { kept.count }
+
+    public mutating func matches(_ id: String, _ fields: [String?], _ search: PageSearch) -> Bool {
+        if search.isEmpty { return true }
+        if let k = kept[id], k.fields == fields { return search.found(in: k.folded) }
+        let f = PageSearch.folded(fields)
+        kept[id] = (fields, f)
+        return search.found(in: f)
+    }
+
+    /// The list has `ids` now: what was kept for entries that are gone goes.
+    public mutating func keep(only ids: @autoclosure () -> [String], of count: Int) {
+        guard kept.count > count else { return }
+        let now = Set(ids())
+        kept = kept.filter { now.contains($0.key) }
     }
 }

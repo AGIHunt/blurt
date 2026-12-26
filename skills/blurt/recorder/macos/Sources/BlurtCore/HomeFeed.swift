@@ -5,7 +5,8 @@
 //
 //   merge   the three lists as one, newest first, at most `limit` rows. Kinds whose capability is off are left out
 //           (their rows are not "recent": the capability is gone from the app). The result also says which kinds had
-//           anything at all — each gets a "Show all …" link under the timeline — and which had rows cut.
+//           anything at all — each gets a "Show all …" link under the timeline — and which had rows cut. A search shows
+//           the links of the kinds it cut (`links`); recordings have no page to go on to, so it never cuts them (`whole`).
 //   days    the rows under their days (the day's first moment, in the user's calendar), the order kept.
 //   stops   the keyboard's walk over the page (the shortcuts, what stands in a feature's way, the timeline, the links):
 //           where the arrows and Tab go from a stop.
@@ -55,14 +56,18 @@ public enum HomeFeed {
 
         public init() {}
         public var isEmpty: Bool { entries.isEmpty }
+
+        /// The kinds with a "Show all" link under the timeline: all it has, and in a search the ones with more to show.
+        public func links(searching: Bool) -> [Kind] { searching ? kinds.filter(cut.contains) : kinds }
     }
 
     public static let limit = 40
 
     /// The timeline: every list's rows of the kinds whose capability is on, newest first (rows of one moment: in the
-    /// capabilities' order, then by key — the order never depends on the lists' own), cut at `limit`.
+    /// capabilities' order, then by key — the order never depends on the lists' own), cut at `limit` — but for the kinds
+    /// in `whole`, whose rows all stay.
     public static func merge(dictations: [Entry], cards: [Entry], screenTexts: [Entry] = [], recordings: [Entry] = [], items: [Entry],
-                             limit: Int = HomeFeed.limit, off: Set<Capability> = []) -> Feed {
+                             limit: Int = HomeFeed.limit, whole: Set<Kind> = [], off: Set<Capability> = []) -> Feed {
         let order: [Kind: Int] = [.dictation: 0, .card: 1, .screenText: 2, .recording: 3, .item: 4]
         var seen = Set<String>()
         let all = (dictations + cards + screenTexts + recordings + items)
@@ -74,7 +79,7 @@ public enum HomeFeed {
                 return a.key < b.key
             }
         var f = Feed()
-        f.entries = Array(all.prefix(max(0, limit)))
+        f.entries = all.prefix(max(0, limit)) + all.dropFirst(max(0, limit)).filter { whole.contains($0.kind) }
         f.kinds = Kind.allCases.filter { k in all.contains { $0.kind == k } }
         let shown = Dictionary(grouping: f.entries, by: \.kind).mapValues(\.count)
         f.cut = Set(f.kinds.filter { k in (shown[k] ?? 0) < all.filter { $0.kind == k }.count })

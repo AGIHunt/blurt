@@ -282,11 +282,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         if window?.firstResponder == nil || window?.firstResponder === window { focusList() }
     }
 
-    /// The dictations (⌥⌘D, the menu-bar menu's Dictation History…, the palette): the page, not its options.
-    func showDictation() {
+    /// The dictations (⌥⌘D, the menu-bar menu's Dictation History…, the palette): the page, not its options. `finding`:
+    /// its history, searched for that (Home's search goes on there).
+    func showDictation(finding q: String? = nil) {
         show()
         go(.dictation)
-        if dictation.model.tab == .options { dictation.model.tab = .history }
+        if dictation.model.tab == .options || q != nil { dictation.model.tab = .history }
+        if let q { setDictationQuery(q) }
         focusList()
     }
 
@@ -2206,6 +2208,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate, NSToolba
         model.reload()
         if list.table.selectedRow < 0, model.rowCount > 0 { list.table.selectRowIndexes([0], byExtendingSelection: false) }
         list.scrollToStart()
+    }
+
+    /// The place on show, searched for `q` alone: no kind or state left chosen (Home's search goes on in All Items).
+    func findItems(_ q: String) {
+        model.kinds = []; model.state = nil
+        list.heading.search.stringValue = q
+        searchItems(q)
     }
 
     /// In a list's search field: ↓ or ↩ go into the results (the first one selected if none is), Esc clears the search
