@@ -15,7 +15,7 @@ GLYPH = {k: _S(v) for k, v in {
     "find": '<path d="M12 20H7.5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3.5"/><circle cx="15.2" cy="14.8" r="2.9"/><path d="m17.4 17 2.6 2.6"/>',
     "tab": '<path d="M19 6.5v11M5 12h10M11.5 8.2l3.8 3.8-3.8 3.8"/>', "backtab": '<path d="M5 6.5v11M19 12H9M12.5 8.2 8.7 12l3.8 3.8"/>',
     "space": '<path d="M5 10.5v4h14v-4"/>', "del": '<path d="M9.2 6H18a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H9.2L4.4 12z"/><path d="m11.8 10 4 4m0-4-4 4"/>', "ret": '<path d="M19 6v4.5a2.5 2.5 0 0 1-2.5 2.5H5.5M9.2 9.3 5.5 13l3.7 3.7"/>',
-    "updown": '<path d="M8 18.5v-13M5 8.5l3-3 3 3M16 5.5v13M13 15.5l3 3 3-3"/>', "left": '<path d="m14 7-5 5 5 5"/>', "right": '<path d="m10 7 5 5-5 5"/>', "k": '<path d="M8.5 6v12M16 6l-7.5 7M11.5 10.5 16 18"/>', "c": '<path d="M16.5 8.6a5 5 0 1 0 0 6.8"/>',
+    "updown": '<path d="M13.5 3.5H8a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8z"/><path d="M12 9.6v7.2M9.9 11.6 12 9.5l2.1 2.1M9.9 14.8l2.1 2.1 2.1-2.1"/>', "left": '<path d="m14 7-5 5 5 5"/>', "right": '<path d="m10 7 5 5-5 5"/>', "k": '<path d="M5 19.5h14"/><path d="m7.2 15.6.6-3.1 7.4-7.4a1.6 1.6 0 0 1 2.3 0l.2.2a1.6 1.6 0 0 1 0 2.3l-7.4 7.4z"/>', "c": '<path d="M5.5 15.5A1.9 1.9 0 0 1 4 13.6V6a2 2 0 0 1 2-2h6.6a1.9 1.9 0 0 1 1.9 1.5"/><rect x="8" y="8" width="12" height="12" rx="2.2"/><path d="m11 11.8 2.2 2.2-2.2 2.2M15 16.4h2"/>',
 }.items()}
 
 
@@ -27,10 +27,10 @@ def phone(t, icon, screen):
     rows = [
         same(("copy", "Ctrl+C"), ("paste", "Ctrl+V"), ("cut", "Ctrl+X"), ("undo", "Ctrl+Z"), ("redo", "Ctrl+Y"), ("all", "Ctrl+A")),
         same(("switch", "Alt+Tab"), ("tasks", "Win+Tab"), ("left", "Alt+←"), ("right", "Alt+→"), ("tabl", "Ctrl+Shift+Tab"), ("tabr", "Ctrl+Tab")),
-        same(("find", "Ctrl+F"), ("k", "Ctrl"), ("search", "Win"), ("c", "Ctrl+Shift"), ("tabn", "Ctrl+T"), ("tabx", "Ctrl+W")),
+        same(("find", "Ctrl+F"), ("k", "Ctrl+K"), ("search", "Win"), ("c", "Ctrl+Shift+C"), ("tabn", "Ctrl+T"), ("tabx", "Ctrl+W")),
         [("snap", "截图", "Snap"), ("text-viewfinder", "截图取字", "Copy Text"), ("languages", "翻译", "Translate"), ("cards", "卡片", "Cards"), *same(("refresh", "Ctrl+R"), ("backtab", "Shift+Tab"))],
     ]
-    keys = "".join(f'<i{" class=b" if n == 3 and k < 4 else ""}>{g(a)}<small{" class=n" if len(e) > 12 else ""}>{arrow(t(z, e))}</small></i>' for n, r in enumerate(rows) for k, (a, z, e) in enumerate(r))
+    keys = "".join(f'<i{" class=b" if n == 3 and k < 4 else ""}>{g(a)}<small{" class=n" if len(e) > 11 else ""}>{arrow(t(z, e))}</small></i>' for n, r in enumerate(rows) for k, (a, z, e) in enumerate(r))
     return f"""
       <div class="phone dev inky" id="phone" role="group" aria-label="{t('iPhone 上的 Blurt：上面是电脑屏幕，下面是按键', 'Blurt on an iPhone: the computer’s screen above the keys')}">
         <div class="glass">

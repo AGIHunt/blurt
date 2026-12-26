@@ -20,7 +20,7 @@ from topics import topics  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = Path(os.environ.get("BLURT_SITE") or ROOT / "site")
-V = "2.0.0-10"
+V = "2.0.0-11"
 DMG = "https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg"
 REL = "https://github.com/AGIHunt/blurt/releases"
 GH = "https://github.com/AGIHunt/blurt"

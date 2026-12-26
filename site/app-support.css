@@ -1,5 +1,5 @@
 /* /privacy/ and /support/: plain reading pages in the site's colours. They don't load style.css. */
-@font-face{font-family:Archivo;src:url(/fonts/archivo.woff2?v=2.0.0-10) format("woff2");font-weight:400 900;font-stretch:75% 125%;font-display:swap}
+@font-face{font-family:Archivo;src:url(/fonts/archivo.woff2?v=2.0.0-11) format("woff2");font-weight:400 900;font-stretch:75% 125%;font-display:swap}
 *{box-sizing:border-box;margin:0;padding:0}
 html{background:#f5f7f4;-webkit-text-size-adjust:100%;scroll-behavior:smooth;color-scheme:light}
 body{font:450 18px/1.65 Archivo,-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#10201c;-webkit-font-smoothing:antialiased}
