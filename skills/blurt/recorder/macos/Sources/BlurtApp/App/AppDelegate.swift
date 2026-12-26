@@ -120,7 +120,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .toggleRec: rec != nil ? command("stop") : (busy ? nil : startRecording(useLast: false))
         case .menu: popMenu()
         case .pickEnter: picker?.finish(true)
-        case .pickEsc: if countdownCancel != nil { return command("discard") }; picker?.finish(false); ScreenTextCopy.shared.cancel()
+        case .pickEsc: picker?.finish(false)
+        case .textEsc: ScreenTextCopy.shared.cancel()
+        case .countdownEsc: if countdownCancel != nil { command("discard") }
         case .pickFull: picker?.fullScreen()
         case .pickLast: picker?.useLast()
         case .voice, .project, .voiceEsc, .cards, .cardsEsc, .dictationEsc, .reformat, .edit, .editApply, .editDiscard, .text, .translateText, .translateEsc: captureHotkey(k)     // K7 (P5, SnapApp.swift)
@@ -162,16 +164,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let p = PickerController()
         p.onDone = { [weak self] r in
             guard let self = self else { return }
-            unregisterHotkey(.pickEnter); unregisterHotkey(.pickFull); unregisterHotkey(.pickLast)
-            if !ScreenTextCopy.shared.picking { unregisterHotkey(.pickEsc) }     // shared with ⌥C's crosshair
+            unregisterHotkey(.pickEnter); unregisterHotkey(.pickEsc); unregisterHotkey(.pickFull); unregisterHotkey(.pickLast)
             self.picker = nil
             guard let r = r else { self.busy = false; sessionEnded(2, ["event": "cancelled"]); return }
             self.begin(r)
         }
         picker = p
         // Esc / Enter / F must work even if macOS refuses to make us the active app
-        registerHotkey(.pickEnter, key: kVK_Return, mods: 0)
-        registerHotkey(.pickEsc, key: kVK_Escape, mods: 0)
+        registerHotkey(.pickEnter, key: kVK_Return, mods: 0, over: true)
+        registerHotkey(.pickEsc, key: kVK_Escape, mods: 0, over: true)
         registerHotkey(.pickFull, key: kVK_ANSI_F, mods: 0)
         p.show(preselect: opts.preselect)
     }
@@ -232,11 +233,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             v.closed()
             MenuGlyph.shared.countdown = false
             self?.countdownCancel = nil
-            if self?.picker == nil, !ScreenTextCopy.shared.picking { unregisterHotkey(.pickEsc) }
+            unregisterHotkey(.countdownEsc)
             if self?.countdownWin === w { self?.countdownWin = nil }
         }
         countdownCancel = close
-        registerHotkey(.pickEsc, key: kVK_Escape, mods: 0)      // nothing is recorded yet: Esc calls it off
+        registerHotkey(.countdownEsc, key: kVK_Escape, mods: 0, over: true)      // nothing is recorded yet: Esc calls it off
         let go = {
             guard !fired else { return }
             close()                      // a short beat after hiding so the countdown never lands in frame 1

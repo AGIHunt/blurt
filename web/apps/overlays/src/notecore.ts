@@ -49,7 +49,7 @@ export type Action =
   | { a: 'closePlaces' }
   | { a: 'clearText' }
   | { a: 'close' }
-  | { a: 'typeOver' }
+  | { a: 'joinWords' }
   | { a: 'typedNote' }
   | { a: 'setKind'; kind: NoteKind | null }
   | { a: 'moveKind'; d: number }
@@ -62,9 +62,26 @@ const blank = (s: string) => s.trim() === '';
 
 export const wordsShowing = (s: KeyState) => s.voice === 'words' && blank(s.typed);
 
-/** A key with no meaning of its own here (a letter, ⌫, ←, Ctrl+A) goes on from the words heard: they become the field's text
-    first, as Tab takes them. A fresh snap's only: Edit Note's field holds the note already. */
-export const goesOnFromWords = (s: KeyState) => s.mode === 'fresh' && wordsShowing(s) && !s.composing && !s.picking && !s.pickingKind;
+/** Text goes on from the words heard: they become the field's text first, as Tab takes them. A fresh snap's only: Edit
+    Note's field holds the note already. (The type list may be open: typing goes on into the note under it.) */
+export const goesOnFromWords = (s: KeyState) => s.mode === 'fresh' && wordsShowing(s) && !s.composing && !s.picking;
+
+/** What a key press with no meaning of its own here (NoteKeys.Stroke) does to a text: puts some in (a letter, a dead key,
+    an input method's key), works on what is there (⌫, the arrows, Ctrl+A), or neither (Ctrl+Z, a modifier, an F-key: it
+    goes on listening). Ctrl+V and whatever comes with no key at all — the emoji panel, Win+H, the mouse — are the
+    field's `paste` and `beforeinput`. */
+export function strokeOf(e: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean }): 'inserts' | 'edits' | 'other' {
+  if (e.metaKey) return 'other';
+  if (/^(Dead|Process|Unidentified)$/.test(e.key)) return 'inserts';
+  if (/^(Backspace|Delete|Arrow(Left|Right|Up|Down)|Home|End)$/.test(e.key)) return 'edits';
+  if (e.key.length !== 1) return 'other';
+  if (!e.ctrlKey || e.altKey) return 'inserts'; // (AltGr is Ctrl+Alt)
+  return e.key.toLowerCase() === 'a' ? 'edits' : 'other';
+}
+
+/** The words heard become the field's text before this stroke gets there. `seen`: some of them are on the screen; without,
+    ⌫ and the arrows have nothing to work on, and don't stop the mic. */
+export const takesWords = (s: KeyState, k: ReturnType<typeof strokeOf>, seen: boolean) => k !== 'other' && goesOnFromWords(s) && (k === 'inserts' || seen);
 
 /** Esc in two steps: the typed text first (a fresh snap only), then the snap. */
 export const noteEsc = (fresh: boolean, field: string): 'clearText' | 'close' => (fresh && !blank(field) ? 'clearText' : 'close');
@@ -111,7 +128,7 @@ export function noteAction(key: Key, s: KeyState): Action {
       return wordsShowing(s) ? { a: 'takeWords', newLine: false } : { a: 'openPlaces' };
     case 'typing':
       if (s.mode !== 'fresh') return { a: 'pass' };
-      return s.voice === 'words' ? { a: 'typeOver' } : s.voice === 'listening' ? { a: 'typedNote' } : { a: 'pass' };
+      return s.voice === 'words' ? { a: 'joinWords' } : s.voice === 'listening' ? { a: 'typedNote' } : { a: 'pass' };
   }
 }
 
@@ -130,15 +147,26 @@ export function merged(typed: string | null | undefined, said: string | null | u
   return t ?? s;
 }
 
-/** The words taken with Tab, then what was typed after Tab before they came. */
-export function joined(words: string, typed: string): string {
-  const t = typed.trim();
-  if (!t) return words;
+/** Between the words heard and what was typed after them. */
+function gap(words: string, typed: string): string {
   const ascii = (c: string | undefined) => !!c && /[A-Za-z0-9!-/:-@[-`{-~]/.test(c);
   // a new sentence typed after words that stop mid-sentence (a cut segment): a full stop between them, never a
-  // run-on "…the border of Also the button"; CJK joins with nothing (no space after 。)
-  if (/[A-Za-z0-9]$/.test(words) && /^[A-Z][a-z]/.test(t)) return `${words}. ${t}`;
-  return words + (ascii(words.at(-1)) && ascii(t[0]) ? ' ' : '') + t;
+  // run-on "…the border of Also the button"; CJK joins with nothing (no space after 。), and so does a comma
+  if (/[A-Za-z0-9]$/.test(words) && /^[A-Z][a-z]/.test(typed)) return '. ';
+  return ascii(words.at(-1)) && ascii(typed[0]) && !/^[,.;:!?)\]}]/.test(typed) ? ' ' : '';
+}
+
+/** The words heard, put into the note's field (NoteWords.settle): in front of what was typed before they came, or in place
+    of the live words taken earlier (`taken`; null: none are in it). What was typed stays letter for letter, and the caret
+    or the selection stays where it is in it. null: the field doesn't start with the words taken any more — the user
+    changed them, and the field is the note. */
+export function settle(words: string, taken: string | null, field: string, start: number, end: number): { text: string; start: number; end: number } | null {
+  if (taken !== null && !field.startsWith(taken)) return null;
+  const from = taken?.length ?? 0;
+  const rest = field.slice(from);
+  const front = taken === null ? words + gap(words, rest) : words;
+  const at = (i: number) => (i >= from ? i - from + front.length : Math.min(i, front.length));
+  return { text: front + rest, start: at(start), end: at(end) };
 }
 
 /** NoteEdit.apply: the note after Edit Note was saved. `opened…`: the note when it opened; `currentSaid`: its words

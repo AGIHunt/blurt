@@ -12,7 +12,7 @@ import { api, builds, listen, type AppStatus, type HotkeyResult, type HotkeyRow,
 import { keyTone } from '@blurt/ui';
 import { Keys } from '@blurt/ui/react';
 import { i18n, t } from '../i18n';
-import { dictationKeyName as dictKeyOf } from '../dictkey';
+import { boundKeyName, dictationKeyName as dictKeyOf } from '../dictkey';
 import { comboFromEvent, comboLabel, keyInText } from '../util';
 import {
   ACTIONS, ENTRIES, pane, paneOf, paneReason, placeOf, reason, results, SECTIONS, setArguments, SETTINGS_PANES, SHORTCUT_SECTIONS, shortcutTitle,
@@ -63,12 +63,13 @@ export function useSettings(given: AppStatus, onToast: (m: string) => void) {
   // titles that name a hotkey ("Alt+Shift+T translates into"): the user's key, else the action's name; the dictation
   // key's name for Dictation's line in General ("Press Right Alt and speak…")
   const keyOf = useCallback((a: string) => s?.hotkeys.find((r) => r.action === a && r.spec !== 'off')?.label ?? '', [s]);
-  const dictKeyName = dictationKeyName(status, s?.config);
-  setArguments((k): Record<string, string> | undefined => {
+  const dictKeyName = boundKeyName(status, s?.config);
+  setArguments((k): Record<string, string> | Key | undefined => {
     if (k === 'settings.screen_text.translate' || k === 'settings.screen_text.section.translate') return { '1': keyOf('translate') || S('capture.action.translate') };
     // Copy Text from Screen's Copy section names its own key, as Translate does (the Mac's "Copy (⌥C)")
     if (k === 'settings.screen_text.section.copy') return { '1': keyOf('text') || S('capture.action.text') };
-    if (k === 'feature.dictation.what') return { a: keyInText(dictKeyName, lang()) };
+    // (GNOME has no key for it: only what it does)
+    if (k === 'feature.dictation.what') return dictKeyName ? { a: keyInText(dictKeyName, lang()) } : 'speech.purpose.dictation.detail';
     return undefined;
   });
 
@@ -249,7 +250,7 @@ export function SettingsView({ status: given, ask, onToast, onLang, onWelcome, o
         <div className="st-page" aria-busy="true" />
       ) : searching ? (
         <SearchResults query={query} groups={groups} stops={stops} sel={sel} setSel={setSel} open={open} clear={() => setQuery('')} setQuery={setQuery} hotkeys={s.hotkeys}
-          counts={counts} dictKey={dictationKeyName(status, cfg)} />
+          counts={counts} dictKey={boundKeyName(status, cfg)} />
       ) : cur === 'general' ? (
         <GeneralPane status={status} cfg={cfg} save={save} onToast={onToast} onLang={onLang} onWelcome={onWelcome} checkUpdates={checkUpdates} off={off} shown={shown} />
       ) : cur === 'recording' ? (
@@ -405,13 +406,6 @@ function SearchResults({ query, groups, stops, sel, setSel, open, clear, setQuer
 }
 
 // ------------------------------------------------------------------ General
-
-/** The dictation key's short name as Settings and Home write it ("Right Alt"; GNOME's own shortcut when it bound one). */
-export function dictationKeyName(status: AppStatus, cfg: Record<string, any> | undefined): string {
-  const { portalKey } = builds(status);
-  if (portalKey !== null) return portalKey || S('dictation.key.portal.unset');
-  return dictKeyOf(cfg?.record?.dictation ?? {});
-}
 
 /** A capability's glyph (the sidebar's, Home's, the Welcome's). */
 /** the pane with a capability's own settings (catalog.ts PANES) */

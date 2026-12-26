@@ -196,12 +196,14 @@ final class DictationHistoryModel: ObservableObject {
     /// the page's usual wait (DictationSpeedText.usual), over every dictation
     var speed: DictationSpeed? { made.speed }
 
+    private var searched = SearchedTexts()
+    /// In words, as Home's search and the Cards page's (it opens here on what Home was searching).
     private func filter() -> [DictationEntry] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let q = PageSearch(query)
+        searched.keep(only: entries.map(\.id), of: entries.count)
         guard !q.isEmpty else { return entries }
         return entries.filter { e in
-            [e.finalText, e.text, e.raw, e.polished ?? "", AppNames.display(name: e.app, bundle: e.bundle) ?? ""].contains { $0.lowercased().contains(q) }
-                || (extras[e.id]?.terms.contains { $0.lowercased().contains(q) } ?? false)
+            searched.matches(e.id, [e.finalText, e.text, e.raw, e.polished, AppNames.display(name: e.app, bundle: e.bundle)] + (extras[e.id]?.terms ?? []), q)
         }
     }
 

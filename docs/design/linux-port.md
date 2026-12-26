@@ -369,6 +369,28 @@ AT-SPI), `dictation/secret_linux.rs` (Secret Service), `capture/portal_linux.rs`
   - **Translation card:** tested against a stand-in OpenAI-compatible service on the VM, since no real key goes on a
     test machine. "Translation copied" showed, the card appeared under the island, and Esc with the pointer on the
     card closed it.
+- **One name for the dictation key everywhere (2026-12-26, for 1.5.0).** Without the `input` group the key is GNOME's
+  shortcut (Menu, Ctrl+Alt+Space, whatever the user picked in GNOME's question), but the first run, the island's right end,
+  Home, the Dictation page and the notices took it from Blurt's settings: "Press Right Alt to dictate", and right Alt then did
+  nothing. Now all of them go by where the key comes from: `app_status` and `onboarding_get` say the source and the label GNOME
+  bound (`hotkeys::dictate_label`), the pages ask through `dictkey.ts boundKeyName`, the engine through `key_name`.
+  - GNOME binds after the launch, or never. Until it has, no line names a key: the first run says "Dictation / Types what you
+    say at the cursor.", the drawn key has only its name on it, Home leaves the key out of its row, the island has none at its
+    end, and a notice that is about the key alone isn't shown. The pages read it again on `hotkeys://changed`.
+  - The drawn key prints a combination whole ("Ctrl+Alt+Space", made smaller to fit). In the first run it follows GNOME's own
+    press and release; right Alt in Blurt's window neither moves it nor starts a take (`dictation_key_forward`).
+  - No shortcuts portal at all (hotkeys mode `manual`): no letters on the drawn keys, no "hold Alt+Shift and press a letter",
+    no "This shortcut works in any app". Home shows those names dimmed. A click on a key still runs or explains it.
+  - The same while GNOME's "Add Keyboard Shortcuts" isn't answered (`portal-pending`). That question used to open behind the
+    first run's window (1.4.1 too): Blurt's window was up first and had the keyboard, and GNOME puts a new window that may not
+    take it underneath. Now the window waits for the answer, then opens with the keys GNOME bound
+    (`mainwin.rs wait_for_shortcuts`). After 10 s without one it opens without asking for the keyboard, so it should lie under
+    the question. Only on a first run; later launches have no question. Type-checked for Linux, not yet run there.
+  - "Blurt stays in the tray when you close this window" is Windows' line alone: GNOME without the AppIndicator extension has
+    no tray.
+  Seen wrong on Ubuntu 26.04 (GNOME, portal, no `input` group, 2026-12-26: the first run and the island said Right Alt, GNOME
+  had Menu). The fix is checked in the browser with the mock (`?platform=gnome&gnomekey=Ctrl%2BAlt%2BSpace`, `&gnomekey=`,
+  `&hotkeys=manual`, `&hotkeys=pending`), not yet there.
 - **Settings on the VM:** the Dictation pane shows GNOME's key ("Menu", the portal's label read again when Settings
   opens or the shortcuts change — app_status was read once at launch, before the user answered GNOME's dialog), and
   the portal's "Press <Shift><Alt>c" reads "Shift+Alt+C" everywhere (`hotkeys::pretty_trigger`). GNOME's own list of
@@ -382,8 +404,8 @@ AT-SPI), `dictation/secret_linux.rs` (Secret Service), `capture/portal_linux.rs`
 - Evdev mode end to end in the app (measured standalone; the app was tested in portal mode), the right-Alt opt-in step
   in Settings, Esc during a take in portal mode.
 - Onboarding: the Remote Desktop / Screenshot steps in the Welcome (today: "Allow typing" on the first take).
-- The Welcome shows "Not set" in portal mode (shortcut labels themselves read "Shift+Alt+A" since 2026-11-11);
-  GNOME's "Add Keyboard Shortcuts" dialog opens behind the Welcome (parent it to the main window).
+- In portal mode two lines still name keys the portal doesn't give: Esc in "Still listening … Esc to cancel" and in the
+  help beside Start and stop.
 - The island's toast button by mouse under XWayland: hovering the toast can open the island before the click lands
   (seen with the test rig's pointer; "Allow typing" is also asked by itself, so dictation doesn't depend on it).
 - Tips that need keys the portal doesn't give ("Double-tap Shift…") still show.

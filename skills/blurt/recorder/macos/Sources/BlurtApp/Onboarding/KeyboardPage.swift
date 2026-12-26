@@ -5,7 +5,8 @@
 //                   pixels). What is printed on the keys is not in the picture: it is the user's own shortcuts, in
 //                   their language, drawn on the faces (BlurtCore QuadMap)
 //   KeyboardModel   what the page follows: the real dictation key (Dictation.keyDidMove), the other shortcuts — while
-//                   the page is in front they say here what they do and do nothing else (`takes`) —, and the take that
+//                   the page is in front they say here what they do and do nothing else (`takes`), but ⌥R and ⌥V end the
+//                   recording or the voice note that runs —, and the take that
 //                   listens: its time, its level, its words (they show in the page's field, where they will land,
 //                   instead of under the island)
 //   KeyboardView    the picture with its letters, the small screen's two lines, a click on a drawn key = its key
@@ -110,9 +111,11 @@ final class KeyboardModel: ObservableObject {
     var explainsOnly = false
     static var holdsDictation: Bool { inFront?.explainsOnly ?? false }
 
-    /// A shortcut fired with the page in front: it says what it does, and nothing is captured. True when taken.
+    /// A shortcut fired with the page in front: it says what it does, and nothing is captured. True when taken (not when it
+    /// ends the recording or the voice note that runs now: OnboardingFlow.explains).
     static func takes(_ a: HotAction) -> Bool {
-        guard let m = inFront, let k = KeyboardKey.of(a) else { return false }
+        guard let m = inFront, let k = KeyboardKey.of(a),
+              OnboardingFlow.explains(a, recording: appDelegate?.rec != nil, voiceNote: VoiceInput.shared.active) else { return false }
         emit(["event": "onboarding_key", "action": a.rawValue])
         m.tap(k)
         return true

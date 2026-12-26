@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { found, homeKeys, walk } from './home';
+import { FEED_LIMIT, mergeFeed, type FeedEntry } from './capabilities';
+import { closing, drawnKeys, found, homeKeys, keyNote, opens, walk } from './home';
 
 describe('Home', () => {
   it('shows a key only while its feature is on', () => {
@@ -11,6 +12,43 @@ describe('Home', () => {
     expect(found('csv edge', 'The export to CSV fails', null, 'Microsoft Edge')).toBe(true);
     expect(found('csv chrome', 'The export to CSV fails', 'Microsoft Edge')).toBe(false);
     expect(found('  ', 'anything')).toBe(true);
+  });
+
+  it('opens a row with a double click or Enter, and never starts what costs something', () => {
+    for (const sub of ['unorganised', 'organised', 'failed', 'organising']) expect(opens({ kind: 'recording', sub }), sub).toBe('recording');
+    expect(opens({ kind: 'item', sub: 'issue' })).toBe('item');
+    expect(opens({ kind: 'dictation' })).toBe('copy');
+    expect(opens({ kind: 'dictation', sub: 'failed' })).toBe('dictation'); // (Retry hears it again: the button's)
+    expect(opens({ kind: 'card', sub: 'shot' })).toBe('copy');
+    expect(opens({ kind: 'screen_text', sub: 'copy' })).toBe('copy');
+  });
+
+  it('says when a search found more than it shows', () => {
+    const rows = (kind: FeedEntry['kind'], n: number, from: number): FeedEntry[] => Array.from({ length: n }, (_, i) => ({ kind, key: `${kind}${i}`, time: from - i, source: '', text: '' }));
+    const feed = mergeFeed({ dictations: rows('dictation', FEED_LIMIT + 1, 2000), cards: rows('card', 2, 5000), recordings: rows('recording', 3, 4000), items: rows('item', 1, 3000) }, new Set());
+    expect(feed.entries).toHaveLength(FEED_LIMIT);
+    expect(closing(feed, true)).toEqual(['dictation']);
+    expect(closing(feed, false)).toEqual(['dictation', 'card', 'item']); // (recordings have no page of their own)
+    expect(closing(mergeFeed({ dictations: rows('dictation', 2, 10), cards: [], recordings: [], items: [] }, new Set()), true)).toEqual([]);
+  });
+
+  it('draws only the shortcuts that work', () => {
+    const row = (action: string, label: string, result: 'ok' | 'portal' | 'pending' | 'manual' | 'taken' | 'off') => ({ action, spec: result === 'off' ? 'off' : 'opt+shift+x', label, result });
+    const drawn = (result: Parameters<typeof row>[2]) => drawnKeys(new Set(['recording']), [row('snap', 'Alt+Shift+A', result)], ['Menu']).find((k) => k.id === 'snap')!.keys;
+    expect(drawn('ok')).toEqual(['Alt', 'Shift', 'A']);
+    expect(drawn('portal')).toEqual(['Alt', 'Shift', 'A']);
+    for (const r of ['manual', 'pending', 'taken', 'off'] as const) expect(drawn(r), r).toEqual([]);
+    const all = drawnKeys(new Set(['recording']), [], []);
+    expect(all.map((k) => k.id)).toEqual(['dictation', 'snap', 'voice', 'text', 'translate']);
+    expect(all[0].keys).toEqual([]); // no key dictates yet: nothing is printed on it
+  });
+
+  it('says that a shortcut works in any app only when there is one', () => {
+    const o = { canTranslate: true, later: false, ready: true };
+    expect(keyNote('snap', ['Alt', 'Shift', 'A'], o)).toBe('welcome.keys.works');
+    expect(keyNote('snap', ['Alt', 'Shift', 'A'], { ...o, ready: false })).toBe('welcome.keys.only_here');
+    expect(keyNote('snap', [], o)).toBeNull();
+    expect(keyNote('translate', [], { ...o, canTranslate: false })).toBe('welcome.keys.translate_needs');
   });
 
   it('walks line by line and never wraps', () => {

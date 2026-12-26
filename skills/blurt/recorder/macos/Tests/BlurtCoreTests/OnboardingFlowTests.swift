@@ -20,6 +20,14 @@ final class OnboardingFlowTests: XCTestCase {
         XCTAssertEqual(OnboardingFlow.clamp(2, off: [.dictation]), 0)
     }
 
+    func testThePageInFrontNeverKeepsAShortcutFromEndingWhatRuns() {
+        for a in HotkeyCenter.Action.allCases {
+            XCTAssertTrue(OnboardingFlow.explains(a, recording: false, voiceNote: false), "\(a)")
+            XCTAssertEqual(OnboardingFlow.explains(a, recording: true, voiceNote: false), a != .toggleRecord, "\(a)")
+            XCTAssertEqual(OnboardingFlow.explains(a, recording: false, voiceNote: true), a != .voice, "\(a)")
+        }
+    }
+
     func testTheLastStep() {
         XCTAssertTrue(OnboardingFlow.isLast(3, off: []))
         XCTAssertFalse(OnboardingFlow.isLast(0, off: []))

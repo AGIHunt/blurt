@@ -157,16 +157,15 @@ final class Snapper {
         p.snapMode = true
         emit(["event": "snap_pick", "in_take": take != nil])
         p.onDone = { [weak self, weak app, weak take] r in
-            unregisterHotkey(.pickEnter); unregisterHotkey(.pickFull); unregisterHotkey(.pickLast)
-            if !ScreenTextCopy.shared.picking { unregisterHotkey(.pickEsc) }     // shared with ⌥C's crosshair
+            unregisterHotkey(.pickEnter); unregisterHotkey(.pickEsc); unregisterHotkey(.pickFull); unregisterHotkey(.pickLast)
             app?.picker = nil
             if app?.rec == nil { app?.busy = false }
             guard let r = r else { self?.restoreFocus(); return }
             self?.capture(r, picker: p, remember: true, take: take)
         }
         app.picker = p
-        registerHotkey(.pickEnter, key: kVK_Return, mods: 0)
-        registerHotkey(.pickEsc, key: kVK_Escape, mods: 0)
+        registerHotkey(.pickEnter, key: kVK_Return, mods: 0, over: true)
+        registerHotkey(.pickEsc, key: kVK_Escape, mods: 0, over: true)
         registerHotkey(.pickFull, key: kVK_ANSI_F, mods: 0)
         let saved = (recordConfig()["last_snap_region"] as? [Double]).flatMap { r in
             r.count == 4 ? CGRect(x: r[0], y: r[1], width: r[2], height: r[3]) : nil

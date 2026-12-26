@@ -25,10 +25,10 @@ import { api, listen, type CloudSummary, type HotkeyRow, type LoginItem, type Mi
 import { i18n, t } from '../i18n';
 import { comboLabel, keyInText } from '../util';
 import { dictationKey, KEYS } from '../dictkey';
-import { Popup } from '../settings/kit';
-import { homeKeys } from '../home';
+import { Popup, S } from '../settings/kit';
+import { drawnKeys } from '../home';
 import { keysOf } from '@blurt/ui';
-import { KeyboardStep, type DrawnKey } from './KeyboardStep';
+import { KeyboardStep } from './KeyboardStep';
 import { useOff } from './useCapabilities';
 import { AddCloudModel, AddSpeechCloud, dictateInCloud, presetName, speechOffers, useCurated } from './DictationSettings';
 import { mb, ModelProgress, useDictationModels } from './ModelDownload';
@@ -151,6 +151,11 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
         if (p.down) setHeard(true);
         if (p.down && hearsHere.current) pressedHere.current = true;
       }),
+      // Linux: GNOME binds the shortcuts, dictation's too, after the window opened or once its question is answered
+      listen<HotkeyRow[]>('hotkeys://changed', (rows) => {
+        setHotkeys(rows);
+        refresh();
+      }),
       // uv arrived (or failed): the step follows, and the models are read again
       listen<{ step: string; state: string; done_mb?: number; total_mb?: number }>('setup', (p) => {
         if (p.step !== 'uv') return;
@@ -197,14 +202,16 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
   const probe = step === 'dictation' || (onKeys && says);
 
   const key = dictationKey(onb.dictation);
+  /** Linux without /dev/input: GNOME's shortcut dictates, whatever the settings say; null while it has none */
+  const gnomeKey = onb.dictation.source === 'portal' ? onb.dictation.label ?? '' : null;
 
   // the key check on step 2, and the keyboard where nothing can hear yet: while this window has the focus the press only
   // moves the key — App.tsx sees [data-key-probe] and doesn't pass it on, so no take starts and the island stays out of
   // the way
   useEffect(() => {
     if (!probe) return;
-    // (a combination is a shortcut of the system's: it doesn't come here, the engine says it was pressed)
-    const codes = { right_option: ['AltRight'], either_option: ['AltRight', 'AltLeft'], right_control: ['ControlRight'] }[key as string] ?? [];
+    // (a combination, or GNOME's shortcut, is the system's: it doesn't come here, the engine says it was pressed)
+    const codes = gnomeKey !== null ? [] : { right_option: ['AltRight'], either_option: ['AltRight', 'AltLeft'], right_control: ['ControlRight'] }[key as string] ?? [];
     const on = (e: KeyboardEvent) => {
       if (!codes.includes(e.code)) return;
       if ((e.target as HTMLElement | null)?.closest?.('.mw-menu')) return;
@@ -222,7 +229,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
       window.removeEventListener('keyup', on, true);
       window.removeEventListener('blur', away);
     };
-  }, [probe, key]);
+  }, [probe, key, gnomeKey]);
   // the same for what comes through onboarding.rs: a combination as the key, the other shortcuts
   useEffect(() => {
     const page = onKeys ? (says ? 'keys_say' : 'keys') : step === 'dictation' ? 'check' : null;
@@ -270,8 +277,9 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
   const box = useRef<HTMLTextAreaElement>(null);
 
   const name = (k: string) => ({ right_option: t('dictation.key.right_alt'), either_option: t('dictation.key.either_alt'), right_control: t('dictation.key.right_ctrl') })[k] ?? comboLabel(k);
-  const keyName = name(key);
-  const keyCaps = key === 'either_option' ? ['Alt'] : (KEYS as readonly string[]).includes(key) ? [keyName] : keysOf(keyName);
+  /** "": nothing dictates yet, and no line names a key */
+  const keyName = gnomeKey ?? name(key);
+  const keyCaps = gnomeKey !== null ? keysOf(gnomeKey) : key === 'either_option' ? ['Alt'] : (KEYS as readonly string[]).includes(key) ? [keyName] : keysOf(keyName);
   const mode = ['auto', 'tap', 'hold'].includes(onb.dictation.mode) ? onb.dictation.mode : 'auto';
 
   type TryBlock = 'off' | 'mic' | 'checking' | 'downloading' | 'no_model' | 'installing' | 'tools' | null;
@@ -332,10 +340,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
   // ---- steps
   /** a line with the key in it: "按一下右 Alt，", never "右 Alt ，" */
   const withKey = (k: string) => t(k, { key: keyInText(keyName, i18n().lang) }).replace(/ (?=[，。])/g, '').trim();
-  const drawn: DrawnKey[] = homeKeys(off).map(({ id }) => {
-    const h = hotkeys.find((x) => x.action === id);
-    return { id, keys: id === 'dictation' ? keyCaps : h && h.spec !== 'off' && h.label ? keysOf(h.label) : [] };
-  });
+  const drawn = drawnKeys(off, hotkeys, keyCaps);
   const keyboard = () => {
     const hold = mode === 'hold' ? '_hold' : '';
     const say = (k: string) => [withKey(`welcome.keys.${k}${hold}`), withKey(`welcome.keys.${k}${hold}.detail`)];
@@ -344,6 +349,8 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
     let [title, detail] = says ? say('look') : say('say');
     // (Linux, opened again: nothing here can hear it, but it works everywhere else already)
     if (says && !win && !firstRun) detail = withKey(`welcome.keys.look_again${hold}.detail`);
+    // (GNOME has no key for it, or not yet: what it does, as the page says it of the other keys)
+    if (!keyName) [title, detail] = [t('home.key.dictation'), S('speech.purpose.dictation.detail')];
     // (its key does nothing yet: the small screen doesn't ask for it)
     let screen = says ? { label: '', line: 'Blurt' } : idle;
     const hints: string[] = [];
@@ -356,7 +363,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
       if (doubleTap) hints.push(sent ? withKey('welcome.try.sent') : withKey('welcome.try.send_next'));
     }
     // Windows' one fact the Mac has no need to say: closing the window leaves Blurt in the tray
-    const foot = last ? t('welcome.tray') : null;
+    const foot = win && last ? t('welcome.tray') : null;
     return (
       <KeyboardStep key={step} title={title} detail={detail} hints={hints} blocked={!!block} screen={screen} keys={drawn} down={keyDown} says={says} ready={tried || !firstRun} later={ix < steps.indexOf('models')} foot={foot}
         canTranslate={canTranslate} onPress={(d) => api.onboardingDictationKey(d).catch(() => {})}

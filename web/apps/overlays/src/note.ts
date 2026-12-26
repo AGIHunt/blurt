@@ -24,8 +24,10 @@ import {
   clean,
   clock,
   goesOnFromWords,
+  settle,
+  strokeOf,
+  takesWords,
   inkWidth,
-  joined,
   noteAction,
   NoteJoin,
   placeChoices,
@@ -495,16 +497,24 @@ function snapNote() {
   const kindName = (k: NoteKind) => t(`kind.${k}`);
   const kindGlyph = (k: NoteKind | null) => (k ? `<span class="kg k-${k}">${ic(k, 16)}</span>` : `<span class="kg none">${ic('tag', 14)}</span>`);
 
+  /** A chip's face, written only when it changes: the clock draws the note again every second, and a face replaced under
+      the pointer lost the click that came next (and the field its keyboard). */
+  const faces = new Map<HTMLElement, string>();
+  const face = (el: HTMLElement, html: string) => {
+    if (faces.get(el) !== html) el.innerHTML = html;
+    faces.set(el, html);
+  };
+
   function chips() {
     const p = placeRef(place);
     const pname = p?.name ?? unassigned;
     // nothing chosen: what it is, not a state nobody had set ("Unassigned" is the list's)
-    placeChip.innerHTML = `${placeGlyph(p)}<span class="nm">${esc(p?.name ?? t('note.chip_none'))}</span>${chevrons}`;
+    face(placeChip, `${placeGlyph(p)}<span class="nm">${esc(p?.name ?? t('note.chip_none'))}</span>${chevrons}`);
     placeChip.classList.toggle('open', picking);
     placeChip.classList.toggle('missing', !!p?.missing);
     placeChip.setAttribute('aria-label', t('note.chip_ax', { name: pname + (p?.missing ? `, ${t('note.missing_short')}` : '') }));
     placeChip.title = [p?.missing ? t('note.missing_short') : '', t('note.chip_tip')].filter(Boolean).join('\n');
-    kindChip.innerHTML = `${kindGlyph(chosenKind)}<span class="nm">${esc(chosenKind ? kindName(chosenKind) : t('note.kind_chip'))}</span>${chevrons}`;
+    face(kindChip, `${kindGlyph(chosenKind)}<span class="nm">${esc(chosenKind ? kindName(chosenKind) : t('note.kind_chip'))}</span>${chevrons}`);
     kindChip.classList.toggle('open', pickingKind);
     kindChip.setAttribute('aria-label', t('note.kind_ax', { kind: chosenKind ? kindName(chosenKind) : t('note.kind_none') }));
   }
@@ -560,12 +570,7 @@ function snapNote() {
     }
     finalWords = w;
     heard = { committed: w, pending: '' };
-    if (accepted && takenRaw !== null) {
-      if (field.value.startsWith(takenRaw)) settleTaken(takenRaw, w);
-    } else if (accepted) {
-      setField(joined(w, field.value));
-      finalWords = wordsInField; // (what was typed before they came is part of them now)
-    }
+    if (accepted) settleWords(w);
     render();
   }
 
@@ -576,16 +581,16 @@ function snapNote() {
     field.setSelectionRange(w.length, w.length);
   }
 
-  function settleTaken(raw: string, w: string) {
-    const old = field.value;
-    const tail = old.slice(raw.length);
-    const caret = field.selectionStart ?? old.length;
-    field.value = w + tail;
+  /** The words heard into the field, before what was typed (notecore `settle`): the note is the field from here on. */
+  function settleWords(w: string) {
+    const end = field.value.length;
+    const r = settle(w, takenRaw, field.value, field.selectionStart ?? end, field.selectionEnd ?? end);
+    if (!r) return;
+    field.value = r.text;
+    field.setSelectionRange(r.start, r.end);
     takenRaw = w;
     wordsInField = clean(w) ?? w;
-    const at = caret >= raw.length ? caret - raw.length + w.length : Math.min(caret, w.length);
-    field.setSelectionRange(at, at);
-    typed = clean(field.value) !== null && clean(field.value) !== wordsInField;
+    typed = clean(field.value) !== wordsInField;
   }
 
   function takeWords() {
@@ -595,6 +600,15 @@ function snapNote() {
     stopListening('tab');
     if (w && !editMode) setField(w);
     render();
+  }
+
+  /** Text got in beside the words heard, some way that didn't take them first (an input method that began before they were
+      said): they go in before it. */
+  function joinWords() {
+    const w = clean(heard.committed + heard.pending);
+    accepted = true;
+    stopListening('typing');
+    if (w) settleWords(w);
   }
 
   /** Edit Note's Record Again: the field keeps what was typed (the new take brings the words), the mic records. */
@@ -924,7 +938,16 @@ function snapNote() {
   }
 
   // ---- input: the keys are NoteKeys
-  field.addEventListener('compositionstart', () => (composing = true));
+  const goOn = () => {
+    if (closed || !goesOnFromWords(keyState())) return false;
+    takeWords();
+    return true;
+  };
+  // (an input method that began without a key of ours: a touch keyboard, voice typing)
+  field.addEventListener('compositionstart', () => {
+    goOn();
+    composing = true;
+  });
   field.addEventListener('compositionend', () => {
     composing = false;
     if (late) wordsIn(late.said);
@@ -958,7 +981,9 @@ function snapNote() {
       case 'close':
         cancel();
         break;
-      case 'typeOver':
+      case 'joinWords':
+        joinWords();
+        break;
       case 'typedNote':
         stopListening('typing');
         break;
@@ -1013,10 +1038,9 @@ function snapNote() {
         undoInk();
         return;
       }
-      // the words heard look like the note, so the keyboard goes on from them: any other key takes them first, as Tab
-      // (an input method's first key too: it composes after them)
-      const writes = e.key.length === 1 ? !e.ctrlKey || e.altKey || e.key.toLowerCase() === 'a' : /^(Backspace|Delete|Arrow(Left|Right|Up|Down)|Home|End|Process|Unidentified)$/.test(e.key);
-      if (writes && !e.metaKey && goesOnFromWords({ ...st, composing })) takeWords();
+      // the words heard look like the note, so the keyboard goes on from them: any other key that writes takes them first,
+      // as Tab (an input method's first key too: it composes after them)
+      if (takesWords({ ...st, composing }, strokeOf(e), (heard.committed + heard.pending).trim() !== '')) takeWords();
     },
     true,
   );
@@ -1026,7 +1050,7 @@ function snapNote() {
     let now = committed.trim() !== '';
     // the words taken with Tab, in the field: only a change to them is typing
     if (wordsInField !== null && clean(committed) === wordsInField) now = false;
-    // typing over the grey words replaces them; before anything was said it makes a typed note
+    // beside words nothing took first, it joins them; before anything was said it makes a typed note
     if (now && !typed) perform(noteAction({ k: 'typing' }, keyState()));
     if (pickingKind) closeKinds();
     // the words taken, all deleted: they are not the note any more
@@ -1041,8 +1065,15 @@ function snapNote() {
   }
   field.addEventListener('input', onInput);
   // pasted text goes on from the words heard, as typed text does
-  field.addEventListener('paste', () => {
-    if (!picking && goesOnFromWords(keyState())) takeWords();
+  field.addEventListener('paste', goOn, true);
+  // …and so does what comes with no key of its own: the emoji panel, Win+H, a drop
+  field.addEventListener('beforeinput', (e) => {
+    if (composing || e.isComposing || !e.inputType.startsWith('insert') || e.inputType === 'insertCompositionText' || !goOn()) return;
+    if (e.data === null) return; // (the caret is after them: the browser's own insertion goes there)
+    // its place was worked out before they were in
+    e.preventDefault();
+    field.setRangeText(e.data, field.value.length, field.value.length, 'end');
+    onInput();
   }, true);
   addEventListener('keyup', (e) => {
     if (e.key === 'Alt') e.preventDefault(); // (its release would put the window in menu mode)

@@ -14,9 +14,11 @@
 //        so the card says what the bubble shows; committed before they land, or after an edit, the field is the note.
 //        With no words to take, Tab opens the place list (the chip) as before.
 //      typing — goes on from the words heard: the first key takes them into the field and lands after them, the mic
-//        stops (NoteKeys goesOnFromWords). All of them deleted: they are not wanted (`erased`), the note is empty and
-//        their recording goes. Before anything was said it makes a typed note. Only committed text counts as typing
-//        (NoteTyping: not an IME composition).
+//        stops (NoteKeys goesOnFromWords) — so does whatever else puts text in or works on it: ⌘V, the Edit menu, the
+//        emoji panel, a service (NoteFieldEditor); ⌘Z doesn't. All of them deleted: they are not wanted (`erased`), the
+//        note is empty and their recording goes. Said but not on the screen yet: they go in before what is typed when
+//        they come. Before anything was said it makes a typed note. Only committed text counts as typing (NoteTyping:
+//        not an IME composition).
 //      Esc (NoteEsc) — typed text first; then the shot is discarded: Trash, "Discarded · Undo" for 5 s.
 //    "Silence" is relative to the room (BlurtCore NoteEndpointer: an adaptive noise floor); drawing on the picture
 //    pushes the no-speech stop out (NoteEndpointer.activity).
@@ -758,11 +760,20 @@ final class SymbolButton: NSButton {
 /// Key-able, but doesn't activate the app: typing works, the app the user was in stays in front.
 final class NotePanel: NSPanel {
     var onKey: ((NSEvent) -> Bool)?
+    /// the note's field types in an editor of its own (NoteFieldEditor), the project filter in the panel's
+    weak var noteField: NSTextField?
+    let noteEditor = NoteFieldEditor.make()
+    override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
+        if let f = noteField, object as AnyObject? === f { return noteEditor }
+        return super.fieldEditor(createFlag, for: object)
+    }
     override var canBecomeKey: Bool { true }
     override func sendEvent(_ e: NSEvent) {
         if e.type == .keyDown, onKey?(e) == true { return }
         super.sendEvent(e)
     }
+    /// ⌘A ⌘C ⌘X ⌘V are the menu's, but the bubble sees them first: the words heard become the field's text before the
+    /// menu's command acts on it (NoteBubble.key).
     /// ⌘-digits are the bubble's (the type) before the main menu's ⌘1–⌘4 (Go to Inbox…, the main window's).
     /// ⌘Z is the bubble's before the Edit menu's Undo (NoteKeys.takesCommandZBeforeTheMenu). Key equivalents
     /// are routed before sendEvent, so a ⌘Z left to the menu undoes typing in the field editor and never reaches
@@ -1157,6 +1168,8 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         field.cell?.isScrollable = false
         field.lineBreakMode = .byWordWrapping
         field.usesSingleLineMode = false
+        p.noteField = field
+        p.noteEditor.willAct = { [weak self] s in self?.wordsFirst(s) ?? false }
         root.addSubview(field)
         // the footer's quiet line: what the bubble is doing now, never a sentence about the buttons
         status.font = .systemFont(ofSize: 11, weight: .regular)
@@ -1491,8 +1504,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
                 self.close(save: true, flash: false)       // never touched: nothing to keep but the card as it was
             }
         }
-        p.makeFirstResponder(field)
-        field.currentEditor()?.selectedRange = NSRange(location: field.stringValue.count, length: 0)
+        focusField()
         // the panel is reused for every note, and its undo stack is the field editor's. A ⌘Z the bubble
         // doesn't take (text, not a stroke) is the Edit menu's Undo of whatever is still on that stack.
         // Drop the previous note's typing: one leftover undo, replayed under the frozen picture, never returned.
@@ -1500,6 +1512,19 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         ticker?.invalidate()
         ticker = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in self?.tick() }
         fadePenHint(for: shot, after: NoteBubble.penHintSeconds)
+    }
+
+    /// The keyboard goes to the note's field, the caret at its end.
+    private func focusField() {
+        panel?.makeFirstResponder(field)
+        field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+        setCaret()
+    }
+
+    /// The words heard are drawn in the field's place, the caret before the first of them: it doesn't show until they are
+    /// the field's own (the first key takes them).
+    private func setCaret() {
+        (field.currentEditor() as? NSTextView)?.insertionPointColor = keyState.wordsShowing && wordsOnScreen ? .clear : BrandColor.ink
     }
 
     /// The pen hint says it once, then gets off the picture (it sits over what is being circled): after a moment, or
@@ -1659,43 +1684,22 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         }
         emit(["event": "note_words_in", "n": shot?.n ?? 0, "chars": w.count, "taken": accepted])
         heard = (w, "")
-        if accepted, let raw = takenRaw {
-            if field.stringValue.hasPrefix(raw) { settleTaken(raw, into: w) }
-        } else if accepted {
-            setField(NoteBubble.joined(w, then: field.stringValue))
-            shot?.said = wordsInField           // (what was typed before they came is part of them now)
-        }
+        if accepted { putWords(w) }
         refreshStatus()
         layout()
     }
 
-    /// The words taken, then what was typed after Tab before they came ("" — just the words).
-    static func joined(_ words: String, then typed: String) -> String {
-        let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return words }
-        let ascii: (Character?) -> Bool = { c in c.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0.isPunctuation) } ?? false }
-        return words + (ascii(words.last) && ascii(t.first) ? " " : "") + t
-    }
-
-    /// The words taken into the field (black), the caret at their end.
-    private func setField(_ w: String) {
-        field.stringValue = w
+    /// The words heard into the field (black): in place of the live ones taken earlier, else in front of what was typed
+    /// before they came. What was typed, and the caret in it, stay as they are (NoteWords); once the words taken were
+    /// edited, the field is the note and nothing is put in.
+    private func putWords(_ w: String) {
+        let at = field.currentEditor()?.selectedRange ?? NSRange(location: (field.stringValue as NSString).length, length: 0)
+        guard let r = NoteWords.settle(w, over: takenRaw, field: field.stringValue, selection: at) else { return }
+        field.stringValue = r.text
         takenRaw = w
         wordsInField = CardNote.clean(w) ?? w
-        field.currentEditor()?.selectedRange = NSRange(location: (w as NSString).length, length: 0)
-    }
-
-    /// The final words in place of the live ones the field starts with; what follows them, and the caret, stay.
-    private func settleTaken(_ raw: String, into w: String) {
-        let old = field.stringValue as NSString, rawLen = (raw as NSString).length, wLen = (w as NSString).length
-        let tail = old.substring(from: rawLen)
-        let caret = field.currentEditor()?.selectedRange.location ?? old.length
-        field.stringValue = w + tail
-        takenRaw = w
-        wordsInField = CardNote.clean(w) ?? w
-        let at = caret >= rawLen ? caret - rawLen + wLen : min(caret, wLen)
-        field.currentEditor()?.selectedRange = NSRange(location: at, length: 0)
-        typed = NoteTyping.typed(field.stringValue, marked: nil) && CardNote.clean(field.stringValue) != wordsInField
+        field.currentEditor()?.selectedRange = r.selection
+        typed = NoteTyping.typed(r.text, marked: nil) && CardNote.clean(r.text) != wordsInField
     }
 
     private func dropStream() {
@@ -1767,7 +1771,10 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     private func retakeFell() {
         guard mode == .edit, !fieldHoldsSaid, !retakeKept, let o = original,
               CardNote.clean(field.stringValue) == CardNote.clean(o.text) else { return }
+        let had = field.stringValue, at = field.currentEditor()?.selectedRange
         field.stringValue = NoteEdit.field(typed: o.text, said: o.said)
+        // (what was said comes after what was typed: the caret stays where it was in that)
+        if let at, field.stringValue.hasPrefix(had) { field.currentEditor()?.selectedRange = at }
         fieldHoldsSaid = true
         layout()
     }
@@ -1865,9 +1872,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
             // the shot counter first: on a narrow bubble the hint's tail is what gets cut, not "2/2"
             line = (recordingShots.count > 1 ? "\(i)/\(recordingShots.count)  ·  " : "") + Loc.t("capture.note.paused", table: "Capture")
         }
-        // the words heard are drawn in the field's place, its caret before the first of them: it shows again when they are
-        // the field's own (the first key takes them)
-        (field.currentEditor() as? NSTextView)?.insertionPointColor = mode == .listen && keyState.wordsShowing ? .clear : BrandColor.ink
+        setCaret()
         // (the slot is pinned against the primary: right-aligned, set on the string itself — an attributed value
         // carries its own paragraph style, the field's `alignment` alone doesn't hold)
         statusLine = (line, NoteBubble.shortLine(line), mode == .recording ? .left : .right)
@@ -1963,7 +1968,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
             passive = false
             snapper.rememberFrontApp()
             if !NoteBubble.testNoKey { p.makeKey() }
-            p.makeFirstResponder(field)
+            focusField()
         }
         let quiet = hoverTools
         if on { quiet.forEach { $0.alphaValue = 0 } }
@@ -2003,7 +2008,18 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         return NoteKeys.State(mode: mode == .listen ? .fresh : mode == .edit ? .edit : .recording, voice: v, typed: typedPart,
                               composing: (field.currentEditor() as? NSTextView)?.hasMarkedText() == true, picking: picking,
                               pickingKind: pickingKind, filing: filing, canCopy: canCopyOut,
-                              hasText: !field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                              hasText: !field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, wordsSeen: wordsOnScreen)
+    }
+
+    /// The words said so far (some of them) stand in the empty field's place.
+    private var wordsOnScreen: Bool { mode == .listen && !accepted && !(heard.committed + heard.pending).isEmpty && field.stringValue.isEmpty }
+
+    /// Something is about to put text into the field, or to work on what is there: the words heard become its text first,
+    /// as Tab takes them, so it lands after them. True when they just did.
+    private func wordsFirst(_ s: NoteKeys.Stroke) -> Bool {
+        guard isOpen, keyState.takesWords(before: s) else { return false }
+        takeWords(via: "typing")
+        return true
     }
 
     /// Does what NoteKeys decided; false when the key isn't the bubble's (it goes on to the field, the IME, the list).
@@ -2023,7 +2039,8 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         case .closePlaces: closePick()
         case .clearText: clearText()
         case .close: cancel()
-        case .typeOver, .typedNote: stopListening(via: "typing")
+        case .typedNote: stopListening(via: "typing")
+        case .joinWords: takeWords(via: "typing")
         case .setKind(let kind): setKind(kind, via: "key")
         case .moveKind(let d): kindPick.select(kindPick.selected + d)
         case .pickKind: kindPick.pick()
@@ -2060,8 +2077,10 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         var now = NoteTyping.typed(field.stringValue, marked: marked)
         // the words taken with Tab, in the field: only a change to them is typing (an edit of the words)
         if let w = wordsInField, CardNote.clean(committed) == w { now = false }
-        // typing over the grey words replaces them (the mic stops, the take is set aside); before anything was said it
-        // makes a typed note
+        // before anything was said, typing makes a typed note; text that got in beside words heard (an input method that
+        // began before they were said) has them put in before it
+        // (one still composing after what it committed: decided when it is done)
+        if now, !typed, !accepted, marked != nil { now = false }
         if now && !typed { perform(NoteKeys.action(.typing, keyState), key: .typing) }
         // typing goes on into the note: the type list steps away
         if pickingKind, marked == nil { closeKinds() }
@@ -2115,8 +2134,9 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         }
         if let k = k, NoteKeys.action(k, keyState) != .pass { return perform(NoteKeys.action(k, keyState), key: k) }
         if picking { return false }
-        // the words heard look like the note, so the keyboard goes on from them: any other key takes them first, as Tab
-        if keyState.goesOnFromWords, !mods.contains(.control) { takeWords() }
+        // the words heard look like the note, so the keyboard goes on from them: a key that types or edits takes them
+        // first, as Tab — before the input method or the menu has it. (⌘Z never: it takes back a stroke, and the mic stays on.)
+        _ = wordsFirst(NoteBubble.stroke(e))
         // ⌘Z: the last stroke goes when drawing was the last thing done (or there is no text to undo)
         if e.modifierFlags.contains(.command), !e.modifierFlags.contains(.shift), e.charactersIgnoringModifiers == "z",
            !ink.marks.isEmpty, inkUndoFirst || field.stringValue.isEmpty {
@@ -2138,11 +2158,12 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     /// Tab over the grey words: they go into the field (label colour, the caret at their end), listening stops and the
     /// keyboard has the note — the stream's final words replace them while they are untouched (wordsIn). Edit Note: the
     /// re-record ends, kept (its words replace the note's on Save).
-    private func takeWords() {
+    private func takeWords(via: String = "tab") {
         let live = CardNote.clean(heard.committed + heard.pending)
         if mode == .listen { accepted = true }
-        stopListening(via: "tab")
-        if mode == .listen, let w = live { setField(w) }
+        stopListening(via: via)
+        // (the final words may be in already)
+        if mode == .listen, takenRaw == nil, let w = live { putWords(w) }
         emit(["event": "note_take_words", "n": shot?.n ?? 0, "chars": live?.count ?? 0, "waiting": waitingWords])
         refreshStatus()
         layout()
@@ -2184,8 +2205,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         guard isOpen else { return }
         if staged { InkStage.shared.textEnded() }
         if let p = panel, !NoteBubble.testNoKey, !passive { p.makeKey() }
-        panel?.makeFirstResponder(field)
-        field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+        focusField()
     }
 
     /// ⌘ and a tool's letter, nothing else held (BlurtCore InkPick.forCommandKey).
@@ -2219,6 +2239,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
             NSAnimationContext.runAnimationGroup { c in c.duration = 0.15; pick.animator().alphaValue = 1 }
         }
         panel?.makeFirstResponder(pick.filter)
+        (pick.filter.currentEditor() as? NSTextView)?.insertionPointColor = BrandColor.ink
         emit(["event": "note_chip", "open": true, "n": s.n, "rows": pick.rows.map { $0?.id ?? "inbox" }])
     }
 
@@ -2227,17 +2248,22 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         picking = false
         refreshStatus()
         layout()
-        panel?.makeFirstResponder(field)
-        field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+        focusField()
         emit(["event": "note_chip", "open": false, "n": shot?.n ?? 0])
     }
 
     // MARK: the type chip: what it is
 
-    /// ⌘-digit or ⌘Z: the panel answers these in performKeyEquivalent, before the main menu.
+    /// What a key press does to the note's text (BlurtCore NoteKeys.stroke).
+    static func stroke(_ e: NSEvent) -> NoteKeys.Stroke {
+        NoteKeys.stroke(e.charactersIgnoringModifiers, command: e.modifierFlags.contains(.command), control: e.modifierFlags.contains(.control))
+    }
+
+    /// ⌘-digit, ⌘Z, or a ⌘ key that works on text: the panel answers these in performKeyEquivalent, before the main menu.
     static func claimsBeforeTheMenu(_ e: NSEvent) -> Bool {
         if commandDigit(e) != nil { return true }
         let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
+        if mods.contains(.command), stroke(e) != .other { return true }
         // the markup's ⌘-letters, ⌘↩ (copy and done), ⇧⌘Z (a mark's redo): the bubble's first — it hands back what isn't
         // its own (no picture to mark, no mark to redo), and the menu has them then
         if toolKey(e) != nil { return true }
@@ -2643,12 +2669,12 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         // Esc on a fresh shot discards it; what was said, typed and drawn goes with it, and comes back with Undo
         let discard = !save && mode == .listen
         let rel = takeRel ?? canonicalVoice(s)
-        // typed over the words heard, or the words all deleted (a fresh shot only: in an edit the text was there before the
+        // a typed note, or the words heard all deleted (a fresh shot only: in an edit the text was there before the
         // re-record; the words taken with Tab are not typing)
         let hadTyping = erased || mode == .listen && !accepted && wordsInField == nil && typed
             && !field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if let v = voice {
-            // kept: something was said (words seen count) — unless the note was typed over it: typing replaces the words
+            // kept: something was said (words seen count), and not deleted again
             let said = speechStarted || !(heard.committed + heard.pending).isEmpty
             let keep = (save || discard) && said && !hadTyping
             emit(["event": "note_voice_close", "n": s.n, "kept": keep, "speech": (v.speechSeconds * 100).rounded() / 100, "typed": hadTyping])

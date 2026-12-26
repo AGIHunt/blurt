@@ -12,6 +12,7 @@ import { Children, useCallback, useEffect, useLayoutEffect, useRef, useState, ty
 import { keyTone } from '@blurt/ui';
 import { Keys } from '@blurt/ui/react';
 import { listen } from '../api';
+import { keyNote } from '../home';
 import { t } from '../i18n';
 import './keyboard-step.css';
 import { ART, DRAWN, faceAt, printed, quadMatrix, sharedModifiers, type Depth, type Point } from '../keyboardart';
@@ -37,7 +38,7 @@ function fit(text: string, size: number, weight: number, room: number): number {
 
 export interface DrawnKey {
   id: string;
-  /** its shortcut, one string a key; empty when none is set */
+  /** its shortcut, one string a key; empty when none works */
   keys: string[];
 }
 
@@ -162,9 +163,11 @@ export function KeyboardStep({ title, detail, hints, foot, blocked, screen, keys
   const lines = listening ? { label: t('home.key.dictation'), line: `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` }
     : main ? screen : { label: of(shown)!.keys.join('+'), line: t(`home.key.${shown}`) };
 
-  const others = keys.some((k) => k.id !== 'dictation')
+  // (only for keys that do something: nothing is bound on a Linux without the shortcuts portal)
+  const others = keys.some((k) => k.id !== 'dictation' && k.keys.length)
     ? shared ? t('welcome.keys.hint', { mods: shared.join('+') }) : t('welcome.keys.hint_other') : null;
   const back = t('welcome.keys.back', { key: '\u0000' }).split('\u0000');
+  const note = keyNote(shown, of(shown)?.keys ?? [], { canTranslate, later, ready });
 
   return (
     <div className="ks">
@@ -191,10 +194,10 @@ export function KeyboardStep({ title, detail, hints, foot, blocked, screen, keys
         </div>
         {main ? (hints.length ? hints : others && !blocked ? [others] : []).map((h, i) => <p key={i} className="ks-small" style={listening ? { visibility: 'hidden' } : undefined}>{h}</p>) : (
           <>
-            <p className="ks-small">{t(shown === 'translate' && !canTranslate ? (later ? 'welcome.keys.translate_later' : 'welcome.keys.translate_needs') : ready ? 'welcome.keys.works' : 'welcome.keys.only_here')}</p>
+            {note && <p className="ks-small">{t(note)}</p>}
             {dictation ? (
               <button type="button" className="ks-back" onMouseDown={(e) => e.preventDefault()} onClick={() => setShown('dictation')}>
-                {back[0].trim()}<Keys label={of('dictation')!.keys.join('+')} tone="mint" size={13} />{back[1]?.trim()}
+                {of('dictation')!.keys.length ? <>{back[0].trim()}<Keys label={of('dictation')!.keys.join('+')} tone="mint" size={13} />{back[1]?.trim()}</> : t('welcome.back')}
               </button>
             ) : others && <p className="ks-small">{others}</p>}
           </>

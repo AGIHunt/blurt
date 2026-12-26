@@ -49,12 +49,8 @@ let total = Number(params.get('total') ?? n) || n;
 /** the countdown's own clock: second 0 is when the window opened (record.py's lines only ever move it on, never back —
     they arrive late, the first one about a second after the area was chosen, and the number must not stand still) */
 let t0 = performance.now() - (total - n) * 1000;
-let fired = false;
-function go() {
-  if (fired) return;
-  fired = true;
-  void host.emit(EV.action, { action: 'go' });
-}
+/** Start now: kept by Rust until the recorder is up to hear it (capture.rs `unheard`), so a second click does no harm */
+const go = () => void host.emit(EV.action, { action: 'go' });
 
 function buildCountdown() {
   const C = Math.PI * (RING - 3);

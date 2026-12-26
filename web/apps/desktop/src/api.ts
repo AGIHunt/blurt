@@ -365,7 +365,15 @@ export interface Onboarding {
   uv_state: 'running' | 'done' | 'failed' | null;
   /** setup.rs is still to start the first model download */
   first_download_pending: boolean;
-  dictation: { available: boolean; key: string; mode: 'auto' | 'tap' | 'hold' | string; enabled: boolean };
+  dictation: {
+    available: boolean;
+    key: string;
+    mode: 'auto' | 'tap' | 'hold' | string;
+    enabled: boolean;
+    /** Linux: "portal": GNOME's shortcut is the key, named `label` once it is bound (as app_status's dictation_keys / dictation_key) */
+    source?: string;
+    label?: string | null;
+  };
   /** the capabilities turned off (the first step's switches) */
   off?: string[];
 }

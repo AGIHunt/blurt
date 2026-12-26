@@ -592,6 +592,11 @@ fn ask(app: &AppHandle, c: &Value) -> R<Value> {
 pub fn dictation_key_forward(code: String, down: bool) {
     #[cfg(dict)]
     {
+        // GNOME's shortcut is the key, and it reaches Blurt's own windows too: right Alt is none of ours then
+        #[cfg(target_os = "linux")]
+        if super::keys_linux::mode() == "portal" {
+            return;
+        }
         let vk = match code.as_str() {
             "AltRight" => 0xA5,
             "AltLeft" => 0xA4,

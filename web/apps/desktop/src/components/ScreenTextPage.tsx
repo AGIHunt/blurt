@@ -33,13 +33,15 @@ const clock = (time: number) => new Intl.DateTimeFormat(i18n().locale, { hour: '
 /** "Translate text on screen · Microsoft Edge" */
 export const screenTextSource = (e: ScreenTextEntry) => [t(e.translated ? 'settings.hotkey.translate' : 'settings.hotkey.text'), e.app].filter(Boolean).join(' · ');
 
-export function ScreenTextPage({ hotkeys, onTab, onToast }: {
+export function ScreenTextPage({ search: from, hotkeys, onTab, onToast }: {
+  /** what it opens searching for (Home's search, by its “Show All …”) */
+  search: string;
   hotkeys: HotkeyRow[];
   onTab: (tab: string) => void;
   onToast: (m: string) => void;
 }) {
   const [data, setData] = useState<ScreenTextHistory | null>(null);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(from);
   const [sel, setSel] = useState<Selection>(NONE);
   const menu = useMenu();
   const search = useRef<HTMLInputElement>(null);

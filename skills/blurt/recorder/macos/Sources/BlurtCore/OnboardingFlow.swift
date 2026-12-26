@@ -18,6 +18,12 @@ public enum OnboardingFlow {
 
     public static func isLast(_ step: Int, off: Set<Capability>) -> Bool { step >= steps(off: off) - 1 }
 
+    /// A shortcut pressed with the keyboard page in front says there what it does, and nothing is captured — except the one
+    /// that ends what runs now: ⌥R a recording (or its 3-2-1), ⌥V a voice note.
+    public static func explains(_ a: HotkeyCenter.Action, recording: Bool, voiceNote: Bool) -> Bool {
+        !(a == .toggleRecord && recording || a == .voice && voiceNote)
+    }
+
     /// Dictation's own setup may start: its switch is on, and — on the first run — the user has gone past the
     /// first step. (Opened again later it reads at once.)
     public static func setsUpDictation(off: Set<Capability>, firstRun: Bool, step: Int) -> Bool {

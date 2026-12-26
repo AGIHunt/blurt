@@ -46,7 +46,7 @@ final class HomePage: FullPage {
             switch a.first ?? "state" {
             case "show": MainWindowController.shared.showHome()
             case "toggle": if let c = Capability(rawValue: rest) { SettingsFeatures.shared.set(c, on: !c.isOn) }
-            case "search": m.query = rest
+            case "search": m.query = rest; m.searchNow()
             case "trouble": m.testTrouble = Capability(rawValue: rest)       // a taken key's line (screenshots)
             case "key": m.testKey(rest)
             case "point": m.pointed = rest == "off" || rest.isEmpty ? nil : HomeModel.stop(named: rest)
@@ -122,9 +122,15 @@ struct HomeTrouble: Equatable, Identifiable {
 final class HomeModel: ObservableObject {
     @Published private(set) var keys: [HomeKey] = []
     @Published private(set) var troubles: [HomeTrouble] = []
-    /// what the search holds; the timeline is its results while it holds a word
+    /// what the search field holds
     @Published var query = "" { didSet { if query != oldValue { searchChanged() } } }
-    var searching: Bool { !CardsPageRules.terms(query).isEmpty }
+    /// what the timeline answers: `query`, a moment after the last keystroke (PageSearch.wait) — its results while it holds
+    /// a word
+    @Published private(set) var search = PageSearch("")
+    var searching: Bool { !search.isEmpty }
+    private var searchDue: DispatchWorkItem?
+    /// what the dictations and the screen texts say, as the search reads them
+    private var saidTexts = SearchedTexts(), screenSearched = SearchedTexts()
     @Published private(set) var feed = HomeFeed.Feed()
     @Published private(set) var days: [HomeFeed.Day] = []
     /// where the keyboard is; a timeline row here is the selection (a click selects too)
@@ -249,6 +255,21 @@ final class HomeModel: ObservableObject {
     }
 
     private func searchChanged() {
+        searchDue?.cancel()
+        let wait = PageSearch(query).wait
+        guard wait > 0 else { return searchNow() }
+        let w = DispatchWorkItem { [weak self] in MainActor.assumeIsolated { self?.searchNow() } }
+        searchDue = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: w)
+    }
+
+    /// The results for what the field holds, without waiting for more of it.
+    func searchNow() {
+        searchDue?.cancel()
+        searchDue = nil
+        let s = PageSearch(query)
+        guard s != search else { return }
+        search = s
         reloadFeed()
         cursor = nil
         keepCursor()
@@ -369,9 +390,8 @@ final class HomeModel: ObservableObject {
     static func cardKey(_ s: Shot) -> String { "\(s.batch?.dir.path ?? "")#\(s.n)" }
 
     private func reloadFeed() {
-        // the search reads what each feature's own page reads, in words (CardsPageRules.matches)
-        let q = query, searching = self.searching
-        func has(_ fields: String?...) -> Bool { !searching || CardsPageRules.matches(q, fields: fields) }
+        // the search reads what each feature's own page reads, in words (PageSearch)
+        let search = self.search, searching = self.searching
         var ds: [HomeFeed.Entry] = [], cs: [HomeFeed.Entry] = [], sts: [HomeFeed.Entry] = [], rs: [HomeFeed.Entry] = [], its: [HomeFeed.Entry] = []
         dictations = [:]; shots = [:]; items = [:]; screenTexts = [:]; failed = []; thumbs = [:]; recordings = [:]
         if Capability.dictation.isOn {
@@ -379,10 +399,12 @@ final class HomeModel: ObservableObject {
             // it (one more tells merge the list goes on). Every one of ~2,900 made a preview, and each Retry state
             // cleared went out to the views on its own: ~37 ms a visit (2026-12-12)
             var done = Set<String>()
-            for e in DictationHistory.shared.load() where DictationRetry.onHome(e, audioKept: App.audioKept) {
+            let all = DictationHistory.shared.load()
+            for e in all {
                 if ds.count > HomeFeed.limit { break }
+                guard !searching || saidTexts.matches(e.id, [e.finalText, e.raw, AppNames.display(name: e.app, bundle: e.bundle)], search),
+                      DictationRetry.onHome(e, audioKept: App.audioKept) else { continue }
                 let isFailed = DictationRetry.failed(e)
-                guard has(e.finalText, e.raw, AppNames.display(name: e.app, bundle: e.bundle)) else { continue }
                 dictations[e.id] = e
                 if isFailed { failed.insert(e.id) } else if retrying.contains(e.id) { done.insert(e.id) }
                 ds.append(.init(kind: .dictation, key: e.id, time: e.time,
@@ -391,9 +413,10 @@ final class HomeModel: ObservableObject {
                                                : DictationEntry.preview(e.finalText)))
             }
             if !done.isEmpty { retrying.subtract(done) }
+            saidTexts.keep(only: all.map(\.id), of: all.count)
         }
         if Capability.cards.isOn {
-            for s in snapper.cards + snapper.recentlyTaken where !searching || CardsPage.matches(s, q) {
+            for s in snapper.cards + snapper.recentlyTaken where CardsPage.matches(s, search) {
                 let k = HomeModel.cardKey(s)
                 shots[k] = s
                 let name = s.ref != nil ? T("home.entry.file") : T(s.kind == .voice ? "home.entry.voice" : "home.entry.snap")
@@ -403,22 +426,27 @@ final class HomeModel: ObservableObject {
             }
         }
         if Capability.screenText.isOn {
-            for e in ScreenTextHistory.shared.load().lazy.filter({ has($0.text, $0.source, $0.app) }).prefix(HomeFeed.limit) {
+            let all = ScreenTextHistory.shared.load()
+            for e in all {
+                // (one more than can show tells merge the list goes on)
+                if sts.count > HomeFeed.limit { break }
+                guard !searching || screenSearched.matches(e.id, [e.text, e.source, e.app], search) else { continue }
                 screenTexts[e.id] = e
                 sts.append(.init(kind: .screenText, key: e.id, time: e.time, source: T(e.translated || e.wasInterrupted ? "home.entry.translation" : "home.entry.text")
                                     + (AppNames.display(name: e.app, bundle: e.bundle).map { " · " + $0 } ?? ""),
                                  text: ScreenTextEntry.preview(e.text)))
             }
+            screenSearched.keep(only: all.map(\.id), of: all.count)
         }
         if Capability.recording.isOn, let reader = MainWindowController.shared.model.reader {
             indexVersion = reader.dataVersion
             var iq = ItemQuery()
             iq.sort = "created"
-            iq.limit = searching ? HomeFeed.limit : 10
-            if searching { iq.text = q.trimmingCharacters(in: .whitespacesAndNewlines) }
+            iq.limit = searching ? HomeFeed.limit + 1 : 10
+            if searching { iq.text = search.text }
             // every recording, with its state word: "Recording · 3:12 · 2 items" over the first thing said in it (else
-            // "Untitled recording")
-            for r in RecordingLook.rows(reader) where has(RecordingLook.source(r), RecordingLook.line(r)) {
+            // "Untitled recording"); a search looks at all of them, not only the newest
+            for r in RecordingLook.rows(reader, limit: searching ? nil : 40) where search.matches([RecordingLook.source(r), RecordingLook.line(r)]) {
                 recordings[r.facts.dir] = r
                 rs.append(.init(kind: .recording, key: r.facts.dir, time: Date(timeIntervalSince1970: r.facts.created ?? 0),
                                 source: RecordingLook.source(r), text: RecordingLook.line(r)))
@@ -428,12 +456,13 @@ final class HomeModel: ObservableObject {
                 let project = it.projectID == "inbox" ? T("project.inbox") : it.projectName
                 its.append(.init(kind: .item, key: it.uid, time: Date(timeIntervalSince1970: it.created),
                                  source: it.itemID.isEmpty ? project : it.itemID + " · " + project, text: it.title,
-                                 match: searching && !CardsPageRules.matches(q, fields: [it.title]) ? matched(it, reader) : nil))
+                                 match: search.matches([it.title]) ? nil : matched(it, reader)))
             }
         } else {
             indexVersion = 0
         }
-        let f = HomeFeed.merge(dictations: ds, cards: cs, screenTexts: sts, recordings: rs, items: its, off: Capability.off)
+        let f = HomeFeed.merge(dictations: ds, cards: cs, screenTexts: sts, recordings: rs, items: its,
+                               whole: searching ? [.recording] : [], off: Capability.off)
         if f != feed {
             feed = f
             days = HomeFeed.days(f.entries)
@@ -443,8 +472,7 @@ final class HomeModel: ObservableObject {
 
     /// The words around the match, for an item whose title doesn't have it ("CSV export is garbled" for "coupon").
     private func matched(_ it: ItemRow, _ reader: IndexReader) -> String? {
-        let terms = CardsPageRules.terms(query)
-        return IndexReader.snippet([it.quote, reader.body(uid: it.uid) ?? ""].map { $0.replacingOccurrences(of: "\n", with: " ") }, terms, width: 60)?
+        IndexReader.snippet([it.quote, reader.body(uid: it.uid) ?? ""].map { $0.replacingOccurrences(of: "\n", with: " ") }, search.terms, width: 60)?
             .replacingOccurrences(of: "[", with: "").replacingOccurrences(of: "]", with: "")
     }
 
@@ -461,10 +489,11 @@ final class HomeModel: ObservableObject {
         return t
     }
 
-    /// The links that close the timeline: one per kind that has anything ("Show all dictation").
+    /// The links that close the timeline: one per kind that has anything ("Show all dictation") — in a search, one per kind
+    /// with more results than show here, and its page opens on the same search (`link`).
     /// Recordings have no page of their own: no link of theirs.
     var closing: [(id: String, title: String)] {
-        searching ? [] : feed.kinds.compactMap { k in
+        feed.links(searching: searching).compactMap { k in
             switch k {
             case .dictation: return ("all.dictation", T("home.all.dictation"))
             case .card: return ("all.cards", T("home.all.cards"))
@@ -532,6 +561,7 @@ final class HomeModel: ObservableObject {
 
     /// From the field into the results (↓ ↩), or back to the page (Esc).
     func leaveSearch(into results: Bool) {
+        searchNow()
         takeFocus()
         if results, let f = feed.entries.first { select(.entry(f.id), keyboard: true) }
     }
@@ -612,23 +642,34 @@ final class HomeModel: ObservableObject {
     func link(_ id: String) {
         emit(["event": "home", "action": "link", "id": id])
         let w = MainWindowController.shared
+        // (from a search: the page finds the same)
+        let q = searching ? search.text : nil
         switch id {
-        case "all.dictation": w.showDictation()
+        case "all.dictation": w.showDictation(finding: q)
         case "all.cards": w.go(.cards)
+            if let q {
+                FeatureTab.cards.tab = .main
+                (w.fullPage(.cards) as? CardsPage)?.setQuery(q)
+            }
         case "all.screen_text": w.go(.screenText)
+            if let q {
+                FeatureTab.screenText.tab = .main
+                ScreenTextPageModel.shared.query = q
+            }
         case "all.items": w.go(.all)
+            if let q { w.findItems(q) }
         default: break
         }
     }
 
     /// A timeline row's main action (double-click, ↩, its button): a dictation's text is copied, a card is copied as a
-    /// click on its tile in the Cards panel copies it, an item opens in its place.
+    /// click on its tile in the Cards panel copies it, an item opens in its place, a recording opens (Recordings.opens:
+    /// organising it is its menu's, never a double-click's).
     func primary(_ id: String) {
         guard let e = entry(id) else { return }
         if failed.contains(e.key) { return retry(e.key) }
         if e.kind == .recording, let r = recordings[e.key] {
-            if let a = RecordingLook.homeAction(r, agent: recAgent) { RecordingLook.run(a, r) }
-            return
+            return RecordingLook.run(Recordings.opens(r), r)
         }
         if e.kind == .item {
             emit(["event": "home", "action": "open_item", "uid": e.key])

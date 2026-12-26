@@ -322,7 +322,7 @@ struct HomeEntryRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { m.primary(e.id) }
-        .accessibilityAction(named: action) { m.copy(e.id) }
+        .accessibilityAction(named: action) { m.primary(e.id) }
     }
 
     @ViewBuilder private var title: some View {
@@ -342,7 +342,7 @@ struct HomeEntryRow: View {
     private func marked(_ s: String) -> AttributedString {
         var a = AttributedString(s)
         guard m.searching else { return a }
-        for t in CardsPageRules.terms(m.query) {
+        for t in m.search.terms {
             var from = a.startIndex
             while let r = a[from...].range(of: t, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]) {
                 a[r].backgroundColor = Color.brandTint
@@ -362,7 +362,7 @@ struct HomeEntryRow: View {
     private var recFailed: Bool { if case .failed? = rec?.state { return true } else { return false } }
 
     private var action: String {
-        if let r = rec { return RecordingLook.homeAction(r, agent: m.recAgent).map { RecordingLook.label($0, r) } ?? T("home.entry.open") }
+        if let r = rec { return RecordingLook.label(Recordings.opens(r), r) }
         return isFailed ? T("home.entry.retry") : e.kind == .item ? T("home.entry.open") : T("dictation.history.copy")
     }
 

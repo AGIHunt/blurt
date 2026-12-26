@@ -1242,9 +1242,9 @@ impl Engine {
             if at.elapsed().as_secs_f64() >= self.trigger.double_tap_window + 0.15 {
                 self.miss_hold_at = None;
                 let sent_since = self.last_send_at.is_some_and(|s| s > at);
-                if !sent_since && self.take.is_none() && !said_today("miss_hold") {
+                if let Some(key) = self.key_in_line().filter(|_| !sent_since && self.take.is_none() && !said_today("miss_hold")) {
                     mark_said("miss_hold");
-                    say(&self.app, "dictation.toast.hold_mode", json!({"key": self.key_name()}), "dictation.miss", 4000, None, false);
+                    say(&self.app, "dictation.toast.hold_mode", json!({"key": key}), "dictation.miss", 4000, None, false);
                 }
             }
         }
@@ -1303,12 +1303,13 @@ impl Engine {
             if Instant::now() >= at {
                 self.tip = None;
                 let sent_since = self.last_send_at.is_some_and(|s| s > stopped);
-                if toast_idle() && !sent_since && self.take.is_none() {
+                let key = self.key_in_line();
+                if toast_idle() && !sent_since && self.take.is_none() && !(tip == Tip::Send && key.is_none()) {
                     let mut shown = tips_shown();
                     *shown.entry(tip.as_str().into()).or_insert(0) += 1;
                     save_tips(&shown);
                     match tip {
-                        Tip::Send => say(&self.app, "dictation.tip.send", json!({"key": self.key_name()}), keys::TIP, 3000, None, true),
+                        Tip::Send => say(&self.app, "dictation.tip.send", json!({"key": key}), keys::TIP, 3000, None, true),
                         Tip::List => say(&self.app, "dictation.tip.list", json!({}), keys::TIP, 3000, None, true),
                         Tip::Reformat => {
                             if let Some(k) = reformat_key() {
@@ -1321,12 +1322,23 @@ impl Engine {
         }
     }
 
-    /// The dictation key's name in a line ("Right Alt", "Ctrl+Space").
-    fn key_name(&self) -> String {
-        match &self.prefs.key_combo {
+    /// The dictation key's name ("Right Alt", "Ctrl+Space"). Linux without /dev/input: GNOME's shortcut, whatever the
+    /// settings say; None while it has none.
+    fn key_name(&self) -> Option<String> {
+        #[cfg(target_os = "linux")]
+        if keys_win::mode() == "portal" {
+            return crate::hotkeys::dictate_label();
+        }
+        Some(match &self.prefs.key_combo {
             Some(c) => c.label(),
             None => key_label(self.trigger.key),
-        }
+        })
+    }
+
+    /// …inside a line: "按 Menu 结束", but "按右 Alt 结束" (the lines have the space after it).
+    fn key_in_line(&self) -> Option<String> {
+        let spaced = crate::l10n::lang() == "zh-Hans";
+        self.key_name().map(|k| if spaced && k.starts_with(|c: char| c.is_ascii_alphanumeric()) { format!(" {k}") } else { k })
     }
 
     /// The computer as a take finds it, before the warm-up starts anything (machine.rs).
@@ -1346,7 +1358,9 @@ impl Engine {
     fn missed(&mut self) {
         match self.trigger.take_miss() {
             Some(Miss::HeldInTapMode) => {
-                say(&self.app, "dictation.toast.tap_mode", json!({"key": self.key_name()}), "dictation.miss", 4000, None, false)
+                if let Some(key) = self.key_in_line() {
+                    say(&self.app, "dictation.toast.tap_mode", json!({"key": key}), "dictation.miss", 4000, None, false)
+                }
             }
             Some(Miss::TappedInHoldMode) => self.miss_hold_at = Some(Instant::now()),
             None => {}
@@ -1747,15 +1761,13 @@ impl Engine {
         let elapsed = t.started.elapsed().as_secs_f64();
         let notice = t.runaway.feed(elapsed, t.seg.quiet_seconds() < 0.5, !push_to_talk);
         match notice {
-            Some(RunawayNotice::StillListening) => say(
-                &self.app,
-                "dictation.toast.still_listening",
-                json!({"key": self.key_name(), "cancel": self.prefs.cancel_key.label()}),
-                keys::LISTENING,
-                4000,
-                None,
-                true,
-            ),
+            Some(RunawayNotice::StillListening) => {
+                // (no key is bound: a phone started it, and shows it)
+                if let Some(key) = self.key_in_line() {
+                    let vars = json!({"key": key, "cancel": self.prefs.cancel_key.label()});
+                    say(&self.app, "dictation.toast.still_listening", vars, keys::LISTENING, 4000, None, true);
+                }
+            }
             Some(RunawayNotice::EndsSoon) => {
                 say(&self.app, "dictation.toast.ends_soon", json!({}), keys::LISTENING, 3000, None, true);
                 self.show();
@@ -2490,9 +2502,16 @@ impl Engine {
                         }
                         let size = model_size(&id);
                         match super::commands::model_download(self.app.clone(), id) {
-                            Ok(()) => say(&self.app, if size.is_some() { "dictation.toast.model_started.size" } else { "dictation.toast.model_started" },
-                                          json!({"key": self.key_name(), "size": size.unwrap_or_default()}), keys::MODEL, 5000,
-                                          Some(("dictation.models".to_string(), "dictation.toast.model_downloading.action")), false),
+                            Ok(()) => {
+                                let key = self.key_in_line();
+                                let msg = match (&key, &size) {
+                                    (None, _) => "dictation.toast.first_download",
+                                    (_, Some(_)) => "dictation.toast.model_started.size",
+                                    _ => "dictation.toast.model_started",
+                                };
+                                say(&self.app, msg, json!({"key": key.unwrap_or_default(), "size": size.unwrap_or_default()}), keys::MODEL, 5000,
+                                    Some(("dictation.models".to_string(), "dictation.toast.model_downloading.action")), false)
+                            }
                             // one is coming down already: how far it is
                             Err(_) if super::commands::downloading() => say_no_model(&self.app, "dictation.toast.no_model", 4000),
                             Err(e) => {
@@ -2831,7 +2850,7 @@ impl Engine {
         } else {
             Value::Null
         };
-        *KEY_NAME.lock().unwrap() = self.key_name();
+        *KEY_NAME.lock().unwrap() = self.key_name().unwrap_or_default();
         crate::onboarding::take(&self.app, self.take.is_some());
         *ISLAND.lock().unwrap() = Some(st);
         island::refresh(&self.app);

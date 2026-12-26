@@ -28,7 +28,9 @@ function ago(sec: number): string {
     : new Intl.DateTimeFormat(loc, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d);
 }
 
-export function CardsPage({ hotkeys, onSnap, onToast, onTab }: {
+export function CardsPage({ search: from, hotkeys, onSnap, onToast, onTab }: {
+  /** what it opens searching for (Home's search, by its “Show All …”) */
+  search: string;
   hotkeys: HotkeyRow[];
   platform: string;
   onSnap: () => void;
@@ -36,7 +38,7 @@ export function CardsPage({ hotkeys, onSnap, onToast, onTab }: {
   onTab: (tab: string) => void;
 }) {
   const [data, setData] = useState<{ current: CardInfo[]; history: CardInfo[] } | null>(null);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(from);
   const [sel, setSel] = useState<string | null>(null);
   const menu = useMenu();
   const search = useRef<HTMLInputElement>(null);

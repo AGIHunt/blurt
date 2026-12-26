@@ -168,6 +168,8 @@ export default function App() {
   const [ask, setAsk] = useState<SettingsAsk>({ pane: null, row: null, n: 0 });
   const [filters, setFilters] = useState<Record<string, PlaceFilter>>(saved.filters ?? {});
   const [text, setText] = useState('');
+  /** Home's search, on its way to the page its “Show All …” opens: that page's first search, once */
+  const [handed, setHanded] = useState('');
   const [sort, setSort] = useState<SortKey>(saved.sort ?? 'updated');
   const [ascending, setAscending] = useState(saved.ascending ?? false);
   const [raw, setRaw] = useState<ItemRow[]>([]);
@@ -289,6 +291,12 @@ export default function App() {
 
   // ---------------------------------------------------------------- start, events
   useEffect(() => {
+    // (heard before the status is read: GNOME binds the shortcuts, dictation's too, about when the window opens or once its
+    // question is answered, and app_status says which key that was)
+    const offKeys = listen<HotkeyRow[]>('hotkeys://changed', (rows) => {
+      setHotkeys(rows);
+      api.status().then(setStatus, () => {});
+    });
     api.status().then((s) => {
       relang(s.lang);
       setStatus(s);
@@ -310,7 +318,7 @@ export default function App() {
     api.cardsWaiting().then(setCardsWaiting, () => {});
     const offs = [
       listen<{ count: number }>('cards://changed', (p) => setCardsWaiting(p.count)),
-      listen<HotkeyRow[]>('hotkeys://changed', (rows) => setHotkeys(rows)),
+      offKeys,
       listen<{ paths: string[] }>('mainwin://folders-dropped', (p) => void live.current.openFolders(p.paths)),
       listen<{ token: string; files: { path: string; dir: boolean }[] }>('mainwin://files-dropped', (p) => {
         const w = pathWaits.current.get(p.token);
@@ -405,10 +413,16 @@ export default function App() {
   const rows = grouped.rows;
   const order = useMemo(() => rows.map((r) => r.uid), [rows]);
   const selectedRows = useMemo(() => rows.filter((r) => selected.has(r.uid)), [rows, selected]);
+  // (Home's search has been read by then: a page takes it as it mounts, in the render that brought it)
+  useEffect(() => setHanded(''), [place]);
   // the recordings: Home lists them all; an items' place, at the top, those with no items to be found by
   // (recordings.ts) — while searching or filtering, only items
   const recInfos = useRecordingInfos(recordingOn, tick);
   const recs = useMemo(() => recordings(recInfos, jobs), [recInfos, jobs]);
+  // …the older ones too from Home's first search on: it finds them, and they open like the others
+  const [everyRec, setEveryRec] = useState(false);
+  const allInfos = useRecordingInfos(recordingOn && everyRec, tick, 500);
+  const allRecs = useMemo(() => (allInfos.length ? recordings(allInfos, jobs) : recs), [allInfos, jobs, recs]);
   const agentReady = useAgentReady(recordingOn);
   const placeRecs = useMemo(() => (filtered || isPage(place) ? [] : placeRecordings(recs, place)), [recs, place, filtered]);
   const placeEmpty = loaded && !missing && emptyStateShown(rows.length, placeRecs.length) && !filtered;
@@ -464,8 +478,9 @@ export default function App() {
   // ---------------------------------------------------------------- navigation
   /** focusList false: a click on a sidebar row keeps the focus there (F2 renames that project, a double-click's field
       stays open), as a click in Explorer's navigation pane does; the keyboard's places (Ctrl+1…) go to the list. */
-  const go = (p: Place, opts?: { focusList?: boolean; tab?: string }) => {
+  const go = (p: Place, opts?: { focusList?: boolean; tab?: string; search?: string }) => {
     setScreen({ kind: 'main' });
+    if (opts?.search) (isPage(p) ? setHanded : setText)(opts.search);
     // a page opens on its first tab; coming back to it from Settings, on the tab it was left on
     if (p in TABS && (opts?.tab || p !== place)) setTabs((x) => ({ ...x, [p]: opts?.tab }));
     setDetail(null);
@@ -1476,7 +1491,7 @@ export default function App() {
     return hostFor({ session: detail.dir }, p && p.kind !== 'inbox' ? p.path : null, hostCb, editor);
   }, [detail, editor]);
   // a recording's own detail turns into its run's once one starts (Organize, Retry from there)
-  const shownRec = detail?.kind === 'recording' ? recs.find((r) => samePath(r.info.dir, detail.dir)) ?? null : null;
+  const shownRec = detail?.kind === 'recording' ? allRecs.find((r) => samePath(r.info.dir, detail.dir)) ?? null : null;
   const shownRecJob = shownRec && (shownRec.state.kind === 'organising' || shownRec.state.kind === 'failed') ? shownRec.state.job : null;
   const shownJob = detail?.kind === 'job' ? jobs.find((j) => j.id === detail.id) ?? null : shownRecJob;
   /** the line above the item on show (the Mac's ItemBanner) */
@@ -1526,7 +1541,7 @@ export default function App() {
     setDetail({ kind: 'job', id: j.id });
   }
   /** The recording a process job organises (its detail is that recording's: its words, its buttons). */
-  const recOfJob = (j: Job): Recording | null => (j.type === 'process' && j.session ? recs.find((r) => samePath(r.info.dir, j.session)) ?? null : null);
+  const recOfJob = (j: Job): Recording | null => (j.type === 'process' && j.session ? allRecs.find((r) => samePath(r.info.dir, j.session)) ?? null : null);
   /** The recording a run's detail is: while this run is that recording's newest (an older run is just a job). */
   const recDetailOf = (j: Job): RecDetail | null => {
     const r = recOfJob(j);
@@ -1903,27 +1918,27 @@ export default function App() {
           <FeatureOptions key={options} page={options} status={status} onTab={onTab(options)} onToast={toastOnly} />
         </main>
       )}
-      {dictationPage && !options && (
+      {dictationPage && !options && status && (
         <main className="mw-wide content">
-          <DictationView tab={tabOf('dictation') as 'history' | 'words'} onTab={onTab('dictation')} project={projects?.current ?? null} onShowItem={(uid) => reveal(uid)} onToast={(m) => showToast(m)} />
+          <DictationView status={status} search={handed} tab={tabOf('dictation') as 'history' | 'words'} onTab={onTab('dictation')} project={projects?.current ?? null} onShowItem={(uid) => reveal(uid)} onToast={(m) => showToast(m)} />
         </main>
       )}
 
       {pageShown && place === 'home' && status && (
         <main className="mw-wide content">
-          <HomePage status={status} hotkeys={hotkeys} onGo={go} onReveal={(uid) => void reveal(uid)} onToast={(m) => showToast(m)}
+          <HomePage status={status} hotkeys={hotkeys} onGo={(p, search) => go(p, { search })} onReveal={(uid) => void reveal(uid)} onToast={(m) => showToast(m)}
             onSettings={openSettings} onSnap={snap} onRecord={record} tick={tick}
-            recordings={recs} recAgent={agentReady} recHandlers={recHandlers} />
+            recordings={allRecs} onSearch={() => setEveryRec(true)} recAgent={agentReady} recHandlers={recHandlers} />
         </main>
       )}
       {pageShown && place === 'cards' && !options && (
         <main className="mw-wide content">
-          <CardsPage hotkeys={hotkeys} platform={platform} onSnap={snap} onToast={(m, undo) => showToast(m, undo ? { undo } : {})} onTab={onTab('cards')} />
+          <CardsPage search={handed} hotkeys={hotkeys} platform={platform} onSnap={snap} onToast={(m, undo) => showToast(m, undo ? { undo } : {})} onTab={onTab('cards')} />
         </main>
       )}
       {pageShown && place === 'screen_text' && !options && (
         <main className="mw-wide content">
-          <ScreenTextPage hotkeys={hotkeys} onToast={(m) => showToast(m)} onTab={onTab('screen_text')} />
+          <ScreenTextPage search={handed} hotkeys={hotkeys} onToast={(m) => showToast(m)} onTab={onTab('screen_text')} />
         </main>
       )}
       {pageShown && place === 'phone' && status && !options && (

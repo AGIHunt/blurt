@@ -61,6 +61,8 @@ struct Take {
     video_only: bool,
     /// Esc in the countdown before the recorder was up: it goes as soon as it can be told
     cancel: bool,
+    /// Start now, the same way: it starts as soon as it can be told
+    go: bool,
     /// Start Over: once this take is discarded, the same area again
     restart: bool,
     /// the pen is latched (its key / the ··· menu; the Mac's ⌥D): on while not paused
@@ -215,6 +217,11 @@ impl Capture {
     }
 
     pub fn control(&self, c: Control) -> Result<(), String> {
+        if c == Control::Go {
+            if let Some(t) = self.take.lock().unwrap().as_mut() {
+                t.go = t.countdown;
+            }
+        }
         let h = self.handle.lock().unwrap().clone().ok_or("not recording")?;
         if matches!(c, Control::Stop | Control::VideoOnly | Control::Discard) {
             if let Some(t) = self.take.lock().unwrap().as_mut() {
@@ -395,11 +402,6 @@ impl Capture {
             None
         };
         chrome::listen_once(app);
-        // the 3-2-1 is up the moment the area is chosen (the Mac's is): record.py's own countdown lines, once it has
-        // started (~1 s through uv), only move the number on
-        if let Some(n) = opts.countdown.filter(|n| *n > 0) {
-            chrome::countdown(app, region, u64::from(n), u64::from(n));
-        }
         let sdir = scripts::s(&session);
         let (app_ev, app_done, sdir2) = (app.clone(), app.clone(), sdir.clone());
         // the take exists before the recorder does: its first status line ("started") must find it
@@ -415,6 +417,7 @@ impl Capture {
             countdown: opts.countdown.is_some_and(|n| n > 0),
             video_only: false,
             cancel: false,
+            go: false,
             restart: false,
             pen: false,
             #[cfg(windows)]
@@ -422,6 +425,11 @@ impl Capture {
             #[cfg(target_os = "linux")]
             cast,
         });
+        // the 3-2-1 is up the moment the area is chosen (the Mac's is): record.py's own countdown lines, once it has
+        // started (~1 s through uv), only move the number on (after the take: its Esc and Start now have to find it)
+        if let Some(n) = opts.countdown.filter(|n| *n > 0) {
+            chrome::countdown(app, region, u64::from(n), u64::from(n));
+        }
         let handle = blurt_capture::record(&opts, move |e| on_status(&app_ev, e), move |res| finished(&app_done, &sdir2, res)).map_err(|e| {
             chrome::close_all(app);
             *self.take.lock().unwrap() = None;
@@ -503,6 +511,17 @@ pub fn set_pen(app: &AppHandle, on: Option<bool>) {
     island::refresh(app);
 }
 
+/// What was asked of the countdown before the recorder was up to hear it (it clears its commands when it starts, about a
+/// second after the area was chosen), to be said again while it still counts: Esc, else Start now.
+fn unheard(n: u64, cancel: bool, go: bool) -> Option<Control> {
+    match (n, cancel, go) {
+        (0, ..) => None,
+        (_, true, _) => Some(Control::Discard),
+        (_, _, true) => Some(Control::Go),
+        _ => None,
+    }
+}
+
 /// The take's chrome follows its status lines (recording.md §3–4, §7): the countdown, the frame (dashed while paused),
 /// the live caption's watcher once it rolls, the low-space line.
 fn rec_chrome(app: &AppHandle, e: &StatusEvent) {
@@ -514,9 +533,9 @@ fn rec_chrome(app: &AppHandle, e: &StatusEvent) {
     match e {
         StatusEvent::Other(v) if v["ev"] == "countdown" => {
             let n = v["n"].as_u64().unwrap_or(0);
-            // Esc came before the recorder was up to hear it (it clears what was asked of it when it starts): again
-            if n > 0 && cap.take.lock().unwrap().as_ref().is_some_and(|t| t.cancel) {
-                let _ = cap.control(Control::Discard);
+            let asked = cap.take.lock().unwrap().as_ref().and_then(|t| unheard(n, t.cancel, t.go));
+            if let Some(c) = asked {
+                let _ = cap.control(c);
                 return;
             }
             chrome::countdown(app, region, n, v["total"].as_u64().unwrap_or(n));
@@ -1537,6 +1556,14 @@ mod tests {
         assert_eq!(w, "C:\\Users\\Ann%20Lee\\.blurt\\run\\snap%20100%25%7C1.png");
         assert_eq!(w.split_whitespace().count(), 1);
         assert_eq!(cmd_path(Path::new("/home/me/.blurt/run/截图.png")), "/home/me/.blurt/run/截图.png");
+    }
+
+    #[test]
+    fn what_the_countdown_was_asked_before_the_recorder_was_up_is_said_again() {
+        assert_eq!(unheard(3, false, false), None);
+        assert_eq!(unheard(3, false, true), Some(Control::Go));
+        assert_eq!(unheard(3, true, true), Some(Control::Discard)); // Esc after Start now: nothing is recorded
+        assert_eq!(unheard(0, true, true), None); // it is over: the recorder heard it
     }
 
     #[test]
