@@ -1773,8 +1773,9 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
               CardNote.clean(field.stringValue) == CardNote.clean(o.text) else { return }
         let had = field.stringValue, at = field.currentEditor()?.selectedRange
         field.stringValue = NoteEdit.field(typed: o.text, said: o.said)
-        // (what was said comes after what was typed: the caret stays where it was in that)
-        if let at, field.stringValue.hasPrefix(had) { field.currentEditor()?.selectedRange = at }
+        // (what was said comes after what was typed: the caret stays where it was in that; with nothing typed, at the end)
+        let end = NSRange(location: (field.stringValue as NSString).length, length: 0)
+        field.currentEditor()?.selectedRange = !had.isEmpty && field.stringValue.hasPrefix(had) ? at ?? end : end
         fieldHoldsSaid = true
         layout()
     }

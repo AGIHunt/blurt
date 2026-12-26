@@ -200,8 +200,8 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
       source: [r.item_id, r.project_id === 'inbox' ? t('project.inbox') : r.project_name].filter(Boolean).join(' · '),
       text: r.title, sub: r.kind,
     }));
-    return mergeFeed({ dictations, cards, screenTexts, recordings: recs, items: its }, off);
-  }, [lists, recordings, itemRows, query, off]);
+    return mergeFeed({ dictations, cards, screenTexts, recordings: recs, items: its }, off, FEED_LIMIT, searching ? ['recording'] : []);
+  }, [lists, recordings, itemRows, query, searching, off]);
 
   // ---- the keys
   const hk = (a: string) => hotkeys.find((h) => h.action === a);

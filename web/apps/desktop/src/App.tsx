@@ -481,6 +481,8 @@ export default function App() {
   const go = (p: Place, opts?: { focusList?: boolean; tab?: string; search?: string }) => {
     setScreen({ kind: 'main' });
     if (opts?.search) (isPage(p) ? setHanded : setText)(opts.search);
+    // what was found is shown whole: a type or state left filtered there would hide some of it
+    if (opts?.search && !isPage(p)) setFilters((f) => ({ ...f, [p]: { kinds: [], state: null } }));
     // a page opens on its first tab; coming back to it from Settings, on the tab it was left on
     if (p in TABS && (opts?.tab || p !== place)) setTabs((x) => ({ ...x, [p]: opts?.tab }));
     setDetail(null);

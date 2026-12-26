@@ -30,6 +30,10 @@ describe('Home', () => {
     expect(closing(feed, true)).toEqual(['dictation']);
     expect(closing(feed, false)).toEqual(['dictation', 'card', 'item']); // (recordings have no page of their own)
     expect(closing(mergeFeed({ dictations: rows('dictation', 2, 10), cards: [], recordings: [], items: [] }, new Set()), true)).toEqual([]);
+    // recordings are found whole: they have no page to show the rest on
+    const old = mergeFeed({ dictations: rows('dictation', FEED_LIMIT + 5, 5000), cards: [], recordings: rows('recording', 3, 100), items: [] }, new Set(), FEED_LIMIT, ['recording']);
+    expect(old.entries.filter((e) => e.kind === 'recording')).toHaveLength(3);
+    expect(closing(old, true)).toEqual(['dictation']);
   });
 
   it('draws only the shortcuts that work', () => {
