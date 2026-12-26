@@ -700,8 +700,8 @@ fn plan(app: &AppHandle) -> Vec<Node> {
                     key: None,
                 },
                 Node::Sep,
-                item("models", l10n::t("tray.models.show_download"), None),
-                item("models_stop", l10n::t("tray.models.stop_download"), None),
+                item("models", l10n::t(if installing.is_some() { "tray.models.show" } else { "tray.models.show_download" }), None),
+                item("models_stop", l10n::t(if installing.is_some() { "tray.models.stop" } else { "tray.models.stop_download" }), None),
             ];
             rows.push(Node::Sub { id: "sub:download".into(), text: title, kids });
             rows.push(Node::Sep);

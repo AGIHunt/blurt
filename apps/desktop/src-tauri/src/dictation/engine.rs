@@ -2712,6 +2712,15 @@ impl Engine {
                 // a notice once a day (a key refused, a weaker model ran), else one of the first takes' tips, else the
                 // one cloud-polish reminder
                 if !self.notice_after(&d) {
+                    // Shift is heard only where the keyboard is read, not through GNOME's shortcuts
+                    #[cfg(target_os = "linux")]
+                    let tips = {
+                        let mut t = tips;
+                        if keys_win::mode() == "portal" {
+                            t.insert(Tip::List.as_str().into(), Tip::List.times());
+                        }
+                        t
+                    };
                     // the reformat tip only where the key is set
                     let tip = Tip::next(chat, self.trigger.double_tap, d.sent || d.send_asked, &tips)
                         .filter(|t| *t != Tip::Reformat || reformat_key().is_some());

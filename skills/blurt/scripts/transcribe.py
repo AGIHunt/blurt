@@ -1225,6 +1225,19 @@ def _modelscope(repo: str, total_mb: float, *, dest: Path | None = None,
     return dest
 
 
+class _Told:
+    """A file being unpacked: says how far it is as it is read (one model in it is 600 MB: between files is too seldom)."""
+
+    def __init__(self, raw, size: int, every: float = 0.5):
+        self.raw, self.size, self.every, self.said = raw, max(size, 1), every, 0.0
+
+    def read(self, n: int = -1) -> bytes:
+        if time.time() - self.said >= self.every:
+            print(f"  unpacking {int(100 * self.raw.tell() / self.size)}%", file=sys.stderr, flush=True)
+            self.said = time.time()
+        return self.raw.read(n)
+
+
 def _install_archive(m: dict) -> None:
     import tarfile
     inst = m["install"]
@@ -1237,14 +1250,10 @@ def _install_archive(m: dict) -> None:
     staging.mkdir(parents=True)
     keep = inst.get("keep") or []
     # one pass over the archive, saying how far it is: a 799 MB one takes over a minute, twice that when it is listed first
-    size, said = tmp.stat().st_size, 0.0
     print(f"unpacking {m['id']}", file=sys.stderr, flush=True)
     how = {"filter": "data"} if sys.version_info >= (3, 12) else {}
-    with open(tmp, "rb") as raw, tarfile.open(fileobj=raw, mode="r|bz2") as tar:
+    with open(tmp, "rb") as raw, tarfile.open(fileobj=_Told(raw, tmp.stat().st_size), mode="r|bz2") as tar:
         for mem in tar:
-            if time.time() - said > 0.5:
-                print(f"  unpacking {int(100 * raw.tell() / max(size, 1))}%", file=sys.stderr, flush=True)
-                said = time.time()
             parts = Path(mem.name).parts
             rel = "/".join(parts[1:])  # drop the archive's top folder
             if not rel or ".." in parts or mem.name.startswith("/") or not (mem.isfile() or mem.isdir()):

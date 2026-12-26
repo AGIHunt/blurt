@@ -447,6 +447,14 @@ class AnArchiveUnpacks(unittest.TestCase):
             self.assertEqual(sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()), ["m/model.onnx", "m/tok/vocab.json"])
             self.assertRegex(err.getvalue(), r"(?m)^  unpacking \d+%$")
 
+    def test_one_big_file_moves_too(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            f = T._Told(io.BytesIO(b"x" * 100), 100, every=0)
+            while f.read(25):
+                pass
+        self.assertEqual(err.getvalue().split(), "unpacking 0% unpacking 25% unpacking 50% unpacking 75% unpacking 100%".split())
+
 
 class AFullDiskSaysSo(unittest.TestCase):
     """A disk that fills up mid-download is `disk_full` (the app's "<size> needed, <free> free · Show Storage"), also

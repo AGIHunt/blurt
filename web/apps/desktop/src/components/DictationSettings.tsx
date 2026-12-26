@@ -250,7 +250,9 @@ export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalK
                   choices={[...new Set([1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 8, 10, timeout])].sort((a, b) => a - b).map((x) => [x, S('dictation.polish.seconds', String(x))] as [number, string])}
                   onChange={(v) => setTimeoutS(v)} />
               </Row>
-              <p className="st-inset-foot">{reformatKey ? S('dictation.style.keys', reformatKey) : S('dictation.style.keys.no_hotkey')}</p>
+              {/* (GNOME's shortcuts hear no Shift by itself) */}
+              {portal ? reformatKey && <p className="st-inset-foot">{S('dictation.style.keys.only_hotkey', reformatKey)}</p>
+                : <p className="st-inset-foot">{reformatKey ? S('dictation.style.keys', reformatKey) : S('dictation.style.keys.no_hotkey')}</p>}
             </div>
           )}
         </div>

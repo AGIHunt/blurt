@@ -61,7 +61,7 @@ every global shortcut is silently dead.
 Portal, measured (F9, Shift+Alt+R, Menu, Escape bound by `dev.blurt.desktop`): `Activated` arrives at the press,
 then again every 30 ms while held (auto-repeat, must be deduplicated), `Deactivated` at the release; event time vs the
 key's own time within 2 ms. The first `BindShortcuts` shows GNOME's "Add Keyboard Shortcuts" dialog listing every
-shortcut with its key (the user can change them there, and later in Settings → Apps → Blurt); later sessions bind in
+shortcut with its key (the user can change them there; later in Blurt's Settings, §The shortcuts); later sessions bind in
 9–150 ms with no dialog. Alt+Space never reaches the portal: it's GNOME's window menu.
 
 evdev, measured: without the `input` group the user can't open any keyboard; with it, every key of every keyboard,
@@ -79,12 +79,50 @@ app in front, so Settings has no Custom… for it. In portal mode the key is GNO
   **Menu** on keyboards that have one (a single key next to right Alt, press/release measured), else Ctrl+Alt+Space;
   the user can pick another in GNOME's dialog. Everything inside a take that needs other keys (double-tap ⇧ / ⌃ to
   switch style, Esc to cancel) comes from evdev when it's on; in portal mode Esc is a second, short-lived portal
-  session bound only to Escape for the length of a take (measured: Escape binds and reports press/release), and the
-  double-tap modifiers are not available — the island's buttons do the same.
+  session bound only to Escape for the length of a take (built 2026-12-27, §The shortcuts), and the
+  double-tap modifiers are not available — the island's buttons do the same, and nothing on screen offers Shift.
 - Opt-in "Use right Alt alone": Settings explains that it lets Blurt read the keyboard, runs
   `pkexec usermod -aG input $USER`, and asks for a log out/in. Then evdev drives the trigger exactly like
   `keys_win.rs` does (sided key codes mapped to the VK codes `trigger.rs` already speaks).
 - `DictationTriggerTests` stay the spec; the Linux key sources only produce `Event::Key` / `Event::Tick`.
+
+## The shortcuts (2026-12-27)
+
+Up to 1.5.0 Blurt named its shortcuts to GNOME once per launch and took the config's keys for GNOME's. So Home listed keys
+after a Cancel, a key changed in Settings changed nothing in GNOME, and Esc was never bound. What GNOME 50 does (read in
+xdg-desktop-portal-gnome and gnome-control-center, then measured on the VM):
+
+| | |
+|---|---|
+| When it asks | only when a shortcut **id** is new to it. An id it knows keeps its keys and its name, whatever is proposed |
+| Its list | exactly the ids of the last bind: one left out is forgotten, and asked about again when it comes back |
+| Cancel | response 2 and no shortcuts, for all of them, the known ones too; binding the old ids again is silent (16–35 ms) |
+| The dialog's place | over the window given as `parent_window`; without one, behind the window in front |
+| The keys it reports | a sentence in the user's language ("Press \<Alt\>\<Shift\>a") |
+| Keys proposed | keysym names: `space`, `slash`. "Space" and "/" come up as Disabled |
+| Changing them later | GNOME Settings › Apps › Blurt doesn't list them, though the dialog says it does |
+| Escape | binds; create + bind 13 ms, close 1 ms |
+
+**Decision.**
+- `~/.blurt/portal/shortcuts.json` (`hotkeys/ledger.rs`) holds what GNOME accepted, what the user refused and the id each
+  action goes by. A key changed in Settings is offered under a new id (`snap`, then `snap-2`), so GNOME asks and its own
+  binding changes. After a Cancel the old ids are bound again, and Settings keeps the old key.
+- Every screen shows the keys GNOME reports, never the config's. None yet: Home and Settings say "Keyboard shortcuts aren't
+  added yet" with Add…. A refusal is remembered: the next launch doesn't ask by itself.
+- A swap, and Restore Defaults, are one question. A removed key or a feature turned off needs none.
+- A key GNOME has said yes to counts as wanted until the config has it (`PENDING`). Without that the config was read in
+  between, the shortcut looked unwanted and GNOME forgot it (seen once on the VM).
+- **Esc is asked about by itself**, under a second app id (`dev.blurt.desktop.cancel`, a hidden desktop file in the .deb, on its
+  own D-Bus connection): in the main list it would be Blurt's all day, and no other app would get it. It is bound only while
+  something can be cancelled: a dictation, a voice note, the countdown, the pen, a picker. The question comes once, after the
+  others (also on the first start after an update). Refused: no line names Esc, the slow lines have a Cancel button, and
+  the right button leaves the area picker.
+- The rpm and the AppImage have no such desktop file, so there Esc isn't offered.
+- The picker names F, L and ? only when it has the keyboard. GNOME often leaves that with the app in front.
+- The pen has no key: it is a recording's only, and a bind for one recording would ask each time.
+
+GNOME's own limits, not worked around: closing Blurt while GNOME's screenshot question is open hangs xdg-desktop-portal until it is
+restarted or the user logs out, and no shortcut works in the meantime; the dialog can't be told which row changed.
 
 ## Putting the text in
 
@@ -250,16 +288,16 @@ passive note doesn't take the keyboard.
 ## Capabilities (v1.0.23, 2026-11-16)
 
 The five switches of docs/design/capabilities.md hold on Linux as on Windows (`src-tauri/src/capabilities.rs`, the same
-config.json keys). Linux-specific: the GlobalShortcuts portal binds once per launch, so a capability turned off later
-keeps its GNOME binding until the next launch, and the app refuses the action meanwhile; one off at launch isn't bound
-at all. The tray now also shows Copy text / Translate text from screen and the dictation rows on Linux (they were gated
+config.json keys). Linux-specific: a capability turned off gives its keys back to GNOME at once, and turned on again GNOME asks about
+them (§The shortcuts). The tray now also shows Copy text / Translate text from screen and the dictation rows on Linux (they were gated
 on Windows only). Home's Screen Text row says when GNOME hasn't allowed screenshots yet, with Allow…. Not run on the
 26.04 VM yet: the switches, the tray and the Phone page were checked in the browser with the mock only.
 
 ## Onboarding on Linux
 
-Four system dialogs, each asked where it makes sense, with one line of ours before it:
-1. Add Keyboard Shortcuts (first run): the dictation key and the record / snap / voice keys.
+Five system dialogs, each asked where it makes sense, with one line of ours before it:
+1. Add Keyboard Shortcuts (first run, over Blurt's window, once the setup assistant is done): the dictation key and the
+   record / snap / voice keys; then the same dialog for Esc alone.
 2. Remote Desktop (first run): "turn on Allow Remote Interaction — Blurt only uses it to press paste". Checked.
 3. Screenshot (first run, Blurt's window in front).
 4. Share Screen (first recording).
@@ -279,10 +317,18 @@ What changed from the plan once it ran:
   waits on it: until access is given the text is copied ("Copied · paste with Ctrl+V. Let Blurt type it for you:
   [Allow typing]"), and the first such take of a run asks at once, over the island; the dialog shows only "Allow
   Remote Interaction". The Share Screen dialog is parented to the island the same way.
+  *Since 2026-12-27:* the switch is off by default, so clicking Share alone gave nothing and the reason shown was "no text field". The
+  island now says what to turn on while the dialog is up. When access is given the waiting text is typed at once, so the
+  first dictation isn't left on the clipboard. The token is kept only when the keyboard was allowed (one without it was
+  reused silently and never asked again).
+- **Nothing says that the pointer left the island.** XWayland reports it coming and moving, and nothing when it goes on to a
+  Wayland window: no leave event, and the last position stays (checked with xev). The page took it for still there and an
+  empty pill stayed. `overlay.rs Pointer` asks mutter's IdleMonitor: when the user did something after the last movement seen here, the
+  pointer has gone (within about 0.9 s).
 - **The working directory is `~/.blurt`.** uv reads the directory it runs in (a project's `.venv`, a pyproject);
   started from a terminal inside some project, or a folder it can't read, every script failed.
 - **The portals find the app by a desktop file named after its id.** The .deb ships a hidden
-  `dev.blurt.desktop.desktop` next to `Blurt.desktop`.
+  `dev.blurt.desktop.desktop` next to `Blurt.desktop` (and `dev.blurt.desktop.cancel.desktop` for Esc, §The shortcuts).
 - **The island takes clicks through an X input shape.** Under XWayland an X client learns the pointer's position
   only while it is over one of its windows, so the polling click-through (Windows) never saw the pointer coming. The
   island's drawn rects become its input shape instead (`overlay.rs input_shape`); tao's own click-through must not be

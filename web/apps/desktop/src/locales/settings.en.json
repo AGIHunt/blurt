@@ -468,6 +468,7 @@
  "st.dictation.style.follow": "Default ({1})",
  "st.dictation.style.keys": "While talking, double-tap Shift for Structured. Press {1} to change the last dictation’s style.",
  "st.dictation.style.keys.no_hotkey": "While talking, double-tap Shift for Structured.",
+ "st.dictation.style.keys.only_hotkey": "Press {1} to change the last dictation’s style.",
  "st.dictation.style.learn.auto": "Make lists automatically in {1}?",
  "st.dictation.style.learn.done": "Saved. You can change this in Dictation > Settings.",
  "st.dictation.style.learn.light": "Stop making lists in {1}?",
@@ -1504,10 +1505,15 @@
  "st.models.speech.ask.message.linux": "Recordings are sent to {1}. You can change this in Models & API.",
  "st.models.speech.ask.use": "Use It",
  "st.models.speech.ask.later": "Not Now",
- "st.settings.general.drag_note_file.detail.linux": "For chat apps and Files.",
- "st.settings.general.drag_note_file.hint.linux": "For chat apps and Files.",
+ "st.settings.general.drag_note_file.detail.linux": "For chat apps and the Files app.",
+ "st.settings.general.drag_note_file.hint.linux": "For chat apps and the Files app.",
  "st.settings.general.open_unassigned.linux": "Show Unassigned in Files",
  "st.dictation.mode.help.no_cancel": "To save what you say instead of typing it, use a voice note ({1}).",
  "st.models.agent.note.linux": "The agent’s first change needs your approval. It sees the API keys it adds, which are stored in the system keyring.",
- "st.settings.general.login_failed.linux": "Couldn’t change this. Try again."
+ "st.settings.general.login_failed.linux": "Couldn’t change this. Try again.",
+ "st.settings.privacy.move_trash.linux": "Move to Trash",
+ "st.settings.storage.trashed.linux": "“{1}” moved to the Trash",
+ "st.settings.storage.videos.auto_confirm.linux": "Older videos move to the Trash now:",
+ "st.settings.storage.videos.footer.linux": "Videos go to the Trash; items and transcripts stay.",
+ "st.settings.storage.videos.trashed.linux": "{1} ({2}) moved to the Trash"
 }
