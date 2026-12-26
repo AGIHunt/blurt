@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FEED_LIMIT, mergeFeed, type FeedEntry } from './capabilities';
-import { closing, drawnKeys, found, homeKeys, keyNote, notAdded, opens, walk } from './home';
+import { closing, drawnKeys, found, homeKeys, keyNote, notAdded, opens, unboundText, walk } from './home';
 
 describe('Home', () => {
   it('shows a key only while its feature is on', () => {
@@ -53,6 +53,8 @@ describe('Home', () => {
     expect(notAdded(new Set(), [row('menu', 'unbound')])).toBe(true);
     expect(notAdded(new Set(), [row('snap', 'portal'), row('voice', 'pending')])).toBe(false);
     expect(notAdded(new Set(['cards']), [row('snap', 'unbound')])).toBe(false);
+    expect(unboundText([row('snap', 'unbound'), row('voice', 'unbound')])).toBe('home.keys.unbound');
+    expect(unboundText([row('snap', 'unbound'), row('voice', 'portal')])).toBe('home.keys.some_unbound');
   });
 
   it('says that a shortcut works in any app only when there is one', () => {

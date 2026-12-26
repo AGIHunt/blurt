@@ -1200,8 +1200,9 @@
   "welcome.tray.linux": "关闭窗口后，Blurt 仍在顶栏中运行。",
   "mw.keys.close_window.note.linux": "Blurt 继续在顶栏中运行",
   "mw.reveal.linux": "在“文件”中显示",
-  "main.drop.skipped.linux_other": "无法添加 {n} 个文件。请从“文件”中拖入。",
+  "main.drop.skipped.linux_other": "无法添加 {n} 个文件。请从“文件”App 中拖入。",
   "dictation.model.installing": "正在安装 · {pct}%",
   "home.keys.unbound": "尚未添加键盘快捷键",
+  "home.keys.some_unbound": "部分键盘快捷键尚未添加",
   "home.keys.add": "添加…"
 }

@@ -7,6 +7,7 @@
 // column ↑ ↓ Home End go between the panes; Esc leaves Settings. The last pane is remembered (app.settings_pane).
 // What each pane has and what it leaves out on Windows: docs/design/windows-parity/settings.md.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { unboundText } from '../home';
 import { Icon } from '@blurt/icons';
 import { api, builds, listen, type AppStatus, type HotkeyResult, type HotkeyRow, type LoginItem, type MicState, type ProjectList, type Settings } from '../api';
 import { keyTone } from '@blurt/ui';
@@ -758,7 +759,7 @@ function ShortcutsPane({ s, status, reload, goDictation, off }: { s: Settings; s
       {portal && s.hotkeys.some((r) => r.result === 'unbound') && (
         <div className="st-notice warn" role="status" data-testid="shortcuts-unbound">
           <Icon name="warning" size={16} />
-          <span className="grow">{t('home.keys.unbound')}</span>
+          <span className="grow">{t(unboundText(s.hotkeys))}</span>
           <button className="primary" onClick={() => void api.askShortcuts().then(reload, () => {})}>{t('home.keys.add')}</button>
         </div>
       )}

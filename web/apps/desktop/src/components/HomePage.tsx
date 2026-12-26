@@ -20,7 +20,7 @@ import { api, listen, type AppStatus, type CardInfo, type DictationHistory, type
 import { FEED_LIMIT, feedDays, feedId, mergeFeed, phoneNeedsAttention, SHOWN_KEYS, type Capability, type FeedEntry, type FeedKind } from '../capabilities';
 import * as D from '../dictation';
 import { boundKeyName } from '../dictkey';
-import { closing, found, homeKeys, notAdded, opens, walk } from '../home';
+import { closing, found, homeKeys, notAdded, opens, unboundText, walk } from '../home';
 import { printed, sharedModifiers } from '../keyboardart';
 import { i18n, t } from '../i18n';
 import type { Place } from '../places';
@@ -247,7 +247,7 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
     const rec = dict.models!.models.find((x) => x.id === dict.models!.recommended);
     troubles.push({ id: 'model', text: t('home.dictation.no_model'), fix: { label: `${t('home.dictation.download')}${rec?.size_mb ? ` · ${mb(rec.size_mb)}` : ''}`, run: () => void dict.download(dict.models!.recommended) } });
   }
-  if (notAdded(off, hotkeys)) troubles.push({ id: 'unbound', text: t('home.keys.unbound'), fix: { label: t('home.keys.add'), run: () => void api.askShortcuts().catch((e) => onToast(String(e))) } });
+  if (notAdded(off, hotkeys)) troubles.push({ id: 'unbound', text: t(unboundText(hotkeys)), fix: { label: t('home.keys.add'), run: () => void api.askShortcuts().catch((e) => onToast(String(e))) } });
   const taken = (['dictation', 'cards', 'screen_text', 'recording'] as const).filter(has)
     .flatMap((c) => (c === 'dictation' ? DICTATION_KEYS : SHOWN_KEYS[c])).filter((a) => BAD.has(hk(a)?.result ?? '')).map((a) => hk(a)!.label || a);
   if (taken.length) {

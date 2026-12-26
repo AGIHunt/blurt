@@ -118,7 +118,7 @@
   "dictation.edit.quota": "The cloud service is out of quota or busy.",
   "portal.record": "Start recording",
   "portal.menu": "Open the Blurt window",
-  "portal.pause": "Pause / resume",
+  "portal.pause": "Pause or resume recording",
   "portal.snap": "Take a snap",
   "portal.stop": "Finish recording",
   "portal.voice": "Voice note",

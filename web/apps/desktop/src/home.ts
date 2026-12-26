@@ -54,6 +54,10 @@ const UNBOUND = new Set<string>(['manual', 'pending', 'unbound', 'taken', 'dupli
 export const notAdded = (off: Off, hotkeys: readonly Pick<HotkeyRow, 'action' | 'result'>[]): boolean =>
   hotkeys.some((h) => h.result === 'unbound' && (h.action === 'menu' || homeKeys(off).some((k) => k.id === h.action)));
 
+/** …and how that is said: none of them, or only some (a feature turned on later, its question answered with Cancel). */
+export const unboundText = (hotkeys: readonly Pick<HotkeyRow, 'result'>[]): string =>
+  hotkeys.some((h) => h.result === 'portal') ? 'home.keys.some_unbound' : 'home.keys.unbound';
+
 /** Where the arrows go. The page's stops: the keys in one row, then line by line what stands in the way (`fix:`), the
  *  timeline (`row:`) and the links. It never wraps; nothing chosen yet: ↓ the newest row (what the page is for), ↑ the
  *  last line. */

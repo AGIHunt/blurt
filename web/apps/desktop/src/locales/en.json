@@ -1225,9 +1225,10 @@
   "welcome.tray.linux": "Blurt stays in the top bar when you close this window.",
   "mw.keys.close_window.note.linux": "Blurt keeps running in the top bar",
   "mw.reveal.linux": "Show in Files",
-  "main.drop.skipped.linux_one": "{n} file couldn’t be added. Drag it from Files.",
-  "main.drop.skipped.linux_other": "{n} files couldn’t be added. Drag them from Files.",
+  "main.drop.skipped.linux_one": "{n} file couldn’t be added. Drag it from the Files app.",
+  "main.drop.skipped.linux_other": "{n} files couldn’t be added. Drag them from the Files app.",
   "dictation.model.installing": "Installing · {pct}%",
   "home.keys.unbound": "Keyboard shortcuts aren’t added yet",
+  "home.keys.some_unbound": "Some keyboard shortcuts aren’t added yet",
   "home.keys.add": "Add…"
 }
