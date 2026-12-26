@@ -111,7 +111,8 @@
           "gstreamer1.0-plugins-extra"
         ],
         "files": {
-          "/usr/share/applications/dev.blurt.desktop.desktop": "linux/dev.blurt.desktop.desktop"
+          "/usr/share/applications/dev.blurt.desktop.desktop": "linux/dev.blurt.desktop.desktop",
+          "/usr/share/applications/dev.blurt.desktop.cancel.desktop": "linux/dev.blurt.desktop.cancel.desktop"
         }
       },
       "rpm": {

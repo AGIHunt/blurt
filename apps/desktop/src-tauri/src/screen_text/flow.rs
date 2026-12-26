@@ -118,7 +118,10 @@ pub fn start(app: &AppHandle, translate: bool) {
         let cfg = capture::overlay_config();
         let purpose = if translate { overlay::Purpose::Translate } else { overlay::Purpose::Text };
         island::busy(&app, true);
-        let Ok(Some(r)) = overlay::pick_region(&app, &cfg, None, purpose) else {
+        let esc = crate::hotkeys::picker_esc(&app);
+        let picked = overlay::pick_region(&app, &cfg, None, purpose);
+        drop(esc);
+        let Ok(Some(r)) = picked else {
             island::busy(&app, false);
             return;
         };
@@ -504,6 +507,10 @@ fn hold_esc(app: &AppHandle, on: bool) {
         return;
     }
     c.esc = on;
+    #[cfg(target_os = "linux")]
+    if crate::hotkeys::is_wayland() {
+        return crate::hotkeys::portal::esc::hold(app, "textcardesc", on);
+    }
     let gs = app.global_shortcut();
     if on {
         let _ = gs.on_shortcut("Escape", |app, _sc, ev| {

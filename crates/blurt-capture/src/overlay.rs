@@ -549,7 +549,13 @@ pub fn island<R: Runtime>(app: &AppHandle<R>, cfg: &OverlayConfig) -> tauri::Res
     let at = Arc::new(Mutex::new((at, scale)));
     let pinned = Arc::new(AtomicBool::new(false));
     let peek = Arc::new(AtomicBool::new(true));
-    spawn_hit_tester(app.clone(), window.clone(), rects, alive.clone(), at.clone(), Follow { idle, pinned: pinned.clone(), peek: peek.clone() });
+    spawn_hit_tester(app.clone(), window.clone(), rects, alive.clone(), at.clone(), Follow {
+        idle,
+        pinned: pinned.clone(),
+        peek: peek.clone(),
+        #[cfg(target_os = "linux")]
+        pointer: Pointer::follow(&window),
+    });
     Ok(Arc::new(Island { app: app.clone(), window, sticky, listeners: Mutex::new(listeners), alive, at, pinned, peek }))
 }
 
@@ -570,10 +576,98 @@ fn input_shape<R: Runtime>(w: &WebviewWindow<R>, rects: &[CssRect]) {
     });
 }
 
+/// The pointer over the island. XWayland says that it came and how it moves, and nothing when it leaves for a Wayland window
+/// (the position it reports stays where it was): the page thought it was still there, and an empty pill stayed for it. So
+/// GNOME's idle clock is asked: something was moved or typed since the last movement seen here — the pointer is elsewhere, or
+/// the user is.
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+struct Pointer {
+    /// the last movement over the island; None: it isn't there
+    seen: Mutex<Option<Instant>>,
+}
+
+#[cfg(target_os = "linux")]
+impl Pointer {
+    /// Movement this much later than the last seen here isn't here (the clock's and the events' own lag).
+    const LAG: Duration = Duration::from_millis(400);
+
+    fn follow<R: Runtime>(w: &WebviewWindow<R>) -> Arc<Pointer> {
+        use gtk::prelude::*;
+        fn each<R: Runtime>(widget: &gtk::Widget, app: &AppHandle<R>, p: &Arc<Pointer>) {
+            widget.add_events(gtk::gdk::EventMask::POINTER_MOTION_MASK | gtk::gdk::EventMask::ENTER_NOTIFY_MASK);
+            let (a, p2) = (app.clone(), p.clone());
+            widget.connect_motion_notify_event(move |_, e| {
+                if p2.seen.lock().unwrap().replace(Instant::now()).is_none() {
+                    // back after it was said to be gone: the page may have had it inside all along
+                    let (x, y) = e.position();
+                    let _ = a.emit_to(Kind::Island.label(), ev::ISLAND, json!({"op": "hover", "x": x, "y": y, "out": false}));
+                }
+                gtk::glib::Propagation::Proceed
+            });
+            // the island came up under a pointer at rest
+            let p2 = p.clone();
+            widget.connect_enter_notify_event(move |_, _| {
+                *p2.seen.lock().unwrap() = Some(Instant::now());
+                gtk::glib::Propagation::Proceed
+            });
+            if let Some(c) = widget.downcast_ref::<gtk::Container>() {
+                c.children().iter().for_each(|x| each(x, app, p));
+            }
+        }
+        let p = Arc::new(Pointer::default());
+        let (w2, p2) = (w.clone(), p.clone());
+        let _ = w.run_on_main_thread(move || {
+            if let Ok(gw) = w2.gtk_window() {
+                each(gw.upcast_ref(), w2.app_handle(), &p2);
+            }
+        });
+        p
+    }
+
+    /// It was here and isn't any more (said once).
+    fn left(&self) -> bool {
+        let Some(seen) = *self.seen.lock().unwrap() else { return false };
+        let since = seen.elapsed();
+        if since < Self::LAG {
+            return false;
+        }
+        let Some(idle) = idle_time() else { return false };
+        if idle + Self::LAG > since {
+            return false;
+        }
+        self.seen.lock().unwrap().take();
+        true
+    }
+}
+
+/// How long nothing was moved or typed (mutter's idle monitor; None on another desktop).
+#[cfg(target_os = "linux")]
+fn idle_time() -> Option<Duration> {
+    use gtk::gio;
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok()?;
+    let r = bus
+        .call_sync(
+            Some("org.gnome.Mutter.IdleMonitor"),
+            "/org/gnome/Mutter/IdleMonitor/Core",
+            "org.gnome.Mutter.IdleMonitor",
+            "GetIdletime",
+            None,
+            None,
+            gio::DBusCallFlags::NONE,
+            500,
+            gio::Cancellable::NONE,
+        )
+        .ok()?;
+    r.child_value(0).get::<u64>().map(Duration::from_millis)
+}
+
 struct Follow {
     idle: Arc<AtomicBool>,
     pinned: Arc<AtomicBool>,
     peek: Arc<AtomicBool>,
+    #[cfg(target_os = "linux")]
+    pointer: Arc<Pointer>,
 }
 
 /// Where the island window should be now: on its screen as that screen is now (a resolution, scaling or work-area
@@ -614,6 +708,9 @@ fn spawn_hit_tester<R: Runtime>(
                 if now != shaped {
                     input_shape(&w, &now);
                     shaped = now;
+                }
+                if tick % 15 == 0 && follow.pointer.left() {
+                    let _ = app.emit_to(Kind::Island.label(), ev::ISLAND, json!({"op": "hover", "x": -1, "y": -1, "out": true}));
                 }
             }
             if tick % 30 == 0 && !follow.pinned.load(Ordering::SeqCst) {

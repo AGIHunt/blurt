@@ -258,6 +258,7 @@ pub fn run(app: &AppHandle, session: &Path, project: Option<&str>, hold: bool) -
     *CTL.lock().unwrap() = Some((tx.clone(), started));
     STRUCTURED.store(false, SeqCst);
     keys_win::ESC_TAKEN.store(true, SeqCst);
+    keys_win::hold_escape(app, "note", true);
     sweep_parked(session);
 
     let runner = app.state::<AppState>().runner();
@@ -431,6 +432,7 @@ pub fn run(app: &AppHandle, session: &Path, project: Option<&str>, hold: bool) -
         if !esc_given_back && t > ESC_SECONDS {
             esc_given_back = true;
             keys_win::ESC_TAKEN.store(false, SeqCst);
+            keys_win::hold_escape(app, "note", false);
         }
         if t >= max_s {
             break Ended::Maxed;
@@ -445,6 +447,7 @@ pub fn run(app: &AppHandle, session: &Path, project: Option<&str>, hold: bool) -
     *CTL.lock().unwrap() = None;
     STRUCTURED.store(false, SeqCst);
     keys_win::ESC_TAKEN.store(false, SeqCst);
+    keys_win::hold_escape(app, "note", false);
     drop(m);
     let duration = note.audio.len() as f64 / SR as f64;
     let keep = VoiceKeep::decide(ended, heard, duration, sound_seconds, peak_db as f64);

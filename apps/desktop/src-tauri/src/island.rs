@@ -311,7 +311,8 @@ pub fn keep_clear_of(app: &AppHandle, region: Option<Region>) {
 fn hotkey_labels(app: &AppHandle) -> Value {
     let rows = hotkeys::rows(app);
     let label = |a: &str| rows.iter().find(|r| r["action"] == a).and_then(|r| r["label"].as_str()).unwrap_or("").to_string();
-    json!({"record": label("record"), "snap": label("snap"), "voice": label("voice"), "project": label("project"), "pen": label("pen")})
+    json!({"record": label("record"), "snap": label("snap"), "voice": label("voice"), "project": label("project"), "pen": label("pen"),
+        "esc": hotkeys::esc_name().unwrap_or_default()})
 }
 
 fn current_step(j: &Value) -> Option<String> {

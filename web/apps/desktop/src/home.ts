@@ -48,7 +48,11 @@ export function keyNote(id: string, keys: readonly string[], o: { canTranslate: 
   if (id === 'translate' && !o.canTranslate) return o.later ? 'welcome.keys.translate_later' : 'welcome.keys.translate_needs';
   return keys.length ? (o.ready ? 'welcome.keys.works' : 'welcome.keys.only_here') : null;
 }
-const UNBOUND = new Set<string>(['manual', 'pending', 'taken', 'duplicate', 'system', 'invalid']);
+const UNBOUND = new Set<string>(['manual', 'pending', 'unbound', 'taken', 'duplicate', 'system', 'invalid']);
+
+/** GNOME was asked for the shortcuts and doesn't have them (its question was closed): one of those on the page isn't there. */
+export const notAdded = (off: Off, hotkeys: readonly Pick<HotkeyRow, 'action' | 'result'>[]): boolean =>
+  hotkeys.some((h) => h.result === 'unbound' && (h.action === 'menu' || homeKeys(off).some((k) => k.id === h.action)));
 
 /** Where the arrows go. The page's stops: the keys in one row, then line by line what stands in the way (`fix:`), the
  *  timeline (`row:`) and the links. It never wraps; nothing chosen yet: ↓ the newest row (what the page is for), ↑ the

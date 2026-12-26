@@ -1196,5 +1196,12 @@
   "welcome.keys.screen": "按一下{key}",
   "welcome.keys.screen_hold": "按住{key}",
   "welcome.keys.downloading": "正在下载",
-  "home.entry.copied": "取字"
+  "home.entry.copied": "取字",
+  "welcome.tray.linux": "关闭窗口后，Blurt 仍在顶栏中运行。",
+  "mw.keys.close_window.note.linux": "Blurt 继续在顶栏中运行",
+  "mw.reveal.linux": "在“文件”中显示",
+  "main.drop.skipped.linux_other": "无法添加 {n} 个文件。请从“文件”中拖入。",
+  "dictation.model.installing": "正在安装 · {pct}%",
+  "home.keys.unbound": "尚未添加键盘快捷键",
+  "home.keys.add": "添加…"
 }

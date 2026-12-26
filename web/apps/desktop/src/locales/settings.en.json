@@ -1344,7 +1344,7 @@
  "st.win.keys.manual": "On Wayland, add a shortcut in the system’s keyboard settings that runs “blurt {1}”",
  "st.win.keys.pending": "Waiting for the desktop…",
  "st.win.keys.portal": "Set by the desktop",
- "st.win.keys.portal_note": "On Wayland, change shortcuts in the system’s keyboard settings.",
+ "st.win.keys.portal_note": "The system asks you to confirm each change.",
  "st.win.keys.system": "Conflicts with a Windows shortcut: {1}",
  "st.win.keys.system_named": "Windows keeps {1} for {2}. Add Alt or Ctrl and try again.",
  "st.win.keys.app.snipping_tool": "Snipping Tool",
@@ -1449,7 +1449,7 @@
  "st.win.models.dict_none": "No dictation model. Download one.",
  "st.win.models.failed_row": "Didn’t finish · check the connection",
  "st.win.models.one_at_a_time": "One download at a time",
- "st.dictation.key.portal.detail": "Change it in GNOME Settings > Apps > Blurt.",
+ "st.dictation.key.portal.detail": "The system asks you to confirm a new key.",
  "st.dictation.key.portal.unset": "Not set",
  "st.dictation.voiceprint.mic_failed.linux": "Couldn’t start the microphone. Check the input device in GNOME Settings › Sound.",
  "st.models.remove.message.linux": "Its key is removed from the system keyring. Features using it switch to another connected service or to the model on this computer.",
@@ -1503,5 +1503,11 @@
  "st.models.speech.ask.message": "Recordings are sent to {1}. You can change this in Models & API.",
  "st.models.speech.ask.message.linux": "Recordings are sent to {1}. You can change this in Models & API.",
  "st.models.speech.ask.use": "Use It",
- "st.models.speech.ask.later": "Not Now"
+ "st.models.speech.ask.later": "Not Now",
+ "st.settings.general.drag_note_file.detail.linux": "For chat apps and Files.",
+ "st.settings.general.drag_note_file.hint.linux": "For chat apps and Files.",
+ "st.settings.general.open_unassigned.linux": "Show Unassigned in Files",
+ "st.dictation.mode.help.no_cancel": "To save what you say instead of typing it, use a voice note ({1}).",
+ "st.models.agent.note.linux": "The agent’s first change needs your approval. It sees the API keys it adds, which are stored in the system keyring.",
+ "st.settings.general.login_failed.linux": "Couldn’t change this. Try again."
 }

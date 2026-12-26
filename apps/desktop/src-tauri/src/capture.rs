@@ -332,7 +332,9 @@ impl Capture {
         let cfg = overlay_config();
         let region = if pick && region.is_none() {
             let _ = app.emit("capture://status", json!({"ev": "picking"}));
+            let esc = crate::hotkeys::picker_esc(app);
             let picked = overlay::pick_region(app, &cfg, last_region(), overlay::Purpose::Record).map_err(|e| e.to_string());
+            drop(esc);
             // a recording keeps no picture of its picker (only a snap and Copy Text cut theirs out of it): let it go
             let _ = crate::screen_text::grab::take_still();
             match picked? {

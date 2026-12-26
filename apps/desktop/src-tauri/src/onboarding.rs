@@ -191,8 +191,10 @@ pub fn onboarding_step(step: u64) -> R<()> {
 
 /// Done or Skip Setup: shown once from now on. `login`: "Open Blurt at login" as the last step left it.
 #[tauri::command]
-pub fn onboarding_finish(login: Option<bool>) -> R<Value> {
+pub fn onboarding_finish(app: AppHandle, login: Option<bool>) -> R<Value> {
     settings::merge(json!({"app": {"onboarded": true, "onboarding_step": null}}))?;
+    // Linux: the features chosen here decide which shortcuts GNOME holds (hotkeys/portal.rs `follow`)
+    crate::hotkeys::apply(&app, None);
     if let Some(on) = login {
         if login_state().1 != on {
             set_login(on)?;

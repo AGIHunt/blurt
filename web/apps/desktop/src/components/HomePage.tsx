@@ -20,7 +20,7 @@ import { api, listen, type AppStatus, type CardInfo, type DictationHistory, type
 import { FEED_LIMIT, feedDays, feedId, mergeFeed, phoneNeedsAttention, SHOWN_KEYS, type Capability, type FeedEntry, type FeedKind } from '../capabilities';
 import * as D from '../dictation';
 import { boundKeyName } from '../dictkey';
-import { closing, found, homeKeys, opens, walk } from '../home';
+import { closing, found, homeKeys, notAdded, opens, walk } from '../home';
 import { printed, sharedModifiers } from '../keyboardart';
 import { i18n, t } from '../i18n';
 import type { Place } from '../places';
@@ -125,7 +125,16 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
     return () => offs.forEach((o) => o());
   }, []);
   useEffect(() => {
-    if (status.platform === 'gnome' && !off.has('screen_text')) api.screenTextAllowed().then(setShotsAllowed, () => {});
+    if (status.platform !== 'gnome' || off.has('screen_text')) return;
+    const read = () => void api.screenTextAllowed().then(setShotsAllowed, () => {});
+    read();
+    // allowed (or taken back) elsewhere: the first snap's own question, Settings
+    const offAllowed = listen('screen-text://allowed', read);
+    addEventListener('focus', read);
+    return () => {
+      offAllowed();
+      removeEventListener('focus', read);
+    };
   }, [status.platform, off.has('screen_text')]);
 
   const load = useCallback(async () => {
@@ -238,6 +247,7 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
     const rec = dict.models!.models.find((x) => x.id === dict.models!.recommended);
     troubles.push({ id: 'model', text: t('home.dictation.no_model'), fix: { label: `${t('home.dictation.download')}${rec?.size_mb ? ` · ${mb(rec.size_mb)}` : ''}`, run: () => void dict.download(dict.models!.recommended) } });
   }
+  if (notAdded(off, hotkeys)) troubles.push({ id: 'unbound', text: t('home.keys.unbound'), fix: { label: t('home.keys.add'), run: () => void api.askShortcuts().catch((e) => onToast(String(e))) } });
   const taken = (['dictation', 'cards', 'screen_text', 'recording'] as const).filter(has)
     .flatMap((c) => (c === 'dictation' ? DICTATION_KEYS : SHOWN_KEYS[c])).filter((a) => BAD.has(hk(a)?.result ?? '')).map((a) => hk(a)!.label || a);
   if (taken.length) {

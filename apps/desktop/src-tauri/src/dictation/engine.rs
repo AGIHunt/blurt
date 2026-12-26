@@ -207,6 +207,8 @@ struct Line {
     /// the take the worker has now, and whether it is being polished
     current: Option<String>,
     polishing: bool,
+    /// it is on its way still: from the hand-over until its text goes in
+    working: bool,
     /// Esc while it polishes: it goes in as heard
     skip_polish: bool,
     /// Esc while it is pasted: its queued Return is dropped
@@ -282,8 +284,11 @@ pub fn island_action(action: &str) {
 /// "Polishing…" while the paste worker polishes one.
 pub fn island_state() -> Value {
     let mut st = ISLAND.lock().unwrap().clone().unwrap_or(Value::Null);
-    if st.is_null() && line().lock().unwrap().polishing {
-        st = json!({"phase": "polishing", "elapsed": 0, "at": 0});
+    if st.is_null() {
+        let l = line().lock().unwrap();
+        if l.working {
+            st = json!({"phase": if l.polishing { "polishing" } else { "transcribing" }, "elapsed": 0, "at": 0});
+        }
     }
     if !st.is_null() {
         st["key"] = json!(KEY_NAME.lock().unwrap().as_str());
@@ -461,7 +466,7 @@ struct Done {
     /// write the history line (record.dictation.retention_days not 0, "Don't keep")
     keep_history: bool,
     /// the cancel key's name ("Esc", "Ctrl+Esc")
-    cancel_label: String,
+    cancel_label: Option<String>,
     stopped_at: Instant,
     pieces: usize,
     windows: usize,
@@ -622,6 +627,7 @@ pub(crate) fn say_no_model(app: &AppHandle, msg: &str, ms: u64) {
     if downloading {
         let p = *super::commands::PROGRESS.lock().unwrap();
         let (m, vars) = match p {
+            _ if super::commands::INSTALLING.lock().unwrap().is_some() => ("dictation.toast.model_installing", json!({})),
             Some((d, t)) => ("dictation.toast.model_downloading", json!({"done": fmt_mb(d), "total": fmt_mb(t)})),
             None => ("dictation.toast.no_model.downloading", json!({})),
         };
@@ -681,6 +687,10 @@ fn model_action(downloading: bool) -> (String, &'static str) {
 
 /// The reformat-last hotkey's label (Alt+Shift+L by default), None when it is off.
 fn reformat_key() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    if crate::hotkeys::is_wayland() {
+        return crate::hotkeys::portal::label("reformat").filter(|l| !l.is_empty());
+    }
     crate::hotkeys::from_config(&settings::read_config())
         .into_iter()
         .find(|(a, _)| *a == "reformat")
@@ -770,6 +780,17 @@ fn play(p: PathBuf) -> bool {
 /// replaces it. `passive`: not a reply to what the user just did (a reminder, a tip) — it never covers another line.
 /// `action`: one button, sent back as an island action.
 #[allow(clippy::too_many_arguments)]
+/// "Recognizing… · Esc to cancel": with the key, or where there is none, with a button that does the same.
+fn say_slow(app: &AppHandle, msg: &str, cancel: Option<String>) {
+    match cancel {
+        Some(c) => say(app, msg, json!({"cancel": c}), keys::SLOW, 60_000, None, false),
+        None => {
+            let label = if msg == "dictation.toast.slow.polish" { "dictation.toast.type_original" } else { "dictation.toast.cancel" };
+            say(app, &format!("{msg}.no_cancel"), json!({}), keys::SLOW, 60_000, Some(("dictation.cancel".into(), label)), false);
+        }
+    }
+}
+
 fn say(app: &AppHandle, msg: &str, vars: Value, key: &str, ms: u64, action: Option<(String, &str)>, passive: bool) {
     let mut op = json!({"op": "toast", "kind": "dictation", "msg": msg, "vars": vars, "key": key, "ms": ms});
     if let Some(m) = keys::mark(msg) {
@@ -895,7 +916,7 @@ pub fn start(app: &AppHandle) -> Result<(), String> {
     let _ = INBOX.set(tx.clone());
     let asr = asr_worker(app.clone(), tx.clone());
     let paste = paste_worker(app.clone(), tx.clone());
-    let prefs = Prefs::from_json(&cfg());
+    let prefs = prefs_here();
     let t = make_trigger(&prefs);
     tell_keys(&prefs);
     {
@@ -1000,6 +1021,17 @@ fn make_trigger(p: &Prefs) -> DictationTrigger {
     t.modifier_tap_command = p.modifier_tap_command;
     t.double_tap = p.double_tap_send;
     t
+}
+
+/// The settings as they apply here. Where the desktop gives the keys (Linux without /dev/input) the cancel key is the one it
+/// has, Esc, whatever was chosen for another computer's keyboard.
+fn prefs_here() -> Prefs {
+    let mut p = Prefs::from_json(&cfg());
+    #[cfg(target_os = "linux")]
+    if !keys_win::evdev_available() {
+        p.cancel_key = Default::default();
+    }
+    p
 }
 
 /// What the keyboard's own thread has to know: the cancel key, and which Alt is masked.
@@ -1184,7 +1216,7 @@ impl Engine {
         }
         self.prefs_stamp = stamp;
         self.edits.reload();
-        let new = Prefs::from_json(&cfg());
+        let new = prefs_here();
         if new == self.prefs {
             return;
         }
@@ -1260,7 +1292,7 @@ impl Engine {
                 t.slow_said = true;
                 // the model is still loading (launch, or the server's first take after an idle hour): say that
                 let msg = if ASR_LOADING.load(SeqCst) { "dictation.toast.slow.loading" } else { "dictation.toast.slow.asr" };
-                say(&self.app, msg, json!({"cancel": self.prefs.cancel_key.label()}), keys::SLOW, 60_000, None, false);
+                say_slow(&self.app, msg, self.cancel_name());
             }
         }
         // a take never waits for its words forever: past its deadline it is too slow (the recording stays: Retry)
@@ -1333,6 +1365,16 @@ impl Engine {
             Some(c) => c.label(),
             None => key_label(self.trigger.key),
         })
+    }
+
+    /// The key that cancels, as the lines say it; None where the desktop has none for it (Linux: hotkeys/portal.rs `esc`):
+    /// the lines have a Cancel button then.
+    fn cancel_name(&self) -> Option<String> {
+        #[cfg(target_os = "linux")]
+        if keys_win::mode() == "portal" {
+            return crate::hotkeys::portal::esc::name();
+        }
+        Some(self.prefs.cancel_key.label().to_string())
     }
 
     /// …inside a line: "按 Menu 结束", but "按右 Alt 结束" (the lines have the space after it).
@@ -1696,6 +1738,7 @@ impl Engine {
         });
         // Esc is Blurt's while the take listens
         keys_win::ESC_DICTATION.store(true, SeqCst);
+        keys_win::hold_escape(&self.app, "dictation", true);
         // a rewrite waiting for its answer goes with the line it is on
         self.discard_edit(None);
         // what the island said about the last take (nothing heard, copied, its tip, "still listening", "still
@@ -1764,8 +1807,10 @@ impl Engine {
             Some(RunawayNotice::StillListening) => {
                 // (no key is bound: a phone started it, and shows it)
                 if let Some(key) = self.key_in_line() {
-                    let vars = json!({"key": key, "cancel": self.prefs.cancel_key.label()});
-                    say(&self.app, "dictation.toast.still_listening", vars, keys::LISTENING, 4000, None, true);
+                    match self.cancel_name() {
+                        Some(c) => say(&self.app, "dictation.toast.still_listening", json!({"key": key, "cancel": c}), keys::LISTENING, 4000, None, true),
+                        None => say(&self.app, "dictation.toast.still_listening.no_cancel", json!({"key": key}), keys::LISTENING, 4000, None, true),
+                    }
                 }
             }
             Some(RunawayNotice::EndsSoon) => {
@@ -2313,7 +2358,7 @@ impl Engine {
                         duration: t.duration,
                         keep_audio: self.prefs.keep_audio,
                         keep_history: self.prefs.keep_history,
-                        cancel_label: self.prefs.cancel_key.label().to_string(),
+                        cancel_label: self.cancel_name(),
                         asr_ms: t.asr_ms,
                         stopped_at: t.stopped_at.unwrap_or_else(Instant::now),
                         pieces: t.texts.len(),
@@ -2451,18 +2496,8 @@ impl Engine {
             // focus-stealing prevention only says "Blurt is ready"), and an unparented dialog lands behind the app
             #[cfg(target_os = "linux")]
             "dictation.allow_typing" => {
-                drop_toasts(&self.app, &[keys::TAKE]);
                 let app = self.app.clone();
-                std::thread::spawn(move || {
-                    let parent = crate::mainwin::x11_id_off_main(&app, "blurt-overlay-island")
-                        .or_else(|| crate::mainwin::x11_id_off_main(&app, "main"));
-                    let (msg, ms) = match ins::request_access(parent) {
-                        Ok(()) => ("dictation.toast.typing_allowed", 3000),
-                        Err(e) if e == "no_keyboard" => ("dictation.toast.typing_interaction_off", 8000),
-                        Err(_) => ("dictation.toast.typing_not_allowed", 5000),
-                    };
-                    say(&app, msg, json!({}), keys::TAKE, ms, None, false);
-                });
+                std::thread::spawn(move || allow_typing(&app));
             }
             "dictation.retry" => {
                 let k = keys::failed(arg);
@@ -2582,6 +2617,11 @@ impl Engine {
                         self.discard_edit(None);
                     }
                 }
+            }
+            // Cancel on the island's line, where no key does it
+            "dictation.cancel" => {
+                self.trigger.reset(false, false);
+                self.cancel(false);
             }
             "dictation.edit_gone" => {
                 self.discard_edit(Some(arg));
@@ -3185,7 +3225,9 @@ fn paste_worker(app: AppHandle, back: Sender<Msg>) -> Sender<Done> {
                     continue;
                 }
                 l.current = Some(d.id.clone());
-                l.polishing = true;
+                // "Polishing" only where something will: without a service the take is typed as it was heard
+                l.polishing = d.translate || polishes(d.style);
+                l.working = true;
                 l.skip_polish = false;
                 l.send_cancelled = false;
             }
@@ -3195,6 +3237,7 @@ fn paste_worker(app: AppHandle, back: Sender<Msg>) -> Sender<Done> {
                 let mut l = line().lock().unwrap();
                 l.current = None;
                 l.polishing = false;
+                l.working = false;
                 l.send.remove(&out.id);
             }
             let _ = back.send(Msg::Delivered(out));
@@ -3249,6 +3292,65 @@ fn paste_and_land(text: &str, before: Option<&ins::Field>, on_return: &mut dyn F
     seen
 }
 
+/// A service polishes a take of this style (`polish` returns the words as they are otherwise).
+fn polishes(style: Style) -> bool {
+    style.polishes() && cfg().get("polish").and_then(Value::as_str) != Some("off") && super::cloud::payload("polish").is_some()
+}
+
+/// The take that was copied because GNOME hadn't allowed typing yet, and the app it was for (its pid; 0: not known).
+#[cfg(target_os = "linux")]
+static UNTYPED: std::sync::Mutex<Option<(String, u32)>> = std::sync::Mutex::new(None);
+
+/// GNOME's Remote Desktop question, with what to do in it on the island while it is open: its switch is off, and Share does
+/// nothing before it is on. Allowed: the take that waited goes in where it was meant to.
+#[cfg(target_os = "linux")]
+fn allow_typing(app: &AppHandle) {
+    static OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if OPEN.swap(true, SeqCst) {
+        return;
+    }
+    let parent = crate::mainwin::x11_id_off_main(app, "blurt-overlay-island").or_else(|| crate::mainwin::x11_id_off_main(app, "main"));
+    say(app, "dictation.toast.typing_how", json!({}), keys::TAKE, 120_000, None, false);
+    let answer = ins::request_access(parent);
+    OPEN.store(false, SeqCst);
+    let again = || Some(("dictation.allow_typing".to_string(), "dictation.toast.allow_typing"));
+    match answer {
+        Ok(()) => {}
+        Err(e) if e == "no_keyboard" => return say(app, "dictation.toast.typing_interaction_off", json!({}), keys::TAKE, 8000, again(), false),
+        Err(_) => return say(app, "dictation.toast.typing_not_allowed", json!({}), keys::TAKE, 5000, None, false),
+    }
+    let Some((text, pid)) = UNTYPED.lock().unwrap().take() else {
+        return say(app, "dictation.toast.typing_allowed", json!({}), keys::TAKE, 3000, None, false);
+    };
+    // the dialog goes, and the app it was over has the keyboard again
+    let back = |pid: u32| ins::front().is_some_and(|f| f.pid == pid);
+    let since = Instant::now();
+    while pid != 0 && !back(pid) && since.elapsed() < Duration::from_secs(2) {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    std::thread::sleep(Duration::from_millis(400));
+    if pid != 0 && !back(pid) {
+        // something else is in front now: the text stays on the clipboard
+        return say(app, "dictation.toast.copied", json!({}), keys::TAKE, 4000, None, false);
+    }
+    drop_toasts(app, &[keys::TAKE]);
+    let focus = ins::focus_read(true);
+    if live_words() {
+        island::send(app, json!({"op": "live", "text": text, "typed": true}));
+        clear_words(app, false);
+    }
+    paste_and_land(&text, focus.as_ref().and_then(|f| f.field.as_ref()), &mut || {});
+}
+
+/// The words a take put under the island go after a moment. Only these: a take may have begun since.
+fn clear_words(app: &AppHandle, held: bool) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(1500));
+        island::send(&app, json!({"op": "live", "text": "", "typed": true, "held": held}));
+    });
+}
+
 /// Polish, paste, the one line about it, the history.
 fn deliver(app: &AppHandle, d: Done) -> Delivered {
     let runner = app.state::<AppState>().runner();
@@ -3267,7 +3369,7 @@ fn deliver(app: &AppHandle, d: Done) -> Delivered {
                 l.current.as_deref() == Some(id.as_str()) && l.polishing && !l.skip_polish
             };
             if still {
-                say(&app2, "dictation.toast.slow.polish", json!({"cancel": cancel}), keys::SLOW, 60_000, None, false);
+                say_slow(&app2, "dictation.toast.slow.polish", cancel);
             }
         });
     }
@@ -3288,7 +3390,11 @@ fn deliver(app: &AppHandle, d: Done) -> Delivered {
     };
     let mut p = if d.sections.is_empty() { polish(&runner, &d.raw, &ask) } else { polish_parts(&runner, &d, &ask) };
     translate(&runner, &mut p, &ask);
-    line().lock().unwrap().polishing = false;
+    {
+        let mut l = line().lock().unwrap();
+        l.polishing = false;
+        l.working = false;
+    }
     // saved info the take names, put in here: after everything a model or a service sees
     if !p.translated {
         p.text = fill_saved(&d.id, &p.text);
@@ -3313,6 +3419,12 @@ fn deliver(app: &AppHandle, d: Done) -> Delivered {
     let no_field = focus.as_ref().is_some_and(|f| f.editable == Some(false));
     let password = focus.as_ref().is_some_and(|f| f.password);
     let decision = paste_policy::decide(&sit);
+    // nothing can be typed before GNOME allows it, whether or not the app in front could be told: that is the reason said
+    #[cfg(target_os = "linux")]
+    let decision = match decision {
+        Decision::Copy { .. } if !ins::has_access() => Decision::Copy { reason: "no_accessibility" },
+        d => d,
+    };
     // fitted into the field at the cursor (fit.rs: the words that repeat the field go, punctuation and spacing follow
     // the sentence); a field that can't be read gets the text as it is — nothing in the field is ever changed
     let field = focus.as_ref().and_then(|f| f.field.as_ref()).filter(|f| f.cursor_known);
@@ -3344,8 +3456,9 @@ fn deliver(app: &AppHandle, d: Done) -> Delivered {
     let mut copy_reason: Option<&'static str> = None;
     // the island shows what is typed for a moment — what a double tap would now send (not with its ✓ where no field
     // takes it: the line that keeps the text says so instead)
+    let typed = matches!(decision, Decision::Paste { .. } | Decision::Own);
     if !no_field && live_words() {
-        island::send(app, json!({"op": "live", "text": text, "typed": true}));
+        island::send(app, json!({"op": "live", "text": text, "typed": typed, "held": !typed}));
     }
     // a computer's window of ours in front, connected: typed on that computer instead
     let remote = ours && crate::viewer::type_on_remote(&text);
@@ -3406,12 +3519,7 @@ fn deliver(app: &AppHandle, d: Done) -> Delivered {
     if !no_field && !sent.get() {
         crate::remote::typed(&text);
     }
-    let a2 = app.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(1500));
-        // only these words: a take may have begun since
-        island::send(&a2, json!({"op": "live", "text": "", "typed": true}));
-    });
+    clear_words(app, !typed);
 
     // one line about how it went (never two that replace each other in one frame)
     let id = d.id.clone();
@@ -3420,15 +3528,16 @@ fn deliver(app: &AppHandle, d: Done) -> Delivered {
     match line_ {
         #[cfg(target_os = "linux")]
         DeliveredLine::Copied if copy_reason == Some("no_accessibility") => {
-            // no Remote Desktop access yet: copied, and the way to let Blurt type (insert_linux.rs)
-            say(app, "dictation.toast.copied.no_typing", json!({}), keys::TAKE, 8000,
-                Some(("dictation.allow_typing".to_string(), "dictation.toast.allow_typing")), false);
+            // no Remote Desktop access yet: copied, and typed after all once GNOME's question is answered (`allow_typing`)
+            *UNTYPED.lock().unwrap() = Some((text.clone(), now.as_ref().map_or(0, |f| f.pid)));
             // the first such take of a run asks at once: the user just tried to dictate, the dialog is expected
             static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-            if !ASKED.swap(true, SeqCst) {
-                if let Some(tx) = INBOX.get() {
+            match INBOX.get() {
+                Some(tx) if !ASKED.swap(true, SeqCst) => {
                     let _ = tx.send(Msg::Action("dictation.allow_typing".into()));
                 }
+                _ => say(app, "dictation.toast.copied.no_typing", json!({}), keys::TAKE, 8000,
+                    Some(("dictation.allow_typing".to_string(), "dictation.toast.allow_typing")), false),
             }
         }
         DeliveredLine::Copied if copy_reason == Some("no_accessibility") => {
@@ -4214,7 +4323,7 @@ fn polish(runner: &crate::scripts::Runner, raw: &str, ask: &Ask) -> Polished {
     let variant = ask.variant();
     let mut out = Polished::plain(raw, variant);
     // Verbatim types what the speech model wrote (record.dictation.polish off is Verbatim everywhere)
-    if raw.trim().is_empty() || !ask.style.polishes() || cfg().get("polish").and_then(Value::as_str) == Some("off") {
+    if raw.trim().is_empty() || !polishes(ask.style) {
         return out;
     }
     let Some(cloud) = super::cloud::payload("polish") else { return out };

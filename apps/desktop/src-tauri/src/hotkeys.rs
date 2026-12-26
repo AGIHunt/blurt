@@ -2,8 +2,8 @@
 //! `_common.parse_hotkey` / Hotkeys.swift (opt = Alt, cmd = the Windows / Super key here).
 //!
 //! Windows and X11 register through tauri-plugin-global-shortcut. On Wayland an app can't grab keys: we bind through
-//! the xdg-desktop-portal GlobalShortcuts interface (GNOME 48+, KDE), and where there's no portal the settings page
-//! guides the user to bind a system shortcut to `blurt blurt://record` (the deep link reaches this instance).
+//! the xdg-desktop-portal GlobalShortcuts interface (GNOME 48+, KDE; hotkeys/portal.rs), and where there's no portal the
+//! settings page guides the user to bind a system shortcut to `blurt blurt://record` (the deep link reaches this instance).
 //!
 //! Dictation's key, when it is a combination or an F-key (`record.dictation.key`, Windows), is registered and checked with
 //! the actions' (`KEY`), and its cancel key is checked here too (`CANCEL`); the engine hears that one while a take listens.
@@ -22,6 +22,11 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut};
 
 use crate::settings;
+
+#[cfg(any(target_os = "linux", test))]
+mod ledger;
+#[cfg(target_os = "linux")]
+pub mod portal;
 
 /// `_common.HOTKEY_ACTIONS` (K7 adds `voice` — a voice note — and `project` — the project switcher; `text` / `translate`
 /// are Copy Text from Screen and its translation, the Mac's ⌥C / ⌥T). As on the Mac (1.0.7) there is no marker key — the
@@ -376,10 +381,14 @@ static MAIN: OnceLock<std::thread::ThreadId> = OnceLock::new();
 pub static DICTATE_LABEL: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
 /// GNOME's trigger description ("Press <Shift><Alt>c", "<Control><Alt>space", "Menu") as the app writes keys
-/// ("Shift+Alt+C", "Ctrl+Alt+Space", "Menu"). Anything it doesn't recognise stays as GNOME said it.
+/// ("Alt+Shift+C", "Ctrl+Alt+Space", "Menu"). "Press" is in the desktop's language, and in some it comes after the keys.
+/// Anything it doesn't recognise stays as GNOME said it.
 pub fn pretty_trigger(s: &str) -> String {
-    let t = s.trim();
-    let t = t.strip_prefix("Press ").unwrap_or(t).trim();
+    let words = || s.split_whitespace();
+    // the two keys of one shortcut ("Press <Alt>a or <Alt>b"): the first
+    let Some(t) = words().find(|w| w.starts_with('<')).or_else(|| words().find(|w| is_key(w))).or_else(|| words().last()) else {
+        return String::new();
+    };
     let mut parts: Vec<String> = vec![];
     let mut rest = t;
     while let Some(r) = rest.strip_prefix('<') {
@@ -399,8 +408,20 @@ pub fn pretty_trigger(s: &str) -> String {
     }
     let mut cs = key.chars();
     let first = cs.next().unwrap();
-    parts.push(if key.chars().count() == 1 { key.to_uppercase() } else { first.to_uppercase().collect::<String>() + cs.as_str() });
-    parts.join("+")
+    parts.push(match key {
+        "Escape" => "Esc".into(),
+        _ if key.chars().count() == 1 => key.to_uppercase(),
+        _ => first.to_uppercase().collect::<String>() + cs.as_str(),
+    });
+    let l = parts.join("+");
+    // in the order the app writes them everywhere else (GNOME: Shift first)
+    parse(&l).map_or(l, |c| c.label())
+}
+
+/// A key's name alone, as GTK writes it (not the word beside it in a sentence).
+fn is_key(w: &str) -> bool {
+    key_name(w).is_some() || ["Menu", "Escape", "Print", "Pause", "Insert", "Delete", "Home", "End", "Page_Up", "Page_Down", "Super_L", "Super_R"].contains(&w)
+        || w.starts_with("XF86")
 }
 
 /// None while GNOME hasn't bound it, or bound it without a key.
@@ -467,12 +488,14 @@ fn apply_here(app: &AppHandle, recording: Option<bool>) -> Vec<Value> {
     }
     let suspended = h.suspended.load(Ordering::SeqCst);
     let wayland = is_wayland();
-    if wayland && h.mode.lock().unwrap().is_empty() {
-        *h.mode.lock().unwrap() = "portal-pending".into();
-        // the portal binds once per launch: an off capability's keys are left out then; one turned off later stays
-        // bound until the next launch, and `crate::dispatch` refuses it meanwhile
+    if wayland {
+        let mut m = h.mode.lock().unwrap();
+        if m.is_empty() {
+            *m = "portal-pending".into();
+        }
+        drop(m);
         #[cfg(target_os = "linux")]
-        portal::start(app.clone(), combos.iter().filter(|(a, _)| !disabled.contains(a)).cloned().collect());
+        portal::follow(app);
     }
     if !wayland {
         *h.mode.lock().unwrap() = "plugin".into();
@@ -497,6 +520,18 @@ fn apply_here(app: &AppHandle, recording: Option<bool>) -> Vec<Value> {
         };
         row["spec"] = json!(c.spec());
         row["label"] = json!(c.label());
+        #[cfg(target_os = "linux")]
+        if mode == "portal" && !off && *a != "pen" {
+            // what works is what GNOME has, whatever the config says
+            let l = portal::label(a);
+            row["result"] = json!(if l.is_some() { "portal" } else { "unbound" });
+            let l = l.unwrap_or_default();
+            row["spec"] = json!(parse(&l).map_or_else(|| if l.is_empty() { "off".into() } else { l.clone() }, |c| c.spec()));
+            row["label"] = json!(l);
+            fresh.push((a.to_string(), row.clone()));
+            rows.push(row);
+            continue;
+        }
         if off {
             // its capability is off: not registered, its keys kept for when it is back (never a duplicate of another)
             row["result"] = json!("disabled");
@@ -510,7 +545,11 @@ fn apply_here(app: &AppHandle, recording: Option<bool>) -> Vec<Value> {
         } else {
             seen.insert(c.spec(), a);
             if wayland {
-                row["result"] = json!(if mode == "portal" { "portal" } else if mode == "manual" { "manual" } else { "pending" });
+                // (the pen has no key here: Wayland gives none for a recording's length)
+                row["result"] = json!(if mode == "portal" { "idle" } else if mode == "manual" { "manual" } else { "pending" });
+                if mode == "manual" {
+                    row["hint_url"] = json!(wayland_url(a));
+                }
             } else if !active {
                 row["result"] = json!("idle");
             } else if suspended {
@@ -560,9 +599,42 @@ fn apply_here(app: &AppHandle, recording: Option<bool>) -> Vec<Value> {
     rows
 }
 
+/// The key that cancels while Blurt has the screen (the countdown, the pen): Esc; None where the desktop gives none, and
+/// then nothing says there is one.
+pub fn esc_name() -> Option<String> {
+    #[cfg(target_os = "linux")]
+    if is_wayland() {
+        return portal::esc::name();
+    }
+    Some("Esc".into())
+}
+
+/// Esc leaves the picker while this lives, also where GNOME left the keyboard with the app in front (Wayland; elsewhere the
+/// picker has the keyboard).
+pub struct PickerEsc(#[allow(dead_code)] AppHandle);
+
+pub fn picker_esc(app: &AppHandle) -> PickerEsc {
+    if is_wayland() {
+        transient(app, "pickeresc", Some("Escape"));
+    }
+    PickerEsc(app.clone())
+}
+
+impl Drop for PickerEsc {
+    fn drop(&mut self) {
+        if is_wayland() {
+            transient(&self.0, "pickeresc", None);
+        }
+    }
+}
+
 /// A key held for a moment, outside the user's shortcuts (the recording pen's Esc while it is latched, the countdown's):
 /// registered under `action` (dispatched like any hotkey) until called again with None. A re-`apply` drops it.
-pub fn transient(app: &AppHandle, action: &str, key: Option<&str>) {
+pub fn transient(app: &AppHandle, action: &'static str, key: Option<&str>) {
+    #[cfg(target_os = "linux")]
+    if is_wayland() {
+        return portal::esc::hold(app, action, key.is_some());
+    }
     let h = app.state::<Hotkeys>();
     let gs = app.global_shortcut();
     // never hold `registered` across a plugin call: those wait on the main thread, whose hotkey handler reads it
@@ -587,6 +659,10 @@ pub fn suspend(app: &AppHandle, on: bool) {
         return;
     }
     let g = h.suspend_gen.fetch_add(1, Ordering::SeqCst) + 1;
+    #[cfg(target_os = "linux")]
+    if is_wayland() {
+        portal::suspend(on);
+    }
     apply(app, None);
     if on {
         let app = app.clone();
@@ -606,6 +682,19 @@ pub fn suspended(app: &AppHandle) -> bool {
 /// Every key back to its default in one write (Settings' Restore Defaults; the Mac's `restoreDefaults()`): set one
 /// at a time, a swapped pair refuses each other's default as a duplicate.
 pub fn reset(app: &AppHandle) -> Result<Vec<Value>, String> {
+    #[cfg(target_os = "linux")]
+    if with_portal(app) {
+        let defaults = from_config(&json!({}));
+        let off = crate::capabilities::disabled_hotkeys(&crate::capabilities::off_now(), false);
+        let moved: Vec<(String, Option<Combo>)> = defaults
+            .into_iter()
+            .filter(|(a, c)| *a != "pen" && !off.contains(a) && portal::label(a).as_deref().and_then(parse) != *c)
+            .map(|(a, c)| (a.to_string(), c))
+            .collect();
+        if !moved.is_empty() && portal::change(moved) != portal::Answer::Bound {
+            return Ok(rows(app));
+        }
+    }
     if settings::read_config().pointer("/record/hotkeys").is_some() {
         settings::merge(json!({"record": {"hotkeys": null}}))?;
     }
@@ -641,6 +730,10 @@ pub fn set(app: &AppHandle, action: &str, combo: &str) -> Value {
     let parsed = if off { None } else { parse(combo) };
     if !off && parsed.is_none() {
         return json!({"result": "invalid", "error": "needs Ctrl, Alt or Win/Super plus a key (F-keys may stand alone)"});
+    }
+    #[cfg(target_os = "linux")]
+    if with_portal(app) && !off && action != CANCEL {
+        return set_with_portal(app, action, parsed.unwrap());
     }
     if let Some(c) = &parsed {
         let cfg = settings::read_config();
@@ -684,12 +777,72 @@ pub fn set(app: &AppHandle, action: &str, combo: &str) -> Value {
     let rows = apply(app, None);
     let row = rows.into_iter().find(|r| r["action"] == action).unwrap_or(json!({}));
     let mut out = json!({"result": "ok", "spec": spec, "label": parsed.as_ref().map(Combo::label).unwrap_or_default()});
-    if is_wayland() {
-        out["result"] = json!("ok");
+    if is_wayland() && *app.state::<Hotkeys>().mode.lock().unwrap() == "manual" {
         out["hint_url"] = json!(wayland_url(action));
     }
     out["row"] = row;
     out
+}
+
+/// GNOME (or KDE) holds the shortcuts and answers for them.
+#[cfg(target_os = "linux")]
+fn with_portal(app: &AppHandle) -> bool {
+    is_wayland() && *app.state::<Hotkeys>().mode.lock().unwrap() == "portal"
+}
+
+/// A key set while GNOME holds the shortcuts: it is asked, its dialog over Blurt's window, and what it answers is kept
+/// ("declined": the user said Cancel there, the old key is still the one that works).
+#[cfg(target_os = "linux")]
+fn set_with_portal(app: &AppHandle, action: &str, c: Combo) -> Value {
+    let a = if action == KEY { portal::DICTATE } else { action };
+    if let Some(name) = system_conflict(&c) {
+        return json!({"result": "system", "name": name, "spec": c.spec(), "label": c.label()});
+    }
+    if let Some(o) = portal::holder(&c, a) {
+        let o = if o == portal::DICTATE { KEY.to_string() } else { o };
+        return json!({"result": "duplicate", "action": o, "spec": c.spec(), "label": c.label()});
+    }
+    if portal::label(a).as_deref().and_then(parse).as_ref() != Some(&c) {
+        match portal::change(vec![(a.to_string(), Some(c.clone()))]) {
+            portal::Answer::Bound => {}
+            portal::Answer::Refused => return json!({"result": "declined", "spec": c.spec(), "label": c.label()}),
+            portal::Answer::Failed => return json!({"result": "taken", "spec": c.spec(), "label": c.label()}),
+        }
+    }
+    // (GNOME's dialog lets the user take other keys than these)
+    let label = portal::label(a).unwrap_or_default();
+    let spec = parse(&label).unwrap_or(c).spec();
+    keep_keys(&[(action, spec.clone())]);
+    apply(app, None);
+    json!({"result": "ok", "spec": spec, "label": label})
+}
+
+/// Swap with the action that has `combo`: both keys in one question.
+#[cfg(target_os = "linux")]
+pub fn swap(app: &AppHandle, action: &str, combo: &str, other: &str) -> Value {
+    let Some(c) = parse(combo).filter(|_| with_portal(app)) else { return json!({"result": "invalid"}) };
+    let id = |a: &str| if a == KEY { portal::DICTATE.to_string() } else { a.to_string() };
+    let mine = portal::label(&id(action)).as_deref().and_then(parse);
+    match portal::change(vec![(id(action), Some(c.clone())), (id(other), mine.clone())]) {
+        portal::Answer::Bound => {
+            keep_keys(&[(action, c.spec()), (other, mine.map_or("off".into(), |m| m.spec()))]);
+            apply(app, None);
+            json!({"result": "ok"})
+        }
+        _ => json!({"result": "declined"}),
+    }
+}
+
+/// The keys into the config, so they are proposed again if GNOME ever forgets them (dictation's is GNOME's alone).
+#[cfg(target_os = "linux")]
+fn keep_keys(keys: &[(&str, String)]) {
+    let mut hk = settings::read_config().pointer("/record/hotkeys").and_then(Value::as_object).cloned().unwrap_or_default();
+    for (a, s) in keys.iter().filter(|(a, _)| *a != KEY) {
+        hk.insert(a.to_string(), json!(s));
+    }
+    if let Err(e) = settings::merge(json!({"record": {"hotkeys": hk}})) {
+        eprintln!("blurt: shortcuts: {e}");
+    }
 }
 
 /// Wayland without the portal: the deep link a system shortcut can run instead (`blurt <url>`); the settings page
@@ -713,176 +866,6 @@ pub fn fire(app: &AppHandle, action: &str) {
         return; // the setup assistant's keyboard is in front: it says what the key does
     }
     crate::dispatch(app, action);
-}
-
-#[cfg(target_os = "linux")]
-pub mod portal {
-    use super::*;
-    use ashpd::desktop::global_shortcuts::{BindShortcutsOptions, GlobalShortcuts, ListShortcutsOptions, NewShortcut, Shortcut};
-    use ashpd::desktop::{CreateSessionOptions, ResponseError};
-    use futures_util::StreamExt;
-
-    /// shortcuts down now (the portal's auto-repeat sends Activated again and again while one is held)
-    static HELD: std::sync::Mutex<std::collections::BTreeSet<String>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
-    /// each shortcut's last release, on the portal's clock
-    static RELEASED: std::sync::Mutex<std::collections::BTreeMap<String, std::time::Duration>> =
-        std::sync::Mutex::new(std::collections::BTreeMap::new());
-
-    fn describe(a: &str) -> &'static str {
-        match a {
-            "record" => "Start / finish recording",
-            "menu" => "Open Blurt",
-            "snap" => "Snap",
-            "pause" => "Pause / resume",
-            "marker" => "Marker",
-            "stop" => "Finish recording",
-            "voice" => "Voice note",
-            "project" => "Switch project",
-            "dictate" => "Dictate (hold to talk, or tap to start and stop)",
-            "text" => "Copy text from the screen",
-            "translate" => "Translate text on the screen",
-            "reformat" => "Reformat the last dictation",
-            "edit" => "Edit by voice",
-            "cards" => "Show cards",
-            "pen" => "Pen",
-            // an action added later without a name here: its id, never another action's name
-            a => Box::leak(a.to_string().into_boxed_str()),
-        }
-    }
-
-    /// Tells the portals which app this is (a host app has no Flatpak id): before any other portal call on the
-    /// connection, or the dialogs can't name Blurt and GNOME's shortcuts have no app to file under. Once per process.
-    pub async fn register_host_app() {
-        static DONE: tokio::sync::OnceCell<()> = tokio::sync::OnceCell::const_new();
-        DONE.get_or_init(|| async {
-            if let Ok(id) = ashpd::AppID::try_from("dev.blurt.desktop") {
-                if let Err(e) = ashpd::register_host_app(id).await {
-                    eprintln!("blurt: portal registry: {e}");
-                }
-            }
-        })
-        .await;
-    }
-
-    fn labels(shortcuts: &[Shortcut]) -> HashMap<String, String> {
-        shortcuts.iter().map(|s| (s.id().to_string(), s.trigger_description().to_string())).collect()
-    }
-
-    pub fn start(app: AppHandle, combos: Vec<(&'static str, Option<Combo>)>) {
-        // a first run: GNOME asks about the shortcuts, and none works before the answer (mainwin.rs)
-        if crate::onboarding::needed() {
-            crate::mainwin::wait_for_shortcuts(&app);
-        }
-        tauri::async_runtime::spawn(async move {
-            let res: Result<(), ashpd::Error> = async {
-                register_host_app().await;
-                let gs = GlobalShortcuts::new().await?;
-                let session = gs.create_session(CreateSessionOptions::default()).await?;
-                let mut triggers: Vec<(String, Option<String>)> = combos
-                    .iter()
-                    .filter(|(a, _)| *a != "pen")
-                    .map(|(a, c)| (a.to_string(), c.as_ref().map(Combo::xdg_trigger)))
-                    .collect();
-                // the dictation key, when no keyboard can be read directly (dictation/keys_linux.rs)
-                #[cfg(dict)]
-                if !crate::dictation::keys::evdev_available() {
-                    triggers.push(("dictate".into(), Some(crate::dictation::keys::portal_trigger().into())));
-                }
-                let new: Vec<NewShortcut> = triggers
-                    .iter()
-                    .map(|(a, t)| NewShortcut::new(a.as_str(), describe(a)).preferred_trigger(t.as_deref()))
-                    .collect();
-                let request = gs.bind_shortcuts(&session, &new, None, BindShortcutsOptions::default()).await?;
-                // xdg-desktop-portal-gnome 48.0 leaves `response` uninitialized on a successful bind, so GNOME
-                // answers 2 ("other") with the shortcuts in the payload. ashpd discards the payload on any code
-                // but 0 — reading it back is the only way to tell that bind worked and to show its keys. Treating
-                // 2 as fatal here made every global shortcut (Copy, Translate, …) silently do nothing on GNOME 48.
-                let labels = match request.response() {
-                    Ok(bound) => labels(bound.shortcuts()),
-                    Err(ashpd::Error::Response(ResponseError::Other)) => {
-                        let listed = gs.list_shortcuts(&session, ListShortcutsOptions::default()).await?.response()?;
-                        if listed.shortcuts().is_empty() {
-                            return Err(ashpd::Error::Response(ResponseError::Other));
-                        }
-                        labels(listed.shortcuts())
-                    }
-                    Err(e) => return Err(e),
-                };
-                *app.state::<Hotkeys>().mode.lock().unwrap() = "portal".into();
-                *DICTATE_LABEL.lock().unwrap() = labels.get("dictate").map(|l| pretty_trigger(l));
-                {
-                    let h = app.state::<Hotkeys>();
-                    let mut st = h.status.lock().unwrap();
-                    for (a, l) in &labels {
-                        if let Some(r) = st.get_mut(a) {
-                            r["result"] = json!("portal");
-                            r["label"] = json!(pretty_trigger(l));
-                        }
-                    }
-                }
-                let _ = app.emit("hotkeys://changed", json!(rows(&app)));
-                crate::mainwin::shortcuts_answered(&app);
-                let mut stream = gs.receive_activated().await?;
-                let mut ups = gs.receive_deactivated().await?;
-                let _keep = (&gs, &session);
-                loop {
-                    tokio::select! {
-                        Some(ev) = stream.next() => {
-                            let a = ev.shortcut_id().to_string();
-                            // the two signals come on separate streams: a repeat sent just before the release can
-                            // arrive after it — anything not newer than the last release of that key is stale
-                            if RELEASED.lock().unwrap().get(&a).is_some_and(|t| ev.timestamp() <= *t) {
-                                continue;
-                            }
-                            if a == "dictate" {
-                                #[cfg(dict)]
-                                crate::dictation::keys::portal_key(true);
-                                continue;
-                            }
-                            // held: the portal repeats Activated every 30 ms; one press is one action
-                            if !HELD.lock().unwrap().insert(a.clone()) {
-                                continue;
-                            }
-                            let app2 = app.clone();
-                            let _ = app.run_on_main_thread(move || fire(&app2, &a));
-                        }
-                        Some(ev) = ups.next() => {
-                            let a = ev.shortcut_id().to_string();
-                            HELD.lock().unwrap().remove(&a);
-                            RELEASED.lock().unwrap().insert(a.clone(), ev.timestamp());
-                            if a == "dictate" {
-                                #[cfg(dict)]
-                                crate::dictation::keys::portal_key(false);
-                            }
-                            // held to talk: letting go ends it
-                            #[cfg(dict)]
-                            if a == "edit" {
-                                crate::dictation::engine::edit_key(false);
-                            }
-                        }
-                        else => break,
-                    }
-                }
-                Ok(())
-            }
-            .await;
-            if let Err(e) = &res {
-                eprintln!("blurt: global shortcuts portal: {e}");
-                *app.state::<Hotkeys>().mode.lock().unwrap() = "manual".into();
-                let h = app.state::<Hotkeys>();
-                let mut st = h.status.lock().unwrap();
-                for (a, r) in st.iter_mut() {
-                    if r["result"] == "pending" {
-                        r["result"] = json!("manual");
-                        r["hint_url"] = json!(wayland_url(a));
-                    }
-                }
-                drop(st);
-                let _ = app.emit("hotkeys://changed", json!(rows(&app)));
-                crate::mainwin::shortcuts_answered(&app);
-            }
-        });
-    }
 }
 
 #[cfg(test)]
@@ -910,7 +893,13 @@ mod tests {
 
     #[test]
     fn gnome_triggers_read_as_keys() {
-        assert_eq!(super::pretty_trigger("Press <Shift><Alt>c"), "Shift+Alt+C");
+        assert_eq!(super::pretty_trigger("Press <Shift><Alt>c"), "Alt+Shift+C");
+        assert_eq!(super::pretty_trigger("按 <Shift><Alt>c"), "Alt+Shift+C");
+        assert_eq!(super::pretty_trigger("<Shift><Alt>c drücken"), "Alt+Shift+C");
+        assert_eq!(super::pretty_trigger("Menu drücken"), "Menu");
+        assert_eq!(super::pretty_trigger("Press <Alt>a or <Alt>b"), "Alt+A");
+        assert_eq!(super::pretty_trigger("Press Escape"), "Esc");
+        assert_eq!(super::pretty_trigger(""), "");
         assert_eq!(super::pretty_trigger("<Control><Alt>space"), "Ctrl+Alt+Space");
         assert_eq!(super::pretty_trigger("Menu"), "Menu");
         assert_eq!(super::pretty_trigger("Press <Primary>t"), "Ctrl+T");

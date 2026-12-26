@@ -16,7 +16,7 @@ import { boundKeyName, dictationKeyName as dictKeyOf } from '../dictkey';
 import { comboFromEvent, comboLabel, keyInText } from '../util';
 import {
   ACTIONS, ENTRIES, pane, paneOf, paneReason, placeOf, reason, results, SECTIONS, setArguments, SETTINGS_PANES, SHORTCUT_SECTIONS, shortcutTitle,
-  SUGGESTIONS, TABS, target, textIn, type Entry, type Key, type PaneId, type ResultGroup,
+  SUGGESTIONS, TABS, target, textIn, type Entry, type Key, type PaneId, type ResultGroup, onLinux,
 } from '../settings/catalog';
 import { CAPS, owner, paneShown, rowShown, type Capability, type Off } from '../capabilities';
 import { openSettings } from '../settings/open';
@@ -647,6 +647,8 @@ function KeyField({ row, pending, refused, onSet, onAsk, onRecording }: {
 }) {
   const [rec, setRec] = useState(false);
   const [held, setHeld] = useState('');
+  // the new keys while GNOME asks about them
+  const [sent, setSent] = useState<string | null>(null);
   const off = row.spec === 'off';
   // while it records, Blurt's own global hotkeys stand down, or pressing a key another action holds would fire that
   // action instead of reaching this field (the Mac's HotkeySettings: `Hotkeys.shared.suspended`)
@@ -656,9 +658,9 @@ function KeyField({ row, pending, refused, onSet, onAsk, onRecording }: {
     void api.suspendShortcuts(true).catch(() => {});
     return () => void api.suspendShortcuts(false).catch(() => {});
   }, [rec]);
-  const mods = (e: React.KeyboardEvent) => [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && 'Win'].filter(Boolean).join('+');
+  const mods = (e: React.KeyboardEvent) => [e.ctrlKey && 'Ctrl', e.altKey && 'Alt', e.shiftKey && 'Shift', e.metaKey && (onLinux() ? 'Super' : 'Win')].filter(Boolean).join('+');
   return (
-    <button className={`st-key ${rec ? 'rec' : ''} ${off && !rec ? 'off' : ''} ${pending ? 'pending' : ''} ${refused ? 'refused' : ''}`}
+    <button className={`st-key ${rec ? 'rec' : ''} ${off && !rec ? 'off' : ''} ${pending || sent ? 'pending' : ''} ${refused ? 'refused' : ''}`}
       aria-label={`${S(shortcutTitle(row.action))}: ${row.label || S('capture.keys.none')}`}
       data-testid={`hotkey-${row.action}`}
       onClick={() => setRec(true)} onBlur={() => setRec(false)}
@@ -676,8 +678,9 @@ function KeyField({ row, pending, refused, onSet, onAsk, onRecording }: {
         // modifiers only so far: show them as they're held
         if (!c) return setHeld(mods(e));
         setRec(false);
-        const r = await onSet(c);
-        if (r.result !== 'ok') onAsk(r, c);
+        if (onLinux()) setSent(comboLabel(c, 'gnome'));
+        const r = await onSet(c).finally(() => setSent(null));
+        if (r.result !== 'ok' && r.result !== 'declined') onAsk(r, c);
       }}>
       {rec ? (
         <>
@@ -686,8 +689,8 @@ function KeyField({ row, pending, refused, onSet, onAsk, onRecording }: {
         </>
       ) : refused ? (
         <KeyCaps label={refused} state="refused" />
-      ) : pending ? (
-        <KeyCaps label={pending} action={row.action} state="pending" />
+      ) : pending || sent ? (
+        <KeyCaps label={(pending || sent)!} action={row.action} state="pending" />
       ) : row.label ? (
         <KeyCaps label={row.label} action={row.action} />
       ) : (
@@ -723,6 +726,7 @@ function ShortcutsPane({ s, status, reload, goDictation, off }: { s: Settings; s
     return () => removeEventListener('keydown', k, true);
   }, [ask]);
   const rows = new Map(s.hotkeys.map((r) => [r.action, r]));
+  const portal = s.wayland && s.hotkey_mode === 'portal';
   const set = async (a: string, c: string) => {
     const r = await api.setShortcut(a, c);
     await reload();
@@ -732,6 +736,12 @@ function ShortcutsPane({ s, status, reload, goDictation, off }: { s: Settings; s
   // the keys another action holds: swap them (the Mac's "Swap with …?"), or take them when this one had none
   const swap = async () => {
     if (!ask?.r.action) return;
+    if (portal) {
+      // one question for both
+      await api.swapShortcut(ask.action, ask.combo, ask.r.action).catch(() => {});
+      setAsk(null);
+      return void (await reload());
+    }
     const mine = rows.get(ask.action)?.spec ?? 'off';
     await api.setShortcut(ask.action, 'off');
     await api.setShortcut(ask.r.action, mine);
@@ -744,7 +754,14 @@ function ShortcutsPane({ s, status, reload, goDictation, off }: { s: Settings; s
   const { dictation, screenText, portalKey } = builds(status);
   return (
     <Page id="shortcuts" lead={<span>{S('capture.keys.field_help')}</span>}>
-      {s.wayland && s.hotkey_mode === 'portal' && <p className="st-lead">{S('win.keys.portal_note')}</p>}
+      {portal && <p className="st-lead">{S('win.keys.portal_note')}</p>}
+      {portal && s.hotkeys.some((r) => r.result === 'unbound') && (
+        <div className="st-notice warn" role="status" data-testid="shortcuts-unbound">
+          <Icon name="warning" size={16} />
+          <span className="grow">{t('home.keys.unbound')}</span>
+          <button className="primary" onClick={() => void api.askShortcuts().then(reload, () => {})}>{t('home.keys.add')}</button>
+        </div>
+      )}
       {SHORTCUT_SECTIONS.map((sec) => {
         // an off capability's keys aren't held, so they aren't listed (Open Blurt is nobody's: always there)
         const actions = sec.actions.filter((a) => rows.has(a) && (screenText || (a !== 'text' && a !== 'translate')) && !off.has(owner(a)!));

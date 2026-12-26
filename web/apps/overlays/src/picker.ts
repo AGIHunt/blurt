@@ -108,7 +108,7 @@ function hintHtml() {
   keys.push(['Esc', t('picker.cancel')]);
   // the legend off: a faint ? after Esc says how to bring it back
   const back = legend ? '' : `<span class="kv q" title="${t('picker.legend_tip')}">${keysHtml(['?'])}</span>`;
-  return `${iconSvg(snapMode ? 'snap' : 'record', { size: 15, className: 'ic' })}<span class="lead">${t(snapMode ? 'picker.lead_snap' : 'picker.lead_record')}</span><i class="rule"></i>${keys
+  return `${iconSvg(snapMode ? 'snap' : 'record', { size: 15, className: 'ic' })}<span class="lead">${t(`picker.lead_${snapMode ? 'snap' : 'record'}${wins ? '' : '.no_windows'}`)}</span><i class="rule"></i>${keys
     .map(([k, w]) => `<span class="kv">${keysHtml([k])}<span>${w}</span></span>`)
     .join('')}${back}`;
 }

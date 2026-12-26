@@ -59,7 +59,9 @@ pub fn t(key: &str) -> String {
 }
 
 pub fn tf(key: &str, params: &[(&str, String)]) -> String {
-    let s = catalog(lang()).get(key).or_else(|| catalog("en").get(key)).map(String::as_str).unwrap_or(key);
+    // on Linux a string's `.linux` variant wins, as in the pages (web catalog.ts `setDesk`)
+    let own = cfg!(target_os = "linux").then(|| catalog(lang()).get(&format!("{key}.linux"))).flatten();
+    let s = own.or_else(|| catalog(lang()).get(key)).or_else(|| catalog("en").get(key)).map(String::as_str).unwrap_or(key);
     fill(s, params)
 }
 

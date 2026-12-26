@@ -446,12 +446,15 @@ function voiceEndHint(): string {
   return t('island.voice.hint_pause');
 }
 
+/** Esc is Blurt's while something can be cancelled; not on a GNOME that wasn't asked for it (hotkeys/portal.rs `esc`). */
+const escKey = () => S.hotkeys.esc !== '';
+
 /** …with Esc in its first seconds, and in its last minute the time left (IslandContent.voiceHint). */
 function voiceHint(): string {
   const v = S.voice;
   if (!v) return '';
   let s = voiceEndHint();
-  if (voiceElapsed() < 10) s += ` · ${t('island.voice.esc_hint')}`;
+  if (voiceElapsed() < 10 && escKey()) s += ` · ${t('island.voice.esc_hint')}`;
   const limit = v.limit?.max;
   if (limit) {
     const left = Math.max(0, Math.ceil(limit - voiceElapsed()));
@@ -548,8 +551,8 @@ function ears(): { l: string; r: string } {
     // Peep thinking and its count, its hop and "+n", the inbox's news: one thing, on the left
     return { l: lr.l + lr.r, r: cardsEar() };
   }
-  // Edit is offered beside the words that went in: Peep over them, not an empty capsule
-  return lr ?? { l: liveText?.offer ? mascotHtml('done', { size: 24 }) : '', r: '' };
+  // only the words that went in are left: Peep over them, not an empty capsule
+  return lr ?? { l: liveText ? mascotHtml('done', { size: 24 }) : '', r: '' };
 }
 
 function pillHtml(): string {
@@ -719,7 +722,7 @@ function penLine(): string {
   const r = S.recording!;
   const cap = (k: string) => keysHtml(k);
   // on: the pencil in the ear says so; the line is the keys (the Mac's KeyLine: keycap + label pairs)
-  if (r.pen && !r.paused) return `<div class="penline">${cap('Esc')}<span>${esc(t('island.rec.pen_off'))}</span>${cap('Shift')}<span>${esc(t('island.rec.pen_box'))}</span>${cap('Alt')}<span>${esc(t('island.rec.pen_ellipse'))}</span></div>`;
+  if (r.pen && !r.paused) return `<div class="penline">${escKey() ? `${cap('Esc')}<span>${esc(t('island.rec.pen_off'))}</span>` : ''}${cap('Shift')}<span>${esc(t('island.rec.pen_box'))}</span>${cap('Alt')}<span>${esc(t('island.rec.pen_ellipse'))}</span></div>`;
   if (!S.hotkeys.pen || penTakes > 3 || r.paused) return '';
   return `<div class="penline">${cap(S.hotkeys.pen)}<span>${esc(t('island.rec.pen'))}</span></div>`;
 }
@@ -897,8 +900,26 @@ function joinLive(on: boolean) {
 let lastBody = '';
 let lastPill = '';
 let restingW = PILL_MIN_W;
+/** the island is on its way out (the CSS transition), with what it said still in it */
+let leaving = 0;
 function render() {
   const shown = visible();
+  if (shown || !island.classList.contains('shown')) {
+    if (!shown && leaving) return;
+    clearTimeout(leaving);
+    leaving = 0;
+  } else {
+    // emptied at once, a black shape with nothing in it was the last thing seen
+    leaving = window.setTimeout(() => {
+      leaving = 0;
+      render();
+    }, 320);
+    island.classList.remove('shown');
+    island.dataset.edge = livePanel.dataset.edge = '';
+    renderLive();
+    kick();
+    return paintNow();
+  }
   const html = shown ? bodyHtml() : '';
   const expanded = !!html;
   island.classList.toggle('shown', shown);
@@ -906,7 +927,7 @@ function render() {
   island.classList.toggle('toasting', expanded && !open && !drawer);
   // a line while a dictation is on goes under the ears (Peep, the level, the clock; or Peep thinking and the dots while
   // it recognizes or polishes — "Still recognizing · Esc to cancel" belongs to the take still working), as on the Mac
-  island.classList.toggle('ears-toast', expanded && !open && !drawer && toastShows() && (!!S.dictation || (!S.dictation && !S.recording && !S.voice && cardCount() > 0)));
+  island.classList.toggle('ears-toast', expanded && !open && !drawer && toastShows() && (!!S.dictation || (!S.recording && !S.voice && cardCount() > 0 && !quietAtRest())));
   // a picker or a snap's note is up: the island steps back (the Mac's picker covers it)
   island.classList.toggle('stepback', busyCapture && !open && !drawer);
   island.dataset.mode = S.recording ? 'rec' : S.dictation ? 'dict' : S.voice ? 'voice' : 'idle';

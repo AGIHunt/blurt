@@ -1236,9 +1236,15 @@ def _install_archive(m: dict) -> None:
     shutil.rmtree(staging, ignore_errors=True)
     staging.mkdir(parents=True)
     keep = inst.get("keep") or []
-    with tarfile.open(tmp, "r:bz2") as tar:
-        members = []
-        for mem in tar.getmembers():
+    # one pass over the archive, saying how far it is: a 799 MB one takes over a minute, twice that when it is listed first
+    size, said = tmp.stat().st_size, 0.0
+    print(f"unpacking {m['id']}", file=sys.stderr, flush=True)
+    how = {"filter": "data"} if sys.version_info >= (3, 12) else {}
+    with open(tmp, "rb") as raw, tarfile.open(fileobj=raw, mode="r|bz2") as tar:
+        for mem in tar:
+            if time.time() - said > 0.5:
+                print(f"  unpacking {int(100 * raw.tell() / max(size, 1))}%", file=sys.stderr, flush=True)
+                said = time.time()
             parts = Path(mem.name).parts
             rel = "/".join(parts[1:])  # drop the archive's top folder
             if not rel or ".." in parts or mem.name.startswith("/") or not (mem.isfile() or mem.isdir()):
@@ -1246,9 +1252,7 @@ def _install_archive(m: dict) -> None:
             if keep and not any(rel == k or (k.endswith("/") and rel.startswith(k)) for k in keep):
                 continue
             mem.name = rel
-            members.append(mem)
-        print(f"unpacking {m['id']}", file=sys.stderr, flush=True)
-        tar.extractall(staging, members=members, **({"filter": "data"} if sys.version_info >= (3, 12) else {}))
+            tar.extract(mem, staging, **how)
     shutil.rmtree(dest, ignore_errors=True)
     os.replace(staging, dest)
     tmp.unlink(missing_ok=True)

@@ -20,6 +20,13 @@ describe('the words under the island', () => {
     expect(nextWords(now, { op: 'live', text: '', typed: true }, false)).toBe(now);
     expect(nextWords(held, { op: 'live', text: '', typed: true, now: true }, false)).toBe(held);
   });
+  it('words that were copied, not typed, go too when their time is over', () => {
+    const copied = nextWords(null, { op: 'live', text: 'See you', typed: false, held: true }, false)!;
+    expect(copied).toMatchObject({ text: 'See you', held: true });
+    expect(nextWords(copied, { op: 'live', text: '', typed: true, held: true }, false)).toBeNull();
+    // …not what went in after all once GNOME allowed it, which has its own time
+    expect(nextWords(typed, { op: 'live', text: '', typed: true, held: true }, false)).toBe(typed);
+  });
   it('Edit beside them outlasts their own time, not the next key', () => {
     expect(nextWords(offered, { op: 'live', text: '', typed: true }, false)).toBe(offered);
     expect(nextWords(offered, { op: 'live', text: '', typed: true, now: true }, true)).toBeNull();

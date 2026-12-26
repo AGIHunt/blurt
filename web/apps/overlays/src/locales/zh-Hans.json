@@ -489,5 +489,19 @@
   "dictation.edit.cancel": "取消",
   "dictation.edit.applied": "已应用",
   "dictation.edit.added": "已添加“{text}”",
-  "dictation.edit.removed": "已删除“{text}”"
+  "dictation.edit.removed": "已删除“{text}”",
+  "dictation.toast.model_installing": "正在安装语音模型",
+  "dictation.toast.typing_how": "若要让 Blurt 直接输入，请打开“允许远程交互”，再点“分享”",
+  "dictation.toast.slow.asr.no_cancel": "正在识别…",
+  "dictation.toast.slow.loading.no_cancel": "正在加载语音模型… · 约 20 秒",
+  "dictation.toast.slow.polish.no_cancel": "正在润色…",
+  "dictation.toast.still_listening.no_cancel": "听写仍在进行 · 按{key} 结束",
+  "dictation.toast.cancel": "取消",
+  "dictation.toast.type_original": "输入原文",
+  "picker.lead_snap.no_windows": "拖动框选，或点击截取整个屏幕",
+  "picker.lead_record.no_windows": "拖动框选，或点击录制整个屏幕",
+  "dictation.toast.retry_later.linux": "之后可在顶栏的 Blurt 菜单中重试",
+  "island.card.reveal.linux": "在“文件”中显示",
+  "rec.video_only_saved.linux": "视频已保存 · {length}\n未整理 · 已在“文件”中显示",
+  "island.cards.history_expired_hint.linux": "更早的卡片在回收站里。"
 }

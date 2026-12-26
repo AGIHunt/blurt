@@ -198,6 +198,9 @@ pub fn hold_preview(touches: u64) -> bool {
     PREVIEW.lock().map(|mut p| p.hold(front_window(), touches)).is_ok()
 }
 
+/// Esc while a take is only recognized: it reaches the app too, there is nothing to hold (keys_linux.rs has to).
+pub fn hold_escape(_app: &tauri::AppHandle, _who: &'static str, _on: bool) {}
+
 pub fn preview_held() -> bool {
     PREVIEW.lock().is_ok_and(|p| p.holds(front_window(), super::edit::touches()))
 }

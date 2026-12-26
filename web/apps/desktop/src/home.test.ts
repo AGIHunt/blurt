@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FEED_LIMIT, mergeFeed, type FeedEntry } from './capabilities';
-import { closing, drawnKeys, found, homeKeys, keyNote, opens, walk } from './home';
+import { closing, drawnKeys, found, homeKeys, keyNote, notAdded, opens, walk } from './home';
 
 describe('Home', () => {
   it('shows a key only while its feature is on', () => {
@@ -37,14 +37,22 @@ describe('Home', () => {
   });
 
   it('draws only the shortcuts that work', () => {
-    const row = (action: string, label: string, result: 'ok' | 'portal' | 'pending' | 'manual' | 'taken' | 'off') => ({ action, spec: result === 'off' ? 'off' : 'opt+shift+x', label, result });
+    const row = (action: string, label: string, result: 'ok' | 'portal' | 'pending' | 'unbound' | 'manual' | 'taken' | 'off') => ({ action, spec: result === 'off' ? 'off' : 'opt+shift+x', label, result });
     const drawn = (result: Parameters<typeof row>[2]) => drawnKeys(new Set(['recording']), [row('snap', 'Alt+Shift+A', result)], ['Menu']).find((k) => k.id === 'snap')!.keys;
     expect(drawn('ok')).toEqual(['Alt', 'Shift', 'A']);
     expect(drawn('portal')).toEqual(['Alt', 'Shift', 'A']);
-    for (const r of ['manual', 'pending', 'taken', 'off'] as const) expect(drawn(r), r).toEqual([]);
+    for (const r of ['manual', 'pending', 'unbound', 'taken', 'off'] as const) expect(drawn(r), r).toEqual([]);
     const all = drawnKeys(new Set(['recording']), [], []);
     expect(all.map((k) => k.id)).toEqual(['dictation', 'snap', 'voice', 'text', 'translate']);
     expect(all[0].keys).toEqual([]); // no key dictates yet: nothing is printed on it
+  });
+
+  it('says that GNOME has no shortcuts only for those on the page', () => {
+    const row = (action: string, result: 'portal' | 'pending' | 'unbound') => ({ action, result });
+    expect(notAdded(new Set(), [row('snap', 'unbound')])).toBe(true);
+    expect(notAdded(new Set(), [row('menu', 'unbound')])).toBe(true);
+    expect(notAdded(new Set(), [row('snap', 'portal'), row('voice', 'pending')])).toBe(false);
+    expect(notAdded(new Set(['cards']), [row('snap', 'unbound')])).toBe(false);
   });
 
   it('says that a shortcut works in any app only when there is one', () => {

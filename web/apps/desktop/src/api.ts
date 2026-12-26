@@ -231,6 +231,8 @@ export interface AppStatus {
   dictation_key?: string | null;
   /** hook (Windows) · evdev (Linux, the input group) · portal (Linux, one GNOME shortcut) */
   dictation_keys?: 'hook' | 'evdev' | 'portal';
+  /** the key that cancels a dictation and the countdown ("Esc"); null: the desktop has none for it (GNOME, not added) */
+  esc?: string | null;
 }
 
 /** What Settings shows for this build: older backends had no `features`, and only Windows had dictation then. */
@@ -286,7 +288,8 @@ export interface HotkeyRow {
   default: string;
   active: boolean;
   /** disabled: its capability is off (the key stays set, but isn't held) */
-  result: 'ok' | 'off' | 'duplicate' | 'system' | 'common' | 'taken' | 'idle' | 'unsupported' | 'invalid' | 'portal' | 'pending' | 'manual' | 'disabled';
+  /** portal: GNOME has it, with the keys in `label`; unbound: GNOME hasn't been told, or the user said no */
+  result: 'ok' | 'off' | 'duplicate' | 'system' | 'common' | 'taken' | 'idle' | 'unsupported' | 'invalid' | 'portal' | 'unbound' | 'pending' | 'manual' | 'disabled';
   of?: string;
   name?: string;
   hint_url?: string;
@@ -294,7 +297,8 @@ export interface HotkeyRow {
 
 export interface HotkeyResult {
   /** common: every app uses these keys (dictation's own keys only; `name`: capture.keys.std.<name>) */
-  result: 'ok' | 'duplicate' | 'system' | 'common' | 'taken' | 'invalid';
+  /** declined: the user said Cancel in GNOME's question, the old keys still work */
+  result: 'ok' | 'duplicate' | 'system' | 'common' | 'taken' | 'invalid' | 'declined';
   action?: string;
   name?: string;
   spec?: string;
@@ -340,6 +344,8 @@ export interface ModelDownload {
   state: 'running' | 'done' | 'failed';
   done_mb: number;
   total_mb: number;
+  /** it is all here, and this much of it is unpacked (per cent) */
+  installing?: number;
   /** why it failed ("disk_full:<need MB>:<free MB>" when the disk filled up) */
   message?: string | null;
 }
@@ -536,6 +542,10 @@ export const api = {
   setSettings: (patch: Record<string, unknown>) => invoke<Record<string, any>>('settings_set', { patch }),
   setShortcut: (action: string, combo: string) => invoke<HotkeyResult>('shortcut_set', { action, combo }),
   /** a shortcut field records keys: Blurt's own hotkeys stand down meanwhile (the Mac's HotkeySettings) */
+  /** Two shortcuts' keys exchanged in one question (GNOME). */
+  swapShortcut: (action: string, combo: string, other: string) => invoke<HotkeyResult>('shortcut_swap', { action, combo, other }),
+  /** GNOME's question about the shortcuts that aren't added, or about Esc alone. */
+  askShortcuts: (what?: 'esc') => invoke<boolean>('shortcuts_ask', { what: what ?? null }),
   suspendShortcuts: (on: boolean) => invoke<void>('shortcuts_suspend', { on }),
   /** the main window as the setup assistant (its size, not resizable) while the Welcome shows */
   welcomeWindow: (on: boolean) => invoke<void>('welcome_window', { on }),

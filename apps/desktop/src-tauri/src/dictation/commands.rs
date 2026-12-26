@@ -20,6 +20,8 @@ type R<T> = Result<T, String>;
 static DOWNLOADING: Mutex<Option<String>> = Mutex::new(None);
 /// The download's progress (MB done, MB in all): the island's "still downloading (412 MB / 950 MB)".
 pub static PROGRESS: Mutex<Option<(f64, f64)>> = Mutex::new(None);
+/// …and once it is all here, how much of it is unpacked (per cent)
+pub static INSTALLING: Mutex<Option<u32>> = Mutex::new(None);
 /// dictation's model is on this PC (None: not known yet) — the key says so at once instead of listening for nothing
 pub static READY: Mutex<Option<bool>> = Mutex::new(None);
 
@@ -189,7 +191,13 @@ pub fn dictation_dashscope_model(model: Option<String>) -> R<()> {
     dictation_use(Some("qwen3-asr-flash".into()))
 }
 
-/// Start downloading a speech model; progress arrives as `model-download` events {id, done_mb, total_mb, state}.
+/// "  unpacking 40%" (transcribe.py `_install_archive`)
+fn unpacked(line: &str) -> Option<u32> {
+    line.trim().strip_prefix("unpacking ")?.strip_suffix('%')?.parse().ok()
+}
+
+/// Start downloading a speech model; progress arrives as `model-download` events {id, done_mb, total_mb, state},
+/// with `installing` (per cent) once it is all here.
 #[tauri::command]
 pub fn model_download(app: AppHandle, id: String) -> R<()> {
     // the size Download… promised (the catalogue's size_mb): the bar counts up to it even when the archive itself is
@@ -238,7 +246,13 @@ pub fn model_download(app: AppHandle, id: String) -> R<()> {
         let emit = |state: &str, done: f64, total: f64, msg: Option<String>| {
             let total = if total > 0.0 { total.max(promised) } else { total };
             *PROGRESS.lock().unwrap() = (state == "running" && total > 0.0).then_some((done, total));
+            *INSTALLING.lock().unwrap() = None;
             let _ = app.emit("model-download", json!({"id": id, "state": state, "done_mb": done, "total_mb": total, "message": msg}));
+        };
+        // all of it is here and being unpacked: over a minute for the large ones
+        let installing = |pct: u32| {
+            *INSTALLING.lock().unwrap() = Some(pct);
+            let _ = app.emit("model-download", json!({"id": id, "state": "running", "done_mb": promised, "total_mb": promised, "installing": pct}));
         };
         // the download's last words on stderr (what failed: no uv, offline …): the log and the failed event say them
         let mut last_err = String::new();
@@ -250,6 +264,10 @@ pub fn model_download(app: AppHandle, id: String) -> R<()> {
                 *DL_PROC.lock().unwrap() = Some(ch);
                 if let Some(err) = err_pipe {
                     for line in BufReader::new(err).lines().map_while(Result::ok) {
+                        if let Some(pct) = unpacked(&line) {
+                            installing(pct);
+                            continue;
+                        }
                         if !line.trim().is_empty() && !line.trim().ends_with("MB") {
                             last_err = line.trim().chars().take(300).collect();
                         }
@@ -829,6 +847,13 @@ pub fn dictation_mics() -> Value {
 #[cfg(test)]
 mod disk_tests {
     use super::*;
+
+    #[test]
+    fn unpacking_says_how_far_it_is() {
+        assert_eq!(unpacked("  unpacking 40%"), Some(40));
+        assert_eq!(unpacked("unpacking fun-asr-nano"), None);
+        assert_eq!(unpacked("  412/950 MB"), None);
+    }
 
     #[test]
     fn a_download_needs_its_size_and_two_gigabytes() {

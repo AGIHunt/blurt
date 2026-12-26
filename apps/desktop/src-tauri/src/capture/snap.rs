@@ -112,7 +112,10 @@ fn flow(app: &AppHandle, take: Option<TakeSnap>) {
     // the island steps back while the picker and the note are up (its waiting lines hold until after)
     island::busy(app, true);
     let cfg = overlay_config();
-    let (region, picker) = match overlay::pick_region_with(app, &cfg, last_snap_region(), overlay::Purpose::Screenshot, true) {
+    let esc = crate::hotkeys::picker_esc(app);
+    let picked = overlay::pick_region_with(app, &cfg, last_snap_region(), overlay::Purpose::Screenshot, true);
+    drop(esc);
+    let (region, picker) = match picked {
         Ok(Some(p)) => p,
         _ => {
             cap.release();
