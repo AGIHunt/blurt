@@ -141,6 +141,10 @@ pub struct Card {
     /// found" and hands nothing over. Deleting the card never touches the file either way.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub missing: bool,
+    /// A spoken note without words: `waiting` (being heard now), `failed` (couldn't be), `none` (heard: no words in it). Absent:
+    /// it has its words, or nothing was said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
 }
 
 fn shot() -> String {
@@ -159,6 +163,7 @@ impl Card {
             reference: None,
             text_card: false,
             missing: false,
+            words: None,
         }
     }
 
@@ -173,6 +178,7 @@ impl Card {
             reference: None,
             text_card: false,
             missing: false,
+            words: None,
         }
     }
 }
@@ -317,11 +323,57 @@ pub fn set_focus_hook(f: fn(isize)) {
     let _ = FOCUS_HOOK.set(f);
 }
 
+/// The keyboard goes back to the app that had it. X11 can't name a Wayland window, but when a window with the keys closes, GNOME
+/// gives them to the last used one that takes them: an empty window has them for a moment. Only when the island has them: the
+/// user may have clicked another app already. (Not by unmapping the island: that drops "above", "on every workspace" and "not
+/// in the dock", and it blinks.)
+#[cfg(target_os = "linux")]
+fn give_keys_back<R: Runtime>(w: &WebviewWindow<R>) {
+    let w2 = w.clone();
+    let _ = w.run_on_main_thread(move || {
+        use gtk::{glib, prelude::*};
+        let Ok(gw) = w2.gtk_window() else { return };
+        let Some(x) = gw.window().filter(|_| gw.is_active()).and_then(|g| g.downcast::<gdkx11::X11Window>().ok()) else { return };
+        gw.set_accept_focus(false); // it isn't the last used one that takes them
+        let t = gtk::Window::new(gtk::WindowType::Toplevel);
+        t.set_title("Blurt");
+        t.set_decorated(false);
+        t.set_skip_taskbar_hint(true);
+        t.set_skip_pager_hint(true);
+        t.set_default_size(1, 1);
+        t.set_opacity(0.0);
+        t.connect_focus_in_event(|t, _| {
+            let t = t.clone();
+            glib::idle_add_local_once(move || t.close());
+            glib::Propagation::Proceed
+        });
+        t.show();
+        t.present_with_time(gdkx11::functions::x11_get_server_time(&x));
+        // (GNOME gave it nothing: gone all the same)
+        glib::timeout_add_local_once(Duration::from_millis(600), move || t.close());
+    });
+}
+
 /// The window takes the keyboard: focus, then (Windows) the host's forcing until it really is in front. A window opened
 /// without the keys (a passive note) becomes focusable first.
 pub fn take_keys<R: Runtime>(w: &WebviewWindow<R>) {
     let _ = w.set_focusable(true);
+    #[cfg(not(target_os = "linux"))]
     let _ = w.set_focus();
+    // GNOME gives the keyboard only to a window that asks later than the user's last key or click. Tauri's own set_focus
+    // names no time and is refused ("Blurt is ready"): the panel then named keys that went to the app behind it
+    #[cfg(target_os = "linux")]
+    {
+        let w2 = w.clone();
+        let _ = w.run_on_main_thread(move || {
+            use gtk::prelude::*;
+            let Ok(gw) = w2.gtk_window() else { return };
+            match gw.window().and_then(|g| g.downcast::<gdkx11::X11Window>().ok()) {
+                Some(x) => gw.present_with_time(gdkx11::functions::x11_get_server_time(&x)),
+                None => gw.present(),
+            }
+        });
+    }
     #[cfg(windows)]
     if let (Some(f), Ok(h)) = (FOCUS_HOOK.get().copied(), w.hwnd()) {
         let h = h.0 as isize;
@@ -810,6 +862,10 @@ impl<R: Runtime> Island<R> {
             #[cfg(not(target_os = "linux"))] // Linux: the input shape already takes the switcher's clicks
             let _ = self.window.set_ignore_cursor_events(false);
             take_keys(&self.window);
+        }
+        #[cfg(target_os = "linux")]
+        if !on {
+            give_keys_back(&self.window);
         }
     }
 

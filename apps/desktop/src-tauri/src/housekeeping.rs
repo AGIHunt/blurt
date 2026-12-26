@@ -173,7 +173,10 @@ pub fn start(app: &AppHandle) {
     {
         // (its own thread: a long note takes minutes to hear)
         let app = app.clone();
-        std::thread::spawn(move || crate::capture::recover_notes(&app, launched.into()));
+        std::thread::spawn(move || {
+            crate::capture::hear_left(&app);
+            crate::capture::recover_notes(&app, launched.into());
+        });
     }
     std::thread::spawn(move || {
         crate::shell_icons::refresh_once(&app.package_info().version.to_string());

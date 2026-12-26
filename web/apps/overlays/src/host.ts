@@ -63,6 +63,8 @@ export interface Card {
   textCard?: boolean;
   /** a file card whose file isn't where it was (moved, deleted): "Original file not found" */
   missing?: boolean;
+  /** a spoken note without words: being heard now, couldn't be, or there are none in it; absent: it has them */
+  words?: 'waiting' | 'failed' | 'none' | null;
 }
 
 export interface ProjectRef {

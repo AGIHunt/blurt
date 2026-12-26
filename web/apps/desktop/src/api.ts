@@ -774,7 +774,7 @@ export const api = {
   /** the Cards page: the cards at the top of the screen now, and those used in other apps in the last 7 days */
   cardsList: () => invoke<{ current: CardInfo[]; history: CardInfo[] }>('cards_list'),
   /** what the Cards panel does to one card, done from the main window */
-  cardAction: (action: 'copy' | 'copy_text' | 'remove' | 'restore' | 'reveal' | 'putback', session: string, n: number) =>
+  cardAction: (action: 'copy' | 'copy_text' | 'remove' | 'restore' | 'reveal' | 'putback' | 'hear', session: string, n: number) =>
     invoke<void>('card_action', { action, session, n }),
 };
 
@@ -792,6 +792,8 @@ export interface CardInfo {
   ref?: string;
   textCard?: boolean;
   missing?: boolean;
+  /** a spoken note without words: being heard now, couldn't be, or there are none in it; absent: it has them */
+  words?: 'waiting' | 'failed' | 'none' | null;
   wall?: number | null;
   taken?: number | null;
 }

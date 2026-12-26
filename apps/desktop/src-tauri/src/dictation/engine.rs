@@ -167,6 +167,38 @@ pub fn model_arrived() {
     }
 }
 
+/// A spoken note was heard: there is a speech model (an earlier note may have said there is none).
+pub(crate) fn note_heard() {
+    *super::commands::READY.lock().unwrap() = Some(true);
+}
+
+/// A spoken note has no words (`why`: `recognise`'s reason; None: it was heard, and holds none): dictation's own lines, with Try
+/// Again for this note (`card`: its {session, n}) — or where to get a speech model.
+pub(crate) fn note_unheard(app: &AppHandle, key: &str, card: Value, why: Option<&str>) {
+    let f = AsrFailure::from_code(why.or(Some("error")));
+    if f == AsrFailure::NoModel {
+        *super::commands::READY.lock().unwrap() = Some(false);
+        return say_no_model(app, "dictation.toast.no_model.kept", 8000);
+    }
+    let line = f.line();
+    let msg = match why {
+        None => "island.card.no_words",
+        Some("gone") => "dictation.toast.retry_gone",
+        Some(_) => line.key(),
+    };
+    let mut op = json!({"op": "toast", "kind": "dictation", "msg": msg, "key": key, "ms": 8000});
+    if let Some(m) = keys::mark(msg) {
+        op["mark"] = json!(m);
+    }
+    if !line.retry_helps() {
+        op["action"] = json!({"a": "dictation.settings", "label": "dictation.toast.asr_cloud_key.action"});
+    } else if why != Some("gone") {
+        op["action"] = json!({"a": "card.hear", "label": "dictation.toast.retry", "extra": card});
+    }
+    *LAST_TOAST.lock().unwrap() = Some((Instant::now(), 8000));
+    island::send(app, op);
+}
+
 /// The speech model's download failed (no network, no uv …): the island says so, with Retry — "Download…" must never
 /// just go quiet (dogfood 11-02: the island went idle and the next key-down offered the same Download… again).
 pub fn model_failed() {

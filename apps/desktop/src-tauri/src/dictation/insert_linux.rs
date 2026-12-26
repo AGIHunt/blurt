@@ -581,7 +581,8 @@ fn app_of(pid: u32) -> u32 {
     let mut p = pid;
     for _ in 0..5 {
         match exe_of(p).as_str() {
-            "xdg-dbus-proxy" | "bwrap" => {}
+            // (without the sandbox the page's own process speaks: Blurt's window was listed as "WebKitWebProcess")
+            "xdg-dbus-proxy" | "bwrap" | "WebKitWebProcess" => {}
             "" | "systemd" | "init" | "flatpak" | "flatpak-portal" => return pid, // not its own: a Flatpak's
             _ => return p,
         }

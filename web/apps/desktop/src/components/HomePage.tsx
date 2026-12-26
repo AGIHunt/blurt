@@ -18,6 +18,7 @@ import { keysOf, keyTone } from '@blurt/ui';
 import { Keys, KindIcon } from '@blurt/ui/react';
 import { api, listen, type AppStatus, type CardInfo, type DictationHistory, type HotkeyRow, type ItemRow, type ScreenTextEntry } from '../api';
 import { FEED_LIMIT, feedDays, feedId, mergeFeed, phoneNeedsAttention, SHOWN_KEYS, type Capability, type FeedEntry, type FeedKind } from '../capabilities';
+import { wordless } from '../cards';
 import * as D from '../dictation';
 import { boundKeyName } from '../dictkey';
 import { closing, found, homeKeys, notAdded, opens, unboundText, walk } from '../home';
@@ -188,10 +189,12 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
           ...(failed ? { sub: 'failed' } : {}),
         };
       });
-    const cards: FeedEntry[] = lists.cards.filter((c) => found(q, c.text, c.ref)).map((c) => ({
+    const cards: FeedEntry[] = lists.cards.filter((c) => found(q, c.text, c.ref)).map((c): FeedEntry => ({
       kind: 'card', key: cardKey(c), time: c.taken ?? c.wall ?? 0,
       source: t(c.ref ? 'home.entry.file' : c.textCard ? 'home.entry.text' : c.kind === 'voice' || !c.src ? 'home.entry.voice' : 'home.entry.snap'),
       text: D.preview(c.text ?? '') || (c.ref ? c.ref.split(/[\\/]/).pop()! : ''),
+      // a spoken note without words says why, and can be heard again
+      ...(wordless(c) ? { text: t(wordless(c)!.key as Parameters<typeof t>[0]), sub: wordless(c)!.retry ? 'failed' : 'waiting' } : {}),
     }));
     const screenTexts: FeedEntry[] = lists.texts.filter((e) => found(q, e.text, e.source, e.app)).slice(0, FEED_LIMIT + 1).map((e) => ({
       kind: 'screen_text', key: e.id, time: e.time,
@@ -265,7 +268,9 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
     const a = inlineAction(r, recAgent);
     return a === 'set_up_agent' ? null : a; // (its detail has it)
   };
-  const isFailed = (e: FeedEntry) => e.kind === 'dictation' && e.sub === 'failed';
+  const isFailed = (e: FeedEntry) => (e.kind === 'dictation' || e.kind === 'card') && e.sub === 'failed';
+  /** being heard (again): nothing to do with it until its words are here */
+  const busy = (e: FeedEntry) => retrying.has(e.key) || (e.kind === 'card' && e.sub === 'waiting');
   const actionOf = (e: FeedEntry): string => {
     const r = recOf(e);
     if (r) return recAct(r) ? actionLabel(recAct(r)!, r) : t('home.entry.open');
@@ -283,6 +288,9 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
   };
   /** A failed dictation's Retry: the recording again, the text onto the clipboard (never pasted: the user is here). */
   const retry = async (e: FeedEntry) => {
+    // a card says itself how it goes (cards://changed), the island why it couldn't
+    const c = e.kind === 'card' ? sources.card.get(e.key) : null;
+    if (c) return void (c.session && api.cardAction('hear', c.session, c.n).catch((err) => onToast(String(err))));
     if (retrying.has(e.key)) return;
     setRetrying((w) => new Set(w).add(e.key));
     try {
@@ -300,6 +308,7 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
     }
   };
   const act = (e: FeedEntry) => {
+    if (busy(e)) return;
     const r = recOf(e);
     if (r) return runRecAction(recAct(r) ?? recClick(r), r, recHandlers);
     if (isFailed(e)) return void retry(e);
@@ -320,7 +329,7 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
     if (r) return recMenu(r, recAgent, recHandlers);
     const all = ALL[e.kind]!;
     return [
-      { label: actionOf(e), disabled: retrying.has(e.key), run: () => act(e) },
+      { label: actionOf(e), disabled: busy(e), run: () => act(e) },
       ...(e.kind === 'item' && e.text ? [{ label: t('home.entry.copy_title'), run: () => copy(e) }] : []),
       { kind: 'separator' } as MenuEntry,
       { label: t(all.key), run: () => onGo(all.place) },
@@ -457,8 +466,8 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
                   const snippet = searching && item?.snippet && !found(query, e.text) ? item.snippet : null;
                   return (
                     <div key={id} role="button" className={`hm-row${at === id ? ' sel' : ''}${copied === feedId(e) ? ' copied' : ''}`} data-stop={id} tabIndex={(at ?? rowIds[0]) === id ? 0 : -1}
-                      data-testid={rec ? `home-entry-recording-${rec.state.kind}` : failed ? 'home-entry-dictation-failed' : `home-entry-${e.kind}`}
-                      title={(rec && recTip(rec, recAgent)) || (failed ? t('dictation_page.retry.tip') : undefined)} aria-busy={retrying.has(e.key) || undefined}
+                      data-testid={rec ? `home-entry-recording-${rec.state.kind}` : failed ? `home-entry-${e.kind}-failed` : `home-entry-${e.kind}`}
+                      title={(rec && recTip(rec, recAgent)) || (failed && e.kind === 'dictation' ? t('dictation_page.retry.tip') : undefined)} aria-busy={retrying.has(e.key) || undefined}
                       onClick={() => setCursor(id)} onDoubleClick={() => open(e)}
                       onContextMenu={(ev) => {
                         ev.preventDefault();
@@ -466,7 +475,7 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
                         menu.open(entryMenu(e), { x: ev.clientX, y: ev.clientY });
                       }}>
                       <span className="hm-row-text">
-                        <span className={`hm-row-title${failed ? ' attn' : e.text ? '' : ' none'}`}>{failed && retrying.has(e.key) ? t('home.entry.retrying') : e.text ? mark(e.text) : t('cards.no_note')}</span>
+                        <span className={`hm-row-title${failed ? ' attn' : e.text && e.sub !== 'waiting' ? '' : ' none'}`}>{failed && retrying.has(e.key) ? t('home.entry.retrying') : e.text ? mark(e.text) : t('cards.no_note')}</span>
                         <span className="hm-row-sub">
                           {de && <AppTile name={D.appName(de) ?? '?'} exe={exeOf(de)} size={16} />}
                           {item && <KindIcon kind={item.kind} size={14} />}
@@ -477,7 +486,7 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
                       {card?.src && <img className="hm-pic" src={card.src} alt="" draggable={false} />}
                       <span className="hm-row-end">
                         <time>{clock(e.time)}</time>
-                        <button type="button" tabIndex={-1} className="hm-act" disabled={retrying.has(e.key)} aria-label={copied === feedId(e) ? t('dictation_page.copied') : actionOf(e)}
+                        <button type="button" tabIndex={-1} className="hm-act" disabled={busy(e)} aria-label={copied === feedId(e) ? t('dictation_page.copied') : actionOf(e)}
                           onClick={(ev) => {
                             ev.stopPropagation();
                             setCursor(id);

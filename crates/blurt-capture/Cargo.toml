@@ -14,7 +14,7 @@ description = "Blurt on Windows/Linux: drives record.py's ffmpeg engine (--statu
 [features]
 default = ["overlay"]
 # Overlay windows (needs Tauri 2; on Linux the webkit2gtk-4.1 / gtk3 dev packages)
-overlay = ["dep:tauri", "dep:gtk"]
+overlay = ["dep:tauri", "dep:gtk", "dep:gdkx11"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -24,6 +24,7 @@ tauri = { version = "2.12", optional = true }
 # Linux: the island takes clicks through an X input shape (overlay.rs `input_shape`); already in the tree through tauri
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = { version = "0.18", optional = true }
+gdkx11 = { version = "0.18", optional = true }
 
 [dev-dependencies]
 tempfile = "3"

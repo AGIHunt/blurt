@@ -43,7 +43,7 @@ enum Ev {
 /// What was said: the 16 kHz mono audio and its words.
 pub struct Take {
     pub audio: mic::NoteAudio,
-    pub said: Option<String>,
+    pub said: super::voice::Heard,
 }
 
 pub struct NoteMic {
@@ -276,21 +276,21 @@ fn listen(app: &AppHandle, tx: Sender<Ev>, rx: Receiver<Ev>, emit: &dyn Fn(Value
         }
     }
     let mut said = joined(&texts, seg.pauses(), false).trim().to_string();
+    let mut why = None;
     if said.is_empty() || failed || texts.iter().any(Option::is_none) {
         // the whole take once more (Fun-ASR cuts a long one into its own windows)
-        if let Some(t) = audio.whole().ok().and_then(|w| super::engine::recognise(&runner, w, "", None).ok()) {
-            if !t.trim().is_empty() {
-                said = t.trim().to_string();
-            }
-        }
+        let whole = audio.whole().map_err(|e| e.to_string()).and_then(|w| super::engine::recognise(&runner, w, "", None));
+        (said, why) = super::voice::whole_or(said, whole);
     }
-    let said = Some(said).filter(|s| !s.is_empty());
-    emit(json!({"op": "words", "said": said}));
-    Some(Take { audio, said })
+    emit(json!({"op": "words", "said": Some(&said).filter(|s| !s.is_empty())}));
+    Some(Take { audio, said: why.map_or(Ok(said), Err) })
 }
 
-/// shots/NNN.wav (16 kHz mono, 16-bit).
-pub fn write(take: Take, path: &std::path::Path) -> std::io::Result<Option<String>> {
+/// shots/NNN.wav (16 kHz mono, 16-bit) — not when it was heard and holds no words (a cough, the room).
+pub fn write(take: Take, path: &std::path::Path) -> std::io::Result<super::voice::Heard> {
+    if take.said.as_ref().is_ok_and(String::is_empty) {
+        return Ok(take.said);
+    }
     take.audio.keep(path)?;
     Ok(take.said)
 }

@@ -293,6 +293,10 @@
 .attn-t {
   color: var(--attn);
 }
+/* a voice card that needs the user, on its light face */
+.attn-w {
+  color: #96600a;
+}
 .rec-dot {
   width: 8px;
   height: 8px;
@@ -2122,6 +2126,10 @@ button.row:hover::before,
   color: var(--fg2);
   font-weight: 400;
 }
+.ptile .tpic.voice .attn-w,
+.pvwords .attn-w {
+  color: var(--attn);
+}
 .ptile .tpic.voice {
   background: #323234;
   color: var(--fg);
@@ -2252,6 +2260,9 @@ button.row:hover::before,
   }
   .face.voice .vmic {
     color: var(--brand-ink);
+  }
+  .face.voice .attn-w {
+    color: var(--attn);
   }
   .face.shot.whole img {
     background: #3a3a3a;

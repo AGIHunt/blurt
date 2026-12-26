@@ -699,6 +699,27 @@ pub fn on_action(app: &AppHandle, v: &Value) {
             if on {
                 card_drag_win::remember_foreground();
             }
+            #[cfg(target_os = "linux")]
+            {
+                static ASKED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let me = ASKED.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+                if crate::hotkeys::portal::held() {
+                    // once the shortcut that opened (or closed) it is let go (`held`), unless it was asked otherwise by then
+                    let app = app.clone();
+                    std::thread::spawn(move || {
+                        let t0 = std::time::Instant::now();
+                        while crate::hotkeys::portal::held() && t0.elapsed() < Duration::from_secs(3) {
+                            std::thread::sleep(Duration::from_millis(15));
+                        }
+                        if ASKED.load(std::sync::atomic::Ordering::SeqCst) == me {
+                            if let Some(i) = island(&app) {
+                                i.set_keyboard(on);
+                            }
+                        }
+                    });
+                    return;
+                }
+            }
             if let Some(i) = island(app) {
                 i.set_keyboard(on);
             }
@@ -805,8 +826,14 @@ pub fn on_action(app: &AppHandle, v: &Value) {
             refresh_cards(app);
             refresh_history(app);
         }
+        // a spoken note without words: its recording heard again
+        "card.hear" => cards_of_action(v).iter().for_each(|(session, n)| capture::hear_again(app, session, *n)),
         "card.copy" => {
             let Some((session, c)) = find_card(v) else { return };
+            // (nothing to copy: what is on the clipboard stays)
+            if c.file.is_none() && c.reference.is_none() && c.text.is_none() {
+                return;
+            }
             // a file card: its file's path (and the note), as a terminal or an agent reads it — the face is no picture
             if let Some(r) = &c.reference {
                 let _ = app.clipboard().write_text(card_drop::terminal_line(std::path::Path::new(r), c.text.as_deref()));

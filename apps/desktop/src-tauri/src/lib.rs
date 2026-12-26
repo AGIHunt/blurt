@@ -615,10 +615,10 @@ fn cards_list() -> Value {
 }
 
 /// A card's action from the Cards page, as the Cards panel does it (island.rs on_action): copy | copy_text | remove |
-/// restore | reveal | putback. `cards://changed` follows a change.
+/// restore | reveal | putback | hear. `cards://changed` follows a change.
 #[tauri::command]
 fn card_action(app: AppHandle, action: String, session: String, n: u64) -> R<()> {
-    if !["copy", "copy_text", "remove", "restore", "reveal", "putback"].contains(&action.as_str()) {
+    if !["copy", "copy_text", "remove", "restore", "reveal", "putback", "hear"].contains(&action.as_str()) {
         return Err(format!("unknown card action {action}"));
     }
     island::on_action(&app, &serde_json::json!({"action": format!("card.{action}"), "session": session, "n": n}));

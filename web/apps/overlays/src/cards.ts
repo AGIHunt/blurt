@@ -193,6 +193,13 @@ export const TILE_H = 100;
 export const PANEL_GAP = 14;
 export const PANEL_PAD = 16;
 export const PANEL_MIN_W = 440;
+
+/** What a spoken note's card says in place of its words, and whether it needs the user (Try Again): the Mac's CardNote.Status. */
+export function wordless(words?: string | null): { key: string; attn: boolean } | null {
+  if (words === 'failed') return { key: 'island.card.transcribe_failed', attn: true };
+  if (words === 'none') return { key: 'island.card.no_words', attn: true };
+  return words === 'waiting' ? { key: 'island.card.transcribing', attn: false } : null;
+}
 export const gridWidth = (cols: number) => PANEL_PAD * 2 + cols * TILE_W + Math.max(0, cols - 1) * PANEL_GAP;
 
 export const CardsPanelRules = {

@@ -432,7 +432,7 @@ fn settle(
         let t = mic.map(|m| {
             std::thread::spawn(move || {
                 if let Some(words) = mic_finish(&m, keep_voice, &wav) {
-                    append_line(&s, &json!({"n": n, "voice": rel, "said": words}));
+                    append_line(&s, &json!({"n": n, "voice": rel, "said": words.ok()}));
                 }
             })
         });
@@ -441,8 +441,10 @@ fn settle(
     let text = d["text"].as_str().map(str::trim).filter(|t| !t.is_empty()).map(str::to_owned);
     let mut line = json!({"n": n, "text": text, "kind": d.get("kind").cloned().unwrap_or(Value::Null)});
     let mut said_now: Option<String> = None;
+    let mut unheard = None;
     if let Some(auto) = said {
-        said_now = d["said"].as_str().map(str::to_owned).or(auto);
+        unheard = auto.as_ref().err().cloned();
+        said_now = d["said"].as_str().map(str::to_owned).or(auto.ok());
         line["voice"] = json!(rel);
         line["said"] = json!(said_now);
     }
@@ -471,7 +473,9 @@ fn settle(
             None => append_line(session, &json!({"n": n, "project": null, "assigned_by": null})),
         }
     }
-    let card = Card::from_shot(session, n, &shown, merged(text.as_deref(), said_now.as_deref()));
+    let mut card = Card::from_shot(session, n, &shown, merged(text.as_deref(), said_now.as_deref()));
+    card.words = (unheard.is_some() && said_now.is_none()).then(|| "failed".into());
+    let place = if save && !in_take && card.words.is_some() && card.text.is_none() { super::keep_card(session, u64::from(n), place) } else { place };
     // the card flies from where the picture was taken (the Mac's catchCapture from the selection)
     let from = island::screen_to_css(app, region);
     // the card exists from here (not from the shot): it flies from the selection into the island — once the stage's
@@ -499,6 +503,9 @@ fn settle(
                 set_noting(None);
                 island::refresh_cards(app);
             }
+        }
+        if let Some(code) = unheard.filter(|_| said_now.is_none()) {
+            super::say_unheard(app, session, u64::from(n), Some(&code));
         }
         return;
     }
@@ -724,7 +731,7 @@ pub fn edit_note(app: &AppHandle, session: &Path, n: u32, under: Option<Region>,
         if let Some(words) = mic_finish(&m, d["voice"] == "keep", &session.join(&voice_rel)) {
             out["voice"] = json!(voice_rel);
             if d["said"].is_null() {
-                out["said"] = json!(words);
+                out["said"] = json!(words.ok());
             }
         }
     }
@@ -875,14 +882,15 @@ fn mic_activity(m: &MicHandle) {
 #[cfg(not(dict))]
 fn mic_activity(_m: &MicHandle) {}
 
-/// The take kept and written to `wav`: Some(its words); None when there is no recording.
+/// The take kept and written to `wav`: Some(its words, or why they couldn't be had); None when there is no recording, or no
+/// words in it.
 #[cfg(dict)]
-fn mic_finish(m: &MicHandle, keep: bool, wav: &Path) -> Option<Option<String>> {
+fn mic_finish(m: &MicHandle, keep: bool, wav: &Path) -> Option<Result<String, String>> {
     let take = m.finish(keep)?;
-    crate::dictation::snap_voice::write(take, wav).ok()
+    crate::dictation::snap_voice::write(take, wav).ok().filter(|r| !r.as_ref().is_ok_and(String::is_empty))
 }
 #[cfg(not(dict))]
-fn mic_finish(_m: &MicHandle, _keep: bool, _wav: &Path) -> Option<Option<String>> {
+fn mic_finish(_m: &MicHandle, _keep: bool, _wav: &Path) -> Option<Result<String, String>> {
     None
 }
 

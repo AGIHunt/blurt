@@ -452,6 +452,12 @@ fn activated(app: &AppHandle, id: &str, at: Duration) {
     let _ = app.run_on_main_thread(move || fire(&app2, &a));
 }
 
+/// One of the shortcuts is still held down. GNOME swallows its release: a window of Blurt's that takes the keyboard now sees the
+/// key go down and never up, and types it on and on.
+pub fn held() -> bool {
+    !HELD.lock().unwrap().is_empty()
+}
+
 fn released(id: &str, at: Duration) {
     let a = action_of(id).to_string();
     HELD.lock().unwrap().remove(&a);

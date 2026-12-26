@@ -438,6 +438,7 @@ dependencies = [
 name = "blurt-capture"
 version = "0.1.0"
 dependencies = [
+ "gdkx11",
  "gtk",
  "serde",
  "serde_json",

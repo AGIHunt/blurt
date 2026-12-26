@@ -42,6 +42,7 @@ import {
   type RowLayout,
   CardsPanelRules,
   PANEL_MIN_W,
+  wordless,
   TILE_W,
   cardAgo,
   daysLeft,
@@ -1540,6 +1541,7 @@ function showCardMenu(l: Live, x: number, y: number, extra: MenuItem[] = []) {
     { label: t('island.unassigned'), glyph: `<span class="dim">${ringGlyph()}</span>`, run: () => fileCards(these, 'inbox') },
   ];
   const items: MenuItem[] = [...extra];
+  if (needsHearing(c)) items.push({ label: t('island.card.retry_transcribe'), run: () => void host.emit(EV.action, { action: 'card.hear', ...cardRef(c) }) });
   if (c.src) items.push({ label: t('island.card.copy_image'), run: () => copyCard(l, 'image') });
   if (c.text) items.push({ label: t('island.card.copy_text'), run: () => copyCard(l, 'text') });
   if (n > 1) items.push({ label: plural('island.card.copy_all', n), run: () => copyAll() });
@@ -1824,19 +1826,28 @@ function showTip(l: Live) {
   tipEl.style.top = `${Math.round(r.bottom + 8)}px`;
 }
 
+/** A voice card's words, or why it has none. */
+function wordsHtml(c: Card) {
+  const why = c.text ? null : wordless(c.words);
+  return why ? `<span class="cap${why.attn ? ' attn-w' : ''}">${esc(t(why.key))}</span>` : `<span class="cap">${esc(c.text || t('island.cards.voice'))}</span>`;
+}
+const needsHearing = (c: Card) => !!wordless(c.words)?.attn;
+
 function faceHtml(l: Live) {
   const c = l.card;
   if (c.textCard) return `<div class="face voice text"><span class="cap">${esc(c.text ?? '')}</span></div>`; // dropped text: no mic
   if (isVoice(c)) {
     // a voice card is a text card: up to two lines of its words and a small mic mark
-    return `<div class="face voice">${ic('mic', 13, 'vmic')}<span class="cap">${esc(c.text || t('island.card.transcribing'))}</span></div>`;
+    return `<div class="face voice">${ic('mic', 13, 'vmic')}${wordsHtml(c)}</div>`;
   }
   // a file card's face is its thumbnail with its name along the bottom (Rust draws it): its note goes along the top
   // a file card: its name on the face's dark band where Rust couldn't draw it (Linux: no thumbnails or text of the
   // system's there); "Original file not found" once its file moved or was deleted (it then hands nothing over)
   const name = c.ref && linuxDrops ? `<span class="fname">${esc(refName(c.ref))}</span>` : '';
   const gone = c.ref && c.missing ? `<span class="gone">${esc(t('island.card.missing'))}</span>` : '';
-  return `<div class="face shot${l.fills ? '' : ' whole'}${c.ref ? ' file' : ''}${c.missing ? ' missing' : ''}"><img alt="" draggable="false" crossorigin="anonymous" src="${esc(c.src)}">${name}${gone}${c.text ? `<span class="band">${esc(c.text.replace(/\s+/g, ' '))}</span>` : ''}</div>`;
+  // a snap's spoken note that has no words yet: its band says why
+  const why = c.text ? null : wordless(c.words);
+  return `<div class="face shot${l.fills ? '' : ' whole'}${c.ref ? ' file' : ''}${c.missing ? ' missing' : ''}"><img alt="" draggable="false" crossorigin="anonymous" src="${esc(c.src)}">${name}${gone}${c.text ? `<span class="band">${esc(c.text.replace(/\s+/g, ' '))}</span>` : why ? `<span class="band${why.attn ? ' attn-t' : ''}">${esc(t(why.key))}</span>` : ''}</div>`;
 }
 
 function measure(l: Live) {
@@ -1950,7 +1961,7 @@ function setCards(cards: Card[]) {
   for (const c of cards.slice(-MAX_CARDS_KEPT)) {
     const l = live.find((x) => x.key === keyOf(c) && x.phase !== 'fall' && x.phase !== 'pull');
     if (l) {
-      if (l.card.text !== c.text || l.card.src !== c.src || !!l.card.missing !== !!c.missing) {
+      if (l.card.text !== c.text || l.card.words !== c.words || l.card.src !== c.src || !!l.card.missing !== !!c.missing) {
         l.card = c;
         setFace(l);
       }
@@ -2899,7 +2910,7 @@ function tileHtml(c: HCard, i: number, seg: Segment) {
   const f = panel!.focus === i;
   const pointed = panel!.pointed === i;
   const pic = isVoice(c)
-    ? `<div class="tpic voice">${c.textCard ? '' : ic('mic', 13, 'vmic')}<span>${esc(c.text || t('island.card.transcribing'))}</span></div>`
+    ? `<div class="tpic voice">${c.textCard ? '' : ic('mic', 13, 'vmic')}${wordsHtml(c)}</div>`
     : `<div class="tpic"><img alt="" draggable="false" crossorigin="anonymous" src="${esc(c.src)}"></div>`;
   const note = !isVoice(c)
     ? `<div class="tnote${c.text && !c.missing ? '' : ' quiet'}">${esc(c.missing ? t('island.card.missing') : c.text || cardName(c))}</div>`
@@ -2912,6 +2923,9 @@ function tileHtml(c: HCard, i: number, seg: Segment) {
     <div class="tacts"><button data-t="preview" aria-label="${esc(t('island.card.preview'))}">${ic('eye', 13)}</button><button data-t="menu" aria-label="${esc(t('island.taken.more'))}">${ic('more', 13)}</button><button data-t="copy" class="tcopy">${esc(t('island.taken.copy'))}</button></div>
     ${note}${last}</div>`;
 }
+
+/** beside the key row in the panel's foot (island.css .pfoot): its padding and the gap to the text on the left */
+const KEYS_AROUND = 2 * 16 + 14;
 
 function renderPanel() {
   if (!panel) return;
@@ -2965,6 +2979,9 @@ function renderPanel() {
   panelEl.style.width = `${w}px`;
   panelEl.innerHTML = `${head}${grid}<div class="pfoot"><div class="pfl">${foot}</div><div class="pkeys">${keys}</div></div>`;
   panelEl.hidden = false;
+  // the key row whole: its words are as wide as this system's font makes them (Ubuntu's cut the last one)
+  const row = panelEl.querySelector<HTMLElement>('.pkeys');
+  if (row?.childElementCount && row.offsetWidth + KEYS_AROUND > w) panelEl.style.width = `${row.offsetWidth + KEYS_AROUND}px`;
   placePanel();
   if (preview) renderPreview();
   reportHits(true);
@@ -3214,7 +3231,7 @@ function renderPreview() {
   const fw = Math.round(Math.min(W * 0.8, 960));
   const fh = Math.round(Math.min(H * 0.8 - 104, 600));
   const body = isVoice(c)
-    ? `<div class="pvwords">${esc(c.text || t('island.card.transcribing'))}</div>`
+    ? `<div class="pvwords">${wordsHtml(c)}</div>`
     : `<img alt="" draggable="false" src="${esc(c.src)}">`;
   // the header says what and when (and where in the run); the footer the note, once
   const kind = cardName(c);

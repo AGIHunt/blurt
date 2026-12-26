@@ -68,9 +68,12 @@ static CTL: Mutex<Option<(Sender<Ev>, Instant)>> = Mutex::new(None);
 /// The running note is Structured (capture.rs `state`).
 static STRUCTURED: AtomicBool = AtomicBool::new(false);
 
+/// A recording heard: its words ("": it holds none), or the speech tools' reason why it couldn't be (engine.rs `recognise`).
+pub type Heard = Result<String, String>;
+
 pub enum End {
-    /// on disk: (n, "shots/NNN.wav", the words, the transcript when Structured changed them)
-    Filed(u32, String, Option<String>, Option<String>),
+    /// on disk: (n, "shots/NNN.wav", what was heard, the transcript when Structured changed the words)
+    Filed(u32, String, Heard, Option<String>),
     /// discarded after something was said (`unsure` false), or ended with nothing heard (`unsure`): its wav waits as
     /// `parked` for Undo / Keep, which files it as `file`
     Parked { n: u32, file: String, parked: PathBuf, unsure: bool, structured: bool },
@@ -521,13 +524,11 @@ pub fn run(app: &AppHandle, session: &Path, project: Option<&str>, hold: bool) -
     let file = format!("shots/{n:03}.wav");
     let wav = session.join(&file);
     let mut said = note.said().unwrap_or_default().trim().to_string();
+    let mut why = None;
     if said.is_empty() || note.failed || note.waiting() {
         // the whole take once more (Fun-ASR cuts a long one into its own windows)
-        if let Some(t) = note.audio.whole().ok().and_then(|w| super::engine::recognise(&runner, w, "", None).ok()) {
-            if !t.trim().is_empty() {
-                said = t.trim().to_string();
-            }
-        }
+        let whole = note.audio.whole().map_err(|e| e.to_string()).and_then(|w| super::engine::recognise(&runner, w, "", None));
+        (said, why) = whole_or(said, whole);
     }
     if note.audio.keep(&wav).is_err() {
         clear();
@@ -536,7 +537,17 @@ pub fn run(app: &AppHandle, session: &Path, project: Option<&str>, hold: bool) -
     let (said, raw) = structure(&runner, &said, structured);
     write_line(session, n, &file, duration, project, std::time::SystemTime::now());
     clear();
-    End::Filed(n, file, Some(said).filter(|s| !s.is_empty()), raw)
+    End::Filed(n, file, why.map_or(Ok(said), Err), raw)
+}
+
+/// What the pieces gave (`said`) and the whole recording heard again → the words, and why there are none when it couldn't be
+/// heard. Some words stay better than a failure.
+pub(super) fn whole_or(said: String, whole: Heard) -> (String, Option<String>) {
+    match whole {
+        Ok(t) if !t.trim().is_empty() => (t.trim().to_string(), None),
+        Err(code) if said.is_empty() => (said, Some(code)),
+        _ => (said, None),
+    }
 }
 
 /// Structured: polish's structuring pass over the note's words → (the card's note, the transcript when they differ).
@@ -572,16 +583,16 @@ pub fn write_line(session: &Path, n: u32, file: &str, duration: f64, project: Op
 }
 
 /// A parked note brought back (Undo / Keep): its wav back under its name, heard whole, Structured as it was.
-/// → (its words, the transcript when Structured changed them); None when the wav is gone.
-pub fn unpark(app: &AppHandle, session: &Path, n: u32, file: &str, parked: &Path, structured: bool, project: Option<&str>) -> Option<(Option<String>, Option<String>)> {
+/// → (what was heard, the transcript when Structured changed the words); None when the wav is gone.
+pub fn unpark(app: &AppHandle, session: &Path, n: u32, file: &str, parked: &Path, structured: bool, project: Option<&str>) -> Option<(Heard, Option<String>)> {
     let wav = session.join(file);
     std::fs::rename(parked, &wav).ok()?;
     let duration = std::fs::metadata(&wav).map_or(0.0, |m| m.len().saturating_sub(44) as f64 / (2.0 * SR as f64));
     let runner = app.state::<AppState>().runner();
-    let said = super::engine::recognise(&runner, &wav, "", None).unwrap_or_default();
-    let (said, raw) = structure(&runner, said.trim(), structured);
+    let heard = super::engine::recognise(&runner, &wav, "", None);
+    let (said, raw) = structure(&runner, heard.as_deref().unwrap_or("").trim(), structured);
     write_line(session, n, file, duration, project, std::time::SystemTime::now());
-    Some((Some(said).filter(|s| !s.is_empty()), raw))
+    Some((heard.map(|_| said), raw))
 }
 
 /// A dictation is listening: a voice note waits (the Mac's capture.voice.dictation_busy).

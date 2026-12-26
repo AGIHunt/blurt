@@ -28,6 +28,8 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::jobs::JobWriter;
 use crate::projects::{self, Registry};
+#[cfg(dict)]
+use crate::dictation::voice;
 use crate::{agents, island, l10n, scripts, settings, AppState};
 
 /// the snap flow: picker, frozen picture + pen + note bubble, card (the Mac's Snapper / InkStage / NoteBubble)
@@ -1079,7 +1081,7 @@ fn refile_items(app: &AppHandle, from: &str, uids: &str, to: &str) {
 /// microphone and the warm speech server, with the words while you talk (dictation/voice.rs).
 #[cfg(dict)]
 pub fn voice_start(app: &AppHandle, hold: bool) {
-    use crate::dictation::voice::{self, End};
+    use crate::dictation::voice::End;
     use crate::dictation::voice_rules;
     let cap = &app.state::<AppState>().capture;
     if cap.recording() {
@@ -1105,10 +1107,10 @@ pub fn voice_start(app: &AppHandle, hold: bool) {
         let end = voice::run(&app, &session, project.as_deref(), hold);
         *app.state::<AppState>().capture.voice.lock().unwrap() = None;
         match end {
-            End::Filed(n, _file, said, raw) => {
+            End::Filed(n, _file, heard, raw) => {
                 job.step("listen", "done", None);
                 job.set_captures(&[u64::from(n)]);
-                voice_filed(&app, &session, project, n, said, raw, Some(job.as_ref()));
+                voice_filed(&app, &session, project, n, heard, raw, Some(job.as_ref()), false);
             }
             End::Parked { n, file, parked, unsure, structured } => {
                 // "Voice note discarded · Undo" / "No sound detected · Keep": the wav waits under another name
@@ -1151,29 +1153,143 @@ type ParkedNote = (String, PathBuf, Option<String>, u32, String, PathBuf, bool);
 #[cfg(dict)]
 static PARKED: Mutex<Vec<ParkedNote>> = Mutex::new(Vec::new());
 
-/// A voice note's words are in: its line(s) in shots.jsonl (the words; with Structured, the transcript as heard beside
-/// them, `said_raw`), the card.
+/// A voice note was heard, or couldn't be: its line(s) in shots.jsonl (the words, "" when it holds none; with Structured, the
+/// transcript as heard beside them, `said_raw`), the card, and why there are no words (`quiet`: only on the card).
 #[cfg(dict)]
-fn voice_filed(app: &AppHandle, session: &Path, project: Option<String>, n: u32, said: Option<String>, raw: Option<String>, job: Option<&JobWriter>) {
-    if let Some(t) = &said {
+#[allow(clippy::too_many_arguments)]
+fn voice_filed(app: &AppHandle, session: &Path, project: Option<String>, n: u32, heard: voice::Heard, raw: Option<String>, job: Option<&JobWriter>, quiet: bool) {
+    if let Ok(t) = &heard {
+        crate::dictation::engine::note_heard();
         let mut line = json!({"n": n, "said": t});
         if let Some(r) = &raw {
             line["said_raw"] = json!(r);
         }
         append_line(session, &line);
     }
+    let why = heard.as_ref().err().cloned();
+    let said = heard.ok().filter(|t| !t.is_empty());
     if let Some(job) = job {
         job.step("transcribe", if said.is_some() { "done" } else { "skipped" }, None);
         job.finish("done", None);
     }
-    captured(app, session, project, Card::voice(session, n, said));
+    let wordless = said.is_none();
+    let mut card = Card::voice(session, n, said);
+    if !wordless {
+        return captured(app, session, project, card);
+    }
+    card.words = Some(if why.is_some() { "failed" } else { "none" }.into());
+    let project = keep_card(session, u64::from(n), project);
+    captured(app, session, project, card);
+    if !quiet {
+        say_unheard(app, session, u64::from(n), why.as_deref());
+    }
+}
+
+/// A capture whose spoken note has no words yet doesn't go into its project as an untitled item: it stays a card, and goes on
+/// (`goes_to`) once its words are here (the Mac's `cardKeepingProject`). → where it goes now.
+pub(crate) fn keep_card(session: &Path, n: u64, project: Option<String>) -> Option<String> {
+    if let Some(p) = project {
+        append_line(session, &json!({"n": n, "project": null, "assigned_by": null, "goes_to": p}));
+    }
+    None
+}
+
+/// The island says why a note has no words (`why`; None: it was heard, and holds none), with Try Again, or the model's download.
+#[cfg(dict)]
+pub(crate) fn say_unheard(app: &AppHandle, session: &Path, n: u64, why: Option<&str>) {
+    crate::dictation::engine::note_unheard(app, &words_key(session, n), json!({"session": scripts::s(session), "n": n}), why);
+}
+#[cfg(not(dict))]
+pub(crate) fn say_unheard(_app: &AppHandle, _session: &Path, _n: u64, _why: Option<&str>) {}
+
+/// (one line per capture: two notes that failed each keep their Try Again)
+#[cfg(dict)]
+fn words_key(session: &Path, n: u64) -> String {
+    format!("words:{}#{n}", session.display())
+}
+
+/// Notes being heard again now: their cards say so.
+static HEARING: Mutex<Vec<(PathBuf, u64)>> = Mutex::new(Vec::new());
+
+/// Try Again on a note without words (its card's menu, the island's line, Home and the Cards page).
+#[cfg(dict)]
+pub fn hear_again(app: &AppHandle, session: &Path, n: u64) {
+    let (app, session) = (app.clone(), session.to_path_buf());
+    std::thread::spawn(move || hear(&app, &session, n, false));
+}
+#[cfg(not(dict))]
+pub fn hear_again(_app: &AppHandle, _session: &Path, _n: u64) {}
+
+/// Notes left without words — Blurt quit first, the speech model wasn't there — are heard now, one after another: at launch, and
+/// when a speech model came in. Quietly: their cards show it.
+#[cfg(dict)]
+pub fn hear_left(app: &AppHandle) {
+    let left = |c: &Card| c.words.as_deref() == Some("failed");
+    for (s, n) in open_shots_batches().iter().flat_map(|s| cards_of(s).into_iter().filter(left).map(|c| (s.clone(), u64::from(c.n))).collect::<Vec<_>>()) {
+        if !hear(app, &s, n, true) {
+            return;
+        }
+    }
+}
+
+/// A note's recording heard again: its words into its line and its card, and the capture on to where it was going. False when
+/// trying another one now would end the same way (no speech model, a refused key).
+#[cfg(dict)]
+fn hear(app: &AppHandle, session: &Path, n: u64, quiet: bool) -> bool {
+    let line = |n: u64| lines_of(session).remove(&n).unwrap_or_default();
+    let key = (session.to_path_buf(), n);
+    let m = line(n);
+    let Some(voice) = m.get("voice").and_then(Value::as_str).filter(|_| wordless(&m, false).is_some()) else { return true };
+    {
+        let mut h = HEARING.lock().unwrap();
+        if h.contains(&key) {
+            return true;
+        }
+        h.push(key.clone());
+    }
+    island::send(app, json!({"op": "toast_drop", "keys": [words_key(session, n)]}));
+    island::refresh_cards(app);
+    let wav = session.join(voice);
+    let heard = if wav.is_file() {
+        crate::dictation::engine::recognise_note(&app.state::<AppState>().runner(), &wav).map(|t| t.trim().to_string())
+    } else {
+        Err("gone".into())
+    };
+    HEARING.lock().unwrap().retain(|k| *k != key);
+    if heard.is_ok() {
+        crate::dictation::engine::note_heard();
+    }
+    // (deleted, moved or given its words meanwhile: what the user did stands)
+    let now = line(n);
+    if now.get("deleted") == Some(&Value::Bool(true)) || wordless(&now, false).is_none() {
+        return true;
+    }
+    match &heard {
+        // a screenshot's note that holds no words is no note (its recording goes); a voice note stays, as what it is
+        Ok(t) if t.is_empty() && now.get("type").and_then(Value::as_str) != Some("voice") => {
+            let _ = std::fs::remove_file(&wav);
+            append_line(session, &json!({"n": n, "voice": null}));
+        }
+        Ok(t) => append_line(session, &json!({"n": n, "said": t})),
+        Err(_) => {}
+    }
+    let hangs = now.get("project").is_none_or(Value::is_null) && now.get("taken").is_none_or(Value::is_null);
+    match now.get("goes_to").and_then(Value::as_str) {
+        Some(p) if hangs && heard.as_ref().is_ok_and(|t| !t.is_empty()) => file_now(app, session, vec![n], p, Some("capture")),
+        _ => {}
+    }
+    island::refresh_cards(app);
+    if !quiet && !heard.as_ref().is_ok_and(|t| !t.is_empty()) {
+        say_unheard(app, session, n, heard.as_ref().err().map(String::as_str));
+    }
+    !crate::dictation::flow::AsrFailure::definite(heard.err().as_deref())
 }
 
 /// At launch: spoken notes a crash cut off (recording.rs `cut_off`) come back as cards with their words — a voice note
 /// where it was going, a screenshot's as a voice note of its own in Unassigned, unless nothing was said in it.
 #[cfg(dict)]
 pub fn recover_notes(app: &AppHandle, launched: std::time::SystemTime) {
-    use crate::dictation::{recording, voice};
+    use crate::dictation::recording;
     let runner = app.state::<AppState>().runner();
     for c in recording::cut_off(&voice::live_dir(), launched) {
         let heard = crate::dictation::engine::recognise_note(&runner, &c.wav);
@@ -1197,8 +1313,7 @@ pub fn recover_notes(app: &AppHandle, launched: std::time::SystemTime) {
         }
         let _ = std::fs::remove_file(&line);
         voice::write_line(&session, n, &file, c.seconds, project.as_deref(), c.ended);
-        let said = heard.ok().map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
-        voice_filed(app, &session, project, n, said, None, None);
+        voice_filed(app, &session, project, n, heard.map(|t| t.trim().to_string()), None, None, true);
         island::refresh(app);
     }
 }
@@ -1215,8 +1330,8 @@ pub fn voice_undo(app: &AppHandle, action: &str) {
     let Some((_, session, project, n, file, parked, structured)) = found else { return };
     let app = app.clone();
     std::thread::spawn(move || {
-        if let Some((said, raw)) = crate::dictation::voice::unpark(&app, &session, n, &file, &parked, structured, project.as_deref()) {
-            voice_filed(&app, &session, project, n, said, raw, None);
+        if let Some((heard, raw)) = crate::dictation::voice::unpark(&app, &session, n, &file, &parked, structured, project.as_deref()) {
+            voice_filed(&app, &session, project, n, heard, raw, None, false);
         }
         island::refresh(&app);
     });
@@ -1391,17 +1506,9 @@ pub fn load_card_values() -> Vec<Value> {
 /// One batch's unfiled, undeleted captures with when each was dragged out into another app (`taken`, epoch seconds;
 /// None: it hangs) — the Mac's Recently Taken; captures.py skips a taken one too.
 pub fn card_lines(session: &Path) -> Vec<CardLine> {
-    let raw = std::fs::read_to_string(session.join("shots.jsonl")).unwrap_or_default();
-    let mut by_n: std::collections::BTreeMap<u64, serde_json::Map<String, Value>> = Default::default();
-    for line in raw.lines() {
-        let Ok(Value::Object(m)) = serde_json::from_str::<Value>(line) else { continue };
-        let Some(n) = m.get("n").and_then(Value::as_u64) else { continue };
-        let e = by_n.entry(n).or_default();
-        for (k, v) in m {
-            e.insert(k, v);
-        }
-    }
-    by_n.into_iter()
+    let hearing: Vec<u64> = HEARING.lock().unwrap().iter().filter(|(s, _)| s == session).map(|(_, n)| *n).collect();
+    lines_of(session)
+        .into_iter()
         .filter(|(_, m)| m.get("deleted") != Some(&Value::Bool(true)) && m.get("project").is_none_or(Value::is_null))
         // a snap whose note is still open is no card yet (it flies in when the note is done)
         .filter(|(n, _)| !snap::noting(session, *n))
@@ -1417,10 +1524,36 @@ pub fn card_lines(session: &Path) -> Vec<CardLine> {
             card.reference = m.get("ref").and_then(Value::as_str).filter(|r| !r.is_empty()).map(str::to_owned);
             // its file moved or deleted (no bookmark to find it again, as the Mac has): said on the card
             card.missing = card.reference.as_deref().is_some_and(|r| !Path::new(r).exists());
+            card.words = wordless(&m, hearing.contains(&n)).map(str::to_owned);
             card.text_card = voice_only && m.get("voice").and_then(Value::as_str).is_none_or(|v| v.is_empty());
             CardLine { card, taken: m.get("taken").and_then(Value::as_f64), wall: m.get("wall").and_then(Value::as_f64) }
         })
         .collect()
+}
+
+/// A batch's captures: shots.jsonl folded (later lines for the same n win, field by field).
+fn lines_of(session: &Path) -> std::collections::BTreeMap<u64, serde_json::Map<String, Value>> {
+    let raw = std::fs::read_to_string(session.join("shots.jsonl")).unwrap_or_default();
+    let mut by_n: std::collections::BTreeMap<u64, serde_json::Map<String, Value>> = Default::default();
+    for line in raw.lines() {
+        let Ok(Value::Object(m)) = serde_json::from_str::<Value>(line) else { continue };
+        let Some(n) = m.get("n").and_then(Value::as_u64) else { continue };
+        let e = by_n.entry(n).or_default();
+        for (k, v) in m {
+            e.insert(k, v);
+        }
+    }
+    by_n
+}
+
+/// Why a spoken note has no words (overlay::Card `words`): being heard now, heard and there are none (`said` is ""), or it
+/// couldn't be heard (`said` is null, with a recording). None: they are here, or nothing was said.
+fn wordless(m: &serde_json::Map<String, Value>, hearing: bool) -> Option<&'static str> {
+    let has = |k: &str| m.get(k).and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty());
+    if !has("voice") || has("said") {
+        return None;
+    }
+    Some(if hearing { "waiting" } else if m.get("said").is_some_and(Value::is_string) { "none" } else { "failed" })
 }
 
 /// The Cards panel's History (the Mac's CardsSegment.used): cards dragged out or pasted into another app in the last
@@ -1566,6 +1699,30 @@ mod tests {
         assert_eq!(unheard(3, false, true), Some(Control::Go));
         assert_eq!(unheard(3, true, true), Some(Control::Discard)); // Esc after Start now: nothing is recorded
         assert_eq!(unheard(0, true, true), None); // it is over: the recorder heard it
+    }
+
+    #[test]
+    fn a_note_without_words_says_why() {
+        let d = tempfile::tempdir().unwrap();
+        let s = d.path();
+        append_line(s, &json!({"n": 1, "type": "voice", "file": null, "voice": "shots/001.wav", "said": null, "project": "p1", "assigned_by": "capture"}));
+        assert!(cards_of(s).is_empty(), "on its way into its project");
+        assert_eq!(keep_card(s, 1, Some("p1".into())), None);
+        append_line(s, &json!({"n": 2, "type": "voice", "file": null, "voice": "shots/002.wav", "said": null, "project": null}));
+        append_line(s, &json!({"n": 2, "said": ""}));
+        append_line(s, &json!({"n": 3, "type": "voice", "file": null, "voice": "shots/003.wav", "said": "加个搜索", "project": null}));
+        append_line(s, &json!({"n": 4, "file": "shots/004.png", "voice": "shots/004.wav", "said": null, "text": "typed", "project": null}));
+        append_line(s, &json!({"n": 5, "file": "shots/005.png", "project": null}));
+        append_line(s, &json!({"n": 6, "type": "voice", "file": null, "text": "dropped on the island", "project": null}));
+        let words = || cards_of(s).into_iter().map(|c| c.words).collect::<Vec<_>>();
+        let w = |x: &str| Some(x.to_string());
+        assert_eq!(words(), [w("failed"), w("none"), None, w("failed"), None, None], "a card, not a nameless item in its project");
+        assert_eq!(lines_of(s)[&1]["goes_to"], "p1", "…where it goes once it has its words");
+        HEARING.lock().unwrap().push((s.to_path_buf(), 1));
+        assert_eq!(words()[0], w("waiting"));
+        HEARING.lock().unwrap().retain(|k| k.0 != s);
+        append_line(s, &json!({"n": 1, "said": "改一下标题"}));
+        assert_eq!((words()[0].clone(), cards_of(s)[0].text.as_deref()), (None, Some("改一下标题")));
     }
 
     #[test]
