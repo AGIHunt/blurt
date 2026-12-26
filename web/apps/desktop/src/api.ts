@@ -365,7 +365,15 @@ export interface Onboarding {
   uv_state: 'running' | 'done' | 'failed' | null;
   /** setup.rs is still to start the first model download */
   first_download_pending: boolean;
-  dictation: { available: boolean; key: string; mode: 'auto' | 'tap' | 'hold' | string; enabled: boolean };
+  dictation: {
+    available: boolean;
+    key: string;
+    mode: 'auto' | 'tap' | 'hold' | string;
+    enabled: boolean;
+    /** Linux: "portal": GNOME's shortcut is the key, named `label` once it is bound (as app_status's dictation_keys / dictation_key) */
+    source?: string;
+    label?: string | null;
+  };
   /** the capabilities turned off (the first step's switches) */
   off?: string[];
 }
@@ -595,6 +603,10 @@ export const api = {
   onboardingStep: (step: number) => invoke<void>('onboarding_step', { step }),
   onboardingFinish: (login: boolean | null) => invoke<LoginItem>('onboarding_finish', { login }),
   onboardingRetrySetup: () => invoke<boolean>('onboarding_retry_setup'),
+  /** what the first run shows: the keyboard ("keys"; "keys_say": its dictation key only moves), the key's check, neither */
+  onboardingPage: (page: 'keys' | 'keys_say' | 'check' | null) => invoke<void>('onboarding_page', { page }),
+  /** the drawn dictation key pressed / let go with the mouse */
+  onboardingDictationKey: (down: boolean) => invoke<void>('onboarding_dictation_key', { down }),
   mic: () => invoke<MicState>('onboarding_mic'),
   micSettings: () => invoke<void>('onboarding_mic_settings'),
   loginItem: () => invoke<LoginItem>('login_item_get'),
@@ -604,6 +616,8 @@ export const api = {
   captureStart: () => invoke<string>('capture_start', { opts: { pick: true } }),
   captureControl: (cmd: string) => invoke<void>('capture_control', { cmd }),
   voice: () => invoke<void>('voice_start'),
+  /** what a shortcut does, from a click on its drawn key (Home): snap | voice | text | translate | record */
+  pressShortcut: (action: string) => invoke<void>('shortcut_press', { action }),
   // the main window's writes (docs/design/windows-parity/main-window.md)
   undoState: (uids: string[], to: State) => invoke('items_undo_state', { uids, to }),
   addItem: (project: string, item: Record<string, unknown>) => invoke<{ uid?: string; item?: { uid?: string } } | null>('items_add', { project, item }),

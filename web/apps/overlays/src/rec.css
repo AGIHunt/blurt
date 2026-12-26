@@ -1,4 +1,4 @@
-/* The recording's chrome (rec.ts): the countdown panel (Chrome.swift CountdownView) and the area's frame (BorderView). */
+/* The recording's chrome (rec.ts): the countdown's strip (Chrome.swift CountdownView) and the area's frame (BorderView). */
 html,
 body {
   margin: 0;
@@ -36,30 +36,34 @@ body {
 }
 
 /* ------------------------------------------------------------------ countdown */
+/* the window is the strip, 6 px of gap above it and the room for its shadow (chrome.rs countdown_rect) */
 html[data-mode='countdown'] .root {
-  display: grid;
-  place-items: center;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 6px;
   cursor: default;
 }
-.panel {
+.strip {
   box-sizing: border-box;
-  min-width: 232px;
-  padding: 20px 24px 18px;
+  min-width: 340px;
+  height: 66px;
+  padding: 0 18px;
   display: flex;
-  flex-direction: column;
   align-items: center;
   background: #000;
-  border-radius: 24px;
-  border: 0.5px solid rgba(255, 255, 255, 0.12);
+  border-radius: 20px;
   box-shadow:
-    0 8px 24px rgba(0, 0, 0, 0.35),
-    0 20px 40px rgba(0, 0, 0, 0.25);
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
+    0 3px 0 var(--key-coral-face),
+    0 6px 16px rgba(0, 0, 0, 0.24);
   color: rgba(255, 255, 255, 0.92);
 }
 .ring {
   position: relative;
-  width: 92px;
-  height: 92px;
+  flex: none;
+  width: 38px;
+  height: 38px;
 }
 .ring svg {
   display: block;
@@ -74,14 +78,14 @@ html[data-mode='countdown'] .root {
   stroke: rgba(255, 255, 255, 0.12);
 }
 .ring .left {
-  stroke: var(--rec);
+  stroke: var(--key-coral-face);
 }
 .num {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  font-size: 44px;
+  font-size: 19px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -94,59 +98,28 @@ html[data-mode='countdown'] .root {
     opacity: 0;
   }
 }
-.ready {
-  margin-top: 16px;
-  height: 26px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 600;
+.words {
+  flex: 1;
+  margin: 0 16px 0 12px;
   white-space: nowrap;
+}
+.ready {
+  font: 600 14px/18px var(--font);
 }
 .keys {
-  margin-top: 12px;
   display: flex;
-  gap: 16px;
-  font-size: 12.5px;
-  color: rgba(255, 255, 255, 0.7);
-  white-space: nowrap;
-}
-.pair {
-  display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
+  margin-top: 4px;
+  color: rgba(255, 255, 255, 0.6);
+  font: 12px/18px var(--font);
 }
-/* a chord as its keys, each its own small cap (the Mac's [⌥⇧P]) */
-.chord {
-  display: inline-flex;
-  gap: 2px;
-}
-.cap {
-  padding: 1px 5px;
-  min-width: 12px;
-  text-align: center;
-  border-radius: 4px;
-  border: 0.5px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.1);
-  color: rgba(255, 255, 255, 0.78);
-  font: 500 10.5px var(--font);
-  line-height: 15px;
-}
-.start {
-  margin-top: 14px;
-  height: 28px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 14px;
-  /* the island's quiet mint chip (Chrome.swift: IslandButton on the brand tint), not a primary button */
-  background: var(--brand-tint);
-  color: var(--brand);
+.strip .key-btn {
+  flex: none;
+  height: 26px;
+  padding: 0 12px;
   font: 600 13px var(--font);
   cursor: default;
-}
-.start:hover {
-  background: color-mix(in srgb, var(--brand) 28%, transparent);
 }
 @media (prefers-reduced-motion: reduce) {
   .num.swap {

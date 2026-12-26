@@ -21,7 +21,6 @@ package dev.blurt.remote.app.keys
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Handler
@@ -94,6 +93,7 @@ class KeyCell(c: Context) : View(c) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val rect = RectF()
+    private val cap = KeyPress(this)
 
     init {
         isClickable = true
@@ -139,9 +139,10 @@ class KeyCell(c: Context) : View(c) {
         val s = slot
         val w = width.toFloat()
         val h = height.toFloat()
-        rect.set(0f, 0f, w, h)
-        val r = Theme.KEY_RADIUS.dp
         if (s == null) {
+            val r = Theme.KEY_RADIUS.dp
+            rect.set(0f, 0f, w, h)
+            paint.shader = null
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 1.dp
             paint.color = Theme.hairline
@@ -150,7 +151,7 @@ class KeyCell(c: Context) : View(c) {
             return
         }
         val a = s.action
-        if (a is KeyAction.Edit) return drawEdit(canvas, s, w, h)
+        if (a is KeyAction.Edit) return drawEdit(canvas, s, w, h - KeyCap.wall(h))
         val held = Remote.sticky
         var latched = false
         var once = false
@@ -158,25 +159,19 @@ class KeyCell(c: Context) : View(c) {
             latched = (held.locked and a.mods) == a.mods
             once = ((held.once or held.chord) and a.mods) == a.mods && !latched
         }
-        val strong = a is KeyAction.Chord && a.chord.mods == 0 && a.chord.key == "Return"
-        paint.style = Paint.Style.FILL
-        paint.color = when {
-            flash == 1 || latched -> Theme.slabLatched
-            pressed0 -> Theme.slabPressed
-            strong -> Theme.slabStrong
-            else -> Theme.slab
-        }
-        canvas.drawRoundRect(rect, r, r, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = if (once) 1.5f.dp else 0.5f.dp
-        paint.color = if (once) Theme.slabLatched else Theme.edge
-        val inset = paint.strokeWidth / 2
-        rect.inset(inset, inset)
-        canvas.drawRoundRect(rect, r, r, paint)
+        // held for the next key: outlined. Locked: filled. The computer has both down, so both stay down here
+        val tone = if (flash == 1 || latched) KeyTone.LATCHED else s.tone
+        cap.set(pressed0 || latched || once, still = !isLaidOut)
+        canvas.save()
+        canvas.translate(0f, KeyCap.draw(canvas, 0f, 0f, w, h, tone, paint, down = cap.at, pressed = pressed0 && flash == 0, outline = if (once) 1.5f.dp else 0f))
+        drawFace(canvas, s, tone, w, h - KeyCap.wall(h))
+        canvas.restore()
+    }
 
-        val dark = latched || flash == 1
-        val markColor = if (dark) Color.BLACK else Theme.mark
-        if (a is KeyAction.Arrows) {
+    /** What's written on it, in the middle of the face: `h` is the face's height. */
+    private fun drawFace(canvas: Canvas, s: KeySlot, tone: KeyTone, w: Float, h: Float) {
+        val markColor = tone.ink
+        if (s.action is KeyAction.Arrows) {
             // four marked edges
             val mid = w / 2
             val midY = h / 2
@@ -206,7 +201,7 @@ class KeyCell(c: Context) : View(c) {
         if (hasCaption) {
             text.typeface = Fonts.text
             text.textSize = 10.dp
-            text.color = if (dark) Color.argb(153, 0, 0, 0) else Theme.caption
+            text.color = tone.small
             var size = 10.dp
             while (text.measureText(detail) > w - 4.dp && size > 7.dp) { size *= 0.93f; text.textSize = size }
             val fm = text.fontMetrics
@@ -215,41 +210,34 @@ class KeyCell(c: Context) : View(c) {
         canvas.restore()
     }
 
-    /** As any key at rest; as the talk key while it listens and works. */
+    /** Blurt's own key at rest; mint and down while it listens, as the talk key. */
     private fun drawEdit(canvas: Canvas, s: KeySlot, w: Float, h: Float) {
         val e = Remote.link.edit.value
         val on = e.stage == VoiceEdit.Stage.LISTENING
         val working = e.stage == VoiceEdit.Stage.WORKING
-        val r = Theme.KEY_RADIUS.dp
         val waits = e.dictating || !Remote.link.canEdit.value
-        if (waits) canvas.saveLayerAlpha(0f, 0f, w, h, WAITS_ALPHA)
-        paint.shader = null
-        paint.style = Paint.Style.FILL
-        paint.color = if (on) Theme.mint else if (pressed0 && !waits) Theme.slabPressed else Theme.slab
-        canvas.drawRoundRect(rect, r, r, paint)
-        if (on) TalkPress.drawLevel(canvas, w, h, level, paint) else {
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 0.5f.dp
-            paint.color = Theme.edge
-            rect.inset(0.25f.dp, 0.25f.dp)
-            canvas.drawRoundRect(rect, r, r, paint)
-        }
+        val tone = if (on) KeyTone.MINT else s.tone
+        val under = pressed0 && !on && !waits
+        val saved = if (waits) canvas.saveLayerAlpha(0f, 0f, w, height.toFloat(), WAITS_ALPHA) else canvas.save()
+        cap.set(on || under, still = !isLaidOut)
+        canvas.translate(0f, KeyCap.draw(canvas, 0f, 0f, w, height.toFloat(), tone, paint, down = cap.at, pressed = under))
+        if (on) TalkPress.drawLevel(canvas, w, h, level, paint)
         val line = when {
             on -> context.getString(R.string.done)
             working -> context.getString(R.string.edit_working)
             else -> s.detail(host)?.let { DeckText.tr(it) }.orEmpty()
         }
         val top = if (line.isEmpty()) (h - 22.dp) / 2 else (h - 36.dp) / 2
-        if (working) TalkPress.drawBusy(this, canvas, w / 2, top + 11.dp, paint)
-        else Face.draw(canvas, context, s.face(host), w / 2, top + 11.dp, if (on) Theme.onMint else Theme.mark, text)
+        if (working) TalkPress.drawBusy(this, canvas, w / 2, top + 11.dp, paint, tone.ink)
+        else Face.draw(canvas, context, s.face(host), w / 2, top + 11.dp, tone.ink, text)
         text.typeface = if (on) Fonts.medium else Fonts.text
-        text.color = if (on) Theme.onMint else Theme.caption
+        text.color = tone.small
         var size = 10.dp
         text.textSize = size
         while (text.measureText(line) > w - 4.dp && size > 7.dp) { size *= 0.93f; text.textSize = size }
         val fm = text.fontMetrics
         canvas.drawText(line, w / 2, top + 23.dp + 6.5f.dp - (fm.ascent + fm.descent) / 2, text)
-        if (waits) canvas.restore()
+        canvas.restoreToCount(saved)
     }
 
     private fun press(on: Boolean) {
@@ -483,6 +471,7 @@ class KeyCell(c: Context) : View(c) {
         wentAlone = false
         (slot?.action as? KeyAction.Sticky)?.let { Remote.sticky.lift(it.mods) }
         flash = 0
+        pressed0 = false
         main.removeCallbacks(commitTimer)
         committed = true
         armed = false

@@ -1,194 +1,199 @@
 # blurt.work
 
-The project homepage: static files, nothing to build on the server. `index.html` is Chinese, `en/index.html` English;
-both share `style.css` and `main.js`. The two pages have the same sections in the same order.
+The project homepage: static files, nothing to build on the server. `index.html` is Chinese, `en/index.html` English; both share
+`style.css` and `main.js`.
+
+## The idea
+
+The keyboard for the agent era, as one real object: a small keyboard ("the pad") with only Blurt's keys, and Peep sitting on it. The page is a
+camera moving over it. Every section is the inside of one key, in that key's colour, and scrolling flies out of one and into the next.
+
+| Section | Inside | Colour | What a visitor can do there |
+|---|---|---|---|
+| `#hero` | the whole pad | sun `#ffd84d` | Press the keys (mouse, touch, Tab, or the letters on their own keyboard). The pad's screen is live HTML. Peep looks at the pointer |
+| `#dictation` | fn | mint `#5fe3c4` | Watch a take get cleaned up, make it a list, change it by voice, translate it |
+| `#snap` | A | white `#f5f7f4` | Really drag over a sample window: snap, copy text, translate; then drag the card into the chat |
+| `#record` | R | coral `#ff5a3c` | Scroll through a 5-minute recording as it becomes 52 items, then see the items handed to an agent. The film is here |
+| `#remote` | Peep | sky `#69b4e8` | Use the phone on the page as the trackpad, click Allow, hold Talk |
+| `#privacy` | the pad's screen | night `#0a0d0d` | Turn Wi-Fi off and see what still works. The comparison is here too |
+| `#get` | the whole pad again | sun | Download. fn goes down and Peep hops as it arrives; the keys work here too |
+
+One look in light and dark mode: the colours are the sections.
 
 ## Changing the site
 
-Both pages are written by one generator, `blurt-media/site/src/build_pages9.py` (the founder's media folder, outside
-this repo, with its own git repo; its `LOCKED_COPY` block holds the title, lede, buttons and every section headline,
-which change only with the founder). **Never hand-edit `index.html` or `en/index.html`**: the next build wipes the
-edit.
+Both pages are written by `tools/site/build.py`. **Never hand-edit `index.html` or `en/index.html`.**
 
-1. Edit `build_pages9.py`: copy, structure, `V`. Each line has both languages in one call, `t("中文", "English")`;
-   change both. `style.css`, `main.js`, `peep.js` and `llms.txt` are edited here directly; the generator inlines
-   `main.js` and `peep.js`, so rebuild after changing either.
-2. Write the pages into this checkout (on a branch, the worktree's own `site/`), from the repo root:
-   ```bash
-   python3 ~/workspace/blurt-media/site/src/build_pages9.py --site "$PWD/site" --stars keep
-   ```
-   `--stars keep` keeps the GitHub star count already baked into each page; leave it out to fetch today's count
-   (`gh api`), or pass a number (`--stars 412`). `--out DIR` writes the two pages under `DIR/` instead.
-3. Check the diff: `git diff site/index.html site/en/index.html` shows only what you meant to change.
-4. When `style.css`, a font or anything in `assets/` changed, bump `V` in the generator (the `?v=` below) and
-   rebuild.
-5. Run `site/check.sh`: it builds into a temporary folder and fails, printing the diff, if the pages differ from the
-   generator's output. Commit the generator in blurt-media and the pages here together. Without blurt-media
-   (open-source contributors) it skips with a note; then change both pages by hand and say so in the pull request.
+1. Copy and structure are in `build.py`, each line with both languages: `t("中文", "English")`. Change both. `d(...)` is the same, set in the
+   display face. `style.css`, `main.js` and `llms.txt` are edited here directly.
+2. `python3 tools/site/build.py` writes both pages. After changing a `d(...)` line, add `--fonts` (needs the full fonts, see `fonts()`), or new
+   characters fall back to the system font.
+3. When `style.css`, `main.js`, a font or an asset changes, bump `V` in `build.py`, and the `?v=` in `style.css` and `app-support.css`. `_headers`
+   lets browsers keep these for a year without asking.
+4. `site/check.sh` fails when the pages differ from what `build.py` writes.
+5. New or reworded lines go through the copy judge first ([docs/design/copy.md](../docs/design/copy.md)).
 
 ```bash
-site/check.sh                                       # the pages are exactly the generator's output
-python3 -m http.server 4173 --directory site      # preview at http://localhost:4173 (no Range: steps won't seek)
+python3 .claude/serve.py 4173 site                                    # preview at http://localhost:4173
 npx wrangler pages deploy site --project-name blurt --branch main      # publish (Cloudflare Pages), from main
 ```
 
-The production domain is `blurt.work`, bound to the existing Pages project `blurt`
-(`blurt-bvn.pages.dev`). Its Cloudflare nameservers are `athena.ns.cloudflare.com` and
-`kai.ns.cloudflare.com`; the domain registration remains at Alibaba Cloud.
+The production domain is `blurt.work`, bound to the existing Pages project `blurt` (`blurt-bvn.pages.dev`). Its Cloudflare nameservers are
+`athena.ns.cloudflare.com` and `kai.ns.cloudflare.com`; the domain registration remains at Alibaba Cloud.
 
-The `agihunt.info` zone has a Single Redirect named **Blurt official site to blurt.work**:
-match `(http.host eq "blurt.agihunt.info")`, redirect with
-`concat("https://blurt.work", http.request.uri.path)`, status **301**, and preserve the query string.
-Keep the old DNS record and Pages binding so old links and install commands keep working.
+The `agihunt.info` zone has a Single Redirect named **Blurt official site to blurt.work**: match `(http.host eq "blurt.agihunt.info")`, redirect
+with `concat("https://blurt.work", http.request.uri.path)`, status **301**, and preserve the query string. Keep the old DNS record and Pages
+binding so old links and install commands keep working.
 
-If a stale global API key overrides Wrangler OAuth, run the deployment command with
-`env -u CF_API_KEY -u CLOUDFLARE_API_KEY` prefixed. Use the account
-`2f0c4283882da012b8a3283dcee20cc7`.
+If a stale global API key overrides Wrangler OAuth, run the deployment command with `env -u CF_API_KEY -u CLOUDFLARE_API_KEY` prefixed. Use the
+account `2f0c4283882da012b8a3283dcee20cc7`.
 
-**When `style.css`, a font or an asset changes, bump `?v=`** (`V` in the generator: both pages' `<link>`, font and
-image preloads, `<video>`/`poster`, og images; by hand: the `url()`s in `style.css`). `_headers` lets browsers keep
-`style.css`, `fonts/` and `assets/` for a year without asking (immutable), so a file changed under the same `?v=`
-never reaches a returning visitor. The pages themselves always revalidate. Current: `?v=1.2.3-4` (every font and `n-still.webp` url in `style.css` now uses it too, so each preload in the pages matches the file the CSS asks for).
+## The pad
 
-**The first paint.** `peep.js` and `main.js` are inlined at the end of each page (the generator reads them from this
-folder), and the `<head>` script sets `motion` before anything renders. The scripts then run before the first paint
-(they wait for `style.css`, as the paint does), so the first frame is already the notch, the first scene's step and
-its window position. With deferred files the browser painted the no-script layout first (a second notch on the
-desktop, the window lower) and jumped a round trip later. After editing either script, rebuild the pages. The
-first scene's wallpaper is fetched at high priority, the others lazily; wallpapers are WebP (the JPEGs stay for the
-og cards). The serif is `font-display: block` (the title appears once, in its own face), and the nav's star count
-is baked in at build time (main.js refreshes it), so the header never changes width.
+Rendered in Blender (Cycles) from `blurt-media/site/v2/scene/`, outside this repo with the mascot's own model, which it imports. Change it there
+and render again; never retouch the images.
 
-The pages are generated; see *Changing the site* above.
+| File there | What it does |
+|---|---|
+| `pad.py` | The model, lights and camera. One key pitch is 2.0 units |
+| `flights.py` | The camera's path through each flight, desktop (16:10) and phone (13:25) |
+| `hero.py` | The hero and ending stills and their live parts: each key on its way down (`--mids`), Peep's gaze (7 × 4), talking, hopping |
+| `legends.py` | The letters printed on the keys (Archivo and the app's icons) |
+| `stills.py` | The film's poster and the social cards |
+| `caps.py` | Blank keycaps, six colours, up and pressed, for every key on the page itself |
+| `things.py` | The case every computer and phone on the page is made of, light and dark, and the two products of the sample shop |
+| `walls.py` | The wallpapers of the two sample computers: the same keyboard in one colour, blue for the Mac, yellow with Peep for the PC |
+| `small.py SITE_DIR` | Writes `assets/peep`: the logo, the browser icons and the notch's two frames |
+| `all.sh desktop` / `mobile` / `page` | Renders one screen shape, about 15 minutes on an M5 Max, or the page's keycaps and computers |
+| `pack.py desktop SITE_DIR` | Writes `assets/pad/d` (or `m`): WebP frames and `meta.json`, the projected corners the live parts sit on |
+| `pack_caps.py SITE_DIR` | Writes `assets/caps`, `assets/things`, `assets/desk` and the ending's hop. Run it after `pack.py`, which rewrites `meta.json` without the hop |
+
+- **Peep's beak** (2026-12-24, after the founder found the old one crude and too big): one small round cone cut by a fine line, `'bead'` in `peep.py`;
+  `PEEP_BEAK` picks another. Two designers and two visitors compared five shapes without knowing which was which. A sculpted, more lifelike beak
+  and a coral mouth lost: the coral competes with the R key, which means "press here", and shows as a flickering dot while Peep talks. The mouth
+  opens half as far as before. It hinges at the face, so its corners stay closed, and what shows between the halves is its own dark, never red. With this beak a shut eye lies flush with the head and the smiling eyes have round ends.
+  Pictures under 60 px use `'bead-s'`, the same beak half as large again.
+- **Shadows and slices.** A key's or a case's shadow takes longer to reach full width than its corner slice is long, so a nine-slice cut a step into it: a line
+  at the right, a notch below. `settle()` in `pack_caps.py` brings the shadow in within the corner and fades what still changes, so the middle
+  slices only repeat.
+- **The glass on the pad** reflects light, so text on it needs shade. `.tint` darkens it with `color-burn`: the glass goes black and a white key
+  standing in front of it stays white. A plain dark layer greyed the tops of the keys.
+- `#cam` is one fixed canvas behind the whole page. With JavaScript every section is transparent (`html.cam`): the camera shows a flight, and
+  between flights it is painted the section's flat colour (`paint()` in `main.js`). So no frame ever shows an edge between two sections. Each
+  flight starts and ends on a surface that fills the frame, tinted into that colour. Without JavaScript, or with Reduce Motion, the sections
+  have their own backgrounds.
+- A flight takes about two thirds of a screen of scrolling (`.gap`). What is on screen fades before it starts and the next heading fades in as it
+  lands (`edges()`), so there is no empty screen and no text over keys. Keep the flights short: every reviewer of the first version tired of
+  them by the third.
+- `measure()` clears every fade before it lists the sections again, and `tick()` works the fades out after the camera has moved. Otherwise a jump, or a
+  phone's address bar coming and going, leaves a section unseen (both happened, 2026-12-25).
+- The tint into the next colour comes only in the last sixth of a flight, or the yellow turns muddy. The heading waits until the colour fills the
+  window, so no text ever sits on a key.
+- When the whole pad is in view it fits the window (`pose()`), so the words have room at any shape from a square to 21:9. Check 1366 × 640: that is
+  what a Windows laptop leaves the page.
+- A pressed key moves through rendered depths (up, 35%, 70%, down). Fading straight from up to down showed two letters at once.
+- The last picture (`end.webp`, as sharp as the hero) moves up with the page, and the download keys follow it.
+- The screen's text is HTML placed on the rendered glass with a `matrix3d` from `meta.json`, so it is translated, not rendered.
+- A flight's frames load when it is within two screens of view, coarse first (every 8th, then 4th…), so a fast scroll always has a picture.
+- Narrower than 9:10, the phone set is used. With Reduce Motion the flights are left out and the page is still.
+
+## The keys on the page
+
+`assets/peep/logo.svg` is a copy of the app's `assets/brand/peep/peep-vector.svg`: change it there, then copy it.
+
+Every key on the page is a rendered cap (`assets/caps/<colour>-<up|dn>.webp`) stretched as a nine-slice `border-image`, so buttons, shortcuts,
+the Wi-Fi switch, the comparison's Blurt column and the download cards are the pad's own plastic. In CSS, `--k` is the size of one texture pixel
+and `--f` the cap's face colour under it. Pressed swaps the picture and moves the label down.
+
+Hairlines show where slices meet unless every edge is on a whole screen pixel that is also a whole 64th of a CSS pixel, the finest step browsers
+keep: steps of 2 px at 150%, 4 px at 125%. `px()` in `main.js` sets that step (`--px`), the CSS rounds the slices to it, and `--x0 … --y1` move the
+edges of each key onto it. The top slice gives way first when a key is lower than its slices, or the browser shrinks all four off the grid.
+That grid only helps where the page knows the scale. Under a pinch, an odd zoom or a preview pane it doesn't, and the slices show hairlines. So once the page is
+quiet, `fuse()` draws each key into one picture of its own size, up and pressed, and `.one` puts it in the slices' place (2026-12-25; no slower to scroll).
+The cases (`.dev`) keep their slices: their lines are too faint to see, and pictures that size would cost too much memory.
+
+## The computers, the phone and the tray
+
+Rule: **interface sits on glass, or is moulded in the pad's plastic; nothing is a flat card or a pasted screenshot.** The first version of this page had
+real screenshots and web cards beside the renders, and the founder and every reviewer saw two products.
+
+- `.dev` is a rendered slab (`things.py`) stretched as a nine-slice, `.inky` in the dark plastic; `--c` is the size of one of its pixels. `.scrn` is
+  the black glass in it, `.dsp` a small display that says what to do next, `.chin` the row under the screen with the display and the keys.
+- `#snap`: a computer whose own keys start the three demos. The shop sells what the pad could sit beside (rendered lamp and mug). The coupon line shows
+  the bug by itself: applied, −$0.00.
+- `.reel`: 52 items are 52 keys, coloured by kind. On computers each title is printed on its key; on narrow screens the key carries the kind's icon
+  and the display above reads out the one you tap. Two visitors saw the colours and could not say what they meant, so a legend under the keys names
+  the four kinds with their counts. Keys sit in wells, and only the ones already pressed in answer to the pointer.
+- `#couch`: the phone (`tools/site/phone.py`) is live HTML in the app's own layout and names for a Windows PC (`Deck.pc` in `apps/ios`). Change it when
+  the app's keys change, then run `python3 tools/site/phone_shot.py` for the `remote/` page.
+- Two shadows only: the rendered one outside, soft and short inside a screen.
+
+## Per system
+
+`on(sys, zh, en)` in `build.py` writes a line for one system only (`data-os`), shown by the `os-*` class `main.js` puts on `<html>`. Use it where
+the sentence differs (permissions, SmartScreen, the model's size). Where only key names differ, `swap()` renames them. The sample windows also take that system's own title bar.
+
+## The phone in the Remote Control section
+
+It shows the computer's screen by default, as the app does: `screen` in `build.py` is written twice, on the desk and inside the phone
+(`.see .mini`), so both always show the same thing. The picture zooms in until the terminal fills the phone (`--z`), as `ViewPort` in the iOS app
+does. What's under the finger is what's clicked. The phone's screen key (`data-eye`) and the link in the text put the picture away; then the glass
+is a trackpad (`.tp`).
+
+## Topic pages, search engines and AI assistants
+
+People who don't know Blurt search for what it does. Each topic page (`tools/site/topics.py`: `dictation/`, `agents/`, `copy-text/`, `remote/`, `compare/`,
+and the same under `en/`) answers one such question: the answer in the first paragraph, then steps, a table of facts and the common questions.
+They need no JavaScript; `page.js` only names the visitor's system, and `build.py` cuts it out of `main.js` so the two can't drift apart.
+
+- **One product, one name.** AssemblyAI also has an open-source dictation app called Blurt, and PyPI has a `blurt` package; search results mix the
+  three up (checked 2026-12-24). Every page's structured data (`facts()` in `build.py`) has the same `@id`, the repository, the App Store page and a
+  `disambiguatingDescription`. `llms.txt` says it in words. Write "Blurt by AGI Hunt" or link blurt.work wherever a third party describes the app.
+- **Structured data:** Organization, WebSite, SoftwareApplication, VideoObject on the home page; FAQPage and BreadcrumbList on the topic pages. A question
+  in the data is always visible on the page.
+- **`sitemap.xml`, `404.html` and `page.js` are written by `build.py`.** Without a `404.html` Cloudflare Pages answers every wrong address with the home page
+  and status 200; that was so until this version, `robots.txt` and `sitemap.xml` included.
+- **The first paragraph names the app** ("Blurt is a free, open-source app for Mac, Windows and Linux") before any shortcut: a search visitor or an
+  assistant may read nothing else. Keys are written for every system there, since search engines see the Mac's.
+- **With each release** change `REV` and `DAY` in `build.py`, and check the other apps' facts in `topics.py` again (each has its source beside it).
+- **After a deploy** run `python3 tools/site/indexnow.py --send`: it tells Bing and the other IndexNow engines which pages changed.
+
+## Safari on the iPhone
+
+It draws the page's flat colour behind its address bar, so `html` has the section's colour (`--bg`) and the camera fades into it at the bottom.
+Playwright's WebKit does not draw perspective, so the text on the pad's screen looks misplaced there. Check it in the iOS Simulator.
 
 ## Type
 
-Display: Noto Serif SC 700/900 (self-hosted subsets, `fonts/serif-*.woff2`). Measured figures, commands and paths:
-IBM Plex Mono 500 (`fonts/mono-500.woff2`). Everything else is the system font, the app's own. After changing copy,
-rebuild the subsets so new characters don't fall back: `python3 site/fonts/build.py <dir>` (its docstring lists the
-full fonts it expects).
-
-## Colour
-
-Tokens on `:root` from `assets/color/tokens.json` (docs/design/system.md), dark values under
-`prefers-color-scheme: dark`. Mint is the "live" colour: the caret, the listening level, Blurt's bar in the speed
-chart. Buttons (download, copy, the film's play button) use the button gradient (`gradient.button` in tokens.json,
-white text), lifted off the wallpaper by a white halo, a thin dark rim and a deep tinted shadow, with a sheen
-on hover; no other gradient on the page. Text set straight on the wallpaper uses
-`--over` / `--over-2`. The privacy band is night (`#12171A`) in both modes.
-
-## The page: your Mac, the notch, and the day passing
-
-- **The notch** (`#isl`) is fixed at the top centre of the viewport. It is hidden off-stage and drops in when a desktop
-  scene is pinned; each scene sets its mode (`listen`, `list`, `done`, `rec`, `verify`, `hello`) and the live text
-  that grows out of it. Without JS and under reduced motion each stage draws its own static notch (`.snotch`).
-- **Scenes** (`section.sc[data-scene]`): a tall section with a sticky 100vh stage in three depths: the wallpaper
-  (`assets/wall/`, generated for round 6, slowest), the windows (`.view`), and the copy with keycaps in front. `main.js`
-  maps scroll progress to steps (`data-steps` thresholds → cumulative classes `on1…onN`) plus scrubbed values (words,
-  the speed clock, the recording timer and transcript, the item count) and the parallax variables `--p`, `--d`, `--sy0`.
-  The HTML ships with every step on, so no-JS, reduced motion and the font subsetter all see each scene's end state
-  with every caption listed. Order (round 11, 2026-12-09, after a persona panel: Snap and Record came too late, the page read as "another
-  dictation app"): hero over the dictation desktop (the hero scrolls away while the desktop holds), speed (a time axis
-  with a moving now-line), the five-app matrix, snap → card under the notch → dragged into Claude, record → 52 items →
-  OR-21, hand-off (Blurt's list, ⌘↩ copies an instruction, your own agent works on it in its terminal, To verify, Mark
-  as Done) → the team bundle, copy text from screen, lists (Shift / ⌥L), translate while you talk, Remote Control on
-  the phone, privacy, the film, the first minute, install.
-- **The highlights** (`.hl4`, round 11): four links under the hero's button (Dictation, Snap, Record, Remote Control),
-  each one line, each opening its part of the page. The hero's fine line links the film. They make the hero taller;
-  `fit()` already starts the first window below the hero, however tall.
-- **Blurt on the phone** (`#phone`, `.rp`): not a scene. A wallpaper band (not sticky) with the headline and lede, then
-  an iPad (on a Mac, with the picture) and an iPhone (on a Windows PC, its keys) in CSS bezels; under it on
-  paper, the phone apps (`#phone-app`: a QR code and a link each for the App Store and the APK; on phones only the links)
-  and six facts (phones and computers, keys, clipboard and files, lock and login screens, from another network with the
-  public relay, pairing). Its headline and lede are
-  `h_phone` and `lede_phone` in `LOCKED_COPY`.
-- **Desk units**: inside `.lay`, 1em = 1% of the desk width (container query units), so a scene scales as one picture.
-  On phones `.view` is a camera over the same coordinates (`--cx`, `--cy` per scene and step) and the copy sits on a
-  paper sheet at the bottom; desktop coordinates in `style.css` are shared by both.
-- **Primary action**: *Download for Mac* in the hero and the install section, pointing at
-  `https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg`. `scripts/release-mac.sh` writes the disk image
-  twice, `Blurt-$VERSION.dmg` and `Blurt.dmg`: attach both to every release. **The link works only once the v1.0.0
-  release is published.**
-- **Film**: the v1.2 film (2:02) with its poster (`assets/poster-v1.jpg`, the title card: Peep in the notch) and chapter
-  links that open the film at that time. Chapter times are the beat starts in `blurt-media/film/v3/src/timeline.json`,
-  rounded up to 0.1 s; `python3 build_pages9.py film` re-encodes the web copy and rewrites them.
-- **Speed**: talk for a minute, stop, until it's done: Blurt 0.39 s (own test on an Apple M5 Max with the local model, median of 3 takes, both said under the chart) next to Wispr Flow about 1.5 s and Typeless about 3.0 s (VoiceDash, a competing
-  vendor, linked); Blurt's CER 2.7% and WER 1.9% sit under the matrix, the other figures and the method in a disclosure.
-- **Install**: the download button, the agent path (`curl -fsSL https://blurt.work/install.sh | sh`, copy
-  button; `install.sh` is served from this folder), six keys as keycaps,
-  and a link to the user guide for every other key; then the specs (system, phone, models, languages, words, history,
-  permissions, other dictation apps, source). Windows, Linux and Android link to the GitHub releases page (they
-  ship in every release and update themselves, but aren't behind the `Blurt.dmg` link); the phone apps link to
-  `#phone-app`.
-- Headlines: phrases are no-break spans (`|` in the generator) on desktop; on phones they wrap normally.
-
-## Scroll performance
-
-Measured 2026-12-09 in Chrome with real wheel input (Playwright, `Input.dispatchMouseEvent` wheel steps, a trace's
-`PipelineReporter` frames per scene). Before round 11, `main.js` wrote `--p`, `--d`, `--de` and `--sy0` on every scroll
-event, and the wallpaper, windows, copy, hero and perched Peep moved by those variables. The compositor had already
-scrolled the page, so the layers caught up a frame later: 18% of frames went out partial or dropped, every one of them
-during scrolling, and it showed as judder each time a scene came in or left. Turning the JS motion off (reduced motion)
-took that to 0%; taking out the wallpaper's transform, every shadow, or the notch changed nothing.
-
-Now, where the browser runs scroll-driven animations (Chrome 115+, Safari 26+; `@supports (animation-timeline: view())`
-at the end of `style.css`), those layers are CSS animations on the section's view timeline (`--sc`) or the root scroll,
-drawn in the same frame as the scroll. Two things to keep: `view-timeline-inset: 0` (the default takes `html`'s
-`scroll-padding-top` and shifts every range by 40px), and keyframes written in named ranges (`entry`, `contain`,
-`exit`) that match the old `--d` / `--p` arithmetic. Pixel comparisons against the old page at 24 scroll positions,
-desktop and phone, differ by under one level of mean brightness. Other browsers (Firefox) keep the variables.
-`main.js` also measures the scenes once (load, resize, fonts, a change in the page height) instead of calling
-`getBoundingClientRect()` on every scene in every frame, and only does arithmetic with `scrollY` while scrolling.
+Archivo for everything Latin, with its weight and width axes: in the dictation section each word's weight and width shows how loud it was.
+Chinese display lines are Noto Sans SC (weight axis), body text is the system font. Commands, paths and times are IBM Plex Mono. The first two
+are subset variable fonts (OFL).
 
 ## Assets
 
-- `assets/promo.mp4`: the v1.2 film, one file for both pages (English voice-over, Chinese and English subtitles), H.264
-  1080p with faststart, about 9 MB, loaded on click; `assets/film.json` records its length and poster. The v0.9
-  poster `assets/poster-6.jpg` is no longer on the page.
-- `assets/wall/light.webp`, `dark.webp` (+ `-m` crops for phones; WebP q80 of the `.jpg` masters, about 45 KB): the desktop wallpaper, morning fog and dusk, made with
-  an image model for this page (`blurt-media/site/gen6/`).
-- `assets/phone/`: the phone section's screens, WebP from the iOS app itself, made-up content only (`apps/ios`, debug
-  build): `ipad-mac-{en,zh}.webp` is `RenderTests`' `ipad13-landscape-screen` (the pretend desktop) at 1376 px,
-  rendered with `-testLanguage en` / `zh-Hans`; `iphone-windows-{en,zh}.webp` is the app on an iPhone 17 Pro simulator with
-  `SIMCTL_CHILD_BLURT_REMOTE_TEST_HOST=windows` and `-AppleLanguages`, at 603 px. Regenerate them there, don't retouch.
-- `assets/qr/{ios,android}.svg`: the download codes, also used by the repo's READMEs, drawn by `python3 tools/site-qr.py`.
-  They hold `blurt.work/ios` and `blurt.work/android`; `_redirects` sends those to the App Store (a link without a
-  country, so it opens in the reader's own store) and to one release's APK. **With each release, move `/android` to the
-  new APK and deploy**; until then the code gets the older APK, which updates itself.
-- `assets/rec-frame.jpg`: the frame on the OR-21 item, also used for the recording's film strip and the attachment
-  thumbnail.
-- `assets/og.png`, `assets/og-en.png`: social cards, 1200×630, from `build_pages9.py import` (`og_cards()`): the
-  wallpaper, the notch with Peep, the title and lede, the clay three-quarter Peep.
-- `assets/peep/`: Peep, the mascot (round 9), all from the brand-book model (`blurt-media/logo/peep/`), copied and
-  cut by `python3 build_pages9.py import` (it takes `logo/peep/release/web/` once its MANIFEST says COMPLETE):
-  `n-<state>.webp` the notch sheets (dark set: idle, listening, talking, thinking, done, hello), `n-look.webp` the
-  notch's 7 × 5 gaze grid, `f-<state>.webp` Peep out of the notch in the snap (done, peck), `peek.webp` the
-  footer (three-quarter, 7 turns × 5 pitches × eyes open/shut, head top only; peep.js eases the gaze with a spring
-  and cross-fades the four poses around it, the body leans and sways a little; on phones it looks where you tap and
-  follows a finger dragged across the page, with passive listeners so the page still scrolls), `fd-<state>.webp` the same on dark pages
-  (dark set), `n-still.webp` one still per scene for reduced motion; the hero: Peep perched on the first window's
-  top-right corner, facing the window, no contact shadow: `perch.webm` / `perch.mov` / `perch.webp` (light pages,
-  `out/anim/paper-ns/idle`) and `perch-d.*` (dark pages, `out/anim/dark/idle` with the shadow taken out), side view
-  flipped to face left, VP9 and HEVC with alpha, the WebP is the first frame (poster, reduced motion). On desktop it
-  drifts a little with the scroll (`--sy0`); on phones it sits at the screen's right edge over the first window, smaller; `logo.svg` /
-  `logo-dark.svg` the header mark (3D vector), favicons. `peep.json` is the sheet table, inlined into each page.
-  `peep.js` plays them (sprite sheets at 30 fps, lazy-loaded per state); `main.js` tells it the scene and step.
-  Until a sheet arrives the notch shows `n-still.webp` (preloaded), so its ear is never empty.
-  `assets/favicon.png` and `assets/apple-touch-icon.png` keep their names and now hold Peep; `/favicon.ico` too.
-- `assets/loops/`, `assets/team.jpg`: round-5 media, no longer on the page (kept for now; delete when you commit if you
-  don't want them deployed).
+- `assets/pad/`: the pad (above).
+- `assets/promo.mp4` (Chinese page) and `assets/promo-en.mp4` (English page): the film (v4, 2026-12-25), 56 s, H.264 1080p with faststart, about
+  9 MB each, loaded on click. Music and on-screen words, no narration, so nothing is lost with the sound off. `assets/film-poster.jpg` has no words
+  and is the poster of both; the READMEs use `assets/film-poster.jpg` at the top of the repo, the same picture with a play key (`tools/site/film_poster.py`). Source:
+  `~/workspace/launch-film/projects/blurt-pad`, outside this repo (its README says how to change it).
+- `assets/phone/remote-{en,zh}.webp`, on the `remote/` page: a picture of the home page's phone, written by `python3 tools/site/phone_shot.py`.
+- `assets/qr/{ios,android}.svg`: the download codes, also used by the repo's READMEs, drawn by `python3 tools/site-qr.py`. They hold
+  `blurt.work/ios` and `blurt.work/android`; `_redirects` sends those to the App Store and to one release's APK. **With each release, move
+  `/android`, `/windows` and `/linux` to the new files and deploy.** `tools/site/build.py`'s download buttons use the last two.
+- The picture on the OR-21 item is the order from the sample shop in `#snap`, the same HTML, so it follows the page's language. `assets/av/`: the two people in the sample chat.
+- `assets/og.png`, `assets/og-en.png`: social cards, 1200 × 630. `assets/peep/`: the header logo, favicons and `n-still.webp` for the notch.
 
 ## Install path
 
-The primary action is the DMG download (above). The second path, for agents, is `install.sh` (this folder): the agent
-(or the user, in a terminal) runs `curl -fsSL https://blurt.work/install.sh | sh`, which installs the same DMG's
-app and opens it. The app brings its own skill (`~/.blurt/skill`), so neither path needs `npx skills add`; that stays in
-the repo README for using the skill without the app.
+The primary action is the DMG (`releases/latest/download/Blurt.dmg`; attach both `Blurt-$VERSION.dmg` and `Blurt.dmg` to every release). The
+second path, for agents, is `install.sh`: `curl -fsSL https://blurt.work/install.sh | sh` installs the same app and opens it. Windows and Linux
+download through `/windows` and `/linux`. The main button names the visitor's own system; on a phone it copies or shares the link. On Windows
+and Linux the page also names that system's own keys (`swap()` in `main.js`), and the line under the button says what the system needs.
 
 ## Copy
 
-Say how things work and how long they take now, with measured numbers and their sources (docs/positioning/facts.md).
-Competitor numbers are labelled with who measured them. No version history, no before/after.
+Numbers are measured or sourced (docs/positioning/facts.md), and competitors' numbers name who measured them. The 52 items are one real 5-minute
+recording's count; their titles here are made up. No version history, no before/after.
 
-`llms.txt` is the fact sheet for AI agents (linked from both pages' `<head>` and footer). Only put in it what the
-README or the design docs back up, and update it with the pages.
+`llms.txt` is the fact sheet for AI agents (linked from both pages' `<head>` and footer). Only put in it what the README or the design docs back
+up, and update it with the pages.

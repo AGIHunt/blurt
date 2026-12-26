@@ -69,6 +69,23 @@ pub fn compose(lines: &[Vec<ocr_win::Word>], grab: &ocr_win::Grab) -> String {
     compose_lines(ls, grab)
 }
 
+pub fn compose_lines(ls: Vec<rules::Line>, grab: &grab::Grab) -> String {
+    match rules::Gray::from_bgra8(
+        grab.w as usize,
+        grab.h as usize,
+        grab.w as usize * 4,
+        &grab.bgra,
+    ) {
+        Some(g) => rules::compose(&ls, &g).text,
+        None => ls
+            .iter()
+            .map(rules::join_words)
+            .collect::<Vec<_>>()
+            .join("\n"),
+    }
+
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -148,21 +165,4 @@ mod tests {
         let out = rules::compose(&lines, &g).text;
         assert_eq!(out, "保存按钮点了没有反应 the save button does nothing\n\n第二行：价格页的字体太小 font too small");
     }
-}
-
-pub fn compose_lines(ls: Vec<rules::Line>, grab: &grab::Grab) -> String {
-    match rules::Gray::from_bgra8(
-        grab.w as usize,
-        grab.h as usize,
-        grab.w as usize * 4,
-        &grab.bgra,
-    ) {
-        Some(g) => rules::compose(&ls, &g).text,
-        None => ls
-            .iter()
-            .map(rules::join_words)
-            .collect::<Vec<_>>()
-            .join("\n"),
-    }
-
 }

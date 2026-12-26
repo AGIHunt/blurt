@@ -41,7 +41,7 @@ final class EditCard: UIView, UITextViewDelegate {
     /// measured: the text view's own contentSize is settled only later
     private var textHeight: CGFloat = 0
     let edit = EditButton()
-    private let undo: UIButton, apply: UIButton, discard: UIButton, cancel: UIButton
+    private let undo: KeyButton, apply: KeyButton, discard: KeyButton, cancel: KeyButton
     /// the thumb is at the left
     var lefty = false { didSet { if lefty != oldValue { setNeedsLayout() } } }
 
@@ -56,28 +56,29 @@ final class EditCard: UIView, UITextViewDelegate {
         UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: size, weight: weight), maximumPointSize: most, compatibleWith: traits)
     }
 
-    private static func button(_ t: String, filled: Bool) -> UIButton {
-        var c = filled ? UIButton.Configuration.filled() : UIButton.Configuration.gray()
+    private static func button(_ t: String, tone: KeyTone) -> KeyButton {
+        var c = UIButton.Configuration.plain()
         c.title = t
-        // Apply as the status card's button; mint would say it's listening
-        c.baseBackgroundColor = filled ? Theme.slabLatched : Theme.slabPressed
-        c.baseForegroundColor = filled ? .black : Theme.mark
-        c.cornerStyle = .capsule
+        c.baseForegroundColor = tone.paint.ink
         c.titleLineBreakMode = .byTruncatingTail
-        c.contentInsets = NSDirectionalEdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4)       // the width is ours to say (`width(of:)`)
+        c.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4)       // the width is ours to say (`width(of:)`)
         c.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { a in
             var a = a
             a.font = font(15, .semibold, most: 20)
             return a
         }
-        return UIButton(configuration: c)
+        let b = KeyButton(configuration: c)
+        b.radius = nil
+        b.tone = tone
+        return b
     }
 
     override init(frame: CGRect) {
-        undo = Self.button(String(localized: "Undo"), filled: false)
-        apply = Self.button(String(localized: "Apply"), filled: true)
-        discard = Self.button(String(localized: "edit.discard", defaultValue: "Discard"), filled: false)
-        cancel = Self.button(String(localized: "Cancel"), filled: false)
+        undo = Self.button(String(localized: "Undo"), tone: .raised)
+        // the lightest key; mint would say it's listening
+        apply = Self.button(String(localized: "Apply"), tone: .primary)
+        discard = Self.button(String(localized: "edit.discard", defaultValue: "Discard"), tone: .raised)
+        cancel = Self.button(String(localized: "Cancel"), tone: .raised)
         super.init(frame: frame)
         layer.cornerRadius = Theme.radius
         layer.cornerCurve = .continuous
@@ -204,7 +205,7 @@ final class EditCard: UIView, UITextViewDelegate {
     }
 
     /// Cancel and Undo: no wider than Edit beside them, unless the word is.
-    private func width(of b: UIButton) -> CGFloat {
+    private func width(of b: KeyButton) -> CGFloat {
         let word = ceil(b.intrinsicContentSize.width) - 8
         return max(word + 12, min(edit.width, word + 28))
     }
@@ -420,7 +421,7 @@ final class EditRail {
 
 /// A word in the rail, as small as it takes to fit.
 final class RailButton: UIControl {
-    private let label = UILabel()
+    private let cap = KeyCapView(), label = UILabel()
     var title = "" { didSet { if title != oldValue { label.text = title; accessibilityLabel = title } } }
 
     override init(frame: CGRect) {
@@ -430,7 +431,9 @@ final class RailButton: UIControl {
         label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.7
         label.baselineAdjustment = .alignCenters
-        addSubview(label)
+        cap.radius = nil
+        addSubview(cap)
+        cap.face.addSubview(label)
         isAccessibilityElement = true
         accessibilityTraits = .button
         paint()
@@ -439,23 +442,24 @@ final class RailButton: UIControl {
     required init?(coder: NSCoder) { fatalError() }
 
     private func paint() {
-        backgroundColor = isHighlighted ? Theme.slabLatched.withAlphaComponent(0.4) : Theme.slabPressed
-        label.textColor = isEnabled ? Theme.mark : Theme.faint
+        cap.show(.plain, pressed: isHighlighted)
+        label.textColor = isEnabled ? KeyTone.plain.paint.ink : Theme.faint
     }
     override var isHighlighted: Bool { didSet { paint() } }
     override var isEnabled: Bool { didSet { paint(); accessibilityTraits = isEnabled ? .button : [.button, .notEnabled] } }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        layer.cornerRadius = bounds.height / 2
-        label.frame = bounds.insetBy(dx: 4, dy: 0)
+        cap.frame = bounds
+        cap.layoutIfNeeded()
+        label.frame = cap.face.bounds.insetBy(dx: 4, dy: 0)
     }
 }
 
 /// Edit as a button: the same key as the picker's, down and up both told. While it listens it says what pressing it does, Done: “Listening” left
 /// people unsure (docs/design/voice-edit.md). Never bigger than the talk key, which starts everything (founder, 2026-12-10: it was 112 pt to Talk's 72).
 final class EditButton: UIControl {
-    private let icon = UIImageView(), label = UILabel(), levelLayer = LevelLayer()
+    private let cap = KeyCapView(), icon = UIImageView(), label = UILabel(), levelLayer = LevelLayer()
     private let spinner = UIActivityIndicatorView(style: .medium)
     private var down = false
     /// see-through over the picture: darker, or a white page washes the word out
@@ -465,14 +469,13 @@ final class EditButton: UIControl {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        layer.cornerCurve = .continuous
-        clipsToBounds = true
-        layer.addSublayer(levelLayer)
+        cap.radius = nil
+        addSubview(cap)
+        cap.face.layer.addSublayer(levelLayer)
         icon.image = KeyMarks.image("edit")
         icon.contentMode = .scaleAspectFit
-        spinner.color = Theme.mark
         label.font = font
-        for v in [icon, spinner, label] as [UIView] { v.isUserInteractionEnabled = false; addSubview(v) }
+        for v in [icon, spinner, label] as [UIView] { cap.face.addSubview(v) }
         isAccessibilityElement = true
         refresh()
     }
@@ -511,32 +514,37 @@ final class EditButton: UIControl {
     func refresh() {
         let l = Link.shared, on = l.edit.step == .listening, working = l.edit.step == .working
         let off = !on && !working && !l.canPress(.edit)
-        backgroundColor = on ? Theme.mint : down ? Theme.slabLatched.withAlphaComponent(0.4) : over ? Theme.slab : Theme.slabPressed
+        // the picker's Edit key: Blurt's own, and mint and down while it listens, as the talk key
+        let tone: KeyTone = on ? .mint : off || over ? .plain : .blurt
+        cap.show(tone, pressed: down && !on, held: on)
         label.text = on ? Self.done : Self.name
         label.isHidden = working
-        label.textColor = on ? Theme.onMint : off ? Theme.faint : Theme.mark
+        label.textColor = off ? Theme.faint : tone.paint.ink
         icon.tintColor = label.textColor
+        spinner.color = label.textColor
         if working { spinner.startAnimating() } else { spinner.stopAnimating() }
         accessibilityLabel = working ? EditCard.working : label.text
         accessibilityValue = on ? String(localized: "Listening") : nil
         accessibilityHint = on || working ? nil : EditCard.hint
         accessibilityTraits = off || working ? [.button, .notEnabled] : .button
-        if !on { levelLayer.show(0, in: bounds) }
+        if !on { levelLayer.show(0, in: cap.face.bounds) }
         setNeedsLayout()
     }
 
-    func level(_ l: Float) { if Link.shared.edit.step == .listening { levelLayer.show(l, in: bounds) } }
+    func level(_ l: Float) { if Link.shared.edit.step == .listening { levelLayer.show(l, in: cap.face.bounds) } }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        layer.cornerRadius = bounds.height / 2
+        cap.frame = bounds
+        cap.layoutIfNeeded()
+        let h = cap.face.bounds.height
         let w = wide(label.text ?? ""), marked = w + Self.mark + Self.beside
         // the mark goes before the word is cut
         icon.isHidden = spinner.isAnimating || label.text != Self.name || marked + 16 > bounds.width
         let x = (bounds.width - (icon.isHidden ? w : marked)) / 2
-        icon.frame = CGRect(x: x, y: 0, width: Self.mark, height: bounds.height)
-        spinner.center = CGPoint(x: bounds.midX, y: bounds.midY)
-        label.frame = CGRect(x: bounds.width - x - w, y: 0, width: w, height: bounds.height)
+        icon.frame = CGRect(x: x, y: 0, width: Self.mark, height: h)
+        spinner.center = CGPoint(x: bounds.midX, y: h / 2)
+        label.frame = CGRect(x: bounds.width - x - w, y: 0, width: w, height: h)
     }
 
     override func touchesBegan(_ t: Set<UITouch>, with e: UIEvent?) {

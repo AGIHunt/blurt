@@ -473,13 +473,14 @@ extension App {
         case "pickercancel": picker?.finish(false)      // = Esc in the area picker (snap or record)
         case "pickertake": picker?.finish(true)         // = ↩ in the area picker: the selection is taken
         case "stilldelay": setenv("BLURT_TEST_STILL_DELAY", arg, 1)   // stilldelay S: screen captures answer S s late from now on
-        case "pickesc": hotkey(.pickEsc)                 // = the system-wide Esc while a screen picker is up (area or ⌥C's crosshair)
+        case "pickesc":                                  // = the system-wide Esc while a screen picker (area or ⌥C's crosshair) or the 3-2-1 is up
+            hotkey([HK.textEsc, .countdownEsc].first { HotkeyCenter.shared.isRegisteredRaw($0.rawValue) } ?? .pickEsc)
         case "pickers":                                 // which screen pickers are up, and whether their Esc is registered
             emit(["event": "pickers", "area": picker != nil, "snap": picker?.snapMode ?? false, "text": ScreenTextCopy.shared.picking,
-                  "esc": HotkeyCenter.shared.isRegisteredRaw(HK.pickEsc.rawValue), "busy": busy])
+                  "esc": [HK.pickEsc, .textEsc, .countdownEsc].contains { HotkeyCenter.shared.isRegisteredRaw($0.rawValue) }, "busy": busy])
         case "pickerlegend": picker?.toggleLegend()     // = ? in the area picker: the key legend back (or away)
         case "countdown":                               // countdown N X,Y,W,H [hold] [of=T] | close: the 3-2-1 over that area
-            if arg == "close" { countdownWin?.orderOut(nil); countdownWin = nil; MenuGlyph.shared.countdown = false; return }   // alone (no take); hold:
+            if arg == "close" { countdownWin?.orderOut(nil); countdownWin = nil; CountdownView.current?.closed(); MenuGlyph.shared.countdown = false; return }   // alone (no take); hold:
             let a = arg.split(separator: " ").map(String.init)                             // it stays at N
             let p = (a.count > 1 ? a[1] : "").split(separator: ",").compactMap { Double($0) }
             guard let n = Int(a.first ?? ""), p.count == 4 else { return }

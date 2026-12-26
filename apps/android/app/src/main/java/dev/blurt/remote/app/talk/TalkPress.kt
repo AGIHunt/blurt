@@ -77,11 +77,11 @@ object TalkPress {
     }
 
     /** The words are in, and being worked on: a ring going round, in the icon's place. */
-    fun drawBusy(v: View, canvas: Canvas, cx: Float, cy: Float, p: Paint) {
+    fun drawBusy(v: View, canvas: Canvas, cx: Float, cy: Float, p: Paint, ink: Int) {
         p.style = Paint.Style.STROKE
         p.strokeWidth = 2.dp
         p.strokeCap = Paint.Cap.ROUND
-        p.color = Theme.mark
+        p.color = ink
         val a = (SystemClock.uptimeMillis() % 900) / 900f * 360f
         canvas.drawArc(cx - 8.dp, cy - 8.dp, cx + 8.dp, cy + 8.dp, a, 270f, false, p)
         p.style = Paint.Style.FILL

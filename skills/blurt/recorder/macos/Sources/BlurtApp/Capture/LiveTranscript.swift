@@ -13,12 +13,11 @@
 //    line fades out when there is more), where a listening take shows its last three. When there is text above the top line, that line's start fades in from the
 //    left edge, so a line that begins mid-sentence reads as continued, not cut.
 //
-//  • It is the island's lower half, not a second pop-up (v0.9 dogfood: a 460 pt grey glass card under a 297 pt black
-//    notch read as two unrelated things): the island's own black, 6 pt under it, in its width family — exactly the
-//    open island's width under a voice note, the ears plus 24 pt a side while dictation listens (IslandLayout
-//    .livePanelWidth, from the width the island is settling to without a toast, so the words don't re-wrap while it
-//    springs or while a toast grows it) — with the window's own soft shadow, which keeps its edge on a dark
-//    wallpaper. On a capsule screen the capsule widens to the same family while the panel shows (15 pt corners).
+//  • It is the island's lower half, not a second pop-up: one black surface with the island (`joined`), no gap, no step
+//    in width — the island takes the panel's width when the take starts (IslandLayout.liveWidth), so nothing grows
+//    sideways when the words come. Its lower edge is lit in the colour of the key at work, as the island's is without
+//    it (Island.edgeColor). A toast during a take, or the hanging cards, come between them: then it hangs 6 pt under
+//    that, with corners all round, and at the bottom of the screen the same.
 //  • Settings → General → "Show text while I talk" (边说边显示文字; record.live_text, on).
 //  • It shows nothing until there are words (the island already says it is listening), follows the island's bottom
 //    edge (and goes below the hanging cards when they are down), and fades away a moment after the take ends. While
@@ -59,6 +58,8 @@ final class LiveTranscript {
     /// where the take types (dictation's caret, global Cocoa points): the panel stays off it
     private var avoid: NSRect?
     private var bottom = false
+    /// one shape with the island above it: no gap, no corners between them
+    private(set) var joined = false
     /// The take is over and the panel goes in a moment: it holds its width and stays on the island's edge.
     private var ending = false
     /// The island was open when the panel took its width (a voice note): when it closes, the panel goes with it.
@@ -70,6 +71,9 @@ final class LiveTranscript {
     /// A voice edit's take shows also with the live words off: without them nothing would say what listens, or how it ends.
     private var always = false
     private var allowed: Bool { always || LiveTranscript.enabled }
+    /// The first run's keyboard page shows a take's words in its own field, where they will land (KeyboardModel): true
+    /// when it took them, and nothing comes out from under the island.
+    var elsewhere: ((_ words: String, _ pending: String) -> Bool)?
     /// lets the pointer through but over the buttons
     private var pointer: Timer?
 
@@ -114,6 +118,7 @@ final class LiveTranscript {
         guard !(c + q).isEmpty, c != text || q != pending else { return }
         text = c
         pending = q
+        if source == .dictation, elsewhere?(c, q) == true { return }
         view.show(committed: c, pending: q, animated: !reduceMotion)
         emit(["event": "live_text", "source": source?.rawValue ?? "", "chars": c.count + q.count, "pending": q.count,
               "session": s])
@@ -125,7 +130,7 @@ final class LiveTranscript {
     func showTyped(_ typed: String, session s: Int, seconds: Double) {
         guard s == session, LiveTranscript.enabled else { return }
         let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return end(session: s) }
+        guard !t.isEmpty, source != .dictation || elsewhere?(t, "") != true else { return end(session: s) }
         view.setListening(false)
         view.setTyped(true)
         if t != text || !pending.isEmpty {
@@ -281,6 +286,7 @@ final class LiveTranscript {
     private func hide(animated: Bool) {
         guard shown, let p = panel else { return }
         shown = false
+        joined = false
         ending = false
         heldWidth = nil
         laidOutOpen = false
@@ -307,10 +313,14 @@ final class LiveTranscript {
         let w = heldWidth ?? IslandLayout.livePanelWidth(islandWidth: island.restingWidth, open: island.open, screenWidth: s.frame.width)
         if !ending { laidOutOpen = island.open }
         let h = view.fittingHeight(width: w)
-        if !ending { view.radius = IslandLayout.livePanelRadius(open: island.open, notch: island.onNotch) }
+        if !ending { view.radius = IslandLayout.livePanelRadius(open: island.open) }
+        view.edge = view.typed ? nil : island.edgeColor
         if view.frame.size != NSSize(width: w, height: h) { view.frame = NSRect(x: 0, y: 0, width: w, height: h) }
-        var top = isl.minY - LiveTranscript.gap
-        if !ending, let cards = hanging.shownBottom { top = min(top, cards - LiveTranscript.gap) }
+        let cards = ending ? nil : hanging.shownBottom
+        var join = island.joins && cards == nil && abs(island.restingWidth - w) < 1
+        // (a point of overlap: no seam between two windows' blacks)
+        var top = join ? isl.minY + 1 : isl.minY - LiveTranscript.gap
+        if let c = cards { top = min(top, c - LiveTranscript.gap) }
         var f = NSRect(x: (isl.midX - w / 2).clamped(s.frame.minX + 16, s.frame.maxX - 16 - w), y: top - h, width: w, height: h)
         let caret = testCaret ?? avoid
         bottom = false
@@ -319,8 +329,10 @@ final class LiveTranscript {
         if let c = typing, f.insetBy(dx: -6, dy: -10).intersects(c) {
             // the caret is up here: like subtitles, at the bottom of the screen instead
             let b = NSRect(x: f.minX, y: s.visibleFrame.minY + 28, width: w, height: h)
-            if !b.insetBy(dx: -6, dy: -10).intersects(c) { f = b; bottom = true }
+            if !b.insetBy(dx: -6, dy: -10).intersects(c) { f = b; bottom = true; join = false }
         }
+        joined = join
+        view.joined = join
         if p.frame != f {
             let resized = p.frame.size != f.size
             if animated && !resized && abs(p.frame.minY - f.minY) < 60 && !reduceMotion {
@@ -392,21 +404,45 @@ struct LiveFoot {
     var buttons: [LiveButton]
 }
 
-/// The panel's face: the island's own black (#000), rounded like the island's bottom corners, the
+/// The panel's face: the island's own black (#000), its lower corners round, the lit edge 4 pt under it, the
 /// text on top — neutral white (92 % committed, 60 % pending) and a flat mint caret after the words while the take
 /// listens. No blur, no border, no rule or underline: it is the island's lower half, and the island's level bars
-/// already say blurt is hearing.
+/// already say blurt is hearing, and the lit edge which key is at work.
 final class LiveTextView: NSView {
     private let text = LiveTextLines()
-    var radius: CGFloat = 14 { didSet { if radius != oldValue { layer?.cornerRadius = radius } } }
+    var radius: CGFloat = 20 { didSet { if radius != oldValue { shapeUp() } } }
+    /// one shape with the island above: its upper corners are square
+    var joined = false { didSet { if joined != oldValue { shapeUp() } } }
+    /// the lit lower edge, in the colour of the key at work (nil: the words are in, nothing is going on)
+    var edge: NSColor? { didSet { if edge != oldValue { shapeUp() } } }
+    private let body = CALayer(), wall = CALayer()
+
+    private func shapeUp() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for l in [body, wall] {
+            l.cornerRadius = radius
+            l.maskedCorners = joined ? [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+                : [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        }
+        let foot = IslandLayout.panelEdge
+        body.frame = NSRect(x: 0, y: foot, width: bounds.width, height: max(0, bounds.height - foot))
+        // (only its foot shows below the black)
+        wall.frame = NSRect(x: 0, y: 0, width: bounds.width, height: min(bounds.height, radius * 2 + foot))
+        wall.backgroundColor = edge?.cgColor
+        wall.isHidden = edge == nil
+        CATransaction.commit()
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = radius
-        layer?.cornerCurve = .continuous
-        layer?.masksToBounds = true
-        layer?.backgroundColor = NSColor.black.cgColor
+        body.backgroundColor = NSColor.black.cgColor
+        for l in [wall, body] {
+            l.cornerCurve = .continuous
+            layer?.addSublayer(l)
+        }
+        shapeUp()
         text.frame = bounds
         addSubview(text)
         addSubview(row)
@@ -431,9 +467,11 @@ final class LiveTextView: NSView {
     }
     private func layoutRow(width: CGFloat, height: CGFloat) {
         let beside = inline(width: width), extra = foot == nil || beside ? 0 : LiveTextView.rowH
-        text.frame = NSRect(x: 0, y: extra, width: width, height: max(0, height - extra))
-        row.frame = beside ? NSRect(x: width - row.width - 10, y: (LiveTextLines.pad.height * 2 + LiveTextLines.lineH - 24) / 2 - 4, width: row.width + 10, height: 32)
-            : NSRect(x: 0, y: 4, width: width, height: 32)
+        let foot = IslandLayout.panelEdge
+        text.frame = NSRect(x: 0, y: foot + extra, width: width, height: max(0, height - foot - extra))
+        row.frame = beside ? NSRect(x: width - row.width - 10, y: foot + LiveTextLines.below + LiveTextLines.lineH / 2 - 16, width: row.width + 10, height: 32)
+            : NSRect(x: 0, y: foot + 6, width: width, height: 32)
+        shapeUp()
     }
     override func layout() { super.layout(); layoutRow(width: bounds.width, height: bounds.height) }
     override func setFrameSize(_ s: NSSize) { super.setFrameSize(s); layoutRow(width: s.width, height: s.height) }
@@ -456,7 +494,7 @@ final class LiveTextView: NSView {
     var shownLines: [String] { text.lines }
     func reset() { text.reset() }
     func fittingHeight(width: CGFloat) -> CGFloat {
-        text.fittingHeight(width: width) + (foot == nil || inline(width: width) ? 0 : LiveTextView.rowH)
+        IslandLayout.panelEdge + text.fittingHeight(width: width) + (foot == nil || inline(width: width) ? 0 : LiveTextView.rowH)
     }
     /// the text's lines at this width (the typed text: all of them)
     func lineCount(width: CGFloat) -> Int { text.lineCount(width: width) }
@@ -515,9 +553,12 @@ private final class LiveFootRow: NSView {
 /// the height it reached during the take. Once the text is what was typed (`typed`): from its top, up to eight lines
 /// (IslandLayout.liveLines), the last one fading out when there is more.
 final class LiveTextLines: NSView {
-    static let font = NSFont.systemFont(ofSize: 14, weight: .regular)
-    static let pad = NSSize(width: 16, height: 10)
-    static let lineH: CGFloat = 20
+    static let font = NSFont.systemFont(ofSize: 15, weight: .regular)
+    /// at the sides, and over the first line (the ears' row above has its own room)
+    static let pad = NSSize(width: 18, height: 7)
+    /// under the last line
+    static let below: CGFloat = 13
+    static let lineH: CGFloat = 22
     static let maxLines = IslandLayout.liveListeningLines
 
     private var text = ""
@@ -563,7 +604,7 @@ final class LiveTextLines: NSView {
     /// As many lines as the text needs, up to three (typed: up to eight) — and never fewer than this take already showed.
     func fittingHeight(width: CGFloat) -> CGFloat {
         tallest = max(tallest, max(1, IslandLayout.liveLines(total: layout(width: width).count, typed: typed).range.count))
-        return LiveTextLines.pad.height * 2 + CGFloat(tallest) * LiveTextLines.lineH
+        return LiveTextLines.pad.height + LiveTextLines.below + CGFloat(tallest) * LiveTextLines.lineH
     }
 
     func lineCount(width: CGFloat) -> Int { layout(width: width).count }
@@ -677,7 +718,7 @@ final class LiveTextLines: NSView {
         let ink = NSColor(white: 1, alpha: 0.92), dim = NSColor(white: 1, alpha: 0.6)      // neutral, never brand
         let style = NSMutableParagraphStyle()
         style.lineBreakMode = .byClipping
-        let rows = max(shown.count, Int((bounds.height - LiveTextLines.pad.height * 2) / LiveTextLines.lineH + 0.5))
+        let rows = max(shown.count, Int((bounds.height - LiveTextLines.pad.height - LiveTextLines.below) / LiveTextLines.lineH + 0.5))
         let room = bounds.width - LiveTextLines.pad.width * 2
         for (i, (range, line)) in shown.enumerated() {
             let s = NSMutableAttributedString(string: line, attributes: [.font: LiveTextLines.font, .foregroundColor: ink,

@@ -5,7 +5,7 @@
 // same on both phones.
 //
 // Faces are "sf:<SF Symbol name>" for an icon, "mark:<name>" for one drawn by the app (apps, tabNext, tabPrevious, tabNew, tabClose,
-// selectAll, edit), or any text or emoji. The Android app maps the icon names to its own. Hints and section names are English: the app localises.
+// selectAll, copyTerminal, edit), or any text or emoji. The Android app maps the icon names to its own. Hints and section names are English: the app localises.
 package dev.blurt.remote.core
 
 import kotlinx.serialization.json.JsonElement
@@ -236,7 +236,7 @@ data class Deck(val dock: List<KeySlot>, val sections: List<KeySection>) {
         // only with Main: a Main its owner changed may still have Record and Voice Note, and they mustn't be on two pages
         val more = if (main >= 0) d.sections.indexOfFirst { same(it.slots, k.oldMore()) } else -1
         if (more >= 0) d =d.copy(sections = d.sections.toMutableList().also { it[more] = it[more].copy(slots = reuse(it[more].slots + moved, k.more())) })
-        return d
+        return d.copy(dock = d.dock.map(k::pictured), sections = d.sections.map { s -> s.copy(slots = s.slots.map(k::pictured)) })
     }
 
     companion object {
@@ -476,13 +476,26 @@ data class Deck(val dock: List<KeySlot>, val sections: List<KeySection>) {
         } else {
             listOf(
                 chord(C, "F", "Find", icon = "doc.text.magnifyingglass"),
-                KeySlot(KeyAction.Chord(RemoteChord(C, "K")), glyph = "Ctrl K", caption = "", hint = "Inline Edit"),
+                chord(C, "K", "Inline Edit", icon = "pencil.line"),
                 // the logo key alone: Start on Windows, Activities on GNOME
-                KeySlot(KeyAction.Chord(RemoteChord(W, "")), glyph = logo, caption = "", hint = if (host == RemoteHost.WINDOWS) "Start" else "Activities"),
+                chord(W, "", if (host == RemoteHost.WINDOWS) "Start" else "Activities", icon = "magnifyingglass"),
                 // Ctrl+C is copy here, and on the first row; copy in a terminal is Ctrl+Shift+C
-                KeySlot(KeyAction.Chord(RemoteChord(C or S, "C")), glyph = "Ctrl ⇧C", caption = "", hint = "Copy in Terminal"),
+                chord(C or S, "C", "Copy in Terminal", mark = "copyTerminal"),
                 chord(C, "T", "New Tab", mark = "tabNew"), chord(C, "W", "Close Tab", mark = "tabClose"),
             )
+        }
+
+        /** Up to 2026-12-25 those three were only written out ("Ctrl K"), where the keys beside them have a picture over the shortcut. One still as it
+         *  shipped takes the picture; a face its owner chose stays. */
+        fun pictured(s: KeySlot): KeySlot {
+            val was = when ((s.action as? KeyAction.Chord)?.takeIf { !mac && !it.cycle }?.chord) {
+                RemoteChord(C, "K") -> "Ctrl K"
+                RemoteChord(W, "") -> logo
+                RemoteChord(C or S, "C") -> "Ctrl ⇧C"
+                else -> return s
+            }
+            if (s.glyph != was || s.caption != "") return s
+            return s.copy(glyph = actionKeys().first { it.action == s.action }.glyph, caption = null)
         }
 
         fun blurtKeys() = Companion.blurtKeys()

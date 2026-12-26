@@ -1015,10 +1015,10 @@ final class ItemListController: NSViewController, NSTableViewDataSource, NSTable
         scroll.drawsBackground = false
         bar.onClear = { [weak self] in self?.clearKindAndState() }
         jobs.onSelect = { [weak self] id in self?.actions?.selectJob(id) }
-        // a recording with a job shows it in the detail (the failure's words, Try Again, Dismiss); else its first action
+        // a recording with a job shows it in the detail (the failure's words, Try Again, Dismiss); else it opens
         recordings.onSelect = { [weak self] r in
             if let j = r.state.job { self?.actions?.selectJob(j) }
-            else if let a = Recordings.actions(r, agent: RecordingLook.agent).first { RecordingLook.run(a, r) }
+            else { RecordingLook.run(Recordings.opens(r), r) }
         }
         empty.isHidden = true
         empty.onButton = { [weak self] t in self?.actions?.emptyAction(t) }

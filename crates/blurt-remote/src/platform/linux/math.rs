@@ -88,7 +88,7 @@ pub fn damage_hits(regions: Option<&[Rect]>, r: Rect) -> bool {
 
 /// The pointer from the stream's cursor meta (frame pixels) as host.rs wants it: 0…1 of the monitor.
 pub fn pointer_norm(px: i32, py: i32, src_w: u32, src_h: u32) -> Option<(f64, f64)> {
-    (src_w > 0 && src_h > 0).then(|| (px as f64 / src_w as f64, py as f64 / src_h as f64))
+    (src_w > 0 && src_h > 0).then_some((px as f64 / src_w as f64, py as f64 / src_h as f64))
 }
 
 /// Where NotifyPointerMotionAbsolute's x, y go. GNOME (mutter) reads them in the stream's pixels and divides by the monitor's

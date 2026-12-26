@@ -139,15 +139,15 @@ export interface Feed {
 export const FEED_LIMIT = 40;
 
 /** The lists as one: kinds whose capability is off left out, a thing listed twice once, newest first (rows of one
- *  moment in the capabilities' order, then by key), cut at `limit`. */
-export function mergeFeed(lists: { dictations: FeedEntry[]; cards: FeedEntry[]; screenTexts?: FeedEntry[]; recordings?: FeedEntry[]; items: FeedEntry[] }, off: Off, limit = FEED_LIMIT): Feed {
+ *  moment in the capabilities' order, then by key), cut at `limit` — the `whole` kinds never (they have no page to link to). */
+export function mergeFeed(lists: { dictations: FeedEntry[]; cards: FeedEntry[]; screenTexts?: FeedEntry[]; recordings?: FeedEntry[]; items: FeedEntry[] }, off: Off, limit = FEED_LIMIT, whole: FeedKind[] = []): Feed {
   const order: Record<FeedKind, number> = { dictation: 0, card: 1, screen_text: 2, recording: 3, item: 4 };
   const seen = new Set<string>();
   const all = [...lists.dictations, ...lists.cards, ...(lists.screenTexts ?? []), ...(lists.recordings ?? []), ...lists.items]
     .filter((e) => !off.has(FEED_CAPABILITY[e.kind]))
     .filter((e) => (seen.has(feedId(e)) ? false : (seen.add(feedId(e)), true)))
     .sort((a, b) => b.time - a.time || order[a.kind] - order[b.kind] || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
-  const entries = all.slice(0, Math.max(0, limit));
+  const entries = all.filter((e, i) => i < limit || whole.includes(e.kind));
   const kinds = FEED_KINDS.filter((k) => all.some((e) => e.kind === k));
   const cut = new Set(kinds.filter((k) => entries.filter((e) => e.kind === k).length < all.filter((e) => e.kind === k).length));
   return { entries, kinds, cut };

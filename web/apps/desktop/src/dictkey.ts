@@ -1,7 +1,7 @@
 // The dictation key and the key that cancels (record.dictation.key / cancel_key): what is stored, and their names. The
 // engine reads the same values (src-tauri dictation/prefs.rs, trigger.rs): a modifier by its name, or a combination or an
 // F-key as record.hotkeys writes them ("ctrl+Space", "F5").
-import { api } from './api';
+import { api, builds, type AppStatus } from './api';
 import { S } from './settings/kit';
 import { comboLabel } from './util';
 
@@ -20,6 +20,12 @@ export const cancelKey = (d: Dict): string => ((d.cancel_key as string) in CANCE
 export const keyName = (key: string) => (isCombo(key) ? comboLabel(key) : S(`dictation.key.${key}`));
 export const dictationKeyName = (d: Dict) => keyName(dictationKey(d));
 export const cancelKeyName = (d: Dict) => CANCELS[cancelKey(d) as keyof typeof CANCELS] ?? comboLabel(cancelKey(d));
+
+/** The key that dictates here: the settings' own, or on Linux without /dev/input the shortcut GNOME bound, whatever the
+ *  settings say. "" while GNOME has none: no sentence names a key then. (GNOME binds after the launch: read app_status again
+ *  on hotkeys://changed.) */
+export const boundKeyName = (status: AppStatus, cfg: Record<string, any> | null | undefined): string =>
+  builds(status).portalKey ?? dictationKeyName(cfg?.record?.dictation ?? {});
 
 /** The key inside a sentence: "the right Alt key", "Ctrl+Space" */
 export const dictationKeyInline = (d: Dict) => {

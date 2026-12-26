@@ -196,12 +196,14 @@ final class DictationHistoryModel: ObservableObject {
     /// the page's usual wait (DictationSpeedText.usual), over every dictation
     var speed: DictationSpeed? { made.speed }
 
+    private var searched = SearchedTexts()
+    /// In words, as Home's search and the Cards page's (it opens here on what Home was searching).
     private func filter() -> [DictationEntry] {
-        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let q = PageSearch(query)
+        searched.keep(only: entries.map(\.id), of: entries.count)
         guard !q.isEmpty else { return entries }
         return entries.filter { e in
-            [e.finalText, e.text, e.raw, e.polished ?? "", AppNames.display(name: e.app, bundle: e.bundle) ?? ""].contains { $0.lowercased().contains(q) }
-                || (extras[e.id]?.terms.contains { $0.lowercased().contains(q) } ?? false)
+            searched.matches(e.id, [e.finalText, e.text, e.raw, e.polished, AppNames.display(name: e.app, bundle: e.bundle)] + (extras[e.id]?.terms ?? []), q)
         }
     }
 
@@ -1267,7 +1269,7 @@ struct DictationStatusBanner: View {
         case .off:
             Button(T("main.dictation.open_settings")) { m.openSettings() }
         case .needsPermission:
-            Button(T("dictation.menu.turn_on")) { m.turnOn() }.buttonStyle(.brand)
+            Button(T("settings.perm.setup")) { m.turnOn() }.buttonStyle(.brand)
         case .noModel:
             if let j = models.offerJob {
                 Button(T("main.dictation.banner.download")) { Dictation.getSpeechModel(from: "page", job: j) }.buttonStyle(.brand)
@@ -1422,7 +1424,7 @@ struct DictationEmptyView: View {
             VStack(spacing: 8) {
                 pill(T("dictation.menu.turn_on.tip", Dictation.keyInline), .warn)
                 // the one thing standing in the way: this view's primary
-                Button(T("dictation.menu.turn_on")) { m.turnOn() }.buttonStyle(.brand).keyboardShortcut(.defaultAction)
+                Button(T("settings.perm.setup")) { m.turnOn() }.buttonStyle(.brand).keyboardShortcut(.defaultAction)
             }
         case .noModel:
             VStack(spacing: 8) {
@@ -2065,14 +2067,26 @@ struct DictationDetailView: View {
         }
     }
 
-    /// One primary and one ⋯ menu. "Turn into Item" (⌘↩) is the pane's brand primary; while the AI writes the item
+    /// Copy first — what a dictation is opened again for —, then "Turn into Item" (⌘↩), then the ⋯ menu. While the AI writes the item
     /// the same button — the same width, nothing beside it moves — reads "Writing Item…" with the spinner, on the
     /// primary's neutral fill. Once made, it is a plain "Show Item BA-43". The rest — Correct, the copies, Add to Lab
     /// and Delete (also ⌫ and the list's context menu) — is in the ⋯ menu.
     func actions(_ e: DictationEntry) -> some View {
         let busy = m.working.contains(e.id)
         let failed = DictationDetailView.isFailed(e)
+        let copied = m.copied == "detail"
         return HStack(spacing: 10) {
+            if !failed {
+                let copy = Button { m.copy(e.finalText, from: "detail") } label: {
+                    // both titles laid out, so the button keeps its width as it says so
+                    ZStack {
+                        Text(T("dictation.history.copy")).opacity(copied ? 0 : 1)
+                        Text(T("main.dictation.copied")).opacity(copied ? 1 : 0)
+                    }
+                }
+                .accessibilityLabel(T(copied ? "main.dictation.copied" : "dictation.history.copy"))
+                if bannerHasPrimary { copy } else { copy.buttonStyle(.brand) }
+            }
             if let it = e.item, let uid = e.itemUID {
                 Button(T("main.dictation.show_item", it)) { AppEnvironment.mainWindow?.reveal(uid: uid) }
             } else if !failed {
@@ -2122,14 +2136,10 @@ struct DictationDetailView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(writing)
                 .accessibilityAddTraits(.updatesFrequently)
-        } else if bannerHasPrimary {
-            Button { m.makeItem(e) } label: { titles }
-                .help(T("dictation.history.make_item.tip"))
-                .accessibilityLabel(T("dictation.history.make_item"))
         } else {
             Button { m.makeItem(e) } label: { titles }
-                .buttonStyle(.brand)
-                .keyboardShortcut(.return, modifiers: .command)
+                // ⌘↩ on a button of its own: a button whose key is ↩, whatever is held with it, is drawn as the default one
+                .background(Button("") { m.makeItem(e) }.keyboardShortcut(.return, modifiers: .command).opacity(0).accessibilityHidden(true))
                 .help(T("dictation.history.make_item.tip"))
                 .accessibilityLabel(T("dictation.history.make_item"))
         }

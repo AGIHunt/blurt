@@ -5,7 +5,6 @@ package dev.blurt.remote.app.keys
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.os.Bundle
@@ -52,6 +51,8 @@ class FullBoard(c: Context) : View(c) {
     private var ticking = false
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val t = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    /** each key's own way down and back */
+    private val caps = HashMap<FullKey, KeyPress>()
 
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -66,6 +67,7 @@ class FullBoard(c: Context) : View(c) {
         this.tier = tier
         this.heights = heights
         this.host = host
+        caps.clear()
         keys = FullKeys.place(FullKeys.rows(tier, host), FullRect(0f, 0f, w, FullKeys.height(heights)), tier, heights)
         invalidate()
         sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
@@ -91,28 +93,25 @@ class FullBoard(c: Context) : View(c) {
         for ((k, r) in keys) {
             if (k.kind == FullKind.Talk) continue
             val l = r.left.dp
-            val top = r.top.dp
+            val y = r.top.dp
             val right = r.right.dp
             val bottom = r.bottom.dp
             val (held, locked) = state(k)
-            p.style = Paint.Style.FILL
-            p.color = when { locked -> Theme.slabLatched; k in down -> Theme.slabPressed; k.name == "Return" -> Theme.slabStrong; else -> Theme.slab }
-            canvas.drawRoundRect(l, top, right, bottom, 8.dp, 8.dp, p)
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = if (held) 2.dp else 0.5f.dp
-            p.color = if (held) Theme.slabLatched else Theme.edge
-            val i = p.strokeWidth / 2
-            canvas.drawRoundRect(l + i, top + i, right - i, bottom - i, 8.dp, 8.dp, p)
+            val tone = if (locked) KeyTone.LATCHED else if (k.name == "Return") KeyTone.STRONG else KeyTone.PLAIN
+            val cap = caps.getOrPut(k) { KeyPress(this) }
+            cap.set(held || locked || k in down, still = !isLaidOut)
+            val dy = KeyCap.draw(canvas, l, y, right, bottom, tone, p, 8.dp, cap.at, k in down, if (held) 2.dp else 0f)
+            val top = y + dy
             val words = label(k)
             val w = right - l
-            val h = bottom - top
-            val ink = if (locked) Color.BLACK else if (words.faint) Theme.faint else Theme.mark
+            val h = bottom - y - KeyCap.wall(bottom - y)
+            val ink = if (words.faint && !locked) Theme.faint else tone.ink
             val size = size(words.main, r)
             val second = words.second?.takeIf { r.height >= 34 }
             if (second == null) text(canvas, words.main, l + w / 2, top + h / 2, w - 4.dp, size, ink)
             else {
                 val small = max(10f, min(13f, size * 0.6f))
-                val ink2 = if (locked) Color.argb(153, 0, 0, 0) else Theme.caption
+                val ink2 = tone.small
                 if (r.width > r.height * 1.25f) {
                     text(canvas, words.main, l + w * 0.42f, top + h / 2, w * 0.4f, size, ink)
                     text(canvas, second, l + w * 0.74f, top + h / 2, w * 0.28f, small, ink2)

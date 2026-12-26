@@ -50,7 +50,8 @@ struct KeySlot: Codable, Hashable, Identifiable {
         }
     }
 
-    /// A shortcut with no icon, on a PC: the key large and its modifiers under it, as a keycap reads (K, Ctrl). On a Mac it's written out (⌘K).
+    /// A shortcut with no icon of its own, on a PC: a picture where there's a good one (Deck.pictures), or the key large, and under either the whole
+    /// shortcut, as on the keys beside it. K over Ctrl said nothing about itself (2026-12-25). On a Mac it's written out (⌘K).
     private func keycap(on h: RemoteHost) -> RemoteChord? {
         guard h != .mac, glyph == nil, case let .chord(c, _) = action, !c.mods.isEmpty, !c.key.isEmpty else { return nil }
         return c
@@ -68,7 +69,7 @@ struct KeySlot: Codable, Hashable, Identifiable {
         case .system: return "sf:macwindow"
         case .sticky(.command) where h == .windows: return "mark:win"
         default:
-            if let c = keycap(on: h) { return h.keyName(c.key) }
+            if let c = keycap(on: h) { return Deck.pictures[c] ?? h.keyName(c.key) }
             return keyName(on: h) ?? ""
         }
     }
@@ -76,7 +77,7 @@ struct KeySlot: Codable, Hashable, Identifiable {
     /// The small line: yours, or the key's name under an icon, so what's pressed is always there to read.
     func detail(on h: RemoteHost) -> String? {
         if let caption { return caption.isEmpty ? nil : caption }
-        if let c = keycap(on: h) { return h.label(c.mods) }
+        if let c = keycap(on: h) { return h.label(c) }
         guard let n = keyName(on: h) else { return nil }
         if glyph == nil, h == .windows, case .sticky(.command) = action { return n }     // the drawn Win key, named under it
         if h != .mac, glyph == n { return nil }      // Home on the key is Home on a PC: once is enough
@@ -436,7 +437,7 @@ extension Deck {
     private static func pcAction(_ h: RemoteHost) -> [KeySlot] {
         [
             chord(C, "F", String(localized: "Find"), icon: "doc.text.magnifyingglass"),
-            // no icon: K large with Ctrl under it, as ⌘K is written out on a Mac
+            // these two take their pictures from Deck.pictures, so that a deck saved before 2026-12-25 has them too
             chord(C, "K", String(localized: "Inline Edit")),
             // the key alone, as a Mac's ⌘Space: search for anything
             chord(W, "", h == .windows ? String(localized: "Start") : String(localized: "Activities"), icon: "magnifyingglass"),
@@ -444,6 +445,9 @@ extension Deck {
             chord(C, "T", String(localized: "New Tab"), mark: "tabNew"), chord(C, "W", String(localized: "Close Tab"), mark: "tabClose"),
         ]
     }
+
+    /// What a PC's shortcut shows where the key has no icon of its own: Copy's pages with a terminal's prompt on the front one, a pencil at its line.
+    static let pictures: [RemoteChord: String] = [RemoteChord(C, "K"): "sf:pencil.line", RemoteChord([C, S], "C"): "mark:copyTerminal"]
 
     /// Win+Shift+S: in the picker, not on 更多, where Record and Voice Note need its place and Blurt's own Snap does the same.
     private static var snip: KeySlot { chord([W, S], "S", String(localized: "Snip"), icon: "rectangle.dashed") }

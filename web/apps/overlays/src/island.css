@@ -1,8 +1,8 @@
 /* The island (K7) on Windows / Linux: a dark glass pill at the top centre, expanding into a panel; unfiled cards
    hang under it on threads. Motion: box changes ride one curve (an expo-out, 380 ms); the cards' springs live in island.ts.
    Reduced motion: fades only (theme.css zeroes transitions; island.ts snaps the springs).
-   Colour (system.md §3.2, island values from theme.css): mint marks blurt listening (gradient level bars, the glow
-   under the island) and acting (badge, ticks, progress, running dots, clasps); --rec is the tape, --attn needs you. */
+   Colour (system.md §3.2, island values from theme.css): mint marks blurt listening (gradient level bars) and
+   acting (badge, ticks, progress, running dots, clasps); --rec is the tape, --attn needs you. */
 /* the island's surface is black, as the Mac's (system.md §2 surface `island` #000000; Island.swift fills its shape with
    black on every screen): one opaque surface for the pill, the open body and what hangs from it (the live panel, the
    menu, the Cards panel); the hairline and the top highlight keep its edge on a dark desktop */
@@ -15,6 +15,31 @@
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.55, 0, 0.75, 0.2);
 }
+/* the lit lower edge: the island as a key, its wall 3 px under it in the colour of the key at work (island.ts `edge`);
+   it comes out in 110 ms and goes the same way. With live words joined under the island, their panel has it */
+.island,
+.live {
+  --edge: transparent;
+  --edge-h: 0px;
+}
+[data-edge='mint'] {
+  --edge: var(--key-mint-wall);
+}
+[data-edge='work'] {
+  --edge: color-mix(in srgb, var(--key-mint-wall) 50%, #000);
+}
+[data-edge='white'] {
+  --edge: var(--key-white-wall);
+}
+[data-edge='coral'] {
+  --edge: var(--key-coral-face);
+}
+[data-edge='attn'] {
+  --edge: var(--attn);
+}
+:is(.island, .live)[data-edge]:not([data-edge='']) {
+  --edge-h: 3px;
+}
 
 .stage {
   position: fixed;
@@ -25,42 +50,6 @@
 .ic {
   flex: none;
   display: block;
-}
-
-/* ------------------------------------------------------------ the listening glow (under the island) */
-/* the base gradient, horizontal and blurred, while blurt listens (voice note); never while idle or recording (red
-   owns that moment). island.ts keeps its box on the island's; none under Reduce Transparency (--glow-opacity: 0). */
-.glow {
-  position: absolute;
-  top: 14px;
-  left: 50%;
-  width: 120px;
-  height: 30px;
-  transform: translateX(-50%);
-  border-radius: 22px;
-  background: var(--brand-gradient-h);
-  filter: blur(24px);
-  opacity: 0;
-  pointer-events: none;
-  z-index: 1;
-  transition:
-    opacity 200ms ease,
-    width 380ms var(--ease),
-    height 380ms var(--ease);
-}
-.stage[data-glow='1'] .glow {
-  opacity: var(--glow-opacity);
-}
-/* dictation's glow (every phase of a take): the brand stops, green left to blue right, about a quarter strong, blurred
-   no further than the island is tall — it fades within the island's own height instead of a grey band over the app
-   under it (the Mac Island glow, D13-02) */
-.stage[data-mode='dict'] .glow {
-  top: 10px;
-  filter: blur(12px);
-  border-radius: 15px;
-}
-.stage[data-glow='1'][data-mode='dict'] .glow {
-  opacity: calc(var(--glow-opacity) * 0.6);
 }
 
 /* ------------------------------------------------------------ the island box */
@@ -78,6 +67,7 @@
   box-shadow:
     inset 0 0 0 1px var(--isl-line),
     inset 0 1px 0 var(--isl-hi),
+    0 var(--edge-h) 0 var(--edge),
     0 10px 30px rgba(0, 0, 0, 0.38),
     0 2px 6px rgba(0, 0, 0, 0.28);
   overflow: hidden;
@@ -86,6 +76,7 @@
     width 380ms var(--ease),
     height 380ms var(--ease),
     border-radius 380ms var(--ease),
+    box-shadow 110ms ease-out,
     transform 320ms var(--ease),
     opacity 200ms ease;
 }
@@ -95,7 +86,9 @@
   box-shadow:
     inset 0 0 0 1px var(--isl-line),
     inset 0 1px 0 var(--isl-hi),
-    0 3px 8px rgba(0, 0, 0, 0.2);
+    0 var(--edge-h) 0 var(--edge),
+    0 6px 14px rgba(0, 0, 0, 0.18),
+    0 2px 6px rgba(0, 0, 0, 0.16);
 }
 .island-hot {
   position: absolute;
@@ -193,6 +186,14 @@
 }
 .ear .ic {
   color: var(--fg2);
+}
+/* the key this state belongs to, last in the right ear */
+.ear .keycaps {
+  --key-size: 10.5px;
+  margin-left: 3px;
+}
+.island:not(.ears-open) .pill-in:has(.ear.r .keycaps) {
+  padding-right: 10px;
 }
 /* the listening ear's right side on one rhythm: [marks 6 apart] 8 [target · clock] (the Mac's earClock: the
    target is part of the clock's text, in its white, a step lighter) */
@@ -655,28 +656,20 @@ button.row:hover::before,
   color: var(--fg3);
   font-size: 11.5px;
 }
-/* the island's one filled thing: the brand gradient, white title; hover a white film, pressed a black one */
+/* the island's one filled thing: the white key (.key-btn) */
 .primary {
   position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
+  height: 26px;
   padding: 0 13px 0 12px;
-  border-radius: 14px;
-  background: var(--brand-gradient);
-  color: #fff;
   font: 600 12.5px var(--font);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
 }
-.primary:hover {
-  filter: brightness(1.04);
-}
-.primary:active {
-  filter: brightness(0.92);
-}
-.primary .k {
+.key-btn .k,
+.toastrow .key-btn .k {
   opacity: 0.6;
+  color: inherit;
   font-weight: 500;
 }
 .cards-row .primary {
@@ -710,7 +703,7 @@ button.row:hover::before,
 
 /* recording, open: one grid with the ears, 14 px in */
 .rec-body {
-  padding: 36px 14px 14px;
+  padding: 36px 14px 8px;
 }
 .rec-body .controls {
   display: flex;
@@ -776,12 +769,9 @@ button.row:hover::before,
   font-size: 11.5px;
   line-height: 18px;
 }
-.rec-body .penline kbd {
-  padding: 0 5px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--fg2);
-  font: 500 10.5px/16px var(--font);
+.rec-body .penline kbd,
+.pkeys kbd {
+  --key-size: 10.5px;
 }
 .rec-body .penline .on {
   display: inline-flex;
@@ -816,7 +806,7 @@ button.row:hover::before,
 
 /* voice note, open: two rows on the body's edges (18 px in) */
 .voice-body {
-  padding: 34px 18px 12px;
+  padding: 34px 18px 6px;
 }
 .vrow {
   display: flex;
@@ -837,6 +827,10 @@ button.row:hover::before,
   height: 24px;
   margin-top: 4px;
   white-space: nowrap;
+}
+.vrow2 .sub .keycaps {
+  --key-size: 10.5px;
+  margin-right: 2px;
 }
 .vrow2 .sub {
   overflow: hidden;
@@ -999,14 +993,16 @@ button.row:hover::before,
   font-weight: 600;
   margin: -4px 0 -4px 16px;
 }
-/* two choices: the quieter one first, 8 px apart; the main one filled (the Mac's toast buttons) */
+/* two choices: the quieter one first, 8 px apart; the main one the white key (the Mac's toast buttons) */
+.toastrow .quiet + .key-btn {
+  height: 24px;
+  margin: -4px 0 -2px 8px;
+  padding: 0 11px;
+  border-radius: 7px;
+  font: 600 12.5px var(--font);
+}
 .toastrow .quiet + .quiet {
   margin-left: 8px;
-}
-.toastrow .quiet.fill {
-  background: var(--brand-button, linear-gradient(to bottom right, #028932 0%, #02866f 45%, #087eb3 100%));
-  color: #fff;
-  font-weight: 600;
 }
 /* the text a question is about (a rewrite to judge): it is what is read, the line above it only its name */
 .ttext .quote {
@@ -1319,42 +1315,74 @@ button.row:hover::before,
   display: none;
 }
 
-/* the words while you talk (the Mac's LiveTranscript): the island's lower half — its own black, 6 px under it, in its
-   width family; the last three lines while it listens, the typed text from its top (up to eight) once it went in */
+/* the words while you talk (the Mac's LiveTranscript): the island's lower half, one black shape with it (.joined; else by
+   itself, 6 px under it); the last three lines while it listens, the typed text from its top (up to eight) once it went
+   in. It comes down from under the island; the words keep one width while the shape grows */
 .live {
   position: absolute;
   top: 42px;
   left: 50%;
-  transform: translate(-50%, -6px);
-  opacity: 0;
-  pointer-events: none;
-  transition:
-    opacity 160ms var(--ease),
-    transform 160ms var(--ease);
-}
-.live.shown {
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-.live-in {
-  max-height: calc(var(--lines) * 21px);
+  display: flex;
+  justify-content: center;
   overflow: hidden;
-  padding: 9px 14px; /* the ears' inset: the text starts under Peep's edge */
-  text-wrap: balance; /* even lines: the last is never a 2–3 character tail ("pretty" moves one CJK character at most) */
-  line-break: strict;
-  border-radius: 15px;
+  transform: translateX(-50%);
+  clip-path: inset(0 0 100% 0);
+  border-radius: 20px;
   background: var(--isl);
-  /* the island's own edge and its short shadow only: the lower half of one shape, not a second floating card */
   box-shadow:
     inset 0 0 0 1px var(--isl-line),
-    0 3px 8px rgba(0, 0, 0, 0.2);
+    0 var(--edge-h) 0 var(--edge),
+    0 6px 14px rgba(0, 0, 0, 0.18),
+    0 2px 6px rgba(0, 0, 0, 0.16);
+  pointer-events: none;
+  transition:
+    clip-path 160ms var(--ease),
+    width 380ms var(--ease),
+    top 380ms var(--ease),
+    border-radius 160ms var(--ease),
+    box-shadow 110ms ease-out;
+}
+.live.shown {
+  clip-path: inset(0 -40px -40px -40px);
+}
+.live:not(.shown) {
+  visibility: hidden;
+}
+/* one shape: each covers the hairline the other has along the seam */
+.live.joined {
+  border-radius: 0 0 20px 20px;
+}
+.live.joined.shown {
+  clip-path: inset(1px -40px -40px -40px);
+}
+/* the cards hang from its lower edge: the rail they hang on is there instead */
+.stage:has(.lip:not([hidden])) .island {
+  --edge-h: 0px !important;
+}
+.island.joined {
+  --edge-h: 0px !important;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  clip-path: inset(-40px -40px 1px -40px);
+}
+.live-in {
+  flex: none;
+  box-sizing: border-box;
+  width: var(--live-w);
+  max-height: calc(var(--lines) * 22px + 24px);
+  overflow: hidden;
+  padding: 10px 14px 14px; /* the ears' inset: the text starts under Peep's edge */
+  line-break: strict;
   color: var(--fg);
-  font: 14px/21px var(--font);
+  font: 15px/22px var(--font);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.live.under-open .live-in {
-  border-radius: 22px;
+.live.joined .live-in {
+  padding-top: 5px;
+}
+.live.typed .live-in {
+  text-wrap: balance; /* even lines: the last is never a 2–3 character tail (the words still coming fill their lines: evened out, they moved with every word) */
 }
 /* text above the top line: it fades in from the top edge, so a line that begins mid-sentence reads as continued */
 .live-in.above {
@@ -1374,7 +1402,7 @@ button.row:hover::before,
   max-height: none;
 }
 .live-words {
-  max-height: calc(var(--lines) * 21px);
+  max-height: calc(var(--lines) * 22px);
   overflow: hidden;
 }
 .live-words.above {
@@ -1414,12 +1442,12 @@ button.row:hover::before,
 .lbtn:hover {
   background: rgba(255, 255, 255, 0.24);
 }
-.lbtn.main {
-  background: color-mix(in srgb, var(--brand) 90%, transparent);
-  color: var(--on-brand);
-}
-.lbtn.main:hover {
-  background: var(--brand);
+.lbtn.key-btn {
+  height: 22px;
+  border-radius: 6.5px;
+  background: var(--key-white-face);
+  color: var(--key-white-ink);
+  line-height: 22px;
 }
 /* a button's key, quieter than its name */
 .lbtn .k,
@@ -1427,12 +1455,6 @@ button.row:hover::before,
   margin-left: 6px;
   font-weight: 500;
   color: rgba(255, 255, 255, 0.75);
-}
-.toastrow .quiet.fill .k {
-  color: rgba(255, 255, 255, 0.85);
-}
-.lbtn.main .k {
-  color: color-mix(in srgb, var(--on-brand) 85%, transparent);
 }
 /* beside the last line where there is room, else on a row of its own */
 .live-in.offer {
@@ -1450,22 +1472,6 @@ button.row:hover::before,
 }
 .live .partial {
   color: var(--fg2);
-}
-/* where the next words land: the Mac's mint caret after the last partial word */
-.live .caret {
-  display: inline-block;
-  width: 2px;
-  height: 16px;
-  margin-left: 2px;
-  vertical-align: -3px;
-  border-radius: 1px;
-  background: var(--brand);
-  animation: caret 1s steps(1) infinite;
-}
-@keyframes caret {
-  50% {
-    opacity: 0.25;
-  }
 }
 .live .ic.in {
   display: inline-block;
@@ -1795,16 +1801,6 @@ button.row:hover::before,
 .kh span {
   margin-left: 2px;
 }
-.pkeys kbd {
-  min-width: 14px;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.1);
-  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.06);
-  color: var(--fg);
-  font: 500 10.5px var(--font);
-  text-align: center;
-}
 .pvbody {
   display: grid;
   place-items: center;
@@ -1856,15 +1852,6 @@ button.row:hover::before,
 /* a project's name is one unbreakable run in a line */
 .nb {
   white-space: nowrap;
-}
-/* the island's filled buttons: the deep button gradient (white text ≥ 4.5 : 1, system.md §2.2), never the light base */
-.primary,
-.toastrow .quiet.fill {
-  background: var(--brand-button);
-  color: #fff;
-}
-.primary .k {
-  opacity: 0.7;
 }
 /* the recording dot breathes shallow (system.md: 1.6 s, never below 80 %) and has no halo (the Mac's dot has none):
    a screenshot caught at the bottom of the breath still reads red, not stopped */
@@ -1927,7 +1914,7 @@ button.row:hover::before,
 .rec-body .penline {
   gap: 4px 6px;
 }
-.rec-body .penline kbd + span {
+.rec-body .penline .keycaps + span {
   margin-right: 6px;
 }
 /* the voice note's track: gradient bars arriving at the right, by Done */
@@ -2169,12 +2156,6 @@ button.row:hover::before,
 .pkeys {
   flex: none;
 }
-.pkeys kbd {
-  min-width: 20px;
-  height: 20px;
-  box-sizing: border-box;
-  line-height: 18px;
-}
 /* the preview: the panel's place, one fixed frame, the picture whole in it */
 .preview {
   background: #262628;
@@ -2202,7 +2183,8 @@ button.row:hover::before,
   box-shadow:
     inset 0 0 0 1px var(--isl-line),
     inset 0 1px 0 var(--isl-hi),
-    0 2px 8px rgba(0, 0, 0, 0.25);
+    0 var(--edge-h) 0 var(--edge),
+    0 5px 10px rgba(0, 0, 0, 0.2);
 }
 /* the cards' count: the stack and the numeral at one weight and one optical size (white at 72 % beside a semibold
    numeral, 14 px on a 1.6 stroke), centred on the capsule's midline */

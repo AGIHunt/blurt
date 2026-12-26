@@ -13,9 +13,12 @@
 //        appended after typed text cleanly. The stream's final words replace the taken ones while they are untouched,
 //        so the card says what the bubble shows; committed before they land, or after an edit, the field is the note.
 //        With no words to take, Tab opens the place list (the chip) as before.
-//      typing — over the grey words it replaces them: the mic stops, the take is set aside (an emptied field shows the
-//        words again, and ↩ then keeps them; ↩ with text drops the recording). Before anything was said it makes a
-//        typed note. Only committed text counts as typing (NoteTyping: not an IME composition).
+//      typing — goes on from the words heard: the first key takes them into the field and lands after them, the mic
+//        stops (NoteKeys goesOnFromWords) — so does whatever else puts text in or works on it: ⌘V, the Edit menu, the
+//        emoji panel, a service (NoteFieldEditor); ⌘Z doesn't. All of them deleted: they are not wanted (`erased`), the
+//        note is empty and their recording goes. Said but not on the screen yet: they go in before what is typed when
+//        they come. Before anything was said it makes a typed note. Only committed text counts as typing (NoteTyping:
+//        not an IME composition).
 //      Esc (NoteEsc) — typed text first; then the shot is discarded: Trash, "Discarded · Undo" for 5 s.
 //    "Silence" is relative to the room (BlurtCore NoteEndpointer: an adaptive noise floor); drawing on the picture
 //    pushes the no-speech stop out (NoteEndpointer.activity).
@@ -757,18 +760,49 @@ final class SymbolButton: NSButton {
 /// Key-able, but doesn't activate the app: typing works, the app the user was in stays in front.
 final class NotePanel: NSPanel {
     var onKey: ((NSEvent) -> Bool)?
+    /// the note's field types in an editor of its own (NoteFieldEditor), the project filter in the panel's
+    weak var noteField: NSTextField?
+    let noteEditor = NoteFieldEditor.make()
+    override func fieldEditor(_ createFlag: Bool, for object: Any?) -> NSText? {
+        if let f = noteField, object as AnyObject? === f { return noteEditor }
+        return super.fieldEditor(createFlag, for: object)
+    }
     override var canBecomeKey: Bool { true }
     override func sendEvent(_ e: NSEvent) {
         if e.type == .keyDown, onKey?(e) == true { return }
         super.sendEvent(e)
     }
+    /// ⌘A ⌘C ⌘X ⌘V are the menu's, but the bubble sees them first: the words heard become the field's text before the
+    /// menu's command acts on it (NoteBubble.key).
     /// ⌘-digits are the bubble's (the type) before the main menu's ⌘1–⌘4 (Go to Inbox…, the main window's).
     /// ⌘Z is the bubble's before the Edit menu's Undo (NoteKeys.takesCommandZBeforeTheMenu). Key equivalents
     /// are routed before sendEvent, so a ⌘Z left to the menu undoes typing in the field editor and never reaches
     /// the stroke undo below. (Why a typing undo once never returned: controlTextDidChange.)
     override func performKeyEquivalent(with e: NSEvent) -> Bool {
         if e.type == .keyDown, NoteBubble.claimsBeforeTheMenu(e), onKey?(e) == true { return true }
-        return super.performKeyEquivalent(with: e)
+        return PanelEditKeys.act(e, in: self) || super.performKeyEquivalent(with: e)
+    }
+}
+
+/// ⌘X ⌘C ⌘V ⌘A ⌘Z in the text of a panel that types without activating the app. The Edit menu can't be left to answer them:
+/// opened at login, Blurt has no menu bar until its window first opens (becomeRegular), and while another app is in front
+/// NSApp finds no target for a menu's action. So they go to the panel's own text, as the menu would send them.
+enum PanelEditKeys {
+    static func act(_ e: NSEvent, in w: NSWindow) -> Bool {
+        guard e.type == .keyDown, w.isKeyWindow, w.firstResponder is NSTextView else { return false }
+        let shift = e.modifierFlags.contains(.shift)
+        guard e.modifierFlags.intersection([.command, .option, .control]) == .command, let c = e.charactersIgnoringModifiers?.lowercased() else { return false }
+        let act: Selector
+        switch (c, shift) {
+        case ("x", false): act = #selector(NSText.cut(_:))
+        case ("c", false): act = #selector(NSText.copy(_:))
+        case ("v", false): act = #selector(NSText.paste(_:))
+        case ("a", false): act = #selector(NSText.selectAll(_:))
+        case ("z", false): act = Selector(("undo:"))
+        case ("z", true): act = Selector(("redo:"))
+        default: return false
+        }
+        return w.firstResponder?.tryToPerform(act, with: nil) ?? false
     }
 }
 
@@ -780,6 +814,29 @@ final class BubbleBackground: NSView {
     /// where along its side the caret points (x for up / down, y from the top for left / right)
     var caretAt: CGFloat = 40 { didSet { needsDisplay = true } }
     var caretUp: Bool { caret == .up }
+    /// a fresh snap's note: joined to the picture on this side, and which of the corners there lie on the picture's line
+    /// (square; one that reaches past the picture is round)
+    var join: NoteJoin.Side? { didSet { if join != oldValue { needsDisplay = true } } }
+    var squares: (left: Bool, right: Bool) = (false, false) { didSet { if squares != oldValue { needsDisplay = true } } }
+
+    /// The joined card's outline, on the middle of its 2 pt line.
+    private func joinedShape() -> NSBezierPath {
+        let b = bounds.insetBy(dx: NoteJoin.band / 2, dy: NoteJoin.band / 2), r: CGFloat = 16
+        let up = join == .below, down = join == .above              // (flipped: minY is the upper edge)
+        let tl = up && squares.left ? 0 : r, tr = up && squares.right ? 0 : r, bl = down && squares.left ? 0 : r, br = down && squares.right ? 0 : r
+        let p = NSBezierPath()
+        p.move(to: NSPoint(x: b.minX + tl, y: b.minY))
+        p.line(to: NSPoint(x: b.maxX - tr, y: b.minY))
+        if tr > 0 { p.appendArc(from: NSPoint(x: b.maxX, y: b.minY), to: NSPoint(x: b.maxX, y: b.maxY), radius: tr) }
+        p.line(to: NSPoint(x: b.maxX, y: b.maxY - br))
+        if br > 0 { p.appendArc(from: NSPoint(x: b.maxX, y: b.maxY), to: NSPoint(x: b.minX, y: b.maxY), radius: br) }
+        p.line(to: NSPoint(x: b.minX + bl, y: b.maxY))
+        if bl > 0 { p.appendArc(from: NSPoint(x: b.minX, y: b.maxY), to: NSPoint(x: b.minX, y: b.minY), radius: bl) }
+        p.line(to: NSPoint(x: b.minX, y: b.minY + tl))
+        if tl > 0 { p.appendArc(from: NSPoint(x: b.minX, y: b.minY), to: NSPoint(x: b.maxX, y: b.minY), radius: tl) }
+        p.close()
+        return p
+    }
     static let caret: CGFloat = 9
     override var isFlipped: Bool { true }
 
@@ -850,9 +907,17 @@ final class BubbleBackground: NSView {
     }
     override func draw(_ dirty: NSRect) {
         let dark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let p = shape()
+        let p = join != nil ? joinedShape() : shape()
         (dark ? BubbleBackground.darkSurface : BubbleBackground.lightSurface).setFill()
         p.fill()
+        if join != nil {
+            // one thing with the picture: its line goes on round the words
+            BrandColor.Island.selection.setStroke()
+            p.lineWidth = NoteJoin.band
+            p.stroke()
+            if window?.hasShadow == true { DispatchQueue.main.async { [weak self] in self?.window?.invalidateShadow() } }
+            return
+        }
         (dark ? NSColor(white: 1, alpha: 0.14) : NSColor(white: 0, alpha: 0.12)).setStroke()
         p.lineWidth = 1
         p.stroke()
@@ -890,7 +955,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     private var penHint = NSTextField(labelWithString: "")
     /// in place: the frozen selection it docks beside (global AppKit points); the pen is on InkStage's canvas then
     private var dock: NSRect?
-    private var dockSide: BubbleDock.Side?
+    private var dockSide: NoteJoin.Side?
     private var staged: Bool { dock != nil }
     /// the pen this note draws with: the frozen picture's (in place), else the enlarged one in the bubble (Edit Note)
     private var ink: InkCanvas { staged ? InkStage.shared.canvas : canvas }
@@ -925,6 +990,11 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     private var waitingWords = false
     /// Tab took the words heard: the field holds them (black) and the keyboard has the note — no grey words any more
     private var accepted = false
+    /// The words heard were taken into the field and all of them deleted there: they are not wanted. They don't show
+    /// again, words still coming are dropped, and their recording goes when the note closes.
+    private var erased = false
+    /// final words that came while an input method was composing in the field
+    private var lateWords: String??
     /// the words taken with Tab, as they are in the field: an edit of them replaces them (NoteEdit); nil = none (yet)
     private var wordsInField: String?
     /// …exactly as they were put in the field (the final words take their place while the field still starts with them)
@@ -1007,16 +1077,18 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         wordsInField = nil
         takenRaw = nil
         accepted = false
+        erased = false
+        lateWords = nil
         voiceDone = false
         waitingWords = false
         heard = ("", "")
         voiceBusy = false
         micGone = false
-        // the pen hint, the first few times only (InkHint; the stage counts them)
+        // Edit Note's pen line and the list's keys, the first few notes only (InkHint)
         let hintsShown = recordConfig()["ink_hint_shown"] as? Int ?? 0
-        penHintGone = !InkHint.shows(alreadyShown: hintsShown)
-        // (in place the stage has counted this snap already: its hint showing is the answer)
-        firstTimes = inPlace != nil && InkStage.shared.shot === s ? InkStage.shared.hintShown : InkHint.shows(alreadyShown: hintsShown)
+        firstTimes = InkHint.shows(alreadyShown: hintsShown)
+        penHintGone = !firstTimes
+        if firstTimes { setRecordConfig("ink_hint_shown", hintsShown + 1) }
         hovering = false
         penHint.alphaValue = 1
         inkUndoFirst = false
@@ -1118,6 +1190,8 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         field.cell?.isScrollable = false
         field.lineBreakMode = .byWordWrapping
         field.usesSingleLineMode = false
+        p.noteField = field
+        p.noteEditor.willAct = { [weak self] s in self?.wordsFirst(s) ?? false }
         root.addSubview(field)
         // the footer's quiet line: what the bubble is doing now, never a sentence about the buttons
         status.font = .systemFont(ofSize: 11, weight: .regular)
@@ -1188,11 +1262,16 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     ///   slot (right-aligned against the primary: state — "0:04", "Saved" — and the keys only for the grey words) · the one
     ///   primary with its key on it ("Done ↩", "Save ↩"). The bin sits by the chip, never by the primary.
     static let inset: CGFloat = 12
-    static let footH: CGFloat = 24
+    /// joined to a picture the note has more room at its sides
+    static let joinedInset: CGFloat = 18
+    private var pad: CGFloat { staged ? NoteBubble.joinedInset : NoteBubble.inset }
+    static let footH: CGFloat = 26
     /// a long project name widens the bubble while its list is open, up to this (then its middle is cut, the tooltip
     /// has it whole)
     static let maxInner: CGFloat = 440
     static let fontSize: CGFloat = 15
+    /// the words joined to a picture: the strongest thing under it
+    static let joinedFont = NSFont.systemFont(ofSize: 17, weight: .medium)
 
     /// The footer's hover tools now, in order: the stroke undo (with ink), then the bin (a fresh snap) or Record Again
     /// (Edit Note, when the note has a voice — without one the mic is the glyph column's button).
@@ -1215,8 +1294,13 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         if !filing, picking || pickingKind { picking = false; pickingKind = false }
         let pic = showsPicture
         let pv = pic ? previewSize() : .zero
-        let m = NoteBubble.inset
+        let m = pad
         let c = BubbleBackground.caret
+        if staged != (bg.join != nil) { bg.join = staged ? .below : nil }
+        if staged { bg.caret = .none }
+        if !staged { panel?.hasShadow = true }      // (in place: positionDocked — joined to the picture, its line is the edge)
+        let words = staged ? NoteBubble.joinedFont : .systemFont(ofSize: NoteBubble.fontSize)
+        if field.font != words { field.font = words }
         let ins = bg.insets
         let composer = mode != .recording
         var inner = max(mode == .recording ? 340 : staged ? 384 : 400, pv.width + m * 2)
@@ -1225,12 +1309,14 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         if mode == .listen { inner = max(inner, min(NoteBubble.maxInner, footerWidth())) }
         if picking { inner = max(inner, min(NoteBubble.maxInner, pick.wantWidth)) }
         if pickingKind { inner = max(inner, min(NoteBubble.maxInner, kindPick.wantWidth)) }
+        if let sel = dock { inner = NoteJoin.width(least: inner, selection: sel, screen: InkStage.shared.visibleFrame) }
         let width = inner + ins.left + ins.right
         let x0 = ins.left, top = ins.top
         let glyphX = x0 + m, textX = x0 + m + 24, right = x0 + inner - m
         // (the field's cell draws its text 2 pt in: the text starts on the text column)
         let fieldW = right - textX + 2
         let fieldH = fieldHeight(fieldW - 4, max: pic ? 90 : 220)
+        laidField = (fieldW - 4, pic ? 90 : 220, fieldH)
         let footH = NoteBubble.footH
         let pickH = picking ? pick.height : pickingKind ? kindPick.height : 0
         // (a caret up or down takes its height; one at the side, its width — the card keeps the same inner size)
@@ -1275,18 +1361,18 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
             doneBtn.isEnabled = !picking && !pickingKind
             doneBtn.alphaValue = 1
             let sz = doneBtn.intrinsicContentSize
-            doneBtn.frame = NSRect(x: right - sz.width, y: midY - 11, width: sz.width, height: 22)
+            doneBtn.frame = NSRect(x: right - sz.width, y: midY - sz.height / 2, width: sz.width, height: sz.height)
             rightEnd = doneBtn.frame.minX - 10
             if filing {
                 // the place leads the footer — its glyph on the glyph column, its name on the text column
                 chip.set(place, maxWidth: min(200, inner * 0.56))
                 chip.open = picking
-                chip.frame.origin = NSPoint(x: glyphX - ProjectChip.lead, y: footY)
+                chip.frame.origin = NSPoint(x: glyphX - ProjectChip.lead, y: midY - ProjectChip.height / 2)
                 leftEnd = chip.frame.maxX + 2
                 // the type, beside the place
                 kindChip.set(chosenKind)
                 kindChip.open = pickingKind
-                kindChip.frame.origin = NSPoint(x: leftEnd, y: footY)
+                kindChip.frame.origin = NSPoint(x: leftEnd, y: midY - ProjectChip.height / 2)
                 leftEnd = kindChip.frame.maxX + 4
             } else {
                 // no chips: the hover tools lead, their glyphs on the glyph column (a 24 pt button round a 16 pt glyph)
@@ -1308,7 +1394,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
             // its own line (the shot counter, the keys), the arrows at the right
             kindChip.set(chosenKind)
             kindChip.open = pickingKind
-            kindChip.frame.origin = NSPoint(x: glyphX - ProjectChip.lead, y: footY)
+            kindChip.frame.origin = NSPoint(x: glyphX - ProjectChip.lead, y: midY - ProjectChip.height / 2)
             leftEnd = filing ? kindChip.frame.maxX + 6 : glyphX
             var bx = right
             if recordingShots.count > 1 {
@@ -1326,13 +1412,13 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         fitStatus()
         pick.isHidden = !picking
         if picking {
-            pick.frame = NSRect(x: x0, y: footY + footH + 4, width: inner, height: pick.height)
+            pick.frame = NSRect(x: glyphX - NoteBubble.inset, y: footY + footH + 4, width: inner - 2 * (m - NoteBubble.inset), height: pick.height)
             pick.layoutRows()
             pick.needsDisplay = true
         }
         kindPick.isHidden = !pickingKind
         if pickingKind {
-            kindPick.frame = NSRect(x: x0, y: footY + footH + 4, width: inner, height: kindPick.height)
+            kindPick.frame = NSRect(x: glyphX - NoteBubble.inset, y: footY + footH + 4, width: inner - 2 * (m - NoteBubble.inset), height: kindPick.height)
             kindPick.layoutRows()
             kindPick.needsDisplay = true
         }
@@ -1342,7 +1428,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     /// The inner width a fresh snap's footer needs: the chip (at most 200 pt), the type chip, the bin, the keys line,
     /// Done ↩.
     private func footerWidth() -> CGFloat {
-        let m = NoteBubble.inset
+        let m = pad
         // without the chips: the bin, the keys line, Done ↩
         guard filing else {
             let keys = NoteBubble.footerKeysWidth(copy: canCopyOut)
@@ -1358,7 +1444,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     /// The status slot's widest line: the keys for the grey words, or (a snap of its own) ↩ / ⌘↩.
     static func footerKeysWidth(copy: Bool) -> CGFloat {
         let w = { (k: String) in ceil(NoteBubble.keyLine(Loc.t(k, table: "Capture")).size().width) + 4 }
-        return max(w("capture.note.st_voice"), copy ? w("capture.note.st_copy") : 0)
+        return copy ? w("capture.note.st_copy") : w("capture.note.st_copy_short")
     }
 
     private func fieldHeight(_ w: CGFloat, max cap: CGFloat) -> CGFloat {
@@ -1392,39 +1478,19 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         p.setFrameOrigin(o)
     }
 
-    /// In place: beside the frozen selection, on its screen, never over it (BlurtCore BubbleDock); the caret points at
-    /// it from the side it is on.
+    /// In place: joined to the frozen picture, on its screen (BlurtCore NoteJoin), as wide as it.
     private func positionDocked(_ p: NSPanel, beside sel: NSRect) {
-        let screen = InkStage.shared.visibleFrame
-        // the card's size without its caret; placed as if the caret took room both ways, then trimmed to its side
-        let ins = bg.insets
-        let card = NSSize(width: p.frame.width - ins.left - ins.right, height: p.frame.height - ins.top - ins.bottom)
-        let c = BubbleBackground.caret
-        let d = BubbleDock.place(bubble: NSSize(width: card.width + c, height: card.height + c), selection: sel, screen: screen)
-        let want: BubbleBackground.Caret
-        switch d.side {
-        case .right: want = .left
-        case .left: want = .right
-        case .below: want = .up
-        case .above: want = .down
-        case .inside: want = .none
-        }
+        // (room kept for two more lines, so the note doesn't change sides while the user talks)
+        let d = NoteJoin.place(note: p.frame.size, selection: sel, screen: InkStage.shared.visibleFrame, reserve: 44, held: dockSide)
         if dockSide != d.side { dockSide = d.side; emit(["event": "note_dock", "side": d.side.rawValue, "n": shot?.n ?? 0]) }
-        if bg.caret != want { bg.caret = want; layout(); return }       // (layout positions it again, with this caret)
-        var o = d.origin
-        switch d.side {
-        case .right, .left:
-            o.y += c                                     // its top at the selection's top
-            let top = o.y + p.frame.height, bottom = o.y
-            let overlapTop = min(sel.maxY, top), overlapBottom = max(sel.minY, bottom)
-            let aim = overlapTop - min(26, max(0, overlapTop - overlapBottom) / 2)
-            bg.caretAt = top - aim                       // (from the card's top: the view is flipped)
-        case .below, .above, .inside:
-            o.x += c                                     // its right edge at the selection's
-            bg.caretAt = sel.midX - o.x
-        }
-        p.setFrameOrigin(o)
-        InkStage.shared.placeStrip(avoiding: p.frame)       // the tool strip never under the bubble
+        bg.join = d.side
+        let line = sel.insetBy(dx: -NoteJoin.band - 0.5, dy: 0)
+        let joined = d.side != .inside && NoteJoin.joins(width: p.frame.width, selection: sel)
+        bg.squares = (joined && line.minX <= d.origin.x, joined && d.origin.x + p.frame.width <= line.maxX)
+        // by itself — over the picture, or beside one narrower than it — it needs a shadow: white on white was its line alone
+        if p.hasShadow == joined { p.hasShadow = !joined }
+        p.setFrameOrigin(d.origin)
+        InkStage.shared.placeStrip(avoiding: p.frame)       // the tool strip never under the note
     }
 
     private func present() {
@@ -1460,8 +1526,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
                 self.close(save: true, flash: false)       // never touched: nothing to keep but the card as it was
             }
         }
-        p.makeFirstResponder(field)
-        field.currentEditor()?.selectedRange = NSRange(location: field.stringValue.count, length: 0)
+        focusField()
         // the panel is reused for every note, and its undo stack is the field editor's. A ⌘Z the bubble
         // doesn't take (text, not a stroke) is the Edit menu's Undo of whatever is still on that stack.
         // Drop the previous note's typing: one leftover undo, replayed under the frozen picture, never returned.
@@ -1469,6 +1534,19 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         ticker?.invalidate()
         ticker = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in self?.tick() }
         fadePenHint(for: shot, after: NoteBubble.penHintSeconds)
+    }
+
+    /// The keyboard goes to the note's field, the caret at its end.
+    private func focusField() {
+        panel?.makeFirstResponder(field)
+        field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+        setCaret()
+    }
+
+    /// The words heard are drawn in the field's place, the caret before the first of them: it doesn't show until they are
+    /// the field's own (the first key takes them).
+    private func setCaret() {
+        (field.currentEditor() as? NSTextView)?.insertionPointColor = keyState.wordsShowing && wordsOnScreen ? .clear : BrandColor.ink
     }
 
     /// The pen hint says it once, then gets off the picture (it sits over what is being circled): after a moment, or
@@ -1513,7 +1591,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         let st = mode == .listen && VoiceInput.shared.streams ? VoiceNoteStream(id: "note-\(ShotBatch.name(s.n))-\(Int(Date().timeIntervalSince1970))",
                                                    interim: VoiceInput.liveWords) : nil
         st?.onLive = { [weak self] committed, pending in
-            guard let self = self, self.stream === st else { return }
+            guard let self = self, self.stream === st, !self.erased else { return }
             self.heard = (committed, pending)
             self.refreshStatus()
             self.layout()
@@ -1615,7 +1693,11 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     /// them stays, the caret with it), so the card says what the bubble shows; once the words themselves were edited,
     /// the field is the note (NoteEdit). Taken before any words were heard: they go in before what was typed since.
     private func wordsIn(_ said: String?) {
+        // an input method is composing in the field: writing into it would break the composition off (textChanged brings
+        // them once it is done)
+        if (field.currentEditor() as? NSTextView)?.hasMarkedText() == true { lateWords = .some(said); return }
         waitingWords = false
+        guard !erased else { return }
         guard let w = CardNote.clean(said) else {
             // no words in it after all (or they couldn't be had): nothing grey to keep unless the live words were seen
             if (heard.committed + heard.pending).isEmpty && !accepted { voiceKept = false }
@@ -1624,42 +1706,22 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         }
         emit(["event": "note_words_in", "n": shot?.n ?? 0, "chars": w.count, "taken": accepted])
         heard = (w, "")
-        if accepted, let raw = takenRaw {
-            if field.stringValue.hasPrefix(raw) { settleTaken(raw, into: w) }
-        } else if accepted {
-            setField(NoteBubble.joined(w, then: field.stringValue))
-        }
+        if accepted { putWords(w) }
         refreshStatus()
         layout()
     }
 
-    /// The words taken, then what was typed after Tab before they came ("" — just the words).
-    static func joined(_ words: String, then typed: String) -> String {
-        let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return words }
-        let ascii: (Character?) -> Bool = { c in c.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0.isPunctuation) } ?? false }
-        return words + (ascii(words.last) && ascii(t.first) ? " " : "") + t
-    }
-
-    /// The words taken into the field (black), the caret at their end.
-    private func setField(_ w: String) {
-        field.stringValue = w
+    /// The words heard into the field (black): in place of the live ones taken earlier, else in front of what was typed
+    /// before they came. What was typed, and the caret in it, stay as they are (NoteWords); once the words taken were
+    /// edited, the field is the note and nothing is put in.
+    private func putWords(_ w: String) {
+        let at = field.currentEditor()?.selectedRange ?? NSRange(location: (field.stringValue as NSString).length, length: 0)
+        guard let r = NoteWords.settle(w, over: takenRaw, field: field.stringValue, selection: at) else { return }
+        field.stringValue = r.text
         takenRaw = w
         wordsInField = CardNote.clean(w) ?? w
-        field.currentEditor()?.selectedRange = NSRange(location: (w as NSString).length, length: 0)
-    }
-
-    /// The final words in place of the live ones the field starts with; what follows them, and the caret, stay.
-    private func settleTaken(_ raw: String, into w: String) {
-        let old = field.stringValue as NSString, rawLen = (raw as NSString).length, wLen = (w as NSString).length
-        let tail = old.substring(from: rawLen)
-        let caret = field.currentEditor()?.selectedRange.location ?? old.length
-        field.stringValue = w + tail
-        takenRaw = w
-        wordsInField = CardNote.clean(w) ?? w
-        let at = caret >= rawLen ? caret - rawLen + wLen : min(caret, wLen)
-        field.currentEditor()?.selectedRange = NSRange(location: at, length: 0)
-        typed = NoteTyping.typed(field.stringValue, marked: nil) && CardNote.clean(field.stringValue) != wordsInField
+        field.currentEditor()?.selectedRange = r.selection
+        typed = NoteTyping.typed(r.text, marked: nil) && CardNote.clean(r.text) != wordsInField
     }
 
     private func dropStream() {
@@ -1671,7 +1733,6 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     private func strokeBegan() {
         voice?.activity(grace: NoteBubble.inkGrace)
         fadePenHint(for: shot, after: 0)
-        if staged { InkStage.shared.hideHint() }
     }
 
     private func strokeEnded() {
@@ -1732,7 +1793,11 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     private func retakeFell() {
         guard mode == .edit, !fieldHoldsSaid, !retakeKept, let o = original,
               CardNote.clean(field.stringValue) == CardNote.clean(o.text) else { return }
+        let had = field.stringValue, at = field.currentEditor()?.selectedRange
         field.stringValue = NoteEdit.field(typed: o.text, said: o.said)
+        // (what was said comes after what was typed: the caret stays where it was in that; with nothing typed, at the end)
+        let end = NSRange(location: (field.stringValue as NSString).length, length: 0)
+        field.currentEditor()?.selectedRange = !had.isEmpty && field.stringValue.hasPrefix(had) ? at ?? end : end
         fieldHoldsSaid = true
         layout()
     }
@@ -1755,8 +1820,10 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
             field.placeholderAttributedString = NSAttributedString(string: prompt, attributes: [.font: f, .foregroundColor: NSColor.placeholderTextColor])
             return
         }
-        let a = NSMutableAttributedString(string: heard.committed, attributes: [.font: f, .foregroundColor: NSColor.secondaryLabelColor])
-        a.append(NSAttributedString(string: heard.pending, attributes: [.font: f, .foregroundColor: NSColor.tertiaryLabelColor]))
+        // the words are the note: in the text's own ink, only the piece still being said quieter (in the placeholder's
+        // grey they read as a hint about what to type — a tester asked where their words were)
+        let a = NSMutableAttributedString(string: heard.committed, attributes: [.font: f, .foregroundColor: NSColor.labelColor])
+        a.append(NSAttributedString(string: heard.pending, attributes: [.font: f, .foregroundColor: NSColor.secondaryLabelColor]))
         field.placeholderAttributedString = a
     }
 
@@ -1811,8 +1878,6 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
             }
             if picking || pickingKind {
                 line = ""
-            } else if keyState.wordsShowing {
-                line = Loc.t("capture.note.st_voice", table: "Capture")
             } else if listening {
                 line = fmt(t)
             } else if canCopyOut {
@@ -1830,12 +1895,21 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
             // the shot counter first: on a narrow bubble the hint's tail is what gets cut, not "2/2"
             line = (recordingShots.count > 1 ? "\(i)/\(recordingShots.count)  ·  " : "") + Loc.t("capture.note.paused", table: "Capture")
         }
+        setCaret()
         // (the slot is pinned against the primary: right-aligned, set on the string itself — an attributed value
         // carries its own paragraph style, the field's `alignment` alone doesn't hold)
         statusLine = (line, NoteBubble.shortLine(line), mode == .recording ? .left : .right)
         status.attributedStringValue = NoteBubble.keyLine(line, alignment: statusLine.alignment)
         if status.frame.width > 0 { fitStatus() }
+        // the prompt sizes the field too: a note opened over the last one's words kept their second line
+        if panel != nil, let f = laidField, fieldHeight(f.width, max: f.cap) != f.height {
+            laidField = nil
+            DispatchQueue.main.async { [weak self] in if self?.panel != nil { self?.layout() } }
+        }
     }
+
+    /// The field as `layout` sized it.
+    private var laidField: (width: CGFloat, cap: CGFloat, height: CGFloat)?
 
     /// The mic-off line went up once this run (the placeholder says it every time).
     static var saidMicDenied = false
@@ -1864,7 +1938,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
 
     /// The keys-only form of a footer line (nil: it has none).
     static func shortLine(_ line: String) -> String? {
-        let pairs = [("capture.note.st_voice", "capture.note.st_voice_short"), ("capture.note.st_copy", "capture.note.st_copy_short")]
+        let pairs = [("capture.note.st_copy", "capture.note.st_copy_short")]
         return pairs.first { Loc.t($0.0, table: "Capture") == line }.map { Loc.t($0.1, table: "Capture") }
     }
 
@@ -1917,7 +1991,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
             passive = false
             snapper.rememberFrontApp()
             if !NoteBubble.testNoKey { p.makeKey() }
-            p.makeFirstResponder(field)
+            focusField()
         }
         let quiet = hoverTools
         if on { quiet.forEach { $0.alphaValue = 0 } }
@@ -1957,7 +2031,18 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         return NoteKeys.State(mode: mode == .listen ? .fresh : mode == .edit ? .edit : .recording, voice: v, typed: typedPart,
                               composing: (field.currentEditor() as? NSTextView)?.hasMarkedText() == true, picking: picking,
                               pickingKind: pickingKind, filing: filing, canCopy: canCopyOut,
-                              hasText: !field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                              hasText: !field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, wordsSeen: wordsOnScreen)
+    }
+
+    /// The words said so far (some of them) stand in the empty field's place.
+    private var wordsOnScreen: Bool { mode == .listen && !accepted && !(heard.committed + heard.pending).isEmpty && field.stringValue.isEmpty }
+
+    /// Something is about to put text into the field, or to work on what is there: the words heard become its text first,
+    /// as Tab takes them, so it lands after them. True when they just did.
+    private func wordsFirst(_ s: NoteKeys.Stroke) -> Bool {
+        guard isOpen, keyState.takesWords(before: s) else { return false }
+        takeWords(via: "typing")
+        return true
     }
 
     /// Does what NoteKeys decided; false when the key isn't the bubble's (it goes on to the field, the IME, the list).
@@ -1977,7 +2062,8 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         case .closePlaces: closePick()
         case .clearText: clearText()
         case .close: cancel()
-        case .typeOver, .typedNote: stopListening(via: "typing")
+        case .typedNote: stopListening(via: "typing")
+        case .joinWords: takeWords(via: "typing")
         case .setKind(let kind): setKind(kind, via: "key")
         case .moveKind(let d): kindPick.select(kindPick.selected + d)
         case .pickKind: kindPick.pick()
@@ -2009,21 +2095,27 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
 
     private func textChanged() {
         let marked = (field.currentEditor() as? NSTextView).flatMap { $0.hasMarkedText() ? $0.markedRange() : nil }
+        if marked == nil, let said = lateWords { lateWords = nil; wordsIn(said) }
         let committed = NoteTyping.committed(field.stringValue, marked: marked)
         var now = NoteTyping.typed(field.stringValue, marked: marked)
         // the words taken with Tab, in the field: only a change to them is typing (an edit of the words)
         if let w = wordsInField, CardNote.clean(committed) == w { now = false }
-        // typing over the grey words replaces them (the mic stops, the take is set aside); before anything was said it
-        // makes a typed note
+        // before anything was said, typing makes a typed note; text that got in beside words heard (an input method that
+        // began before they were said) has them put in before it
+        // (one still composing after what it committed: decided when it is done)
+        if now, !typed, !accepted, marked != nil { now = false }
         if now && !typed { perform(NoteKeys.action(.typing, keyState), key: .typing) }
         // typing goes on into the note: the type list steps away
         if pickingKind, marked == nil { closeKinds() }
-        // the words taken with Tab, all deleted: they are the grey words again (↩ keeps them, Tab takes them again)
+        // the words heard, all deleted: the note is empty and stays so (showing them again put back what the user had
+        // just taken out)
         if accepted, wordsInField != nil, marked == nil, committed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            accepted = false
+            erased = true
+            heard = ("", "")
             wordsInField = nil
             takenRaw = nil
-            emit(["event": "note_words_untaken", "n": shot?.n ?? 0])
+            waitingWords = false
+            emit(["event": "note_words_erased", "n": shot?.n ?? 0])
         }
         if field.stringValue != (wordsInField ?? "") { inkUndoFirst = false; inkRedoFirst = false }
         typed = now
@@ -2063,8 +2155,11 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         case kVK_DownArrow: k = mods.isEmpty ? .down : nil
         default: if let d = NoteBubble.commandDigit(e) { k = .command(d) }
         }
-        if let k = k { return perform(NoteKeys.action(k, keyState), key: k) }
+        if let k = k, NoteKeys.action(k, keyState) != .pass { return perform(NoteKeys.action(k, keyState), key: k) }
         if picking { return false }
+        // the words heard look like the note, so the keyboard goes on from them: a key that types or edits takes them
+        // first, as Tab — before the input method or the menu has it. (⌘Z never: it takes back a stroke, and the mic stays on.)
+        _ = wordsFirst(NoteBubble.stroke(e))
         // ⌘Z: the last stroke goes when drawing was the last thing done (or there is no text to undo)
         if e.modifierFlags.contains(.command), !e.modifierFlags.contains(.shift), e.charactersIgnoringModifiers == "z",
            !ink.marks.isEmpty, inkUndoFirst || field.stringValue.isEmpty {
@@ -2086,11 +2181,12 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
     /// Tab over the grey words: they go into the field (label colour, the caret at their end), listening stops and the
     /// keyboard has the note — the stream's final words replace them while they are untouched (wordsIn). Edit Note: the
     /// re-record ends, kept (its words replace the note's on Save).
-    private func takeWords() {
+    private func takeWords(via: String = "tab") {
         let live = CardNote.clean(heard.committed + heard.pending)
         if mode == .listen { accepted = true }
-        stopListening(via: "tab")
-        if mode == .listen, let w = live { setField(w) }
+        stopListening(via: via)
+        // (the final words may be in already)
+        if mode == .listen, takenRaw == nil, let w = live { putWords(w) }
         emit(["event": "note_take_words", "n": shot?.n ?? 0, "chars": live?.count ?? 0, "waiting": waitingWords])
         refreshStatus()
         layout()
@@ -2132,8 +2228,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         guard isOpen else { return }
         if staged { InkStage.shared.textEnded() }
         if let p = panel, !NoteBubble.testNoKey, !passive { p.makeKey() }
-        panel?.makeFirstResponder(field)
-        field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+        focusField()
     }
 
     /// ⌘ and a tool's letter, nothing else held (BlurtCore InkPick.forCommandKey).
@@ -2167,6 +2262,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
             NSAnimationContext.runAnimationGroup { c in c.duration = 0.15; pick.animator().alphaValue = 1 }
         }
         panel?.makeFirstResponder(pick.filter)
+        (pick.filter.currentEditor() as? NSTextView)?.insertionPointColor = BrandColor.ink
         emit(["event": "note_chip", "open": true, "n": s.n, "rows": pick.rows.map { $0?.id ?? "inbox" }])
     }
 
@@ -2175,17 +2271,22 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         picking = false
         refreshStatus()
         layout()
-        panel?.makeFirstResponder(field)
-        field.currentEditor()?.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0)
+        focusField()
         emit(["event": "note_chip", "open": false, "n": shot?.n ?? 0])
     }
 
     // MARK: the type chip: what it is
 
-    /// ⌘-digit or ⌘Z: the panel answers these in performKeyEquivalent, before the main menu.
+    /// What a key press does to the note's text (BlurtCore NoteKeys.stroke).
+    static func stroke(_ e: NSEvent) -> NoteKeys.Stroke {
+        NoteKeys.stroke(e.charactersIgnoringModifiers, command: e.modifierFlags.contains(.command), control: e.modifierFlags.contains(.control))
+    }
+
+    /// ⌘-digit, ⌘Z, or a ⌘ key that works on text: the panel answers these in performKeyEquivalent, before the main menu.
     static func claimsBeforeTheMenu(_ e: NSEvent) -> Bool {
         if commandDigit(e) != nil { return true }
         let mods = e.modifierFlags.intersection([.command, .option, .control, .shift])
+        if mods.contains(.command), stroke(e) != .other { return true }
         // the markup's ⌘-letters, ⌘↩ (copy and done), ⇧⌘Z (a mark's redo): the bubble's first — it hands back what isn't
         // its own (no picture to mark, no mark to redo), and the menu has them then
         if toolKey(e) != nil { return true }
@@ -2591,12 +2692,12 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         // Esc on a fresh shot discards it; what was said, typed and drawn goes with it, and comes back with Undo
         let discard = !save && mode == .listen
         let rel = takeRel ?? canonicalVoice(s)
-        // typed over the words heard (a fresh shot only: in an edit the text was there before the re-record; the words
-        // taken with Tab are not typing)
-        let hadTyping = mode == .listen && !accepted && wordsInField == nil && typed
+        // a typed note, or the words heard all deleted (a fresh shot only: in an edit the text was there before the
+        // re-record; the words taken with Tab are not typing)
+        let hadTyping = erased || mode == .listen && !accepted && wordsInField == nil && typed
             && !field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         if let v = voice {
-            // kept: something was said (words seen count) — unless the note was typed over it: typing replaces the words
+            // kept: something was said (words seen count), and not deleted again
             let said = speechStarted || !(heard.committed + heard.pending).isEmpty
             let keep = (save || discard) && said && !hadTyping
             emit(["event": "note_voice_close", "n": s.n, "kept": keep, "speech": (v.speechSeconds * 100).rounded() / 100, "typed": hadTyping])

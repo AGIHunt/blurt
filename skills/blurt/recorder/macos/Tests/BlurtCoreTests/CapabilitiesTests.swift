@@ -106,15 +106,4 @@ final class CapabilitiesTests: XCTestCase {
         XCTAssertTrue(SettingsCatalog.paneShown("recording", off: [.cards]))
         XCTAssertTrue(SettingsCatalog.paneShown("general", off: Set(Capability.allCases)))
     }
-
-    /// Home's card says what a feature does until its first use: noted once, kept apart from the histories.
-    func testAFirstUseIsNotedOnce() {
-        let c = scratchConfig()
-        XCTAssertEqual(Capability.used(in: c), [])
-        Capability.markUsed(.screenText, in: c)
-        Capability.markUsed(.dictation, in: c)
-        Capability.markUsed(.dictation, in: c)
-        XCTAssertEqual(c["app.used_features"] as? [String], ["dictation", "screen_text"])
-        XCTAssertEqual(Capability.used(in: c), [.dictation, .screenText])
-    }
 }

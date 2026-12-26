@@ -9,15 +9,17 @@ converts that package, and the app, the review page and the README use what it w
     python3 assets/brand/import_peep.py --list           # print the outputs and exit
     python3 assets/brand/import_peep.py --only windows   # only the Windows / Linux outputs (Tauri icons, web Peep)
     python3 assets/brand/import_peep.py --only mac       # only the macOS app's, the README's and the review page's
-    python3 assets/brand/import_peep.py --only icons     # only the app icon, on every desktop (and its Assets.car)
+    python3 assets/brand/import_peep.py --only phones    # only the iPhone's and the Android app's icon
+    python3 assets/brand/import_peep.py --only icons     # only the app icon, on every platform (and its Assets.car)
     python3 assets/brand/import_peep.py --only tray,installer   # only the tray's recording states / the NSIS pictures
 
 Needs Pillow; the app icon's Assets.car needs Xcode's actool (assets/color/build.py --car compiles it).
 
 The package's layout (what this reads; the app's part is under app/, the site's under web/):
-  <set>/<state>/NNNN.png           512 px, 30 fps, transparent (or anim/<set>/…). set: paper (light backgrounds) or
-                                    dark (the notch, dark mode; the dark-notch beak). state: idle hello listening
-                                    talking thinking done error
+  <set>/<state>/NNNN.png           512 px, 30 fps, transparent, no contact shadow (or anim/<set>/…). set: paper (light
+                                    backgrounds), dark (dark mode, Peep at 60 px and up) or dark-s (the notch: Peep
+                                    under 60 px, with a larger beak). state: idle hello listening talking thinking
+                                    done error
   glyph/<state>/NNNN@1x.png, @2x   the menu-bar template frames (22 × 18 pt, black + alpha), same states
   glyph/peep-glyph.svg             the glyph at rest
   icon/paper/Peep-paper.icns, icon/paper/icon_<n>.png, icon/dark/icon_<n>.png   the app icon tiles (16…1024)
@@ -44,11 +46,10 @@ What it writes
                 the page is one file under a 400 KB budget), peep-thinking.png (the organising pill: every third
                 thinking glyph frame, a CSS mask strip)
   Windows / Linux (--only windows)
-              web/packages/icons/peep/<tier>-<state>.webp, peep.json   @blurt/icons/mascot's sheets: the package's
-                web/sprites/notch-<state>.webp (the dark set without the contact shadow, as the Mac app's clips),
-                cut to Peep's square plus the bleed like the Mac's sheets and resized per tier — `xs` and `s` for the
-                island (Peep ≤ 32 px CSS, at 1× and 2×) with the states it plays, `l` for the app window (the welcome, the empty states:
-                ≤ 108 px CSS) with idle, hello and done
+              web/packages/icons/peep/<tier>-<state>.webp, peep.json   @blurt/icons/mascot's sheets: the dark sets'
+                frames, cut to Peep's square plus the bleed like the Mac's sheets and resized per tier — `xs` and `s`
+                (dark-s) for the island (Peep ≤ 32 px CSS, at 1× and 2×) with the states it plays, `l` (dark) for the
+                app window (the welcome, the empty states: ≤ 108 px CSS) with idle, hello and done
               apps/desktop/src-tauri/icons/  icon.ico (16 flat, 24 and 32 the vector, 48 64 256 clay: the dark tiles),
                 icon.png (512), 32x32 64x64 128x128 128x128@2x .png, icon.icns (the dark .icns), tray-black.png and
                 tray-white.png (app/marks, centred on a 64 px square: the flat mark for the tray);
@@ -58,6 +59,9 @@ What it writes
                 installer-header.bmp (150 × 57) (--only installer): the NSIS pages, the DMG window's look (scripts/dmg:
                 #F2F2F2 easing into the page's white, the mint glow, the brand sparkle) with the clay Peep (stills/peep-side)
               crates/blurt-capture/demo/icons/  icon.ico, icon.png (64), 32x32.png (the same tiles)
+  Phones (--only phones)
+              apps/ios/…/AppIcon.appiconset/icon.png (1024), apps/android/…/res/mipmap-*/ic_launcher.png and
+                ic_launcher_art.png (432, the adaptive icon's picture): the dark tile on black, no transparency
 """
 from __future__ import annotations
 
@@ -83,21 +87,24 @@ WEB_PEEP = REPO / "web/packages/icons/peep"
 TILE = "dark"
 TAURI_ICONS = REPO / "apps/desktop/src-tauri/icons"
 DEMO_ICONS = REPO / "crates/blurt-capture/demo/icons"
+IOS_ICON = REPO / "apps/ios/BlurtRemote/Resources/Assets.xcassets/AppIcon.appiconset/icon.png"
+ANDROID_RES = REPO / "apps/android/app/src/main/res"
 # the web's sheets per tier: (the side of Peep's square in px, the states). `s` is the island (the ears 24 px CSS, a
 # toast 28, the voice note's head 32: 64 device px at 2×) with every state it plays, and `xs` the same at 1× and 1.25×
-# (a 64 px square shrunk to 24 by the browser goes soft); `l` the app window (the welcome 108, the empty state 80 —
-# the package's 256 px cells hold a ~200 px square, so 192 is as sharp as they go) with the paper set's clips on the
-# Mac (idle, hello, done)
+# (a 64 px square shrunk to 24 by the browser goes soft); `l` the app window (the welcome 108, the empty state 80) with
+# the paper set's clips on the Mac (idle, hello, done). Third: the package's set (the small tiers take the larger beak)
 ISLAND = ("idle", "hello", "listening", "talking", "thinking", "done", "error")   # hello: the launch hello in the ear (Island.hello)
-WEB_TIERS = {"xs": (32, ISLAND), "s": (64, ISLAND), "l": (192, ("idle", "hello", "done"))}
+WEB_TIERS = {"xs": (32, ISLAND, "dark-s"), "s": (64, ISLAND, "dark-s"), "l": (192, ("idle", "hello", "done"), "dark")}
 
 STATES = ("idle", "hello", "listening", "talking", "thinking", "done", "error")
-# which clips each light set ships: paper is for light backgrounds (onboarding, empty states, About, notifications),
-# dark for the notch and dark mode — every clip
-SETS = {"dark": STATES, "paper": ("idle", "hello", "done")}
-# the side of the chick's square in the sheets, px: dark covers the island (≤ 50 pt) and the 80 pt empty state @2x;
-# paper the onboarding hero (108 pt @2x)
-SQUARE = {"dark": 160, "paper": 216}
+# the app's sets, each with the package's folder, its clips and the side of Peep's square in the sheets, px. Two lights:
+# paper is for light backgrounds (onboarding, empty states, About, notifications), dark for the notch and dark mode. Two
+# beaks: under 60 px the plain one is a dot, so `dark`, the island's (≤ 50 pt), has the larger one, and `dark-l` the
+# plain one for 80 pt and up (Mascot.swift picks). thinking: the empty state while the page waits on work.
+SETS = {"dark": ("dark-s", STATES, 104), "dark-l": ("dark", ("idle", "hello", "done", "thinking"), 216),
+        "paper": ("paper", ("idle", "hello", "done"), 216)}
+# Peep's square, in body heights: the size the body has always had in it, whatever the beak
+SIDE = 1.313
 COLS = 10
 # idle is a slow 3 s breath with one blink: every other frame (15 fps) is enough and halves the sheet
 STEP = {"idle": 2}
@@ -131,22 +138,6 @@ def ink_box(im: Image.Image, th: int = 8) -> tuple[int, int, int, int]:
     return im.getchannel("A").point(lambda v: 255 if v > th else 0).getbbox()
 
 
-def beak_open(im: Image.Image, rest: tuple[int, int, int, int]) -> float:
-    """How far the beak is open in a side-view frame: the gap between its halves — in each column of the beak's part
-    of the frame (right of the body: the rightmost 24 % of the chick at rest), the empty pixels between the top and
-    bottom ink — summed, as a fraction of the chick's height squared ×100 (0 = shut)."""
-    x0, y0, x1, y1 = rest
-    a = im.getchannel("A").point(lambda v: 1 if v > 128 else 0)
-    w, h = a.size
-    px = a.load()
-    gap = 0
-    for x in range(int(x1 - 0.24 * (x1 - x0)), w):
-        ink = [y for y in range(h) if px[x, y]]
-        if len(ink) > 1:
-            gap += (ink[-1] - ink[0] + 1) - len(ink)
-    return round(100 * gap / (y1 - y0) ** 2, 3)
-
-
 def eye_hole(im: Image.Image) -> int:
     """Transparent pixels enclosed by the ink (the eye hole in a template glyph): flood the outside, count the rest."""
     a = im.getchannel("A").point(lambda v: 255 if v > 128 else 0)
@@ -157,28 +148,35 @@ def eye_hole(im: Image.Image) -> int:
 
 
 def square_of(rest: tuple[int, int, int, int]) -> tuple[float, float, float]:
-    """The chick's square in source pixels: its solid body and beak at rest, centred, with 2 % air."""
+    """The chick's square in source pixels, its solid body and beak at rest centred in it (the body is the height)."""
     x0, y0, x1, y1 = rest
-    side = max(x1 - x0, y1 - y0) * 1.04
+    side = (y1 - y0) * SIDE
     return (x0 + x1) / 2 - side / 2, (y0 + y1) / 2 - side / 2, side
+
+
+def openings(src: Path, n: int) -> list[float]:
+    """How far the beak is open in each talking frame (0 shut … 1 widest), from the model (frames.json)."""
+    v = json.loads((src / "frames.json").read_text())["glyph"]["clips"]["talking"]["open"]
+    if len(v) != n:
+        sys.exit(f"frames.json has {len(v)} openings for {n} talking frames")
+    return v
 
 
 def write_sheets(src: Path, out: dict) -> None:
     MAC_RES.mkdir(parents=True, exist_ok=True)
     for old in MAC_RES.glob("*-*.webp"):
         old.unlink()
-    for st, states in SETS.items():
-        clips = {s: frames(src, st, s) for s in states}
+    for st, (folder, states, sq) in SETS.items():
+        clips = {s: frames(src, folder, s) for s in states}
         rest = solid_box(clips["idle"][0])
         sx, sy, side = square_of(rest)
-        # the bleed: room past the square on every side for the hop, the shake and the contact shadow
+        # the bleed: room past the square on every side for the hop and the shake
         need = 0.0
         for s, fs in clips.items():
             for f in fs:
                 b = ink_box(f)
                 need = max(need, (sx - b[0]) / side, (sy - b[1]) / side, (b[2] - sx - side) / side, (b[3] - sy - side) / side)
         bleed = math.ceil(max(0.0, need) * 100 + 1) / 100
-        sq = SQUARE[st]
         cell = int(round(sq * (1 + 2 * bleed) / 2) * 2)
         box = (sx - side * bleed, sy - side * bleed, sx + side * (1 + bleed), sy + side * (1 + bleed))
         info = {"square": sq, "cell": cell, "bleed": round((cell - sq) / 2 / sq, 4), "cols": COLS, "clips": {}}
@@ -195,7 +193,7 @@ def write_sheets(src: Path, out: dict) -> None:
             sheet.save(MAC_RES / name, "WEBP", quality=88, alpha_quality=100, method=6)
             clip = {"frames": n, "fps": 30 // step}
             if s == "talking":
-                clip["open"] = [beak_open(f, rest) for f in pick]
+                clip["open"] = openings(src, n)
             info["clips"][s] = clip
             out.setdefault("written", []).append(MAC_RES / name)
         out["sets"][st] = info
@@ -229,12 +227,8 @@ def write_glyphs(src: Path, out: dict) -> None:
             out["written"].append(MAC_RES / name)
         ims = [Image.open(f).convert("RGBA") for f in f2]
         clip = {"frames": len(ims), "fps": 30}
-        given = meta.get("clips", {}).get(s, {}).get("open")
-        if s == "talking" and given and len(given) == len(ims):
-            clip["open"] = given                    # the package's own opening per frame (0 closed … 1 wide)
-        elif s == "talking":
-            rest = ink_box(Image.open(sorted((src / "glyph/idle").glob("*@2x.png"))[0]).convert("RGBA"), 128)
-            clip["open"] = [beak_open(im, rest) for im in ims]
+        if s == "talking":
+            clip["open"] = openings(src, len(ims))
         if s == "idle":
             holes = [eye_hole(im) for im in ims]
             top = max(holes)
@@ -478,42 +472,32 @@ def write_review(src: Path, out: dict) -> None:
         w.append(SKILL_ASSETS / "favicon.png")
 
 
-def web_cells(name: str) -> list[Image.Image]:
-    """The frames of one of the package's web sheets (web/sprites/<name>.webp, sprites.json's grid)."""
-    sprites = PACKAGE / "web/sprites"
-    m = json.loads((sprites / "sprites.json").read_text())["sheets"][name]
-    sheet = Image.open(sprites / f"{name}.webp").convert("RGBA")
-    c, cols = m["cell"], m["cols"]
-    return [sheet.crop(((i % cols) * c, (i // cols) * c, (i % cols + 1) * c, (i // cols + 1) * c)) for i in range(m["frames"])]
-
-
-def write_web_peep(out: dict) -> None:
-    """@blurt/icons/mascot's sheets (web/packages/icons/peep): the notch set — the dark lighting without the contact
-    shadow, which the Mac app plays on black and, for every clip its paper set lacks, on light too — cut like the Mac's
-    sheets (Peep's square at rest plus the bleed every frame needs, 10 columns, idle at 15 fps) and resized per tier, so
-    the browser never shrinks a 256 px cell ten times (that is what blurs a small clay Peep). One set for light and dark:
-    the paper-lit web sheets (`light-*`) carry the contact shadow the Mac app dropped in v1.0.6."""
+def write_web_peep(src: Path, out: dict) -> None:
+    """@blurt/icons/mascot's sheets (web/packages/icons/peep): the dark sets, which the Mac app plays on black and, for
+    every clip its paper set lacks, on light too — cut like the Mac's sheets (Peep's square at rest plus the bleed every
+    frame needs, 10 columns, idle at 15 fps) and resized per tier from the 512 px frames, so the browser never shrinks a
+    large cell ten times (that is what blurs a small clay Peep). One set for light and dark."""
     w = out["written"]
     WEB_PEEP.mkdir(parents=True, exist_ok=True)
     for old in WEB_PEEP.glob("*.webp"):
         old.unlink()
-    states = sorted({s for _, ss in WEB_TIERS.values() for s in ss}, key=STATES.index)
-    clips = {s: web_cells(f"notch-{s}") for s in states}
-    rest = solid_box(clips["idle"][0])
-    sx, sy, side = square_of(rest)
+    every = {st: {s: frames(src, st, s) for s in sorted({s for _, ss, t in WEB_TIERS.values() if t == st for s in ss}, key=STATES.index)}
+             for st in {t for *_, t in WEB_TIERS.values()}}
+    square = {st: square_of(solid_box(clips["idle"][0])) for st, clips in every.items()}
     need = 0.0
-    for fs in clips.values():
-        for f in fs:
-            b = ink_box(f)
+    for st, clips in every.items():
+        sx, sy, side = square[st]
+        for b in (ink_box(f) for fs in clips.values() for f in fs):
             need = max(need, (sx - b[0]) / side, (sy - b[1]) / side, (b[2] - sx - side) / side, (b[3] - sy - side) / side)
     bleed = math.ceil(max(0.0, need) * 100 + 1) / 100
-    box = tuple(round(v) for v in (sx - side * bleed, sy - side * bleed, sx + side * (1 + bleed), sy + side * (1 + bleed)))
-    meta: dict = {"_": "GENERATED by assets/brand/import_peep.py from the Peep release package (web/sprites/notch-*.webp) — "
+    meta: dict = {"_": "GENERATED by assets/brand/import_peep.py from the Peep release package (app/dark-s, app/dark) — "
                        "do not edit. Each tier's <tier>-<state>.webp holds a clip's frames, `cols` to a row, `cell` px "
                        "each; Peep's square at rest is `square` px in the middle of a cell (`bleed` of it spare on every side).",
                   "source": out["source"], "cols": COLS, "loop": [s for s in STATES if s in ("idle", "listening", "talking", "thinking")],
                   "tiers": {}}
-    for tier, (sq, names) in WEB_TIERS.items():
+    for tier, (sq, names, st) in WEB_TIERS.items():
+        clips, (sx, sy, side) = every[st], square[st]
+        box = tuple(round(v) for v in (sx - side * bleed, sy - side * bleed, sx + side * (1 + bleed), sy + side * (1 + bleed)))
         cell = int(round(sq * (1 + 2 * bleed) / 2) * 2)
         info = {"square": sq, "cell": cell, "bleed": round((cell - sq) / 2 / sq, 4), "clips": {}}
         for s in names:
@@ -527,7 +511,7 @@ def write_web_peep(out: dict) -> None:
             w.append(p)
             clip = {"frames": len(pick), "fps": 30 // STEP.get(s, 1)}
             if s == "talking":
-                clip["open"] = [beak_open(f, rest) for f in pick]
+                clip["open"] = openings(src, len(pick))
             if s == "done":
                 clip["still"] = DONE_STILL // STEP.get(s, 1)     # the happy closed eye, landed
             info["clips"][s] = clip
@@ -576,6 +560,21 @@ def write_tauri_icons(src: Path, out: dict) -> None:
     w.append(TAURI_ICONS / "icon.icns")
 
 
+def write_phone_icons(src: Path, out: dict) -> None:
+    """The phone apps' icon: the dark tile on black (an iPhone icon has no transparency; Android insets the 432 px one)."""
+    def flat(n: int) -> Image.Image:
+        # up to 128 px the package's own small tile, with the larger beak
+        tile = Image.open(src / f"icon/{TILE}/icon_{128 if n <= 128 else 1024}.png").convert("RGBA")
+        im = Image.new("RGBA", tile.size, (0, 0, 0, 255))
+        im.alpha_composite(tile)
+        return im.convert("RGB").resize((n, n), Image.LANCZOS)
+    sizes = {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}
+    for path, n in [(IOS_ICON, 1024), (ANDROID_RES / "mipmap-nodpi/ic_launcher_art.png", 432)] + \
+            [(ANDROID_RES / f"mipmap-{d}/ic_launcher.png", n) for d, n in sizes.items()]:
+        flat(n).save(path, optimize=True)
+        out["written"].append(path)
+
+
 def write_tauri(src: Path, out: dict) -> None:
     """The Windows / Linux app's icons, its tray and its installer's pictures."""
     w = out["written"]
@@ -614,13 +613,13 @@ def _ss_shape(n: int, draw) -> Image.Image:
 
 
 # Peep per tray size, set by hand on the pixel grid (glyph units of peep-glyph.svg → px): the body's box (left, width,
-# top, height), the eye's centre and diameter, and the beak as rows of whole pixels — (row, last column + 1) — upper
-# prong, a one- or two-row mouth, lower prong, as the Mac's 1× menu-bar glyph keeps its mouth open even at 18 px.
+# top, height), the eye's centre and diameter, and the shut beak, one small cone, as rows of whole pixels: (row, last
+# column + 1).
 TRAY_MARKS = {
-    16: dict(body=(1, 11, 3, 10), eye=(8.5, 7.5, 3), beak=[(6, 14), (7, 15), (9, 14), (10, 13)]),
-    20: dict(body=(1, 14, 4, 13), eye=(11.0, 9.0, 4), beak=[(8, 18), (9, 19), (11, 18), (12, 17)]),
-    24: dict(body=(1, 17, 4, 16), eye=(13.0, 10.0, 4), beak=[(9, 21), (10, 23), (11, 23), (13, 22), (14, 21)]),
-    32: dict(body=(2, 22, 6, 21), eye=(17.5, 13.5, 5), beak=[(12, 28), (13, 30), (14, 31), (15, 31), (18, 30), (19, 29), (20, 27)]),
+    16: dict(body=(1, 11, 3, 10), eye=(8.5, 7.5, 3), beak=[(6, 13), (7, 15), (8, 15), (9, 13)]),
+    20: dict(body=(1, 14, 4, 13), eye=(11.0, 9.0, 4), beak=[(8, 16), (9, 18), (10, 19), (11, 18), (12, 16)]),
+    24: dict(body=(1, 17, 4, 16), eye=(13.0, 10.0, 4), beak=[(9, 19), (10, 21), (11, 23), (12, 23), (13, 21), (14, 19)]),
+    32: dict(body=(2, 22, 6, 21), eye=(17.5, 13.5, 5), beak=[(13, 26), (14, 28), (15, 30), (16, 30), (17, 30), (18, 28), (19, 26)]),
 }
 
 
@@ -628,8 +627,8 @@ def write_tray_marks(out: dict) -> None:
     """Peep for the notification area, drawn for each real size (16 / 20 / 24 / 32 px) rather than a 64 px picture the
     system shrinks: the Mac's menu-bar template (glyph/peep-glyph.svg; its 1× glyph-idle) with every edge on the grid
     (TRAY_MARKS). One family at every DPI: a round eye (at 16 px a clear 3 px square, from 20 px an
-    anti-aliased circle) with at least 2 px of body on its right, and the open beak — two prongs and a 1 px mouth (2 px
-    at 32) — whose pixels are only ever fully on or off, so no grey fringe; only the body's curve is anti-aliased. The
+    anti-aliased circle) with at least 2 px of body on its right, and the shut beak, whose pixels are only ever fully on
+    or off, so no grey fringe; only the body's curve is anti-aliased. The
     whole mark is centred in the square with its tip 1 px inside it. Black for a light taskbar, white for a dark one:
     one alpha, so the two are always the same shape."""
     w = out["written"]
@@ -643,7 +642,7 @@ def write_tray_marks(out: dict) -> None:
 
         mask = _ss_shape(n, draw)
         px = mask.load()
-        start = bl + bw - 4                       # the prongs grow out of the body
+        start = bl + bw - 4                       # the beak grows out of the body
         for y, end in m["beak"]:
             for x in range(start, end):
                 px[x, y] = 255
@@ -809,14 +808,15 @@ def main() -> int:
         sys.exit(f"{manifest} does not say the package is complete yet")
     if (src / "app").is_dir():          # the package keeps the app's files under app/ (web/ is the site's)
         src = src / "app"
-    out: dict = {"version": 1, "source": str(manifest.parent).replace(str(Path.home()), "~"),
+    out: dict = {"version": 1, "source": "blurt-media/logo/peep/release",
                  "manifest": next((ln for ln in MANIFEST_TEXT.splitlines() if "Status" in ln), "")[:200], "sets": {}, "written": []}
-    only = set(args[args.index("--only") + 1].split(",")) if "--only" in args else {"mac", "windows"}
-    if not only <= {"mac", "windows", "icons", "tray", "installer"}:
-        sys.exit("--only takes mac, windows (both: mac,windows), icons (the app icon alone), or tray / installer (just those Windows files)")
+    only = set(args[args.index("--only") + 1].split(",")) if "--only" in args else {"mac", "windows", "phones"}
+    if not only <= {"mac", "windows", "phones", "icons", "tray", "installer"}:
+        sys.exit("--only takes mac, windows, phones (any of them: mac,windows), icons (the app icon alone), or tray / installer (just those Windows files)")
     if only == {"icons"}:
         write_icons(src, out)
         write_tauri_icons(src, out)
+        write_phone_icons(src, out)
         compile_car()
         for p in out["written"]:
             print("wrote", p.relative_to(REPO))
@@ -830,8 +830,14 @@ def main() -> int:
         for p in out["written"]:
             print("wrote", p.relative_to(REPO))
         return 0
+    if "phones" in only:
+        write_phone_icons(src, out)
+        if only == {"phones"}:
+            for p in out["written"]:
+                print("wrote", p.relative_to(REPO))
+            return 0
     if "windows" in only:
-        write_web_peep(out)
+        write_web_peep(src, out)
         write_tauri(src, out)
         if "mac" not in only:
             for p in out["written"]:

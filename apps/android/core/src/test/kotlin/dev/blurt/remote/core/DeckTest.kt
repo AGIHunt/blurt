@@ -217,11 +217,42 @@ class DeckTest {
             RemoteChord(C or S, "Tab") to true, RemoteChord(C, "Tab") to true), chords(d, 1).map { it.chord to it.cycle })
         assertEquals(RemoteChord(W, ""), chords(d, 2)[2].chord)
         assertEquals("Activities", d.sections[0].slots[14].hint)
-        assertEquals("Super", d.sections[0].slots[14].face(h))
+        assertEquals("sf:magnifyingglass" to "Super", d.sections[0].slots[14].let { it.face(h) to it.detail(h) })
         assertEquals(listOf("Ctrl", "Super", "Alt", "Shift"), d.dock.take(4).map { it.face(h) })
         val more = d.sections[3].slots.mapNotNull { (it.action as? KeyAction.Chord)?.chord }
         for (c in listOf(RemoteChord(W, "D"), RemoteChord(W, "L"), RemoteChord(A, "F4"))) assertTrue(more.contains(c), c.label(h))
         assertTrue(!more.contains(RemoteChord(C or S, "Escape")), "Task Manager is Windows'")
+    }
+
+    /** A picture over the whole shortcut on every key of a PC's Main: "Ctrl K" and "Ctrl ⇧C" by themselves said nothing (2026-12-25). */
+    @Test fun aPCsShortcutsHaveAPictureOverTheWholeName() {
+        for (h in listOf(RemoteHost.WINDOWS, RemoteHost.LINUX)) {
+            val main = Deck.standard(h).sections[0].slots
+            for (s in main) {
+                val c = (s.action as? KeyAction.Chord)?.chord ?: continue
+                assertEquals(c.label(h), s.detail(h), s.title(h))
+                assertTrue(s.face(h).let { it.startsWith("sf:") || it.startsWith("mark:") }, s.title(h))
+            }
+            assertEquals(listOf("sf:pencil.line", "sf:magnifyingglass", "mark:copyTerminal"), listOf(13, 14, 15).map { main[it].face(h) })
+        }
+    }
+
+    /** A deck saved with those three written out takes the pictures; a face or a small line its owner chose stays. */
+    @Test fun aSavedDecksWrittenOutKeysTakeThePictures() {
+        for (h in listOf(RemoteHost.WINDOWS, RemoteHost.LINUX)) {
+            val now = Deck.standard(h)
+            val slots = now.sections[0].slots
+            val logo = if (h == RemoteHost.WINDOWS) "Win" else "Super"
+            val was = listOf(13 to "Ctrl K", 14 to logo, 15 to "Ctrl ⇧C").fold(now) { d, (i, g) -> d.replace(slots[i].id, slots[i].copy(glyph = g, caption = "")) }
+            assertTrue(was != now)
+            assertEquals(now, Deck.restore(was.toJson(), h), "$h")
+            // in the dock too, and on a page its owner rearranged
+            val moved = was.move(slots[13].id, was.dock[0].id).remove(slots[0].id)
+            assertEquals("sf:pencil.line", Deck.restore(moved.toJson(), h).dock[0].face(h))
+            val mine = now.replace(slots[13].id, slots[13].copy(glyph = "AI", caption = "")).let { it.replace(slots[15].id, slots[15].copy(glyph = "Ctrl ⇧C", caption = "Term")) }
+            assertEquals(mine, Deck.restore(mine.toJson(), h), "$h: the owner's own")
+        }
+        Deck.standard(RemoteHost.MAC).let { assertEquals(it, Deck.restore(it.toJson(), RemoteHost.MAC)) }
     }
 
     // MARK: brought up to date

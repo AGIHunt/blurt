@@ -1,37 +1,48 @@
-// Home's views (HomePage.swift has the page, its model and the keyboard). One grid for the whole column: the cards' outer
-// edges, the line under them and the day headings on the title's edge; a timeline row's glyph there too, its text 10 pt
-// after the 18 pt slot, its time on the column's right edge.
+// Home's views (HomePage.swift has the page, its model and the keyboard). One edge for the whole column: the search, the
+// shortcuts, the day headings and the rows' words start on it; the times end on its right edge.
 import AppKit
 import SwiftUI
 import BlurtCore
 
 enum HomeMetrics {
+    /// Text & Translation's rows (ScreenTextPage)
     static let inset = SettingsMetrics.boxInset
     static let slot = SettingsMetrics.iconSlot
     static let gap = SettingsMetrics.iconGap
-    static let cardGap: CGFloat = 10
-    static let cardInset: CGFloat = 12
-    /// The least a card is wide: the widest of the features' names whole, in this language.
-    static let cardLeast: CGFloat = {
-        let font = NSFont.systemFont(ofSize: SettingsMetrics.titleSize - 0.5, weight: .semibold)
-        let names = Capability.allCases.map { (T("feature.\($0.rawValue)") as NSString).size(withAttributes: [.font: font]).width }
-        return ceil(max(names.max() ?? 0, 104)) + 2 * cardInset
-    }()
+
+    /// the rows' hover wash reaches this far past the column
+    static let reach: CGFloat = 10
     /// the timeline's trailing column: a time, or the row's button under the pointer
-    static let timeWidth: CGFloat = 56
-    static let thumb = CGSize(width: 56, height: 40)
+    static let timeWidth: CGFloat = 64
+    static let thumb = CGSize(width: 86, height: 50)
+    static let rowHeight: CGFloat = 62
 }
 
 struct HomeView: View {
     @ObservedObject var m: HomeModel
 
     var body: some View {
-        FullPageFrame(title: T("home.title")) {
+        GeometryReader { box in
             ScrollViewReader { proxy in
-                VStack(alignment: .leading, spacing: 0) {
-                    if !m.cards.isEmpty { HomeCards(m: m) }
-                    if !m.off.isEmpty { HomeOff(m: m) }
-                    if m.feed.isEmpty { HomeEmpty(m: m) } else { HomeRecent(m: m) }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HomeSearch(m: m).frame(height: 40)
+                            .overlay(alignment: .trailing) {
+                                if m.query.isEmpty {
+                                    KeyCaps(["⌘", "F"], size: 10).padding(.trailing, 11).allowsHitTesting(false).accessibilityHidden(true)
+                                }
+                            }
+                        if !m.searching {
+                            if !m.keys.isEmpty { HomeKeys(m: m).padding(.top, 16) }
+                            if !m.troubles.isEmpty { HomeTroubles(m: m).padding(.top, 14) }
+                        }
+                        if m.feed.isEmpty { HomeEmpty(m: m, room: box.size.height) } else { HomeRecent(m: m) }
+                    }
+                    .frame(maxWidth: 760, alignment: .leading)
+                    .padding(.horizontal, 32)
+                    .padding(.top, 14)
+                    .padding(.bottom, 32)
+                    .frame(maxWidth: .infinity)
                 }
                 // the keyboard moved somewhere out of sight: just far enough to show it
                 .onChange(of: m.reveal?.seq) { _ in
@@ -39,12 +50,58 @@ struct HomeView: View {
                 }
             }
         }
+        .background(Color(nsColor: .textBackgroundColor))
+    }
+}
+
+// MARK: - the search
+
+final class HomeSearchField: SearchField {
+    /// The keyboard goes to the field, what it holds selected.
+    func take() {
+        window?.makeFirstResponder(self)
+        currentEditor()?.selectedRange = NSRange(location: 0, length: (stringValue as NSString).length)
+    }
+}
+
+private struct HomeSearch: NSViewRepresentable {
+    @ObservedObject var m: HomeModel
+
+    func makeCoordinator() -> Coordinator { Coordinator(m) }
+    func makeNSView(context: Context) -> HomeSearchField {
+        let f = HomeSearchField(large: true)
+        f.placeholderString = T("home.search")
+        f.setAccessibilityLabel(T("home.search"))
+        f.sendsSearchStringImmediately = true
+        f.delegate = context.coordinator
+        f.target = context.coordinator
+        f.action = #selector(Coordinator.sent(_:))
+        f.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        m.field = f
+        return f
+    }
+    func updateNSView(_ f: HomeSearchField, context: Context) { if f.stringValue != m.query { f.stringValue = m.query } }
+
+    @MainActor final class Coordinator: NSObject, NSSearchFieldDelegate {
+        let m: HomeModel
+        init(_ m: HomeModel) { self.m = m }
+        @objc func sent(_ f: NSSearchField) { m.query = f.stringValue }
+        func controlTextDidChange(_ n: Notification) { if let f = n.object as? NSSearchField { m.query = f.stringValue } }
+        /// ↓ or ↩ go into the results, Esc empties the field and goes back to the page: the window's list search.
+        func control(_ c: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
+            switch sel {
+            case #selector(NSResponder.moveDown(_:)), #selector(NSResponder.insertNewline(_:)): m.leaveSearch(into: true)
+            case #selector(NSResponder.cancelOperation(_:)): m.query = ""; m.leaveSearch(into: false)
+            default: return false
+            }
+            return true
+        }
     }
 }
 
 // MARK: - small pieces
 
-/// A text button in brand ink (system.md §3.3 "links"): the fix on a card, the links under the cards and the timeline.
+/// A text button in brand ink (system.md §3.3 "links"): the fix of what stands in the way, the links under the timeline.
 struct HomeLinkStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { Label(configuration: configuration) }
 
@@ -72,153 +129,78 @@ extension View {
     }
 }
 
-/// "6" in the mint pill: the count of new items (CountPill in the sidebar).
-private struct NewPill: View {
-    let count: Int
-    var body: some View {
-        Text("\(count)").font(.system(size: 10.5, weight: .semibold)).monospacedDigit().foregroundStyle(Color.brandOn)
-            .padding(.horizontal, 5).frame(minWidth: 18, minHeight: 16)
-            .background(Capsule().fill(Color.brandFill))
-    }
-}
+// MARK: - the shortcuts
 
-// MARK: - the features
-
-/// The cards, as many in a row as fit with every name whole, all as tall as the tallest of their row.
-struct HomeCards: View {
+/// The shortcuts with their names, spread over the column; in a narrow window in rows of three.
+private struct HomeKeys: View {
     @ObservedObject var m: HomeModel
-    @State private var width = PageHeaderMetrics.column
 
     var body: some View {
-        let n = HomeFeed.columns(cards: m.cards.count, width: width, least: HomeMetrics.cardLeast, gap: HomeMetrics.cardGap)
-        let rows = stride(from: 0, to: m.cards.count, by: n).map { Array(m.cards[$0..<min($0 + n, m.cards.count)]) }
-        VStack(spacing: HomeMetrics.cardGap) {
-            ForEach(rows, id: \.first?.id) { row in
-                HStack(alignment: .top, spacing: HomeMetrics.cardGap) {
-                    ForEach(row) { c in HomeCardView(m: m, card: c).id(HomeFeed.Stop.card(c.capability)) }
-                    // a row with room left keeps the columns
-                    ForEach(row.count..<n, id: \.self) { _ in Color.clear.frame(maxWidth: .infinity).frame(height: 1) }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                ForEach(m.keys) { k in
+                    if k.id != m.keys.first?.id { Spacer(minLength: 16) }
+                    HomeKeyButton(m: m, key: k)
                 }
-                .fixedSize(horizontal: false, vertical: true)
+                // (a few of them stay together at the start instead of standing apart)
+                if m.keys.count < 5 { Spacer(minLength: 0).layoutPriority(-1) }
             }
-        }
-        .frame(maxWidth: .infinity)
-        .background(GeometryReader { g in
-            Color.clear.onAppear { width = g.size.width }.onChange(of: g.size.width) { w in width = w }
-        })
-        .onAppear { m.columns = n }
-        .onChange(of: n) { v in m.columns = v }
-        .accessibilityElement(children: .contain)
-    }
-}
-
-/// One feature: its glyph and name, its keys, then the one thing there is to say — what it does until it was used, who is
-/// connected, what waits, or what stands in its way with the button that fixes it.
-struct HomeCardView: View {
-    @ObservedObject var m: HomeModel
-    let card: HomeCard
-    @Environment(\.displayScale) private var scale
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        let c = card.capability, stop = HomeFeed.Stop.card(c)
-        let ring = m.keyboard && m.focused, pointed = m.pointed == stop
-        let shape = RoundedRectangle(cornerRadius: SettingsMetrics.boxRadius, style: .continuous)
-        VStack(alignment: .leading, spacing: 0) {
-            Image(systemName: card.glyph).font(.system(size: 16)).foregroundStyle(Color.brandInk)
-                .frame(height: 18)
-                .accessibilityHidden(true)
-            Text(card.name).font(.system(size: SettingsMetrics.titleSize - 0.5, weight: .semibold)).lineLimit(1)
-                .padding(.top, 9)
-            // (a key that doesn't work is named in the words under it, not shown as if it did)
-            if !card.keys.isEmpty, card.tone != .trouble {
-                // two keys side by side; longer ones (⌥⇧A, the keys before 1.0.5, or the user's own) one under the other
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { keycaps }
-                    VStack(alignment: .leading, spacing: 5) { keycaps }
-                }
-                .padding(.top, 7)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), alignment: .leading, spacing: 12) {
+                ForEach(m.keys) { HomeKeyButton(m: m, key: $0) }
             }
-            if !card.text.isEmpty || card.pill != nil { words.padding(.top, 7) }
-            if let f = card.fix {
-                Button { m.fix(c) } label: {
-                    // where it doesn't fit on one line, its size goes under it, without the dot between them
-                    ViewThatFits(in: .horizontal) {
-                        Text(f).fixedSize()
-                        Text(f.replacingOccurrences(of: " · ", with: "\n"))
-                    }
-                }
-                    .buttonStyle(HomeLinkStyle())
-                    .multilineTextAlignment(.leading)
-                    .font(.system(size: SettingsMetrics.detailSize))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .help(card.text.isEmpty ? card.tip ?? "" : "")
-                    .homeRing(ring && m.cursor == .fix(c), RoundedRectangle(cornerRadius: 4, style: .continuous), outset: 3)
-                    .padding(.top, card.text.isEmpty ? 7 : 3)
-                    .id(HomeFeed.Stop.fix(c))
-            }
-        }
-        .padding(HomeMetrics.cardInset)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(shape.fill(Color.primary.opacity((scheme == .dark ? 0.045 : 0.028) + (pointed ? 0.03 : 0))))
-        .overlay(shape.strokeBorder(Color.primary.opacity(scheme == .dark ? 0.1 : 0.07), lineWidth: 1 / max(scale, 1)).allowsHitTesting(false))
-        .homeRing(ring && m.cursor == stop, shape, outset: 1)
-        .contentShape(shape)
-        .onTapGesture { m.open(c) }
-        .onHover { inside in
-            if inside { m.pointed = stop } else if m.pointed == stop { m.pointed = nil }
-        }
-        .contextMenu { Button(c == .recording ? T("home.card.settings", T("settings.kit.recording")) : T("home.card.options", card.name)) { m.settings(card) } }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(card.name)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { m.open(c) }
-    }
-
-    private var keycaps: some View {
-        ForEach(Array(card.keys.enumerated()), id: \.offset) { _, k in
-            KeyCaps(k.caps, size: 11).fixedSize().opacity(k.dim ? 0.4 : 1)
-                .help(k.tip)
-                .accessibilityLabel(k.caps.joined(separator: " ") + ", " + k.tip)
-        }
-    }
-
-    @ViewBuilder private var words: some View {
-        if let more = card.more {
-            ViewThatFits(in: .horizontal) {
-                fact(card.text + " · " + more, pill: card.pill).fixedSize()
-                VStack(alignment: .leading, spacing: 3) { fact(card.text, pill: card.pill); fact(more, pill: nil) }
-            }
-        } else { fact(card.text, pill: card.pill) }
-    }
-
-    private func fact(_ text: String, pill: Int?) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            if let n = pill { NewPill(count: n) }
-            Text(text).font(.system(size: SettingsMetrics.detailSize))
-                .foregroundStyle(card.tone == .trouble ? AnyShapeStyle(Color.brandAttnInk) : AnyShapeStyle(.secondary))
-                .fixedSize(horizontal: false, vertical: true)
-                .help(card.tip ?? "")
         }
     }
 }
 
-/// "Off: Recording & Items  Manage…": what was turned off, said once, and the way to its switch.
-struct HomeOff: View {
+private struct HomeKeyButton: View {
+    @ObservedObject var m: HomeModel
+    let key: HomeKey
+
+    var body: some View {
+        let stop = HomeFeed.Stop.key(key.id)
+        Button { m.press(key.id) } label: { EmptyView() }
+            .buttonStyle(Style(key: key, ring: m.keyboard && m.focused && m.cursor == stop))
+            .help(key.tip)
+            .accessibilityLabel(key.name + ", " + key.caps.joined(separator: " "))
+            .id(stop)
+    }
+
+    /// The drawn key goes down with the click.
+    private struct Style: ButtonStyle {
+        let key: HomeKey
+        let ring: Bool
+        func makeBody(configuration c: Configuration) -> some View {
+            HStack(spacing: 8) {
+                KeyCaps(key.caps, size: 13, tone: key.tone, pressed: c.isPressed)
+                Text(key.name).font(.system(size: 13)).lineLimit(1).fixedSize().foregroundStyle(key.dim ? .secondary : .primary)
+            }
+            .contentShape(Rectangle())
+            .homeRing(ring, RoundedRectangle(cornerRadius: 7, style: .continuous), outset: 4)
+        }
+    }
+}
+
+// MARK: - what stands in the way
+
+private struct HomeTroubles: View {
     @ObservedObject var m: HomeModel
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Text(T("home.off", m.off.map { T("feature.\($0.rawValue)") }.joined(separator: T("home.off.sep")))).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            Button(T("home.off.manage")) { m.link("manage") }
-                .buttonStyle(HomeLinkStyle())
-                .fixedSize()
-                .homeRing(m.keyboard && m.focused && m.cursor == .link("manage"), RoundedRectangle(cornerRadius: 4, style: .continuous), outset: 3)
-                .id(HomeFeed.Stop.link("manage"))
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(m.troubles) { t in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(t.text).monospacedDigit().foregroundStyle(t.quiet ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.brandAttnInk))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .help(t.tip ?? "")
+                    Button(t.fix) { m.fix(t.id) }
+                        .buttonStyle(HomeLinkStyle())
+                        .fixedSize()
+                        .homeRing(m.keyboard && m.focused && m.cursor == .fix(t.id), RoundedRectangle(cornerRadius: 4, style: .continuous), outset: 3)
+                        .id(HomeFeed.Stop.fix(t.id))
+                }
+            }
         }
-        .font(.system(size: SettingsMetrics.detailSize))
-        .padding(.top, m.cards.isEmpty ? 0 : 12)
+        .font(.system(size: 13))
     }
 }
 
@@ -231,102 +213,89 @@ struct HomeRecent: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(m.days) { day in
                 // a day over its rows is the page's section heading: what is under it says it is recent
-                Text(DictationHistoryModel.dayTitle(day.day)).font(.system(size: SettingsMetrics.headerSize, weight: .semibold))
+                Text(DictationHistoryModel.dayTitle(day.day)).font(.system(size: 15, weight: .semibold))
                     .accessibilityAddTraits(.isHeader)
-                    .padding(.leading, HomeMetrics.inset)
                     .padding(.top, 26).padding(.bottom, 4)
                 ForEach(day.rows) { e in
-                    HomeEntryRow(m: m, e: e).id(HomeFeed.Stop.entry(e.id))
+                    HomeEntryRow(m: m, e: e, first: e.id == day.rows.first?.id).id(HomeFeed.Stop.entry(e.id))
                 }
             }
-            HStack(spacing: 18) {
-                ForEach(m.closing, id: \.id) { l in
-                    Button(l.title) { m.link(l.id) }
-                        .buttonStyle(HomeLinkStyle())
-                        .homeRing(m.keyboard && m.focused && m.cursor == .link(l.id), RoundedRectangle(cornerRadius: 4, style: .continuous), outset: 3)
-                        .id(HomeFeed.Stop.link(l.id))
+            if !m.closing.isEmpty {
+                HStack(spacing: 18) {
+                    ForEach(m.closing, id: \.id) { l in
+                        Button(l.title) { m.link(l.id) }
+                            .buttonStyle(HomeLinkStyle())
+                            .homeRing(m.keyboard && m.focused && m.cursor == .link(l.id), RoundedRectangle(cornerRadius: 4, style: .continuous), outset: 3)
+                            .id(HomeFeed.Stop.link(l.id))
+                    }
                 }
+                .font(.system(size: SettingsMetrics.detailSize))
+                .padding(.top, 16)
             }
-            .font(.system(size: SettingsMetrics.detailSize))
-            .padding(.leading, HomeMetrics.inset + HomeMetrics.slot + HomeMetrics.gap)
-            .padding(.top, 14)
         }
-        // the rows' hover wash reaches out past the column, their glyphs stay on the title's edge (as on Text & Translation)
-        .padding(.horizontal, -HomeMetrics.inset)
     }
 }
 
-/// A row of the timeline, one grammar for every kind: the mark (the app dictated into, the snap or voice-note glyph, the
-/// read or translate glyph, the item's kind), a quiet line saying where it is from, what was made in up to two lines, a card's picture,
-/// and the time — under the pointer the row's button instead (Copy, or Open for an item; a check for 1.2 s once copied).
+/// A row of the timeline, one grammar for every kind: what was made (one line, two for a long dictation), under it what it
+/// is and where from, a card's picture, and the time — under the pointer the row's button instead (Copy, or Open for an
+/// item; a check for 1.2 s once copied).
 struct HomeEntryRow: View {
     @ObservedObject var m: HomeModel
     let e: HomeFeed.Entry
+    var first = false
 
     var body: some View {
         let stop = HomeFeed.Stop.entry(e.id)
         let selected = m.cursor == stop, pointed = m.pointed == stop, copied = m.copied == e.id
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        // a card's line is centred on its picture; a text row hangs from its first line
-        let hasThumb = e.kind == .card && m.thumb(e.key) != nil
-        HStack(alignment: hasThumb ? .center : .top, spacing: HomeMetrics.gap) {
-            mark.frame(width: HomeMetrics.slot, height: 16)
-            VStack(alignment: .leading, spacing: 2) {
-                if e.text.isEmpty {
-                    // a snap without a note: its name is all the row says, so it is said in the text's ink
-                    Text(e.source).font(.system(size: 13)).foregroundStyle(recFailed ? Color.brandAttnInk : Color.primary)
-                        .lineLimit(1).frame(minHeight: 16)
-                } else {
-                    Text(e.source).font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(recFailed ? Color.brandAttnInk : Color.secondary).lineLimit(1)
-                        .frame(minHeight: 16)
-                    if isFailed {
-                        // not recognised, recording kept: said in the attention ink, Retry is the row's action
-                        Text(m.retrying.contains(e.key) ? T("home.entry.retrying") : e.text).font(.system(size: 13))
-                            .foregroundStyle(Color.brandAttnInk).lineLimit(1)
-                    } else {
-                        Text(e.text).font(.system(size: 13)).lineLimit(2).truncationMode(.tail)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                title
+                HStack(spacing: 5) {
+                    mark
+                    Text(source).font(.system(size: 12.5)).lineLimit(1).layoutPriority(1)
+                        .foregroundStyle(recFailed ? AnyShapeStyle(Color.brandAttnInk) : AnyShapeStyle(.secondary))
+                    if let x = e.match { Text(marked(x)).font(.system(size: 12.5)).lineLimit(1).foregroundStyle(.secondary).padding(.leading, 6) }
                 }
             }
             Spacer(minLength: 12)
             if e.kind == .card, let t = m.thumb(e.key) {
                 Image(decorative: t, scale: 1).resizable().interpolation(.high)
                     .frame(width: HomeMetrics.thumb.width, height: HomeMetrics.thumb.height)
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
             }
-            ZStack(alignment: hasThumb ? .trailing : .topTrailing) {
-                Text(DictationHistoryModel.time(e.time)).font(.system(size: 11.5)).monospacedDigit().foregroundStyle(.secondary)
+            ZStack(alignment: .trailing) {
+                Text(DictationHistoryModel.time(e.time)).font(.system(size: 12.5)).monospacedDigit().foregroundStyle(.secondary)
                     .fixedSize()
-                    .frame(minHeight: 16)
                     .opacity(pointed || copied ? 0 : 1)
                 if pointed || copied {
                     Button { m.primary(e.id) } label: {
                         ZStack {
                             Text(action).opacity(copied ? 0 : 1)
                             if copied {
-                                Image(systemName: "checkmark").font(.system(size: 10, weight: .bold)).foregroundStyle(Color.brandOk)
+                                Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.brandOk)
                             }
                         }
-                        .font(.system(size: 11.5, weight: .medium))
-                        .padding(.horizontal, 8).frame(height: 22)
-                        .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color(nsColor: .textBackgroundColor)))
-                        .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.5))
+                        .font(.system(size: 12.5, weight: .medium))
+                        .padding(.horizontal, 10).frame(height: 26)
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color(nsColor: .textBackgroundColor)))
+                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Color.primary.opacity(0.16), lineWidth: 0.5))
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .fixedSize()
-                    .offset(y: hasThumb ? 0 : -3)
                     .help(copied ? T("main.dictation.copied") : action)
                     .accessibilityLabel(copied ? T("main.dictation.copied") : action)
                 }
             }
-            .frame(width: HomeMetrics.timeWidth, alignment: hasThumb ? .trailing : .topTrailing)
+            .frame(minWidth: HomeMetrics.timeWidth, alignment: .trailing)
         }
-        .padding(.horizontal, HomeMetrics.inset).padding(.vertical, hasThumb ? 5 : 7)
-        .background(shape.fill(selected ? (m.focused ? Color.brandTint : Color.primary.opacity(0.06)) : Color.primary.opacity(pointed ? 0.035 : 0)))
+        .padding(.vertical, 6)
+        .frame(minHeight: HomeMetrics.rowHeight)
+        .overlay(alignment: .top) { if !first { Color.primary.opacity(0.09).frame(height: 1) } }
+        .background(shape.fill(selected ? (m.focused ? Color.brandTint : Color.primary.opacity(0.06)) : Color.primary.opacity(pointed ? 0.035 : 0))
+            .padding(.horizontal, -HomeMetrics.reach))
         .contentShape(Rectangle())
         .gesture(TapGesture(count: 2).onEnded { m.primary(e.id) })
         .simultaneousGesture(TapGesture().onEnded { m.select(stop, keyboard: false) })
@@ -353,8 +322,39 @@ struct HomeEntryRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { m.primary(e.id) }
-        .accessibilityAction(named: action) { m.copy(e.id) }
+        .accessibilityAction(named: action) { m.primary(e.id) }
     }
+
+    @ViewBuilder private var title: some View {
+        let font = Font.system(size: 15)
+        if isFailed {
+            // not recognised, recording kept: said in the attention ink, Retry is the row's action
+            Text(m.retrying.contains(e.key) ? T("home.entry.retrying") : e.text).font(font).foregroundStyle(Color.brandAttnInk).lineLimit(1)
+        } else if e.text.isEmpty {
+            // a snap nothing was said about: its picture says what it is
+            Text(T("home.entry.no_note")).font(font).foregroundStyle(.secondary).lineLimit(1)
+        } else {
+            Text(marked(e.text)).font(font).lineLimit(2).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// A search's words, tinted where they stand.
+    private func marked(_ s: String) -> AttributedString {
+        var a = AttributedString(s)
+        guard m.searching else { return a }
+        for t in m.search.terms {
+            var from = a.startIndex
+            while let r = a[from...].range(of: t, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]) {
+                a[r].backgroundColor = Color.brandTint
+                a[r].foregroundColor = .primary
+                from = r.upperBound
+            }
+        }
+        return a
+    }
+
+    /// "Dictation · Notes", "Snap", "Copy text · Safari", "BA-1 · orbit-web".
+    private var source: String { e.kind == .dictation ? T("home.key.dictation") + " · " + e.source : e.source }
 
     private var isFailed: Bool { e.kind == .dictation && m.failed.contains(e.key) }
     private var rec: Recordings.Row? { e.kind == .recording ? m.recordings[e.key] : nil }
@@ -362,7 +362,7 @@ struct HomeEntryRow: View {
     private var recFailed: Bool { if case .failed? = rec?.state { return true } else { return false } }
 
     private var action: String {
-        if let r = rec { return RecordingLook.homeAction(r, agent: m.recAgent).map { RecordingLook.label($0, r) } ?? T("home.entry.open") }
+        if let r = rec { return RecordingLook.label(Recordings.opens(r), r) }
         return isFailed ? T("home.entry.retry") : e.kind == .item ? T("home.entry.open") : T("dictation.history.copy")
     }
 
@@ -375,39 +375,51 @@ struct HomeEntryRow: View {
         }
     }
 
+    /// before the quiet line: the app dictated into, or the item's kind (the others are said in words)
     @ViewBuilder private var mark: some View {
         switch e.kind {
-        case .dictation:
-            DictationAppIcon(bundle: m.dictations[e.key]?.bundle, name: e.source, size: 16)
-        case .card:
-            Image(nsImage: (m.shots[e.key]?.kind == .voice ? BlurtIcon.mic : BlurtIcon.snap).image(size: 15))
-                .renderingMode(.template).foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-        case .screenText:
-            ScreenTextMark(translated: m.screenTexts[e.key]?.translated ?? false)
-        case .recording:
-            Image(nsImage: Look.symbol("video", T("main.rec.kind"), size: 13) ?? NSImage())
-                .renderingMode(.template).foregroundStyle(.secondary).accessibilityHidden(true)
-        case .item:
-            Image(nsImage: Look.kindImage(m.items[e.key]?.kind ?? "note", size: 16)).accessibilityHidden(true)
+        case .dictation: DictationAppIcon(bundle: m.dictations[e.key]?.bundle, name: e.source, size: 16)
+        case .item: Image(nsImage: Look.kindImage(m.items[e.key]?.kind ?? "note", size: 14)).accessibilityHidden(true)
+        default: EmptyView()
         }
     }
 }
 
-// MARK: - nothing made yet
+// MARK: - nothing to list
 
-/// Peep and one line: the cards above say what each feature does and its key.
+/// Nothing made yet: the key to press and what comes of it. With words in the search: nothing found.
 struct HomeEmpty: View {
     @ObservedObject var m: HomeModel
+    /// the page's height: the words sit a little above its middle
+    let room: CGFloat
 
     var body: some View {
-        VStack(spacing: 0) {
-            MascotImage(clip: .idle, size: 64).frame(width: 64, height: 64).accessibilityHidden(true)
-            Text(T(m.cards.isEmpty ? "home.empty.all_off" : "home.empty.title"))
-                .font(.system(size: EmptyState.titleSize, weight: .semibold))
-                .padding(.top, EmptyState.markToTitle)
+        VStack(spacing: 10) {
+            Text(title).font(.system(size: m.searching ? EmptyState.titleSize : pressing ? 28 : 17,
+                                     weight: m.searching ? .regular : pressing ? .bold : .semibold))
+                .foregroundStyle(m.searching ? .secondary : .primary)
+                .multilineTextAlignment(.center)
+            if let d = detail { Text(d).font(.system(size: 13)).foregroundStyle(.secondary).multilineTextAlignment(.center) }
         }
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity)
-        .padding(.top, 72)
+        .padding(.top, max(72, room * 0.26))
+    }
+
+    /// The page's one large line is a key to press. With dictation off, or not ready to hear, there is none yet: what
+    /// stands in the way is said above, so the line is a quiet one.
+    private var pressing: Bool {
+        Capability.dictation.isOn && !m.troubles.contains { $0.capability == .dictation }
+            && !(DictationModels.shared.asr?.selected == AppleSpeech.modelID && AppleSpeech.waitsForFiles)
+    }
+    private var title: String {
+        if m.searching { return T("home.search.none") }
+        if Capability.allCases.allSatisfy({ !$0.isOn }) { return T("home.empty.all_off") }
+        return pressing
+            ? T(Dictation.mode == .hold ? "home.empty.press_hold" : "home.empty.press", pressing: Dictation.keyCaps.joined(separator: " ")) : T("home.empty.title")
+    }
+    private var detail: String? {
+        // it names what dictation and cards leave here: with either off, the title says enough
+        !m.searching && Capability.dictation.isOn && Capability.cards.isOn ? T("home.empty.detail") : nil
     }
 }

@@ -270,11 +270,42 @@ pub fn open<R: Runtime>(
     let w = w.build()?;
     w.set_position(PhysicalPosition::new(at.x, at.y))?;
     w.set_size(PhysicalSize::new(at.w, at.h))?;
-    w.show()?;
     if keys {
+        w.show()?;
         take_keys(&w);
+    } else {
+        show_quietly(&w)?;
     }
     Ok(w)
+}
+
+/// Shows a window that isn't to have the keyboard. tao shows with SW_SHOW, which activates even a WS_EX_NOACTIVATE
+/// window while Blurt itself is in front: the island, opened at launch, took the keys from the main window (its first
+/// run heard no dictation key, and Alt+Shift+A took a real snap). There is no way to ask tao for SW_SHOWNOACTIVATE (it
+/// clears WS_VISIBLE before its own show, so showing the window first doesn't help): the window that was in front gets
+/// the keys back at once.
+#[cfg(windows)]
+pub fn show_quietly<R: Runtime>(w: &WebviewWindow<R>) -> tauri::Result<()> {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetForegroundWindow() -> *mut std::ffi::c_void;
+        fn SetForegroundWindow(hwnd: *mut std::ffi::c_void) -> i32;
+    }
+    let me = w.clone();
+    w.run_on_main_thread(move || {
+        let Ok(hwnd) = me.hwnd() else { return };
+        // SAFETY: both take or return a plain window handle; one that is gone by then is refused
+        let before = unsafe { GetForegroundWindow() };
+        let _ = me.show();
+        if !before.is_null() && before != hwnd.0 && unsafe { GetForegroundWindow() } == hwnd.0 {
+            unsafe { SetForegroundWindow(before) };
+        }
+    })
+}
+
+#[cfg(not(windows))]
+pub fn show_quietly<R: Runtime>(w: &WebviewWindow<R>) -> tauri::Result<()> {
+    w.show()
 }
 
 /// Windows: a plain SetForegroundWindow (tao's set_focus) is refused under the foreground lock when another app is in

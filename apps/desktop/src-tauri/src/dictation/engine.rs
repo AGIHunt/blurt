@@ -94,6 +94,10 @@ enum Msg {
     Forwarded(u32, bool),
     /// the dictation key when it is a combination: its hotkey went down or up (`combo_key`)
     Combo(bool),
+    /// the setup assistant's drawn dictation key (`drawn_key`)
+    Drawn(bool),
+    /// the setup assistant's keyboard went away while a take was listening (`page_left`)
+    PageLeft,
     Frame(Vec<f32>),
     /// a job came back from the speech server: (take, slot, text or error code, ms)
     Heard(u64, Slot, Result<String, String>, u64),
@@ -180,6 +184,8 @@ pub fn reformat_last() {
 
 /// What the island shows (island.rs `state` reads it).
 static ISLAND: Mutex<Option<Value>> = Mutex::new(None);
+/// The dictation key's name ("Right Alt"), as the island shows it beside the take's clock.
+static KEY_NAME: Mutex<String> = Mutex::new(String::new());
 /// The engine's inbox, for `forward_key` and the island's buttons.
 static INBOX: OnceLock<Sender<Msg>> = OnceLock::new();
 /// Takes Esc stopped while their speech jobs were out: the worker skips their jobs and gives up on one in flight.
@@ -251,6 +257,20 @@ pub fn combo_key(down: bool) {
     }
 }
 
+/// The setup assistant's drawn key, pressed with the mouse: as the key itself (onboarding.rs).
+pub fn drawn_key(down: bool) {
+    if let Some(tx) = INBOX.get() {
+        let _ = tx.send(Msg::Drawn(down));
+    }
+}
+
+/// The setup assistant's keyboard went away while a take was listening (onboarding.rs): the take is cancelled, as Esc.
+pub fn page_left() {
+    if let Some(tx) = INBOX.get() {
+        let _ = tx.send(Msg::PageLeft);
+    }
+}
+
 /// An island button whose action starts with "dictation." (island.rs `on_action`).
 pub fn island_action(action: &str) {
     if let Some(tx) = INBOX.get() {
@@ -261,11 +281,14 @@ pub fn island_action(action: &str) {
 /// What the island shows: listening while a take listens, else the stage of the oldest take still on its way —
 /// "Polishing…" while the paste worker polishes one.
 pub fn island_state() -> Value {
-    let base = ISLAND.lock().unwrap().clone().unwrap_or(Value::Null);
-    if base.is_null() && line().lock().unwrap().polishing {
-        return json!({"phase": "polishing", "elapsed": 0, "at": 0});
+    let mut st = ISLAND.lock().unwrap().clone().unwrap_or(Value::Null);
+    if st.is_null() && line().lock().unwrap().polishing {
+        st = json!({"phase": "polishing", "elapsed": 0, "at": 0});
     }
-    base
+    if !st.is_null() {
+        st["key"] = json!(KEY_NAME.lock().unwrap().as_str());
+    }
+    st
 }
 
 /// What Undo and Retry need of a take.
@@ -1032,7 +1055,7 @@ impl Engine {
                         self.last_key = k.code;
                         self.key_after_copy = true;
                     }
-                    if !self.prefs.enabled {
+                    if !self.prefs.enabled || (ours && k.down && crate::onboarding::holds_dictation(&self.app)) {
                         continue;
                     }
                     // another cancel key was chosen: a plain Esc is any other key to the trigger, and the chosen one is Esc
@@ -1071,14 +1094,35 @@ impl Engine {
                     }
                     self.key_down = down;
                     crate::onboarding::dictation_key(&self.app, down);
+                    if down && crate::onboarding::holds_dictation(&self.app) {
+                        continue;
+                    }
                     let out = self.trigger.handle(Event::Key { code, down, time: keys_win::now() });
                     self.apply(out);
+                }
+                Ok(Msg::Drawn(down)) => {
+                    let m = match self.trigger.key.codes().first() {
+                        Some(&code) if self.trigger.key.combo().is_none() => Msg::Forwarded(code, down),
+                        _ => Msg::Combo(down),
+                    };
+                    if let Some(tx) = INBOX.get() {
+                        let _ = tx.send(m);
+                    }
+                }
+                Ok(Msg::PageLeft) => {
+                    if self.take.is_some() {
+                        self.trigger.reset(false, false);
+                        self.cancel(false);
+                    }
                 }
                 Ok(Msg::Combo(down)) => {
                     if !self.prefs.enabled || self.trigger.key.combo().is_none() {
                         continue;
                     }
                     crate::onboarding::dictation_key(&self.app, down);
+                    if down && crate::onboarding::holds_dictation(&self.app) {
+                        continue;
+                    }
                     let out = self.trigger.handle(Event::Press { down, time: keys_win::now() });
                     self.apply(out);
                     self.missed();
@@ -1198,9 +1242,9 @@ impl Engine {
             if at.elapsed().as_secs_f64() >= self.trigger.double_tap_window + 0.15 {
                 self.miss_hold_at = None;
                 let sent_since = self.last_send_at.is_some_and(|s| s > at);
-                if !sent_since && self.take.is_none() && !said_today("miss_hold") {
+                if let Some(key) = self.key_in_line().filter(|_| !sent_since && self.take.is_none() && !said_today("miss_hold")) {
                     mark_said("miss_hold");
-                    say(&self.app, "dictation.toast.hold_mode", json!({"key": self.key_name()}), "dictation.miss", 4000, None, false);
+                    say(&self.app, "dictation.toast.hold_mode", json!({"key": key}), "dictation.miss", 4000, None, false);
                 }
             }
         }
@@ -1259,12 +1303,13 @@ impl Engine {
             if Instant::now() >= at {
                 self.tip = None;
                 let sent_since = self.last_send_at.is_some_and(|s| s > stopped);
-                if toast_idle() && !sent_since && self.take.is_none() {
+                let key = self.key_in_line();
+                if toast_idle() && !sent_since && self.take.is_none() && !(tip == Tip::Send && key.is_none()) {
                     let mut shown = tips_shown();
                     *shown.entry(tip.as_str().into()).or_insert(0) += 1;
                     save_tips(&shown);
                     match tip {
-                        Tip::Send => say(&self.app, "dictation.tip.send", json!({"key": self.key_name()}), keys::TIP, 3000, None, true),
+                        Tip::Send => say(&self.app, "dictation.tip.send", json!({"key": key}), keys::TIP, 3000, None, true),
                         Tip::List => say(&self.app, "dictation.tip.list", json!({}), keys::TIP, 3000, None, true),
                         Tip::Reformat => {
                             if let Some(k) = reformat_key() {
@@ -1277,12 +1322,23 @@ impl Engine {
         }
     }
 
-    /// The dictation key's name in a line ("Right Alt", "Ctrl+Space").
-    fn key_name(&self) -> String {
-        match &self.prefs.key_combo {
+    /// The dictation key's name ("Right Alt", "Ctrl+Space"). Linux without /dev/input: GNOME's shortcut, whatever the
+    /// settings say; None while it has none.
+    fn key_name(&self) -> Option<String> {
+        #[cfg(target_os = "linux")]
+        if keys_win::mode() == "portal" {
+            return crate::hotkeys::dictate_label();
+        }
+        Some(match &self.prefs.key_combo {
             Some(c) => c.label(),
             None => key_label(self.trigger.key),
-        }
+        })
+    }
+
+    /// …inside a line: "按 Menu 结束", but "按右 Alt 结束" (the lines have the space after it).
+    fn key_in_line(&self) -> Option<String> {
+        let spaced = crate::l10n::lang() == "zh-Hans";
+        self.key_name().map(|k| if spaced && k.starts_with(|c: char| c.is_ascii_alphanumeric()) { format!(" {k}") } else { k })
     }
 
     /// The computer as a take finds it, before the warm-up starts anything (machine.rs).
@@ -1302,7 +1358,9 @@ impl Engine {
     fn missed(&mut self) {
         match self.trigger.take_miss() {
             Some(Miss::HeldInTapMode) => {
-                say(&self.app, "dictation.toast.tap_mode", json!({"key": self.key_name()}), "dictation.miss", 4000, None, false)
+                if let Some(key) = self.key_in_line() {
+                    say(&self.app, "dictation.toast.tap_mode", json!({"key": key}), "dictation.miss", 4000, None, false)
+                }
             }
             Some(Miss::TappedInHoldMode) => self.miss_hold_at = Some(Instant::now()),
             None => {}
@@ -1703,15 +1761,13 @@ impl Engine {
         let elapsed = t.started.elapsed().as_secs_f64();
         let notice = t.runaway.feed(elapsed, t.seg.quiet_seconds() < 0.5, !push_to_talk);
         match notice {
-            Some(RunawayNotice::StillListening) => say(
-                &self.app,
-                "dictation.toast.still_listening",
-                json!({"key": self.key_name(), "cancel": self.prefs.cancel_key.label()}),
-                keys::LISTENING,
-                4000,
-                None,
-                true,
-            ),
+            Some(RunawayNotice::StillListening) => {
+                // (no key is bound: a phone started it, and shows it)
+                if let Some(key) = self.key_in_line() {
+                    let vars = json!({"key": key, "cancel": self.prefs.cancel_key.label()});
+                    say(&self.app, "dictation.toast.still_listening", vars, keys::LISTENING, 4000, None, true);
+                }
+            }
             Some(RunawayNotice::EndsSoon) => {
                 say(&self.app, "dictation.toast.ends_soon", json!({}), keys::LISTENING, 3000, None, true);
                 self.show();
@@ -1727,6 +1783,7 @@ impl Engine {
         if self.level_at.elapsed() > Duration::from_millis(60) {
             self.level_at = Instant::now();
             island::send(&self.app, json!({"op": "level", "rms": lvl * 0.12}));
+            crate::onboarding::level(&self.app, lvl);
             crate::remote::level(lvl); // Blurt on the phone: its talk bar's meter
         }
     }
@@ -2445,9 +2502,16 @@ impl Engine {
                         }
                         let size = model_size(&id);
                         match super::commands::model_download(self.app.clone(), id) {
-                            Ok(()) => say(&self.app, if size.is_some() { "dictation.toast.model_started.size" } else { "dictation.toast.model_started" },
-                                          json!({"key": self.key_name(), "size": size.unwrap_or_default()}), keys::MODEL, 5000,
-                                          Some(("dictation.models".to_string(), "dictation.toast.model_downloading.action")), false),
+                            Ok(()) => {
+                                let key = self.key_in_line();
+                                let msg = match (&key, &size) {
+                                    (None, _) => "dictation.toast.first_download",
+                                    (_, Some(_)) => "dictation.toast.model_started.size",
+                                    _ => "dictation.toast.model_started",
+                                };
+                                say(&self.app, msg, json!({"key": key.unwrap_or_default(), "size": size.unwrap_or_default()}), keys::MODEL, 5000,
+                                    Some(("dictation.models".to_string(), "dictation.toast.model_downloading.action")), false)
+                            }
                             // one is coming down already: how far it is
                             Err(_) if super::commands::downloading() => say_no_model(&self.app, "dictation.toast.no_model", 4000),
                             Err(e) => {
@@ -2786,6 +2850,8 @@ impl Engine {
         } else {
             Value::Null
         };
+        *KEY_NAME.lock().unwrap() = self.key_name().unwrap_or_default();
+        crate::onboarding::take(&self.app, self.take.is_some());
         *ISLAND.lock().unwrap() = Some(st);
         island::refresh(&self.app);
     }

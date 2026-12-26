@@ -1,5 +1,5 @@
 //! The recording's chrome that isn't the island (the Mac's Chrome.swift; docs/design/windows-parity/recording.md
-//! §3–4): the 3-2-1 over the area about to be recorded and the frame around the recorded area. Both are pages of
+//! §3–4): the 3-2-1 under the island before a take and the frame around the recorded area. Both are pages of
 //! `overlays/rec.html`, in windows labelled `blurt-overlay-*` (the overlays capability), content-protected so the
 //! recording never sees them (Windows 10 2004+: WDA_EXCLUDEFROMCAPTURE; before 2004 that would make them black in the
 //! video, so they are left unprotected and seen — the frame lies outside the area, the countdown goes before the
@@ -30,35 +30,36 @@ fn tell(app: &AppHandle, label: &'static str, op: Value) {
     }
     let _ = app.emit_to(label, REC_EV, op);
 }
-/// The countdown panel (logical px, CountdownView.panelSize at its widest with the key line) and the room for its
-/// shadow on each side (CountdownView.panelMargin).
-const PANEL: (f64, f64) = (300.0, 250.0);
-const PANEL_MARGIN: f64 = 40.0;
+/// The countdown's strip (logical px, at its widest; rec.css draws it centred) and the room for its shadow at the sides
+/// and under it. It hangs 6 px under the island's capsule (6 + 30 px under the work area's top; island.ts TOP, PILL_H).
+const STRIP: (f64, f64) = (420.0, 69.0);
+const STRIP_MARGIN: f64 = 24.0;
+const STRIP_TOP: f64 = 36.0;
+const STRIP_GAP: f64 = 6.0;
 /// The frame lies this far outside the area (logical px; BorderView's window is the area plus 4 pt a side).
 const FRAME_OUT: f64 = 4.0;
 
-fn monitor_of(app: &AppHandle, r: &Region) -> Option<(Region, f64)> {
+fn screen_of(app: &AppHandle, r: &Region) -> Option<Monitor> {
     let (cx, cy) = (r.x + r.w as i32 / 2, r.y + r.h as i32 / 2);
     let ms = app.available_monitors().ok()?;
-    let reg = |m: &Monitor| Region::new(m.position().x, m.position().y, m.size().width, m.size().height);
-    ms.iter()
-        .find(|m| reg(m).contains(cx, cy))
-        .or(ms.first())
-        .map(|m| (reg(m), m.scale_factor()))
+    let at = ms.iter().position(|m| whole(m).contains(cx, cy)).unwrap_or(0);
+    ms.into_iter().nth(at)
 }
 
-/// Where the countdown's window goes (BlurtCore OverlayFit.frame): over the area, at least the panel plus its
-/// margin, centred on the area and kept on its screen. Physical px.
-pub fn countdown_rect(region: Region, scale: f64, screen: Option<Region>) -> Region {
-    let w = (region.w as f64).max((PANEL.0 + 2.0 * PANEL_MARGIN) * scale).round() as i32;
-    let h = (region.h as f64).max((PANEL.1 + 2.0 * PANEL_MARGIN) * scale).round() as i32;
-    let mut x = region.x + region.w as i32 / 2 - w / 2;
-    let mut y = region.y + region.h as i32 / 2 - h / 2;
-    if let Some(s) = screen {
-        x = x.min((s.right() - w).max(s.x)).max(s.x);
-        y = y.min((s.bottom() - h).max(s.y)).max(s.y);
-    }
-    Region::new(x, y, w as u32, h as u32)
+fn whole(m: &Monitor) -> Region {
+    Region::new(m.position().x, m.position().y, m.size().width, m.size().height)
+}
+
+fn monitor_of(app: &AppHandle, r: &Region) -> Option<(Region, f64)> {
+    screen_of(app, r).map(|m| (whole(&m), m.scale_factor()))
+}
+
+/// Where the countdown's window goes: under the island at the top of the screen that is about to be recorded, centred
+/// (`work`: that screen's work area) — never over what the user is about to show. Physical px.
+pub fn countdown_rect(work: Region, scale: f64) -> Region {
+    let w = ((STRIP.0 + 2.0 * STRIP_MARGIN) * scale).round() as i32;
+    let h = ((STRIP_GAP + STRIP.1 + STRIP_MARGIN) * scale).round() as i32;
+    Region::new(work.x + work.w as i32 / 2 - w / 2, work.y + (STRIP_TOP * scale).round() as i32, w as u32, h as u32)
 }
 
 /// The frame's window: the area plus FRAME_OUT a side, kept on its screen — on a full-screen take it lies over the
@@ -115,7 +116,7 @@ fn open_as(app: &AppHandle, label: &str, at: Region, params: BTreeMap<&str, Stri
     if !mouse {
         let _ = w.set_ignore_cursor_events(true);
     }
-    w.show()?;
+    overlay::show_quietly(&w)?;
     #[cfg(target_os = "linux")]
     if !mouse {
         let _ = w.set_ignore_cursor_events(true);
@@ -123,24 +124,14 @@ fn open_as(app: &AppHandle, label: &str, at: Region, params: BTreeMap<&str, Stri
     Ok(())
 }
 
-/// The keys that pause and finish the take, as the countdown names them (none when both are off).
-fn keys(app: &AppHandle) -> String {
-    let rows = crate::hotkeys::rows(app);
-    let label = |a: &str| {
-        rows.iter()
-            .find(|r| r["action"] == a)
-            .and_then(|r| r["label"].as_str())
-            .filter(|l| !l.is_empty())
-            .map(str::to_owned)
-    };
-    let pairs: Vec<Value> = [("pause", "pause"), ("stop", "finish")]
-        .iter()
-        .filter_map(|(a, w)| label(a).map(|k| json!({"key": k, "word": w})))
-        .collect();
-    Value::Array(pairs).to_string()
+/// Esc is the countdown's while it is up (hotkeys.rs `transient`; Wayland gives no app a key of its own that way).
+pub fn hold_escape(app: &AppHandle) {
+    if !crate::hotkeys::is_wayland() && app.get_webview_window(COUNTDOWN).is_some() {
+        crate::hotkeys::transient(app, "countdownesc", Some("Escape"));
+    }
 }
 
-/// A countdown line from record.py: the first opens the window over `region` (a click on it → `go`), later ones
+/// A countdown line from record.py: the first opens the window on `region`'s screen (a click on it → `go`), later ones
 /// move the number on, `n == 0` closes it.
 pub fn countdown(app: &AppHandle, region: Option<Region>, n: u64, total: u64) {
     if n == 0 {
@@ -156,15 +147,19 @@ pub fn countdown(app: &AppHandle, region: Option<Region>, n: u64, total: u64) {
     })) else {
         return;
     };
-    let (screen, scale) = monitor_of(app, &region).map_or((None, 1.0), |(s, k)| (Some(s), k));
+    let (work, scale) = screen_of(app, &region).map_or((region, 1.0), |m| {
+        let a = m.work_area();
+        (Region::new(a.position.x, a.position.y, a.size.width, a.size.height), m.scale_factor())
+    });
     let mut p = BTreeMap::new();
     p.insert("mode", "countdown".to_string());
     p.insert("n", n.to_string());
     p.insert("total", total.to_string());
-    p.insert("keys", keys(app));
-    if let Err(e) = open(app, COUNTDOWN, countdown_rect(region, scale, screen), p, true) {
+    p.insert("esc", if crate::hotkeys::is_wayland() { "0" } else { "1" }.to_string());
+    if let Err(e) = open(app, COUNTDOWN, countdown_rect(work, scale), p, true) {
         eprintln!("blurt: countdown window: {e}");
     }
+    hold_escape(app);
     island_on_top(app);
 }
 
@@ -195,6 +190,9 @@ pub fn frame(app: &AppHandle, region: Option<Region>, paused: bool) {
 }
 
 fn close(app: &AppHandle, label: &str) {
+    if label == COUNTDOWN {
+        crate::hotkeys::transient(app, "countdownesc", None);
+    }
     LAST.lock().unwrap().retain(|(x, _)| *x != label);
     if let Some(w) = app.get_webview_window(label) {
         let _ = w.destroy();
@@ -289,13 +287,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn countdown_covers_the_area_or_fits_the_panel_on_screen() {
-        let screen = Some(Region::new(0, 0, 1920, 1080));
-        assert_eq!(countdown_rect(Region::new(100, 100, 1200, 800), 1.0, screen), Region::new(100, 100, 1200, 800));
-        // a small area: the panel plus its margin, centred on it, kept on the screen
-        let r = countdown_rect(Region::new(10, 10, 100, 60), 1.0, screen);
-        assert_eq!((r.x, r.y, r.w, r.h), (0, 0, 380, 330));
-        assert_eq!(countdown_rect(Region::new(800, 400, 100, 60), 2.0, None).w, 760);
+    fn countdown_hangs_under_the_island_on_the_screen_recorded() {
+        assert_eq!(countdown_rect(Region::new(0, 0, 1920, 1032), 1.0), Region::new(726, 36, 468, 99));
+        // a second screen at 200 %
+        assert_eq!(countdown_rect(Region::new(1920, 0, 3840, 2064), 2.0), Region::new(3372, 72, 936, 198));
     }
 
     #[test]

@@ -99,7 +99,8 @@ PORTRAIT (402×874)            LANDSCAPE, keys open (956×440)           LANDSCA
   the phone has microphone access; otherwise the Mac's. A voice note started from the phone asks it for its microphone (`ToPhone.listen`)
   and lets it go when the note ends. If the phone can't have it (a call), the note starts again on the Mac's microphone, quietly; the
   next note tries the phone again. Record (the screen recording) still uses the Mac's.
-- Mint means listening (system.md §1). The words go large at the bottom of the pad, with Cancel, Structured and Translate.
+- Mint means dictation (system.md §1): the talk key, and what listens now. The words go large at the bottom of the pad, with Cancel, Structured and
+  Translate.
 
 ## Keys
 
@@ -112,7 +113,7 @@ What earns a place on 常用, a row each so the rows can be learned (founder, 20
 |---|---|
 | Editing | ⌘C ⌘V ⌘X ⌘Z ⇧⌘Z ⌘A |
 | Between things | ⌘Tab ⌘` ⌘[ ⌘] ⌃⇧Tab ⌃Tab (hold and slide steps both ways, so ⇧⌘Tab needs no key) |
-| Acting | ⌘F ⌘K ⌘Space ⌃C ⌘T ⌘W (⌘K and ⌃C are written out: what ⌘K does depends on the app, and an icon on ⌃C would look like ⌘W, which can close a terminal) |
+| Acting | ⌘F ⌘K ⌘Space ⌃C ⌘T ⌘W (on a Mac ⌘K and ⌃C are written out: what ⌘K does depends on the app, and an icon on ⌃C would look like ⌘W, which can close a terminal. On a PC they have pictures since 2026-12-25, §What a key looks like) |
 | Blurt | Snap, Record, Voice Note, Copy Text, Translate, Cards |
 
 Off the page: anything a tap on a modifier and a key already in view can do (⌥⌫, ⌘⌫, ⌘↩, ⇧⇥, and ⌥L with the letters); what a tap on the picture does
@@ -126,7 +127,7 @@ side by side, because their state has to stay in sight. Esc Esc has no key of it
 name, never what it's for; a few icons are drawn here (Keys/KeyMarks.swift) because they say it better: ⌘Tab is the Mac's row of apps with one
 picked out, ⌘T ⌘W ⌃Tab a window with a tab bar, so they read as one family, ⌘A selected text with a phone's handles. The screen button stays a
 display and lights up while it's on, like a modifier: a crossed-out eye over a live picture reads as off. Lit is a grey patch about the size of a
- key (40×32 pt) behind a mint display, not the whole tall cell in white: white outshone everything on the screen (founder, 2026-11-10).
+ key (40×32 pt) behind the display, not the whole tall cell in white: white outshone everything on the screen (founder, 2026-11-10).
 
 **The arrow key** is one key with four marked edges: tap towards an edge for that arrow, hold to repeat, drag for a run of them, tap then drag for ⇧
 too. Where it goes matters more than how it looks: in a bottom row, down runs out of phone. So it's in the top row in portrait, and in the thumb's column in
@@ -207,6 +208,47 @@ keys, and the arrow key turns slides. Decided:
   back before esc would have been undone at the next one, and Find Pointer taken off 更多 did come back.
 Left for later: on an iPad with the pages put away, back / close tab / next tab are out of reach; space in full screen for a video; the arrow
 key as two big ← → in landscape for slides. Not checked on a phone in the hand.
+
+## What a key looks like
+
+2026-12-25, both platforms. The founder chose "coloured keys" for Blurt's look, after the site's rendered keyboard and the Mac
+app's key caps (system.md §2.7a). Places, sizes, gaps, corners, labels and what a key does are as they were; only the drawing changed.
+
+A key is a face and, under its lower edge, the darker wall it stands on. The wall is the same shape moved down, 2.5 pt (2 under a key lower than 30), and
+it comes out of the key's own height, so nothing moved; what's written on a key sits in the middle of the face, 1.3 pt higher than before. The hairline
+around each key went: the wall marks its edge. One drawing serves every place there is a key (`Keys/KeyCap.swift`, `keys/KeyCap.kt`): the pages, the
+dock, the talk key, the computer keyboard, the arrow key, the keys at both sides in landscape, the row over the phone's keyboard, voice edit's buttons
+and the key editor.
+
+| Tone | Face · pressed · wall | Words, small line (contrast at rest; pressed) | For |
+|---|---|---|---|
+| Plain | #2D312F · #4A4E4C · #181A19 | white 95 % (12.1; 7.8), 76 % (8.3; 5.7) | every key |
+| Strong | #555A57 · #656A67 · #2D302F | white (7.0; 5.5), 86 % (5.7; 4.6) | Return; at the sides, the screen button while the picture is on |
+| Blurt's own | #666E6A · #565D5A · #3A3F3D | white, both (5.2; 6.7) | Snap, Copy Text, Translate, Cards, Record, Voice Note, Edit |
+| Mint | #61DBBD · #55C1A6 · #36B295 (tokens.json `key.mint`) | #04261E, both (9.5; 7.3) | the talk key; Edit while it listens |
+| Latched | #E0E3E1 · #C5C8C6 · #9CA3A0 | #10201C (13.0; 10.0), 75 % (6.4; 5.5) | a modifier locked down |
+| Raised | #474C4A · #5A5F5D · #181A19 | white 95 % (8.1; 6.1), 80 % (6.3; 4.9) | Undo, Cancel and Discard on voice edit's card, which is about as light as a plain key; the row over the iPhone's own keyboard, whose keys are as light as these |
+| Primary | #F2F4F3 · #D5D7D6 · #A9B0AD (`key.primary`) | #10201C (15.3; 11.7) | Apply |
+
+- **One key has a colour at rest: the talk key.** It was a dark green with a mint microphone, and among 34 dark keys the one this app is for didn't stand
+  out. Colour is only ever on a key, or on what is happening now. Blurt's other keys are told apart by a lighter grey-green; in the first drawing they
+  were white, and in the user test white glared. White is left for the two states that need it, a locked modifier and Apply.
+- **Pressed**, the face goes down onto its wall in 60 ms and comes back in 110, and its colour changes with it: a dark face goes lighter, a light one
+  darker, so the words stay at 4.5 : 1 or better either way (`KeyCapTests`, `KeyCapTest`). Nothing is scaled, no word is animated, the haptics are as
+  they were. The talk key goes down as the finger lands, before the microphone opens.
+- **What the computer has down stays down.** A modifier held for the next key: down, with a light outline. One locked: down and filled light. The
+  talk key and Edit while they listen: down, mint, with the voice's level moving in the face. Same for the screen button at the side while its picture shows.
+- **Reduce Motion, or Android's animations off**: no face moves. The colour under a finger, the outline and the fill still say it.
+- The talk key when dictation is off on the computer is a plain key with grey words: mint would say it can be pressed.
+- Over the picture in full screen the talk key lets 20 % through on both platforms. Android's let 41 % through, and dark words on mint that faint
+  wouldn't read over a dark picture.
+- What isn't a key is as it was: the tabs, the switch between the two keyboards, the cards' own buttons, the display map.
+
+**Every key says what it is.** On a PC two keys on Main were a bare K over "Ctrl" and a C over "Ctrl+Shift" ("Ctrl K" and "Ctrl ⇧C" on Android), and nobody
+could say what they were for. They have a picture over the whole shortcut now, as the keys beside them: a pencil at its line for Ctrl+K (Inline
+Edit), and Copy's two pages with a terminal's prompt on the front one for Ctrl+Shift+C (Copy in Terminal). Any other shortcut without a picture shows its
+key large and the whole of it under that: B over Ctrl+B, not over Ctrl. Saved decks take them too; a face someone chose themselves stays. Android's Win key
+on Main has the magnifier the iPhone's has. The Transfer button was two bare arrows: it's a page with an arrow up and down on it.
 
 ## Computer keyboard
 
@@ -1034,7 +1076,7 @@ and multitasking widths, and the Duo open, closed, turned, folded like a laptop 
 
 What the user does and why: [remote-files.md](remote-files.md); the wire: [remote-protocol.md](remote-protocol.md) §Clipboard and files.
 
-- **Transfer** (↑↓) on the bar next to the screen button opens the Transfer sheet: Send Photos…, Send Files…, Get Copied Items from the
+- **Transfer** (a page with an arrow up and down on it) on the bar next to the screen button opens the Transfer sheet: Send Photos…, Send Files…, Get Copied Items from the
   computer, and the list of transfers (this run, then the last 50 finished). It's lit while something goes or waits. The bar gained a control
   everywhere: in portrait the four icons by the arrow key are 32 pt wide instead of 36 (settings keeps 36, the room a left-handed slide needs),
   so the tabs lose 16 pt (156 → 136 pt on a 402 pt phone; tab names shrink to fit, as they already did); in landscape the island's end holds

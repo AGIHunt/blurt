@@ -114,7 +114,7 @@ fn desktop(app: &AppHandle) -> Option<(i32, i32, u32, u32)> {
         x1 = x1.max(p.x + s.width as i32);
         y1 = y1.max(p.y + s.height as i32);
     }
-    (x1 > x0 && y1 > y0).then(|| (x0, y0, (x1 - x0) as u32, (y1 - y0) as u32))
+    (x1 > x0 && y1 > y0).then_some((x0, y0, (x1 - x0) as u32, (y1 - y0) as u32))
 }
 
 /// The picked area (desktop px), out of the picker's picture when it has one. Otherwise shot now; the portal's dialog,

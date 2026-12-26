@@ -12,9 +12,6 @@
 //                         still has one trailing control
 //   OnbGroup              a section as in Settings: a heading outside (an accessory at its right end), the rows in one
 //                         rounded box, a 12 pt footnote under it at the box's text inset
-//   OnbListRow            the first step's capability row in an OnbGroup: an 18 pt glyph slot · the title (its keys
-//                         after it, as quiet labelled hints) and one line · one switch
-//   OnbKeyHint            a shortcut and what it does, "⌥ A Snap": keycaps (one per key, tight) and a secondary word
 //   OnbBox                rows in one rounded box with no heading of its own (the models step): OnbGroup's look
 //   OnbButtonLabel        a trailing button's title at the column's width, so pop-ups and buttons share both edges
 //   OnbSplitButton        one outlined button with a chevron segment: its rarer way in lives in the chevron's menu
@@ -40,7 +37,6 @@ enum OnbMetrics {
     static let boxRadius: CGFloat = 10
     static let boxGlyph: CGFloat = 18
     static let boxGlyphGap: CGFloat = 10
-    static let listRow: CGFloat = 62           // the first step's rows: one height, the title line and one line under it
     static let boxRowPad: CGFloat = 13
     static let groupGap: CGFloat = 28
     /// the trailing column in a box: every pop-up and button one width (ChoicePopup's), so they share both edges
@@ -315,11 +311,14 @@ struct OnbSplitButton<Items: View>: View {
 struct StepDots: View {
     var step: Int
     var count: Int
+    /// on the stage (the keyboard steps): its own ink
+    var stage = false
     var body: some View {
+        let ink = Color(nsColor: BrandColor.Stage.ink)
         HStack(spacing: 5) {
             ForEach(0..<count, id: \.self) { i in
                 Capsule()
-                    .fill(i == step ? Color.brandInk : Color(nsColor: i < step ? .tertiaryLabelColor : .quaternaryLabelColor))
+                    .fill(stage ? ink.opacity(i == step ? 1 : 0.32) : i == step ? Color.brandInk : Color(nsColor: .tertiaryLabelColor))
                     .frame(width: i == step ? 16 : 6, height: 6)
             }
         }
@@ -413,73 +412,5 @@ struct OnbHeading: View {
         Text(text).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
             .accessibilityAddTraits(.isHeader)
             .padding(.bottom, 2)
-    }
-}
-
-/// A row of an OnbGroup: a bare 18 pt glyph, the title with its accessory after it on the same line (the keys, as
-/// OnbKeyHints), one line under it that never wraps, and one trailing control (the switch). Every row is one height; the
-/// hairline above a row starts at the text column (not under the glyph) and ends at the box's inset.
-struct OnbListRow<Accessory: View, Trailing: View>: View {
-    var image: NSImage
-    var title: String
-    var detail: String
-    var first = false
-    var help: String?
-    /// what the row is about is switched off: its glyph, its name and its keys step back, the line stays readable
-    var muted = false
-    @ViewBuilder var accessory: Accessory
-    @ViewBuilder var trailing: Trailing
-    @Environment(\.displayScale) private var scale
-
-    var body: some View {
-        HStack(alignment: .center, spacing: OnbMetrics.boxGlyphGap) {
-            Image(nsImage: image).renderingMode(.template).foregroundStyle(.secondary)
-                .frame(width: OnbMetrics.boxGlyph, height: OnbMetrics.boxGlyph)
-                .opacity(muted ? 0.45 : 1)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(title).font(.system(size: 13, weight: .medium)).foregroundStyle(muted ? .secondary : .primary)
-                        .lineLimit(1).fixedSize()
-                    accessory.opacity(muted ? 0.4 : 1)
-                }
-                Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .help(help ?? "")
-            trailing.padding(.leading, 6)
-        }
-        .frame(height: OnbMetrics.listRow)
-        .overlay(alignment: .top) {
-            if !first {
-                Rectangle().fill(Color(nsColor: .separatorColor)).frame(height: 1 / max(scale, 1))
-                    .padding(.leading, OnbMetrics.boxGlyph + OnbMetrics.boxGlyphGap)
-                    .allowsHitTesting(false)
-            }
-        }
-        .contentShape(Rectangle())
-    }
-}
-
-extension OnbListRow where Accessory == EmptyView {
-    init(image: NSImage, title: String, detail: String, first: Bool = false, help: String? = nil, muted: Bool = false,
-         @ViewBuilder trailing: () -> Trailing) {
-        self.init(image: image, title: title, detail: detail, first: first, help: help, muted: muted,
-                  accessory: { EmptyView() }, trailing: trailing)
-    }
-}
-
-/// One shortcut and what it does, as quiet metadata after a row's title: its keycaps (one per key, tight, §2.7a) and a
-/// secondary word ("⌥ A Snap"). Several on a line are spaced apart, so two chords never read as one.
-struct OnbKeyHint: View {
-    var caps: [String]
-    var label: String
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            KeyCaps(caps, size: 11)
-            Text(label).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label): \(caps.joined(separator: " "))")
     }
 }

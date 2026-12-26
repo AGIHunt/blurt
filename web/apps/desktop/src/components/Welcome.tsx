@@ -1,56 +1,43 @@
 // The first-run Welcome on Windows / Linux (the Mac's Onboarding/Onboarding.swift; onboarding.rs): a view over the
 // whole main window, shown once (config app.onboarded) and again from Settings → General. Four steps on Windows,
 // every one skippable:
-//   1. welcome — what do you want to use: the five capabilities (docs/design/capabilities.md), each with what it does,
-//      its keys as keycaps and its switch, all on until one is turned off (the Mac's OnboardingFlow step 0). With
-//      Dictation off, its three steps below don't come (and setup's first model download stops);
+//   1. keys — the keyboard (KeyboardStep.tsx): the website's six keys, drawn with the user's own shortcuts. Press the
+//      real dictation key and the drawn one goes down; where this PC can already recognise speech the words land in the
+//      page's field, elsewhere the page only says what the key does. Another shortcut shows what that key does, and does
+//      nothing else here. Which features are on isn't asked: all are, and Settings → General turns them off;
 //   2. dictation — the key (right Alt; a "press it" check from the hook's own events) and the microphone (the
 //      default input, Windows' privacy switches, Open Settings… while they are off);
-//   3. speech model — the recommended model and its one download (setup.rs starts it at the first launch: that one is
-//      shown, never a second, with Stop), the cloud model as an optional row (Add… opens Settings' Add Cloud Model);
-//   4. try it — a box to dictate into, checked once a dictation lands (then double-tap to send), and "Open Blurt at
-//      login" as the last row. Done applies it.
-// Linux has no dictation yet: the welcome, then the last step without the practice card.
-// The window is the assistant (mainwin.rs welcome_window: 880×600, as the Mac's is a window of its own), one scroll
-// region (the step's rows) at any scale.
-// Footer (as on the Mac): the step dots, Skip Setup (the one way out; not on the last step), Back, and one primary —
-// the step's own action while it is still to do (a quiet Not Now beside it goes on without it), else Next / Done.
+//   3. speech model — the recommended model and its one download (never started unasked), the cloud model as an optional
+//      row (Add… opens Settings' Add Cloud Model);
+//   4. try — the keyboard again, now with what is still missing said in its headline and the footer's primary as the fix,
+//      or how far the model has come. A take that landed (here or on the first step) turns the headline into "all set"
+//      and the line under it into the double tap that sends. "Open Blurt at login" is the footer's checkbox; Done applies it.
+// With Dictation off, and on Linux (whose dictation asks for what it needs at the first take), the first step is the whole
+// assistant: its primary is Done.
+// The window is the assistant (mainwin.rs welcome_window: 960×600, as the Mac's is a window of its own): the keyboard steps
+// are all stage (--stage-*, the website's yellow, its night in dark), the two between have Peep on a panel of it and one
+// scroll region (the step's rows) at any scale.
+// Footer (as on the Mac): the step dots, one quiet way past (Skip Setup; Not Now while the step's own action is still to
+// do), Back, and one primary — that action, else Next / Done.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon, Mascot, type IconName } from '@blurt/icons';
 import { api, listen, type CloudSummary, type HotkeyRow, type LoginItem, type MicState, type Onboarding } from '../api';
 import { i18n, t } from '../i18n';
 import { comboLabel, keyInText } from '../util';
 import { dictationKey, KEYS } from '../dictkey';
-import { Popup, Switch } from '../settings/kit';
-import { CAPS, SHOWN_KEYS, type Capability } from '../capabilities';
-import { CAP_ICON } from './SettingsView';
-import { setCapability, useOff } from './useCapabilities';
+import { Popup, S } from '../settings/kit';
+import { drawnKeys } from '../home';
+import { keysOf } from '@blurt/ui';
+import { KeyboardStep } from './KeyboardStep';
+import { useOff } from './useCapabilities';
 import { AddCloudModel, AddSpeechCloud, dictateInCloud, presetName, speechOffers, useCurated } from './DictationSettings';
-import { mb, ModelProgress, roomLine, useDictationModels } from './ModelDownload';
+import { mb, ModelProgress, useDictationModels } from './ModelDownload';
 
-export type StepId = 'welcome' | 'dictation' | 'models' | 'try';
+export type StepId = 'keys' | 'dictation' | 'models' | 'try';
 
-/** The steps this PC gets: dictation's three only where dictation runs (Windows). */
+/** The steps this PC gets: dictation's three only where they set it up (Windows) and it is on. */
 export function stepsFor(dictation: boolean): StepId[] {
-  return dictation ? ['welcome', 'dictation', 'models', 'try'] : ['welcome', 'try'];
-}
-
-/** The last step's one line (the Mac's BlurtCore WelcomeLine): where Blurt stays and the keys to try first — only
- *  keys that work now. */
-export function welcomeLine(dictation: 'works' | 'no_model' | 'off', dictate: string, snap: string | null): { key: string; params: Record<string, string> } {
-  if (dictation === 'works') return snap ? { key: 'welcome.line', params: { dictate, snap } } : { key: 'welcome.line_dictation_only', params: { dictate } };
-  if (dictation === 'no_model') return { key: 'welcome.line_no_model', params: {} };
-  return snap ? { key: 'welcome.line_snap_only', params: { snap } } : { key: 'welcome.line_plain', params: {} };
-}
-
-const caps = (label: string) => label.split('+').map((s) => s.trim()).filter(Boolean);
-
-function KeyCaps({ keys }: { keys: string[] }) {
-  return (
-    <span className="wl-caps">
-      {keys.map((k, i) => <kbd key={i} className="wl-cap">{k}</kbd>)}
-    </span>
-  );
+  return dictation ? ['keys', 'dictation', 'models', 'try'] : ['keys'];
 }
 
 function Row({ icon, title, detail, first, children, testid, muted }: { icon: IconName; title: string; detail?: ReactNode; first?: boolean; children?: ReactNode; testid?: string; muted?: boolean }) {
@@ -111,13 +98,14 @@ interface Props {
 export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }: Props) {
   const [onb, setOnb] = useState(initial);
   const { off } = useOff();
-  // dictation's three steps only while it is built here and switched on (the first step's switch)
+  // dictation's three steps only while they set it up here and it is switched on
   const steps = stepsFor(onb.dictation.available && !off.has('dictation'));
   const [ixRaw, setIx] = useState(() => Math.min(firstRun ? initial.step : 0, stepsFor(initial.dictation.available && !(initial.off ?? []).includes('dictation')).length - 1));
   const ix = Math.min(ixRaw, steps.length - 1);
   const step = steps[ix];
   const last = ix === steps.length - 1;
   const [hotkeys, setHotkeys] = useState<HotkeyRow[]>([]);
+  const [doubleTap, setDoubleTap] = useState(true);
   const [heard, setHeard] = useState(false);
   const [keyDown, setKeyDown] = useState(false);
   const [mic, setMic] = useState<MicState | null>(null);
@@ -134,12 +122,9 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
   const [uvProg, setUvProg] = useState<{ done: number; total: number } | null>(null);
   const { models, err, dl, failed, room, load, download } = useDictationModels();
   const win = onb.dictation.available;
-  /** the key went down while the try card showed: a paste after it is the first dictation */
+  /** the key went down with the page's field in front: a paste after it is the first dictation */
   const pressedHere = useRef(false);
-  const stepRef = useRef(step);
-  stepRef.current = step;
-  /** the try card heard the key go down and no text has landed yet */
-  const [listening, setListening] = useState(false);
+  const hearsHere = useRef(false);
 
   const refresh = useCallback(() => api.onboarding().then(setOnb, () => {}), []);
   const readMic = useCallback(() => (win ? api.mic().then(setMic, () => {}) : Promise.resolve()), [win]);
@@ -151,23 +136,25 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
   }, []);
 
   useEffect(() => {
-    api.settings().then((s) => setHotkeys(s.hotkeys), () => {});
+    api.settings().then((s) => (setHotkeys(s.hotkeys), setDoubleTap(s.config.record?.dictation?.double_tap_send !== false)), () => {});
     api.loginItem().then((l) => {
       setLogin(l);
       // the first time: on (dictation needs Blurt running); opened again later: as it is now
       setOpenAtLogin(firstRun ? true : l.enabled);
     }, () => {});
-    if (win) api.cloudSummary().then(setCloud, () => {});
+    api.cloudSummary().then(setCloud, () => {});
     readMic();
     const t0 = setTimeout(() => setWaited(true), 60_000);
     const offs = [
       listen<{ down: boolean }>('dictation://key', (p) => {
         setKeyDown(p.down);
         if (p.down) setHeard(true);
-        if (p.down && stepRef.current === 'try') {
-          pressedHere.current = true;
-          setListening(true);
-        }
+        if (p.down && hearsHere.current) pressedHere.current = true;
+      }),
+      // Linux: GNOME binds the shortcuts, dictation's too, after the window opened or once its question is answered
+      listen<HotkeyRow[]>('hotkeys://changed', (rows) => {
+        setHotkeys(rows);
+        refresh();
       }),
       // uv arrived (or failed): the step follows, and the models are read again
       listen<{ step: string; state: string; done_mb?: number; total_mb?: number }>('setup', (p) => {
@@ -193,36 +180,6 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
     if (firstRun) api.onboardingStep(ix).catch(() => {});
   }, [ix]);
 
-  const key = dictationKey(onb.dictation);
-
-  // the key check on step 2: while this window has the focus the press is only a check — App.tsx sees
-  // [data-key-probe] and doesn't pass it on, so no take starts and the island stays out of the way
-  useEffect(() => {
-    if (step !== 'dictation') return;
-    // (a combination is a shortcut of the system's: it doesn't come here, the engine says it was pressed)
-    const codes = { right_option: ['AltRight'], either_option: ['AltRight', 'AltLeft'], right_control: ['ControlRight'] }[key as string] ?? [];
-    const on = (e: KeyboardEvent) => {
-      if (!codes.includes(e.code)) return;
-      if ((e.target as HTMLElement | null)?.closest?.('.mw-menu')) return;
-      const down = e.type === 'keydown';
-      setKeyDown(down);
-      if (down) setHeard(true);
-    };
-    window.addEventListener('keydown', on, true);
-    window.addEventListener('keyup', on, true);
-    return () => {
-      window.removeEventListener('keydown', on, true);
-      window.removeEventListener('keyup', on, true);
-    };
-  }, [step, key]);
-
-  // the microphone while its step (or the try card) shows: the switches change in another window
-  useEffect(() => {
-    if (!win || (step !== 'dictation' && step !== 'try')) return;
-    const h = setInterval(readMic, 2000);
-    return () => clearInterval(h);
-  }, [step, win]);
-
   // ---- the speech model
   const rec = models?.models.find((m) => m.id === models.recommended) ?? null;
   type MS = 'tools' | 'tools_failed' | 'checking' | 'list_failed' | 'downloading' | 'installed' | 'failed' | 'waiting' | 'offer';
@@ -236,6 +193,56 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
     return 'offer';
   })();
   const ready = ms === 'installed' || !!models?.ready;
+  const micBlocked = !!mic?.supported && (!mic.device || mic.access === 'denied');
+  const [tried, setTried] = useState(false);
+  /** the keyboard steps: something can be said there, or the key only moves */
+  const onKeys = step === 'keys' || step === 'try';
+  const says = !(win && !off.has('dictation') && onb.dictation.enabled && !micBlocked && (tried || ready));
+  hearsHere.current = onKeys && !says;
+  const probe = step === 'dictation' || (onKeys && says);
+
+  const key = dictationKey(onb.dictation);
+  /** Linux without /dev/input: GNOME's shortcut dictates, whatever the settings say; null while it has none */
+  const gnomeKey = onb.dictation.source === 'portal' ? onb.dictation.label ?? '' : null;
+
+  // the key check on step 2, and the keyboard where nothing can hear yet: while this window has the focus the press only
+  // moves the key — App.tsx sees [data-key-probe] and doesn't pass it on, so no take starts and the island stays out of
+  // the way
+  useEffect(() => {
+    if (!probe) return;
+    // (a combination, or GNOME's shortcut, is the system's: it doesn't come here, the engine says it was pressed)
+    const codes = gnomeKey !== null ? [] : { right_option: ['AltRight'], either_option: ['AltRight', 'AltLeft'], right_control: ['ControlRight'] }[key as string] ?? [];
+    const on = (e: KeyboardEvent) => {
+      if (!codes.includes(e.code)) return;
+      if ((e.target as HTMLElement | null)?.closest?.('.mw-menu')) return;
+      const down = e.type === 'keydown';
+      setKeyDown(down);
+      if (down) setHeard(true);
+    };
+    // (let go of in another window, its release never comes here)
+    const away = () => setKeyDown(false);
+    window.addEventListener('keydown', on, true);
+    window.addEventListener('keyup', on, true);
+    window.addEventListener('blur', away);
+    return () => {
+      window.removeEventListener('keydown', on, true);
+      window.removeEventListener('keyup', on, true);
+      window.removeEventListener('blur', away);
+    };
+  }, [probe, key, gnomeKey]);
+  // the same for what comes through onboarding.rs: a combination as the key, the other shortcuts
+  useEffect(() => {
+    const page = onKeys ? (says ? 'keys_say' : 'keys') : step === 'dictation' ? 'check' : null;
+    api.onboardingPage(page).catch(() => {});
+    return () => void api.onboardingPage(null).catch(() => {});
+  }, [onKeys, says, step]);
+
+  // the microphone while its step (or the last one) shows: the switches change in another window
+  useEffect(() => {
+    if (!win || (step !== 'dictation' && step !== 'try')) return;
+    const h = setInterval(readMic, 2000);
+    return () => clearInterval(h);
+  }, [step, win]);
 
   // while the tools or setup's first download are still coming: look again now and then
   useEffect(() => {
@@ -265,30 +272,31 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
 
   // ---- try it
   const [text, setText] = useState('');
-  const [tried, setTried] = useState(false);
   const [sent, setSent] = useState(false);
   const pastedAt = useRef(0);
   const box = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    if (step === 'try') pressedHere.current = false;
-  }, [step]);
 
   const name = (k: string) => ({ right_option: t('dictation.key.right_alt'), either_option: t('dictation.key.either_alt'), right_control: t('dictation.key.right_ctrl') })[k] ?? comboLabel(k);
-  const keyName = name(key);
-  const keyCaps = key === 'either_option' ? ['Alt'] : (KEYS as readonly string[]).includes(key) ? [keyName] : keyName.split('+');
+  /** "": nothing dictates yet, and no line names a key */
+  const keyName = gnomeKey ?? name(key);
+  const keyCaps = gnomeKey !== null ? keysOf(gnomeKey) : key === 'either_option' ? ['Alt'] : (KEYS as readonly string[]).includes(key) ? [keyName] : keysOf(keyName);
   const mode = ['auto', 'tap', 'hold'].includes(onb.dictation.mode) ? onb.dictation.mode : 'auto';
-  const micBlocked = !!mic?.supported && (!mic.device || mic.access === 'denied');
 
-  type TryBlock = 'off' | 'mic' | 'downloading' | 'no_model' | 'tools' | null;
+  type TryBlock = 'off' | 'mic' | 'checking' | 'downloading' | 'no_model' | 'installing' | 'tools' | null;
   const tryBlock: TryBlock = (() => {
     if (!win || tried) return null;
     if (!onb.dictation.enabled) return 'off';
     if (micBlocked) return 'mic';
     if (ready) return null;
-    if (ms === 'downloading' || ms === 'waiting' || ms === 'checking') return 'downloading';
+    if (ms === 'checking') return 'checking';
+    if (ms === 'downloading' || ms === 'waiting') return 'downloading';
     if (ms === 'offer' || ms === 'failed') return 'no_model';
+    if (ms === 'tools') return 'installing';
     return 'tools';
   })();
+
+  /** how much is still to be freed before the model fits, never rounded down (Blurt's own storage has nothing to free on a first run: no link to it then) */
+  const short = (r: { need: number; free: number }) => t('welcome.try.no_space_detail', { size: mb(Math.ceil(Math.max(r.need - r.free, 1) / 102.4) * 102.4) });
 
   // ---- the step's own action, while it is still to do (nil: Next / Done is the primary)
   const action: { title: string; run: () => void; disabled?: boolean } | null = (() => {
@@ -301,8 +309,8 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
     }
     if (step === 'try') {
       if (tryBlock === 'mic' && mic?.device) return openMic;
-      if (tryBlock === 'no_model' && rec) return { title: t('welcome.models.download', { size: mb(rec.size_mb) }), run: () => download(rec.id) };
-      if (tryBlock === 'tools') return { title: t('welcome.models.retry'), run: () => setIx(steps.indexOf('models')) };
+      if (tryBlock === 'no_model' && rec) return { title: ms === 'failed' ? t('welcome.models.retry') : t('welcome.models.download', { size: mb(rec.size_mb) }), run: () => download(rec.id) };
+      if (tryBlock === 'tools') return { title: t('welcome.models.retry'), run: ms === 'list_failed' ? () => load() : retrySetup };
     }
     return null;
   })();
@@ -319,42 +327,66 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
 
   const heading = (() => {
     switch (step) {
-      case 'welcome':
-        return [t('welcome.welcome'), t('welcome.features')];
       case 'dictation':
         // only what was checked: the key heard, the microphone allowed (not that speech was heard)
         return [t('welcome.dictation.title'), t(heard ? (mic?.device && mic.access !== 'denied' ? 'welcome.dictation.detail_done' : 'welcome.dictation.detail_key') : 'welcome.dictation.detail')];
       case 'models':
         return [t('welcome.models'), t(models?.selected_cloud ? 'welcome.models.detail_cloud' : 'welcome.models.detail')];
       default:
-        return win ? [t('welcome.try'), t('welcome.try.subtitle')] : [t('welcome.finish'), t('welcome.finish.detail')];
+        return ['', '']; // the keyboard has its own (KeyboardStep)
     }
   })();
 
-  const hk = (a: string) => hotkeys.find((h) => h.action === a);
-
   // ---- steps
-  // what do you want to use: the five capabilities, each with its keys and its switch (off: the glyph, the name and the
-  // keys step back, the line stays readable)
-  const capKeys = (c: Capability): string[][] =>
-    c === 'dictation' ? [keyCaps] : SHOWN_KEYS[c].map((a) => { const h = hk(a); return h && h.spec !== 'off' && h.label ? caps(h.label) : []; }).filter((k) => k.length);
-  const capWhat = (c: Capability) => (c === 'dictation' ? t('feature.dictation.what', { a: keyInText(keyName, i18n().lang) }) : c === 'phone' ? t('welcome.use.phone.detail', { a: t('feature.phone') }) : t(`feature.${c}.what`));
-  const welcome = (
-    <div className="wl-rows">
-      {CAPS.filter((c) => (c !== 'dictation' || onb.dictation.available) && (c !== 'screen_text' || win || onb.dictation.available)).map((c, i) => {
-        const on = !off.has(c);
-        return (
-          <Row key={c} icon={CAP_ICON[c] === 'character-cursor' ? 'text-cursor' : CAP_ICON[c]} first={i === 0} title={t(`feature.${c}`)} detail={capWhat(c)} testid={`welcome-use-${c}`} muted={!on}>
-            <span className="wl-capkeys">{capKeys(c).map((k, j) => <KeyCaps key={j} keys={k} />)}</span>
-            <Switch on={on} label={t(`feature.${c}`)} set={(v) => void setCapability(c, v).catch((e) => onToast(String(e)))} />
-          </Row>
-        );
-      })}
-      {onSettings ? (
-        <p className="wl-foot"><button type="button" className="wl-link" onClick={() => onSettings('shortcuts')}>{t('welcome.use.change')}</button></p>
-      ) : null}
-    </div>
-  );
+  /** a line with the key in it: "按一下右 Alt，", never "右 Alt ，" */
+  const withKey = (k: string) => t(k, { key: keyInText(keyName, i18n().lang) }).replace(/ (?=[，。])/g, '').trim();
+  const drawn = drawnKeys(off, hotkeys, keyCaps);
+  const keyboard = () => {
+    const hold = mode === 'hold' ? '_hold' : '';
+    const say = (k: string) => [withKey(`welcome.keys.${k}${hold}`), withKey(`welcome.keys.${k}${hold}.detail`)];
+    const idle = { label: 'Blurt', line: withKey(`welcome.keys.screen${hold}`) };
+    const block = step === 'try' ? tryBlock : null;
+    let [title, detail] = says ? say('look') : say('say');
+    // (Linux, opened again: nothing here can hear it, but it works everywhere else already)
+    if (says && !win && !firstRun) detail = withKey(`welcome.keys.look_again${hold}.detail`);
+    // (GNOME has no key for it, or not yet: what it does, as the page says it of the other keys)
+    if (!keyName) [title, detail] = [t('home.key.dictation'), S('speech.purpose.dictation.detail')];
+    // (its key does nothing yet: the small screen doesn't ask for it)
+    let screen = says ? { label: '', line: 'Blurt' } : idle;
+    const hints: string[] = [];
+    if (block) {
+      [title, detail] = blocked(block);
+      screen = block === 'downloading' ? { label: t('welcome.keys.downloading'), line: dl && dl.total_mb > 0 ? `${percent(dl)}%` : '…' } : { label: '', line: 'Blurt' };
+    } else if (step === 'try' && tried) {
+      [title, detail] = [t('welcome.keys.done'), withKey(`welcome.keys.done${hold}.detail`)];
+      // the double tap that sends: said here, before it surprises in a chat
+      if (doubleTap) hints.push(sent ? withKey('welcome.try.sent') : withKey('welcome.try.send_next'));
+    }
+    // Windows' one fact the Mac has no need to say: closing the window leaves Blurt in the tray
+    const foot = win && last ? t('welcome.tray') : null;
+    return (
+      <KeyboardStep key={step} title={title} detail={detail} hints={hints} blocked={!!block} screen={screen} keys={drawn} down={keyDown} says={says} ready={tried || !firstRun} later={ix < steps.indexOf('models')} foot={foot}
+        canTranslate={canTranslate} onPress={(d) => api.onboardingDictationKey(d).catch(() => {})}
+        field={says ? null : {
+          value: text, box, onChange: setText,
+          onPaste: () => {
+            // dictation types by pasting: a paste after the key was pressed here is the first dictation
+            if (pressedHere.current) setTried(true);
+            pastedAt.current = Date.now();
+          },
+          onEnter: (e) => {
+            // the double tap presses Return right after its paste: that is the send
+            if (tried && Date.now() - pastedAt.current < 2000) {
+              e.preventDefault();
+              setSent(true);
+            }
+          },
+        }}>
+        {block === 'no_model' && room && !firstRun && onSettings && <button type="button" className="wl-link" onClick={() => onSettings('storage')}>{t('models.show_storage')}</button>}
+        {block === 'downloading' && dl && <div className="ks-field"><ModelProgress dl={dl} total={modelSize} wide /></div>}
+      </KeyboardStep>
+    );
+  };
 
   const micRow = (first = false) => {
     // the row says what the microphone is for (the Mac's); the device is the status's tooltip
@@ -391,11 +423,11 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
 
   // one size for one download: what the Download button promised, never a second figure
   const modelSize = Math.max(rec?.size_mb ?? 0, dl?.total_mb ?? 0);
-  const zh = i18n().lang === 'zh-Hans';
+  const percent = (d: { done_mb: number; total_mb: number }) => Math.min(99, Math.floor((d.done_mb / Math.max(d.total_mb, modelSize)) * 100));
   // the row's trailing column says where it stands: Ready, the Download button, a spinner while it comes down
   const modelTrail = () => {
     if (!rec) return null;
-    if (dl) return <State tone="busy" text={dl.total_mb > 0 ? `${Math.min(99, Math.floor((dl.done_mb / Math.max(dl.total_mb, modelSize)) * 100))}%` : t('dictation.model.starting')} />;
+    if (dl) return <State tone="busy" text={dl.total_mb > 0 ? `${percent(dl)}%` : t('dictation.model.starting')} />;
     if (ms === 'installed') return <State tone="good" text={t('welcome.models.ready_short')} />;
     if (ms === 'waiting') return <State tone="busy" text={t('welcome.models.starting')} />;
     if (ms === 'failed') return <button onClick={() => download(rec.id)}>{t('welcome.models.retry')}</button>;
@@ -405,7 +437,11 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
     if (models?.ready) return <button onClick={() => download(rec.id)}>{t('welcome.models.download', { size: mb(rec.size_mb) })}</button>;
     return null;
   };
-  const cloudOn = cloud?.services.find((s) => s.has_key);
+  // (a service that only hears speech doesn't polish or translate)
+  const cloudRoute = cloud?.routes?.translate ?? cloud?.routes?.polish;
+  const cloudOn = cloudRoute && cloud?.services.find((s) => s.id === cloudRoute.service && s.has_key);
+  /** screen text is translated by a cloud model (screen_text/flow.rs: the translate job, else polish's) */
+  const canTranslate = !!(cloud?.routes?.translate ?? cloud?.routes?.polish);
   // cloud recognition: offered beside the download (no download, more accurate; the recording goes to the service),
   // first on a weak PC; chosen only here or in Settings — never switched on by itself
   const offers = models?.cloud_allowed === false ? [] : speechOffers(curated);
@@ -436,7 +472,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
       {ms === 'checking' && <Notice tone="busy" title={t('welcome.models.checking')} />}
       {/* one divided list, no section labels (the Mac's step 3): dictation's model, then the optional cloud model */}
       {rec && (
-        <Row icon="text-cursor" first title={t('welcome.models.kind')} detail={`${t('welcome.models.what')}${zh ? '' : ' '}${rec.name}`} testid="welcome-model">
+        <Row icon="text-cursor" first title={t('welcome.models.kind')} detail={rec.name} testid="welcome-model">
           {modelTrail()}
         </Row>
       )}
@@ -450,15 +486,15 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
           ) : ms === 'failed' && room ? (
             // not enough space: nothing started — how much is needed and free, and where to make room
             <span className="warn small" data-testid="welcome-model-room">
-              {roomLine(room)}
-              {onSettings && <> · <button type="button" className="wl-link" onClick={() => onSettings('storage')}>{t('models.show_storage')}</button></>}
+              {short(room)}
+              {!firstRun && onSettings && <> · <button type="button" className="wl-link" onClick={() => onSettings('storage')}>{t('models.show_storage')}</button></>}
             </span>
           ) : ms === 'failed' ? (
             <span className="warn small">{t('welcome.models.failed')}</span>
           ) : (
             // its size and the free space before anything starts (the founder, 2026-11-21)
             <span className="dim small">
-              {models?.free_mb != null ? t('welcome.models.needed_free', { size: mb(rec.size_mb), free: mb(models.free_mb) }) : t('welcome.models.needed')}
+              {models?.free_mb != null ? t('welcome.models.needed_free', { free: mb(models.free_mb) }) : t('welcome.models.needed')}
             </span>
           )}
         </div>
@@ -482,7 +518,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
           load();
         }} />}
       <Row icon="cloud" first={!rec} title={t('welcome.cloud.title')}
-        detail={cloudOn ? `${t('welcome.cloud.detail')} ${t('welcome.cloud.on', { name: presetName(cloudOn.preset) })}` : t('welcome.cloud.detail')}
+        detail={cloudOn ? t('welcome.cloud.on', { name: presetName(cloudOn.preset) }) : t('welcome.cloud.detail')}
         testid="welcome-cloud">
         <button onClick={() => setCloudOpen(true)}>
           {t(cloudOn ? 'welcome.cloud.change' : 'welcome.cloud.add')}
@@ -493,116 +529,73 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
     </div>
   );
 
-  const tryNotice = () => {
-    switch (tryBlock) {
+  const blocked = (b: NonNullable<TryBlock>): [string, string] => {
+    switch (b) {
       case 'off':
-        return <Notice tone="warn" title={t('welcome.try.off')} detail={t('welcome.try.off_detail')} />;
+        return [t('welcome.try.off'), t('welcome.try.off_detail')];
       case 'mic':
-        return <Notice tone="warn" title={t('welcome.try.no_mic')} detail={t(mic?.device ? 'welcome.mic.denied_detail' : 'welcome.mic.none_detail')} />;
+        return [t(mic?.device ? 'welcome.try.mic_off' : 'welcome.try.no_mic'), t(mic?.device ? 'welcome.mic.denied_detail' : 'welcome.mic.none_detail')];
+      case 'checking':
+        return [t('welcome.models.checking'), ''];
+      case 'installing':
+        return [t('welcome.tools.title'), t('welcome.try.installing_detail')];
       case 'downloading':
-        return (
-          <Notice tone="busy" title={t('welcome.try.downloading')} detail={t('welcome.try.downloading_detail')}>
-            {dl && <ModelProgress dl={dl} total={modelSize} wide />}
-          </Notice>
-        );
+        return [t('welcome.try.downloading'), t('welcome.try.downloading_detail')];
       case 'no_model':
-        return <Notice tone="warn" title={t('welcome.try.no_model')} detail={t('welcome.try.no_model_detail')} />;
+        if (room) return [t('welcome.try.no_space'), short(room)];
+        return [t('welcome.try.no_model'), t(ms === 'failed' ? 'welcome.models.failed' : 'welcome.try.no_model_detail')];
       default:
-        return <Notice tone="err" title={t('welcome.tools.failed')} detail={t('welcome.tools.failed_detail')} />;
+        return [t('welcome.tools.failed'), t('welcome.tools.failed_detail')];
     }
   };
 
-  const hint = listening && !tried
-    ? t(mode === 'hold' ? 'welcome.try.listening.hold' : 'welcome.try.listening', { key: keyName })
-    : t(mode === 'hold' ? 'welcome.try.how.hold' : 'welcome.try.how');
-  const tryIt = (
-    <div className="wl-rows">
-      {win && (tryBlock ? (
-        <div className="wl-trycard blocked">{tryNotice()}</div>
-      ) : (
-        <div className={`wl-trycard${tried ? ' done' : ''}${listening && !tried ? ' live' : ''}`} onClick={() => box.current?.focus()} data-testid="welcome-try">
-          <div className="wl-how">
-            <KeyCaps keys={keyCaps} />
-            <span className="dim">{listening && !tried && <span className="wl-live" aria-hidden />}{hint}</span>
-          </div>
-          <textarea
-            ref={box}
-            autoFocus
-            rows={4}
-            value={text}
-            placeholder={listening ? '' : t('welcome.try.placeholder')}
-            onChange={(e) => setText(e.target.value)}
-            onPaste={() => {
-              // dictation types by pasting: a paste after the key was pressed here is the first dictation
-              if (pressedHere.current) setTried(true);
-              setListening(false);
-              pastedAt.current = Date.now();
-            }}
-            onKeyDown={(e) => {
-              // the double tap presses Return right after its paste: that is the send
-              if (e.key === 'Enter' && tried && Date.now() - pastedAt.current < 2000) {
-                e.preventDefault();
-                setSent(true);
-              }
-            }}
-          />
-          {tried && (
-            <div className="wl-checks">
-              <span className="wl-works"><OkMark size={15} />{t('welcome.try.works')}</span>
-              <span className="dim wl-sub">{sent ? t('welcome.try.sent') : t('welcome.try.send_next', { key: keyName })}</span>
-            </div>
-          )}
-        </div>
-      ))}
-      {login?.supported && (
-        <div className="wl-pinned">
-          <Row icon="power" first title={t('welcome.login')} detail={t(win ? 'welcome.login.detail' : 'welcome.login.detail_plain')} testid="welcome-login">
-            <label className="wl-switch">
-              <input type="checkbox" role="switch" checked={openAtLogin} onChange={(e) => setOpenAtLogin(e.target.checked)} aria-label={t('welcome.login')} />
-              <span aria-hidden />
-            </label>
-          </Row>
-          {/* Windows' one fact the Mac has no need to say: closing the window leaves Blurt in the tray */}
-          <p className="wl-note">{t('welcome.line_plain')}</p>
-        </div>
+  const footer = (
+    <footer className="wl-footer">
+      {steps.length > 1 && (
+        <span className="wl-dots" role="img" aria-label={t('welcome.step_of', { n: ix + 1, total: steps.length })}>
+          {steps.map((s, i) => <span key={s} className={i === ix ? 'on' : ''} />)}
+        </span>
       )}
-    </div>
+      {last && login?.supported && (
+        <label className="wl-login" title={t(win ? 'welcome.login.detail' : 'welcome.login.detail_plain')} data-testid="welcome-login">
+          <input type="checkbox" checked={openAtLogin} onChange={(e) => setOpenAtLogin(e.target.checked)} />{t('welcome.login')}
+        </label>
+      )}
+      {/* one quiet way past, on the left with the dots; the right keeps Back and the one primary */}
+      {action ? <button className="link" onClick={next}>{t('welcome.not_now')}</button>
+        : !last && <button className="link" onClick={() => finish(false)} data-testid="welcome-skip">{t('welcome.skip')}</button>}
+      <span className="grow" />
+      {ix > 0 && <button onClick={() => setIx(ix - 1)}>{t('welcome.back')}</button>}
+      {action ? (
+        <button className="primary" onClick={action.run} disabled={action.disabled}>{action.title}</button>
+      ) : (
+        // (the model's Download is this step's main button while it is offered)
+        <button className={step === 'models' && ms === 'offer' && !models?.selected_cloud ? '' : 'primary'} onClick={next} data-testid="welcome-next">{t(last ? 'welcome.done' : 'welcome.next')}</button>
+      )}
+    </footer>
   );
 
   return (
-    <div className="wl-root" data-testid="welcome" data-step={step} data-key-probe={step === 'dictation' ? '' : undefined}>
+    <div className={`wl-root${onKeys ? ' on-stage' : ''}`} data-testid="welcome" data-step={step} data-key-probe={probe ? '' : undefined}>
       <div className="wl-panel" role="dialog" aria-modal="true" aria-labelledby="wl-heading">
-        <div className="wl-hero" aria-hidden>
-          <span className="wl-glow" />
-          {/* the Mac's onboarding hero: Peep says hello (the last step: a peep and a hop), then idles; 108 px */}
-          <Mascot key={last ? 'done' : 'hello'} clip={last ? 'done' : 'hello'} then="idle" size={108} />
-        </div>
-        <div className="wl-main">
-          <header className="wl-header">
-            <h1 id="wl-heading" className="wl-h1 g-text">{heading[0]}</h1>
-            <p className="dim">{heading[1]}</p>
-          </header>
-          <div className="wl-body">
-            {step === 'welcome' && welcome}
-            {step === 'dictation' && dictation}
-            {step === 'models' && models_}
-            {step === 'try' && tryIt}
-          </div>
-          <footer className="wl-footer">
-            <span className="wl-dots" role="img" aria-label={t('welcome.step_of', { n: ix + 1, total: steps.length })}>
-              {steps.map((s, i) => <span key={s} className={i === ix ? 'on' : ''} />)}
-            </span>
-            <span className="grow" />
-            {!last && <button className="link" onClick={() => finish(false)} data-testid="welcome-skip">{t('welcome.skip')}</button>}
-            {action && <button className="link" onClick={next}>{t('welcome.not_now')}</button>}
-            {ix > 0 && <button onClick={() => setIx(ix - 1)}>{t('welcome.back')}</button>}
-            {action ? (
-              <button className="primary" onClick={action.run} disabled={action.disabled}>{action.title}</button>
-            ) : (
-              <button className="primary" onClick={next} data-testid="welcome-next">{t(last ? 'welcome.done' : 'welcome.next')}</button>
-            )}
-          </footer>
-        </div>
+        {onKeys ? (
+          <div className="wl-main">{keyboard()}{footer}</div>
+        ) : (
+          <>
+            <div className="wl-hero" aria-hidden>
+              {/* Peep says hello, then idles */}
+              <Mascot key="hello" clip="hello" then="idle" size={108} />
+            </div>
+            <div className="wl-main">
+              <header className="wl-header">
+                <h1 id="wl-heading" className="wl-h1">{heading[0]}</h1>
+                <p className="dim">{heading[1]}</p>
+              </header>
+              <div className="wl-body">{step === 'dictation' ? dictation : models_}</div>
+              {footer}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

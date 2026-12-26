@@ -136,6 +136,10 @@ function doc(scope: { session?: string; project?: string }) {
   };
 }
 
+/** Where the dictation key comes from, and GNOME's name for it (app_status, onboarding_get) */
+const mockKeySource = () => (param('platform') === 'win' ? 'hook' : param('keys') === 'evdev' ? 'evdev' : 'portal');
+const mockGnomeKey = () => (mockKeySource() === 'portal' ? (param('gnomekey') ?? 'Menu') || null : null);
+
 const hotkeyRows = () =>
   ['record', 'snap', 'text', 'translate', 'voice', 'pause', 'pen', 'stop', 'edit', 'reformat', 'project', 'cards', 'menu'].map((a) => {
     const k = ({ record: 'R', snap: 'A', text: 'C', translate: 'T', voice: 'V', project: 'O', cards: 'H', menu: 'B', pause: 'P', pen: 'D', stop: 'S', edit: 'E', reformat: 'L' } as Record<string, string>)[a];
@@ -144,7 +148,8 @@ const hotkeyRows = () =>
     const label = spec === 'off' ? '' : spec.replace('opt', 'Alt').replace('shift', 'Shift').replace('ctrl', 'Ctrl').replace(/\+(\w)$/, (_, c) => `+${c.toUpperCase()}`);
     // ?taken=snap: another app holds that key (Home's fix line)
     const disabled = mockOff().includes(OWNER[a] ?? '');
-    const result = spec === 'off' ? 'off' : disabled ? 'disabled' : param('taken') === a ? 'taken' : resident ? 'ok' : 'idle';
+    // ?hotkeys=manual: Linux without the shortcuts portal, nothing is bound; ?hotkeys=pending: GNOME's question isn't answered yet
+    const result = spec === 'off' ? 'off' : disabled ? 'disabled' : param('taken') === a ? 'taken' : !resident ? 'idle' : ['manual', 'pending'].includes(param('hotkeys') ?? '') ? param('hotkeys') : 'ok';
     return { action: a, spec, label, default: `opt+shift+${k}`, active: resident && !disabled, result };
   });
 const OWNER: Record<string, string> = { edit: 'dictation', reformat: 'dictation', snap: 'cards', voice: 'cards', cards: 'cards', text: 'screen_text', translate: 'screen_text', record: 'recording', pause: 'recording', pen: 'recording', stop: 'recording', project: 'recording' };
@@ -249,7 +254,8 @@ let current = 'p1';
 
 // dictation's model download and the Welcome, in memory
 // ?models=0: no speech model on this PC yet (Settings' no-model notices)
-const modelsIn = new Set(param('models') === '0' ? [] : ['sensevoice-small']);
+// ?models=0 none (as on a first run), ?models=all the recommended one too
+const modelsIn = new Set(param('models') === 'all' ? ['sensevoice-small', 'fun-asr-nano-onnx'] : param('models') === '0' || param('view') === 'welcome' || param('welcome') === '1' ? [] : ['sensevoice-small']);
 /** dictation's choice in the browser mock: dictation_use / dictation_dashscope_model */
 const mockDict: { use: string | null; ds: string | null } = { use: null, ds: null };
 /** Linux: GNOME's screenshot permission (?shots=1: given before) */
@@ -311,12 +317,30 @@ function mockDownload(id: string) {
 const onb = { needed: param('view') === 'welcome' || param('welcome') === '1', step: 0, uvRetried: false };
 let mic = param('mic') ?? 'allowed';
 let login = false;
+let mockPage: string | null = null;
+let mockTaking: ReturnType<typeof setInterval> | null = null;
+function mockTake() {
+  emit('onboarding://take', { on: !mockTaking });
+  if (!mockTaking) {
+    let n = 0;
+    mockTaking = setInterval(() => emit('onboarding://level', { v: Math.abs(Math.sin(++n * 0.7)) * 0.9 }), 60);
+    return;
+  }
+  clearInterval(mockTaking);
+  mockTaking = null;
+  setTimeout(() => {
+    const box = document.activeElement;
+    if (!(box instanceof HTMLTextAreaElement)) return;
+    box.dispatchEvent(new Event('paste', { bubbles: true }));
+    document.execCommand('insertText', false, L('Why does the coupon disappear when I change the country?', '帮我看一下为什么换了国家以后，优惠码就没了'));
+  }, 500);
+}
 // a first launch: setup.rs starts the recommended model by itself
-if (onb.needed && param('uv') !== 'failed') mockDownload('fun-asr-nano-onnx');
+if (onb.needed && param('dl') === '1') mockDownload('fun-asr-nano-onnx');
 // the dictation key, as the hook would report it: right Alt on this page
 if (typeof window !== 'undefined') {
   for (const type of ['keydown', 'keyup'] as const)
-    window.addEventListener(type, (e) => e.code === 'AltRight' && !e.repeat && emit('dictation://key', { down: type === 'keydown' }));
+    window.addEventListener(type, (e) => e.code === 'AltRight' && !e.repeat && mockKeySource() !== 'portal' && emit('dictation://key', { down: type === 'keydown' }));
 }
 
 // the Dictation page (dictation/history.rs): a few takes today and yesterday, one copied, one not polished, one not
@@ -610,8 +634,9 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
       return r({ version: '0.7.0', os: param('platform') === 'win' ? 'windows' : 'linux', platform: param('platform') === 'win' ? 'win' : 'gnome', wayland: false, lang: param('lang') ?? navigator.language, blurt_home: `${H}/.blurt`, inbox_store: `${H}/Blurt/inbox`,
         handoff_dir: `${H}/.blurt/handoff`, index_ready: true, scripts: `${H}/.claude/skills/blurt/scripts`, uv: '/usr/bin/uv', capture: { recording: false, paused: false, session: null, voice: null }, hotkey_mode: param('platform') === 'win' ? 'plugin' : 'portal',
         // Linux: dictation and Copy Text built; ?keys=evdev for the input-group mode, else the portal's Menu key
+        // (?gnomekey=Ctrl%2BAlt%2BSpace: another; ?gnomekey=: none bound)
         features: { dictation: true, screen_text: true },
-        dictation_keys: param('platform') === 'win' ? 'hook' : param('keys') === 'evdev' ? 'evdev' : 'portal', dictation_key: param('platform') === 'win' ? null : 'Menu',
+        dictation_keys: mockKeySource(), dictation_key: mockGnomeKey(),
         start_view: param('view') });
     case 'cards_waiting':
       return r(mockOff().includes('cards') ? 0 : Number(param('cards') ?? mockCards.current.length));
@@ -909,14 +934,15 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
       mockDict.ds = args.model ?? null;
       return r(undefined);
     case 'model_download':
+      if (param('space') === 'short') throw 'disk_full:2998:1400'; // ?space=short: no room for the model
       if (mdl) throw new Error('a download is already running');
       mockDownload(args.id);
       return r(undefined);
     // the Welcome (onboarding.rs): ?view=welcome or ?welcome=1 shows it; ?dictation=0 is Linux (no dictation steps);
-    // ?mic=denied|none, ?uv=failed for the other states
+    // ?mic=denied|none, ?uv=failed|running for the other states
     case 'onboarding_get':
-      return r({ ...onb, uv: param('uv') !== 'failed' || onb.uvRetried, uv_state: param('uv') === 'failed' && !onb.uvRetried ? 'failed' : 'done', first_download_pending: false,
-        dictation: { available: param('dictation') !== '0', key: mockCfg.record?.dictation?.key ?? 'right_option', mode: 'auto', enabled: !mockOff().includes('dictation') }, off: mockOff() });
+      return r({ ...onb, uv: !['failed', 'running'].includes(param('uv') ?? '') || onb.uvRetried, uv_state: ['failed', 'running'].includes(param('uv') ?? '') && !onb.uvRetried ? param('uv') : 'done', first_download_pending: false,
+        dictation: { available: param('dictation') !== '0', key: mockCfg.record?.dictation?.key ?? 'right_option', source: mockKeySource(), label: mockGnomeKey(), mode: 'auto', enabled: !mockOff().includes('dictation') }, off: mockOff() });
     case 'onboarding_step':
       onb.step = args.step;
       return r(undefined);
@@ -924,6 +950,15 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
       onb.needed = false;
       if (typeof args.login === 'boolean') login = args.login;
       return r({ supported: true, enabled: login });
+    // the keyboard page: a press of the dictation key goes down and up, and starts or ends a take that says a line
+    case 'onboarding_page':
+      mockPage = args.page;
+      return r(undefined);
+    case 'onboarding_dictation_key':
+    case 'dictation_key_forward':
+      emit('dictation://key', { down: args.down });
+      if (args.down && mockPage === 'keys') mockTake();
+      return r(undefined);
     case 'onboarding_retry_setup':
       setTimeout(() => {
         onb.uvRetried = true;

@@ -5,11 +5,11 @@
 //
 //   merge   the three lists as one, newest first, at most `limit` rows. Kinds whose capability is off are left out
 //           (their rows are not "recent": the capability is gone from the app). The result also says which kinds had
-//           anything at all — each gets a "Show all …" link under the timeline — and which had rows cut.
+//           anything at all — each gets a "Show all …" link under the timeline — and which had rows cut. A search shows
+//           the links of the kinds it cut (`links`); recordings have no page to go on to, so it never cuts them (`whole`).
 //   days    the rows under their days (the day's first moment, in the user's calendar), the order kept.
-//   columns how many of the features' cards go in a row at a width (Home's cards, 2026-12-11)
-//   stops   the keyboard's walk over the page (the cards, the line under them, the timeline, the links): where the
-//           arrows and Tab go from a stop.
+//   stops   the keyboard's walk over the page (the shortcuts, what stands in a feature's way, the timeline, the links):
+//           where the arrows and Tab go from a stop.
 import Foundation
 
 public enum HomeFeed {
@@ -36,11 +36,13 @@ public enum HomeFeed {
         public var time: Date
         public var source: String
         public var text: String
+        /// a search's: the words around the match, where the row's own line doesn't have it
+        public var match: String?
 
         public var id: String { kind.rawValue + ":" + key }
 
-        public init(kind: Kind, key: String, time: Date, source: String = "", text: String = "") {
-            self.kind = kind; self.key = key; self.time = time; self.source = source; self.text = text
+        public init(kind: Kind, key: String, time: Date, source: String = "", text: String = "", match: String? = nil) {
+            self.kind = kind; self.key = key; self.time = time; self.source = source; self.text = text; self.match = match
         }
     }
 
@@ -54,14 +56,18 @@ public enum HomeFeed {
 
         public init() {}
         public var isEmpty: Bool { entries.isEmpty }
+
+        /// The kinds with a "Show all" link under the timeline: all it has, and in a search the ones with more to show.
+        public func links(searching: Bool) -> [Kind] { searching ? kinds.filter(cut.contains) : kinds }
     }
 
     public static let limit = 40
 
     /// The timeline: every list's rows of the kinds whose capability is on, newest first (rows of one moment: in the
-    /// capabilities' order, then by key — the order never depends on the lists' own), cut at `limit`.
+    /// capabilities' order, then by key — the order never depends on the lists' own), cut at `limit` — but for the kinds
+    /// in `whole`, whose rows all stay.
     public static func merge(dictations: [Entry], cards: [Entry], screenTexts: [Entry] = [], recordings: [Entry] = [], items: [Entry],
-                             limit: Int = HomeFeed.limit, off: Set<Capability> = []) -> Feed {
+                             limit: Int = HomeFeed.limit, whole: Set<Kind> = [], off: Set<Capability> = []) -> Feed {
         let order: [Kind: Int] = [.dictation: 0, .card: 1, .screenText: 2, .recording: 3, .item: 4]
         var seen = Set<String>()
         let all = (dictations + cards + screenTexts + recordings + items)
@@ -73,7 +79,7 @@ public enum HomeFeed {
                 return a.key < b.key
             }
         var f = Feed()
-        f.entries = Array(all.prefix(max(0, limit)))
+        f.entries = all.prefix(max(0, limit)) + all.dropFirst(max(0, limit)).filter { whole.contains($0.kind) }
         f.kinds = Kind.allCases.filter { k in all.contains { $0.kind == k } }
         let shown = Dictionary(grouping: f.entries, by: \.kind).mapValues(\.count)
         f.cut = Set(f.kinds.filter { k in (shown[k] ?? 0) < all.filter { $0.kind == k }.count })
@@ -97,109 +103,70 @@ public enum HomeFeed {
         return out
     }
 
-    // MARK: the cards
-
-    /// How many columns the features' cards are in: all of them in one row while each gets `least` (the widest name
-    /// whole), never wider than four would be; else in even rows (five: three and two; four: two and two).
-    public static func columns(cards n: Int, width: Double, least: Double, gap: Double) -> Int {
-        let fit = max(1, Int((width + gap) / (least + gap)))
-        if fit >= max(n, 4) { return max(n, 4) }
-        if n <= fit { return fit }
-        return min(fit, (n + 1) / 2)
-    }
-
     // MARK: the keyboard's walk
 
     /// Somewhere the keyboard can be on the page.
     public enum Stop: Hashable, Sendable {
-        /// a feature's card (its page); a feature that is off has none
-        case card(Capability)
-        /// the one button on a card that fixes what stands in its way ("Turn On Dictation…", "Change…")
-        case fix(Capability)
-        /// a link of the page ("Manage…", "Show all dictation"), by its id
+        /// a shortcut in the row under the search ("dictation", or the action's id)
+        case key(String)
+        /// the button of a line that says what stands in a feature's way ("Change…"), by the feature's id
+        case fix(String)
+        /// a link of the page ("Show all dictation"), by its id
         case link(String)
         /// a row of the timeline (Entry.id)
         case entry(String)
-
-        public var capability: Capability? {
-            switch self {
-            case .card(let c), .fix(let c): return c
-            default: return nil
-            }
-        }
     }
 
-    /// The page's stops as it lays them out: the cards in rows of `columns`, the links under them, the timeline, the
+    /// The page's stops as it lays them out: the shortcuts in one row, then line by line the fixes, the timeline and the
     /// links that close it.
     public struct Walk: Equatable, Sendable {
-        public var cards: [Capability]
-        public var columns: Int
-        /// the cards that show a fix now
-        public var fixes: [Capability]
-        public var links: [String]
+        public var keys: [String]
+        public var fixes: [String]
         public var entries: [String]
         public var closing: [String]
 
-        public init(cards: [Capability], columns: Int = 5, fixes: [Capability] = [], links: [String] = [], entries: [String] = [], closing: [String] = []) {
-            self.cards = cards; self.columns = max(1, columns); self.fixes = fixes.filter(cards.contains)
-            self.links = links; self.entries = entries; self.closing = closing
+        public init(keys: [String], fixes: [String] = [], entries: [String] = [], closing: [String] = []) {
+            self.keys = keys; self.fixes = fixes; self.entries = entries; self.closing = closing
         }
 
-        /// Under the cards, one stop per line.
-        private var below: [Stop] { links.map(Stop.link) + entries.map(Stop.entry) + closing.map(Stop.link) }
+        /// Under the shortcuts, one stop per line.
+        private var below: [Stop] { fixes.map(Stop.fix) + entries.map(Stop.entry) + closing.map(Stop.link) }
 
-        /// Tab's stops: every card and its fix, the links, the timeline as one stop (`current`, or its first row), the
-        /// links.
+        /// Tab's stops: every shortcut and fix, the timeline as one stop (`current`, or its first row), the links.
         public func tabs(current: Stop?) -> [Stop] {
-            var out: [Stop] = []
-            for c in cards {
-                out.append(.card(c))
-                if fixes.contains(c) { out.append(.fix(c)) }
-            }
-            out += links.map(Stop.link)
+            var out = keys.map(Stop.key) + fixes.map(Stop.fix)
             if case .entry(let id)? = current, entries.contains(id) { out.append(.entry(id)) }
             else if let f = entries.first { out.append(.entry(f)) }
-            out += closing.map(Stop.link)
-            return out
+            return out + closing.map(Stop.link)
         }
 
         public func contains(_ s: Stop) -> Bool {
             switch s {
-            case .card(let c): return cards.contains(c)
-            case .fix(let c): return fixes.contains(c)
-            case .link(let id): return links.contains(id) || closing.contains(id)
+            case .key(let id): return keys.contains(id)
+            case .fix(let id): return fixes.contains(id)
+            case .link(let id): return closing.contains(id)
             case .entry(let id): return entries.contains(id)
             }
         }
 
-        /// ↓ / ↑ from `from` (nil: nothing chosen yet — the first card, or the last line going up): a card, its fix,
-        /// the card under it, then line by line. It never wraps.
+        /// ↓ / ↑ from `from`, line by line; it never wraps. Nothing chosen yet: ↓ the newest row (what the page is for),
+        /// ↑ the last line.
         public func vertical(from: Stop?, down: Bool) -> Stop? {
             guard let from, contains(from) else {
-                return down ? cards.first.map(Stop.card) ?? below.first : below.last ?? cards.last.map(Stop.card)
+                return down ? entries.first.map(Stop.entry) ?? below.first ?? keys.first.map(Stop.key) : below.last ?? keys.first.map(Stop.key)
             }
-            if let c = from.capability, let i = cards.firstIndex(of: c) {
-                if down {
-                    if from == .card(c), fixes.contains(c) { return .fix(c) }
-                    let lastRow = (cards.count - 1) / columns
-                    if i / columns < lastRow { return .card(cards[min(i + columns, cards.count - 1)]) }
-                    return below.first ?? from
-                }
-                if from == .fix(c) { return .card(c) }
-                return i >= columns ? .card(cards[i - columns]) : from
-            }
+            if case .key = from { return down ? below.first ?? from : from }
             guard let i = below.firstIndex(of: from) else { return from }
             let j = i + (down ? 1 : -1)
             if below.indices.contains(j) { return below[j] }
-            // up from the first line: the first card of the last row
-            return down || cards.isEmpty ? from : .card(cards[(cards.count - 1) / columns * columns])
+            return down ? from : keys.first.map(Stop.key) ?? from
         }
 
-        /// ← / →: along the cards.
+        /// ← / →: along the shortcuts.
         public func horizontal(from: Stop?, right: Bool) -> Stop? {
-            guard let from, let c = from.capability, let i = cards.firstIndex(of: c) else { return from }
+            guard case .key(let id)? = from, let i = keys.firstIndex(of: id) else { return from }
             let j = i + (right ? 1 : -1)
-            return cards.indices.contains(j) ? .card(cards[j]) : from
+            return keys.indices.contains(j) ? .key(keys[j]) : from
         }
 
         /// Tab / ⇧Tab, round and round.
@@ -210,16 +177,15 @@ public enum HomeFeed {
             return ts[(i + (forward ? 1 : ts.count - 1)) % ts.count]
         }
 
-        /// Where the keyboard is after the page changed under it: the same stop while it is still there; a fix that did its
-        /// work: its card; a card that went (its feature is off): the first one; a timeline row that left: the first one.
+        /// Where the keyboard is after the page changed under it: the same stop while it is still there; a shortcut that
+        /// went (its feature is off) or a fix that did its work: the first shortcut; a row that left: the first one.
         public func keep(_ s: Stop?) -> Stop? {
             guard let s else { return nil }
             if contains(s) { return s }
             switch s {
-            case .fix(let c) where cards.contains(c): return .card(c)
-            case .card, .fix: return cards.first.map(Stop.card)
+            case .key, .fix: return keys.first.map(Stop.key)
             case .entry: return entries.first.map(Stop.entry)
-            default: return nil
+            case .link: return nil
             }
         }
     }

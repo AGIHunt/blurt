@@ -629,7 +629,7 @@
 "dictation.toast.not_set_up" = "Dictation isn’t set up";
 "dictation.toast.not_set_up.action" = "Set Up…";
 "dictation.menu.set_up" = "Set Up Dictation…";
-"dictation.menu.set_up.subtitle" = "Speech components not downloaded";
+"dictation.menu.set_up.subtitle" = "Speech tools not installed";
 "dictation.menu.get_model" = "Download Speech Model…";
 "dictation.menu.get_model.subtitle" = "Required for dictation · %@";
 "dictation.menu.get_model.subtitle_plain" = "Required for dictation";

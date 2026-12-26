@@ -100,6 +100,14 @@ public enum Loc {
         args.isEmpty && !fmt.contains("%") ? fmt : String(format: fmt, locale: locale, arguments: args)
     }
 
+    /// `name` in a sentence, without the space before it where both sides are Chinese ("按一下 右 Option" → "按一下右 Option").
+    public static func tightened(_ sentence: String, at name: String) -> String {
+        func han(_ c: Character?) -> Bool { c?.unicodeScalars.first.map { (0x4E00...0x9FFF).contains($0.value) } ?? false }
+        guard han(name.first), let r = sentence.range(of: " " + name), r.lowerBound > sentence.startIndex,
+              han(sentence[sentence.index(before: r.lowerBound)]) else { return sentence }
+        return sentence.replacingCharacters(in: r, with: name)
+    }
+
     private static let missing = "\u{1}missing\u{1}"
     private static var cache: [String: Bundle] = [:]
     private static let lock = NSLock()

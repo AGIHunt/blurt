@@ -172,6 +172,8 @@ pub fn dispatch(app: &AppHandle, action: &str) {
             capture::toggle_pen(app);
             Ok(())
         }
+        // Esc in the 3-2-1 (capture/chrome.rs)
+        "countdownesc" => st.capture.cancel_countdown(app),
         "penesc" => {
             capture::set_pen(app, Some(false));
             Ok(())
@@ -217,12 +219,14 @@ pub fn handle_url(app: &AppHandle, raw: &str) {
         // confirmFromURL; recording.md §1.2). Linux: Wayland's system shortcuts are these links, so they go straight on
         "record" | "snap"
             if cfg!(windows)
-                && !app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false)
+                && !mainwin::in_front(app)
                 && !app.state::<AppState>().capture.recording()
                 && capabilities::allows(&host, &capabilities::off_now(), false) =>
         {
             capture::confirm_from_url(app, &host)
         }
+        // (Wayland's system shortcuts are links: with the setup assistant's keyboard in front they say there what they do)
+        other if onboarding::takes(app, other) => {}
         other => dispatch(app, other),
     }
 }
@@ -779,6 +783,14 @@ fn voice_start(app: AppHandle) {
     capture::voice_start(&app, false);
 }
 
+/// A click on a drawn key (Home's row of keys): what the key does.
+#[tauri::command(async)]
+fn shortcut_press(app: AppHandle, action: String) {
+    if matches!(action.as_str(), "snap" | "voice" | "text" | "translate" | "record") {
+        dispatch(&app, &action);
+    }
+}
+
 #[tauri::command(async)]
 fn voice_stop(app: AppHandle, cancel: Option<bool>) {
     capture::voice_stop(&app, cancel.unwrap_or(false));
@@ -1280,6 +1292,8 @@ pub fn run() {
             onboarding::onboarding_step,
             onboarding::onboarding_finish,
             onboarding::onboarding_retry_setup,
+            onboarding::onboarding_page,
+            onboarding::onboarding_dictation_key,
             onboarding::onboarding_mic,
             onboarding::onboarding_mic_settings,
             onboarding::login_item_get,
@@ -1351,6 +1365,7 @@ pub fn run() {
             clipboard_write,
             capture_start,
             capture_control,
+            shortcut_press,
             capture_state,
             housekeeping::update_check,
             housekeeping::update_install,

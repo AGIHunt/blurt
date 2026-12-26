@@ -2,8 +2,8 @@
 // page of rows as every other pane (SettingsKit; rows from SettingsCatalog, "shortcuts.<action>") — the action on the
 // left, its shortcut on the right as small keycaps that are the recorder: click (or Tab to it and press Space) and it
 // listens. Four short sections (SettingsCatalog.shortcutSections):
-// Capture (record, snap, voice note), While recording (pause, the pen — its hold key, record.draw_key, is the
-// pen row's second line, a menu), Dictation (its key, set in Dictation → Settings, where its row's link leads; reformat)
+// Dictation (its key, set in Dictation → Settings, where its row's link leads; reformat), Capture (record, snap, voice
+// note), While recording (pause, the pen — its hold key, record.draw_key, is the pen row's second line, a menu)
 // and Open and switch (project, cards, the menu-bar menu, the main window). Restore Defaults closes the page.
 //
 // A capability that is turned off (BlurtCore Capabilities.swift) has no keys: its rows are not drawn
@@ -43,7 +43,6 @@ import SwiftUI
 enum Keycaps {
     static let height: CGFloat = 20
     static let gap: CGFloat = 3
-    static let font = NSFont.systemFont(ofSize: 12, weight: .medium)
 
     /// "⌥R" → ["⌥", "⇧", "R"]; a named key ("Space", "F5") stays whole.
     static func keys(_ s: Shortcut) -> [String] {
@@ -55,33 +54,20 @@ enum Keycaps {
         return k + [hotkeyKeyTable.first { $0.name == s.key }?.glyph ?? s.key]
     }
 
-    static func width(_ key: String) -> CGFloat {
-        let w = (key as NSString).size(withAttributes: [.font: font]).width
-        return max(height, ceil(w) + 10)
-    }
+    static func width(_ key: String) -> CGFloat { KeyCapArt.width(key, size: 12, height: height) }
     static func width(_ keys: [String]) -> CGFloat {
         keys.isEmpty ? 0 : keys.map(width).reduce(0, +) + gap * CGFloat(keys.count - 1)
     }
 
-    /// The keys' ink at rest: `ink-2` (70 %), never under `mute` (system.md §2.4: shortcut hints are read) — a key that
-    /// doesn't work here says so with the "!" disc beside it, never by fading.
-    static var ink: NSColor { NSColor.labelColor.withAlphaComponent(0.7) }
-    static let inkSwiftUI = Color.primary.opacity(0.7)
-
-    /// Draws `keys` ending at `maxX`, centred on `midY`; returns where they start.
+    /// Draws `keys` ending at `maxX`, centred on `midY`; returns where they start. A key that doesn't work here says so
+    /// with the "!" disc beside it, never by fading; `faded` is for the ones another copy of Blurt holds.
     @discardableResult
-    static func draw(_ keys: [String], maxX: CGFloat, midY: CGFloat, ink: NSColor = Keycaps.ink,
-                     fill: NSColor = NSColor.labelColor.withAlphaComponent(0.07)) -> CGFloat {
+    static func draw(_ keys: [String], maxX: CGFloat, midY: CGFloat, tone: KeyTone = .plain, dark: Bool, faded: Bool = false) -> CGFloat {
         var x = maxX - width(keys)
         let start = x
-        for k in keys {
+        for (k, t) in zip(keys, KeyTone.each(keys, tone)) {
             let w = width(k)
-            let r = NSRect(x: x, y: midY - height / 2, width: w, height: height)
-            fill.setFill()
-            NSBezierPath(roundedRect: r, xRadius: 5, yRadius: 5).fill()
-            let a = NSAttributedString(string: k, attributes: [.font: font, .foregroundColor: ink])
-            let sz = a.size()
-            a.draw(at: NSPoint(x: r.midX - sz.width / 2, y: r.midY - sz.height / 2))
+            KeyCapArt.draw(k, in: NSRect(x: x, y: midY - height / 2, width: w, height: height), size: 12, tone: t, dark: dark, faded: faded)
             x += w + gap
         }
         return start
@@ -235,7 +221,7 @@ final class ShortcutField: NSView {
         let x0 = max(4, bounds.midX - total / 2)
         if let a = a { a.draw(at: NSPoint(x: x0, y: bounds.midY - a.size().height / 2)) }
         if !keys.isEmpty {
-            Keycaps.draw(keys, maxX: min(bounds.maxX - 4, x0 + total), midY: bounds.midY, ink: BrandColor.ink, fill: BrandColor.ink.withAlphaComponent(0.12))
+            Keycaps.draw(keys, maxX: min(bounds.maxX - 4, x0 + total), midY: bounds.midY, dark: KeyCapArt.isDark(effectiveAppearance))
         }
     }
 
@@ -268,9 +254,7 @@ final class ShortcutField: NSView {
             NSColor.labelColor.withAlphaComponent(0.05).setFill()
             wellPath(full).fill()
         }
-        let start = muted ? Keycaps.draw(k, maxX: bounds.maxX, midY: midY, ink: .tertiaryLabelColor,
-                                          fill: NSColor.labelColor.withAlphaComponent(0.04))
-            : Keycaps.draw(k, maxX: bounds.maxX, midY: midY)
+        let start = Keycaps.draw(k, maxX: bounds.maxX, midY: midY, tone: slot.tone, dark: KeyCapArt.isDark(effectiveAppearance), faded: muted)
         if warn { Keycaps.drawWarn(midX: start - 6 - Self.warnD / 2, midY: midY, d: Self.warnD) }
         if let c = clearRect, let x = NSImage(systemSymbolName: "xmark.circle.fill", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 12, weight: .regular).applying(.init(paletteColors: [.secondaryLabelColor]))) {
@@ -451,39 +435,6 @@ struct KeyPopup<Value: Hashable>: View {
         }
         .onAppear { m.popups[slot] = id }
         .onDisappear { m.leave(slot, id) }
-    }
-}
-
-/// Keycaps as a SwiftUI view, drawn like the recorder's resting ones: one chip per key (`ink-2` text, a neutral 7 %
-/// fill, the UI font with tabular figures — §2.7 kbd). The one keycap view: the dictation key here, search results'
-/// shortcuts (11 pt), the setup assistant's features and practice card.
-struct KeyCaps: View {
-    let keys: [String]
-    var size: CGFloat = 12
-
-    init(_ keys: [String], size: CGFloat = 12) { self.keys = keys; self.size = size }
-
-    var body: some View {
-        HStack(spacing: Keycaps.gap) {
-            ForEach(Array(keys.enumerated()), id: \.offset) { _, k in
-                Text(k).font(.system(size: size, weight: .medium).monospacedDigit()).foregroundStyle(Keycaps.inkSwiftUI)
-                    .padding(.horizontal, size < 12 ? 4 : 5)
-                    .frame(minWidth: size + 8, minHeight: size + 8)       // 12 pt → Keycaps.height
-                    .background(RoundedRectangle(cornerRadius: size < 12 ? 4 : 5, style: .continuous).fill(Color.primary.opacity(0.07)))
-            }
-        }
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(keys.joined(separator: " "))
-    }
-
-    /// A shortcut's label as caps: "⌃⌥R" → ["⌃", "⌥", "⇧", "R"]; the key after the modifiers is one cap ("F5", "Space").
-    static func split(_ label: String) -> [String] {
-        var caps: [String] = [], rest = ""
-        for c in label.trimmingCharacters(in: .whitespaces) {
-            if rest.isEmpty, "⌃⌥⇧⌘".contains(c) { caps.append(String(c)) } else { rest.append(c) }
-        }
-        return rest.isEmpty ? caps : caps + [rest]
     }
 }
 
@@ -751,6 +702,20 @@ final class HotkeySettings: NSObject, ObservableObject, NSWindowDelegate {
         return nil
     }
 
+    /// The Shortcuts page is on show: a shortcut pressed now washes its row (SettingsFlash), so a key just set, or one
+    /// being looked for, says which it is. The key still does what it does.
+    var showing = false
+    func pressed(_ slot: Hotkeys.Slot) {
+        guard showing, ShortcutField.active == nil else { return }
+        let row: String
+        switch slot {
+        case .action(let a): row = a.rawValue
+        case .dictationKey: row = "dictation_key"
+        case .cancelKey: return
+        }
+        MainActor.assumeIsolated { SettingsFlash.shared.flash("shortcuts." + row) }
+    }
+
     // MARK: another Blurt
 
     /// The actions on the page another running Blurt holds (HotkeyResult.taken), and the dictation key when another
@@ -834,12 +799,19 @@ struct ShortcutsPane: View {
     }
 
     var body: some View {
-        let capture = shown([.toggleRecord, .snap, .text, .translateText, .voice])
+        let capture = shown([.snap, .voice, .text, .translateText, .toggleRecord])
         let recording = shown([.pause, .pen, .finish])
         let open = shown([.project, .cards, .openMenu] + (AppEnvironment.mainWindow == nil ? [] : [.openMain]))
-        return SettingsPage(.shortcuts) {
+        return SettingsPage(.shortcuts, subtitle: T("settings.shortcuts.lead")) {
             if m.takenCount > 0 { banner.padding(.top, SettingsMetrics.groupGap) }
 
+            if AppEnvironment.settings != nil, SettingsCatalog.rowShown("shortcuts.dictation_key", off: features.off) {
+                SettingsGroup("shortcuts.dictation") {
+                    dictationRow
+                    row(.edit)
+                    row(.reformat)          // ⌥L: the last dictation in another style
+                }
+            }
             if !capture.isEmpty {
                 SettingsGroup("shortcuts.capture") {
                     ForEach(capture, id: \.self) { row($0) }
@@ -851,13 +823,6 @@ struct ShortcutsPane: View {
                     ForEach(recording, id: \.self) { row($0) }
                 }
             }
-            if AppEnvironment.settings != nil, SettingsCatalog.rowShown("shortcuts.dictation_key", off: features.off) {
-                SettingsGroup("shortcuts.dictation") {
-                    dictationRow
-                    row(.edit)
-                    row(.reformat)          // ⌥L: the last dictation in another style
-                }
-            }
             SettingsGroup("shortcuts.open") {
                 ForEach(open, id: \.self) { row($0) }
             }
@@ -865,8 +830,8 @@ struct ShortcutsPane: View {
             SettingsPageButton("shortcuts.restore", title: Loc.t("capture.keys.restore", table: "Capture"),
                                help: Loc.t("capture.keys.restore.help", table: "Capture")) { m.restore() }
         }
-        .onAppear { m.refresh() }
-        .onDisappear { ShortcutField.active?.stop(); m.cancelSwap() }
+        .onAppear { m.refresh(); m.showing = true }
+        .onDisappear { m.showing = false; ShortcutField.active?.stop(); m.cancelSwap() }
     }
 
     /// Another running Blurt holds some of the keys: said once, with the way to free them.
@@ -933,7 +898,7 @@ struct DictationKeyButton: View {
                 Spacer(minLength: 0)
                 if Dictation.enabled {
                     // held by another copy: quiet, as the recorders' keys are (the page's notice says why)
-                    KeyCaps(Dictation.keyCaps).opacity(taken ? 0.45 : 1)
+                    KeyCaps(Dictation.keyCaps, tone: .mint).opacity(taken ? 0.45 : 1)
                 } else {
                     Text(Loc.t("capture.keys.off", table: "Capture")).font(.system(size: 12)).foregroundStyle(.secondary).padding(.trailing, 6)
                 }

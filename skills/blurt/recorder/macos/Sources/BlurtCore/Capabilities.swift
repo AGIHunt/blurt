@@ -39,19 +39,6 @@ public enum Capability: String, CaseIterable, Sendable {
         return true
     }
 
-    /// The ones used at least once: Home's card says what a feature does until then, and only its shortcut after
-    /// (app.used_features; kept apart from the histories, which are emptied or not kept at all).
-    public static func used(in config: Config = .shared) -> Set<Capability> {
-        Set((config["app.used_features"] as? [String] ?? []).compactMap(Capability.init(rawValue:)))
-    }
-
-    /// Notes a first use; nothing is written the second time.
-    public static func markUsed(_ c: Capability, in config: Config = .shared) {
-        let now = used(in: config)
-        guard !now.contains(c) else { return }
-        config.set("app.used_features", allCases.filter { now.contains($0) || $0 == c }.map(\.rawValue))
-    }
-
     /// A capability was turned on or off (posted on the thread that changed it; the app's listeners hop to main).
     public static let didChange = Notification.Name("dev.blurt.capabilities-changed")
 

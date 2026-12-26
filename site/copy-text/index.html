@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN" class="topic white">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>截图取字和截图翻译（OCR），免费开源 | Blurt</title>
+<meta name="description" content="用 Blurt 框选图片、视频或网页上的文字，松开即已拷贝，也可以直接翻译。适用于 Mac、Windows 和 Linux，免费开源。">
+<meta name="theme-color" content="#F5F7F4">
+<link rel="canonical" href="https://blurt.work/copy-text/">
+<link rel="alternate" hreflang="zh-CN" href="https://blurt.work/copy-text/">
+<link rel="alternate" hreflang="en" href="https://blurt.work/en/copy-text/">
+<link rel="alternate" hreflang="x-default" href="https://blurt.work/en/copy-text/">
+<link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Blurt"><meta property="og:url" content="https://blurt.work/copy-text/">
+<meta property="og:locale" content="zh_CN"><meta property="og:locale:alternate" content="en_US">
+<meta property="og:title" content="截图取字和截图翻译（OCR），免费开源 | Blurt"><meta property="og:description" content="用 Blurt 框选图片、视频或网页上的文字，松开即已拷贝，也可以直接翻译。适用于 Mac、Windows 和 Linux，免费开源。">
+<meta property="og:image" content="https://blurt.work/assets/og.png?v=2.0.0-11">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/peep/favicon-32.png?v=2.0.0-11" sizes="32x32"><link rel="icon" href="../assets/peep/favicon-192.png?v=2.0.0-11" sizes="192x192">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png?v=2.0.0-11">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://blurt.work/#org","name":"AGI Hunt","url":"https://github.com/AGIHunt","sameAs":["https://github.com/AGIHunt"]},{"@type":"WebSite","@id":"https://blurt.work/#site","name":"Blurt","url":"https://blurt.work/","publisher":{"@id":"https://blurt.work/#org"},"inLanguage":["zh-CN","en"]},{"@type":"SoftwareApplication","@id":"https://blurt.work/#app","name":"Blurt","url":"https://blurt.work/","applicationCategory":"UtilitiesApplication","operatingSystem":"macOS 13+, Windows 10+, Ubuntu 24.04+, Debian 13+","softwareVersion":"1.5.0","license":"https://opensource.org/license/mit","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@id":"https://blurt.work/#org"},"image":"https://blurt.work/assets/og.png","description":"适用于 Mac、Windows 和 Linux 的开源 App：语音输入、截图附说明、截图取字和翻译、录屏整理成事项，以及用手机控制电脑。语音默认在本机识别。","disambiguatingDescription":"AGI Hunt 开发的 Blurt（blurt.work、github.com/AGIHunt/blurt），与 AssemblyAI 的 Blurt 和 PyPI 上的 blurt 软件包无关。","downloadUrl":["https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg","https://blurt.work/windows","https://blurt.work/linux"],"sameAs":["https://github.com/AGIHunt/blurt"],"featureList":["开源语音输入法，适用于 Mac、Windows 和 Linux","给 Claude Code、Codex 和 Cursor 发截图和录屏","截图取字和截图翻译（OCR），免费开源","用手机控制电脑：iPhone 和安卓控制 Mac、Windows、Linux"]},{"@type":"WebPage","@id":"https://blurt.work/copy-text/#page","url":"https://blurt.work/copy-text/","name":"截图取字和截图翻译（OCR），免费开源 | Blurt","description":"用 Blurt 框选图片、视频或网页上的文字，松开即已拷贝，也可以直接翻译。适用于 Mac、Windows 和 Linux，免费开源。","inLanguage":"zh-CN","dateModified":"2026-12-26","about":{"@id":"https://blurt.work/#app"},"isPartOf":{"@id":"https://blurt.work/#site"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Blurt","item":"https://blurt.work/"},{"@type":"ListItem","position":2,"name":"截图取字和翻译","item":"https://blurt.work/copy-text/"}]},{"@type":"FAQPage","@id":"https://blurt.work/copy-text/#faq","inLanguage":"zh-CN","mainEntity":[{"@type":"Question","name":"图片会上传吗？","acceptedAnswer":{"@type":"Answer","text":"默认不会，文字在本机识别。如果打开“精确识别”并使用云端模型，框选的区域会发给该模型。使用云端模型翻译时，只发送文字。"}},{"@type":"Question","name":"需要下载模型吗？","acceptedAnswer":{"@type":"Answer","text":"在 Mac 上拷贝文字不需要。Windows 和 Linux 首次使用时会下载约 120 到 150 MB。"}},{"@type":"Question","name":"会翻译成什么语言？","acceptedAnswer":{"@type":"Answer","text":"你的语言。如果原文就是你的语言，会翻译成英文。"}},{"@type":"Question","name":"翻译需要什么？","acceptedAnswer":{"@type":"Answer","text":"Apple 芯片、16 GB 及以上内存的 Mac 可以在本机翻译，需要下载 3.4 GB 的模型。其他电脑需要云端模型和你的 API Key。"}},{"@type":"Question","name":"需要付费吗？","acceptedAnswer":{"@type":"Answer","text":"不需要。Blurt 免费，使用 MIT 许可证。如果你添加了云端模型，费用由该服务商收取。"}}]}]}</script>
+<link rel="preload" as="font" type="font/woff2" href="../fonts/archivo.woff2?v=2.0.0-11" crossorigin>
+<link rel="stylesheet" href="../style.css?v=2.0.0-11">
+</head>
+<body>
+<a class="skip" href="#text">跳到正文</a>
+<header class="top" id="top">
+  <a class="brand" href="../"><img src="../assets/peep/logo.svg?v=2.0.0-11" width="33" height="28" alt=""><b>Blurt</b></a>
+  <nav aria-label="网站">
+    <a class="hide-s" href="https://github.com/AGIHunt/blurt">GitHub</a>
+    <a href="../en/copy-text/" lang="en" hreflang="en">EN</a>
+  </nav>
+</header>
+<main id="text">
+  <section class="sec white lead"><div class="wrap">
+    <div>
+      <h1 class="d">拷贝无法<br>选中的文字</h1>
+      <p class="lede">Blurt 是免费、开源的 App，适用于 Mac、Windows 和 Linux。<span class=keep>按 ⌥C（Windows 和 Linux 上为 Alt+Shift+C）</span>，框选图片、视频、共享屏幕或网页上的文字，松开后文字就已拷贝。也可以直接翻译框选的文字。</p>
+      <div class="cta"><a class="btn" href="https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg" data-dl data-win="下载 Windows 版" data-linux="下载 Linux 版" data-phone="把链接发送到电脑" data-copied="链接已拷贝。粘贴到微信的“文件传输助手”，再从电脑上打开。" data-manual="请在电脑上打开 blurt.work。"><svg class="i" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg><svg class="i ph" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 3.5 3.6 9.6a.6.6 0 0 0 0 1.1l6.9 2.8 2.8 6.9a.6.6 0 0 0 1.1 0Z"/><path d="m20.5 3.5-10 10"/></svg><span>下载 Mac 版</span></a><a class="lnk" href="../#snap">在首页试用</a></div>
+      <p class="fine need"><span data-os="mac">免费，macOS 13 及以上。推荐的本机语音模型为 2.5 GB。</span> <span data-os="win">免费，Windows 10 和 11。安装包尚未签名，SmartScreen 提示时，请点“更多信息 > 仍要运行”。</span> <span data-os="linux">免费，Ubuntu 24.04、Debian 13 及以上，x64。</span> <span data-os="phone">免费，适用于 Mac、Windows 和 Linux。</span> </p>
+    </div>
+    <div class="k3 huge white" aria-hidden="true"><b class="d">C</b><svg class="i" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8V6a3 3 0 0 1 3-3h2M16 3h2a3 3 0 0 1 3 3v2M21 16v2a3 3 0 0 1-3 3h-2M8 21H6a3 3 0 0 1-3-3v-2"/><path d="M7.5 8.75h9M7.5 12h9M7.5 15.25h5.5"/></svg></div>
+  </div></section>
+  <article class="wrap doc">
+    <section><h2>怎么用</h2><div><ol><li>下载并打开 Blurt。</li><li>按 ⌥C 拷贝文字，或按 ⌥T 翻译。</li><li>框选屏幕上的文字，然后松开。</li><li>粘贴到任意位置。如果光标在输入框中，文字会直接输入。</li></ol></div></section>
+    <section><h2>拷贝后的格式</h2><div><div class="scroll" tabindex="0" role="region" aria-label="表格"><table class="keep"><thead><tr><th scope="col">屏幕上</th><th scope="col">拷贝后</th></tr></thead><tbody><tr><th scope="row">自动换行的句子</th><td>接成一段</td></tr><tr><th scope="row">列表</th><td>保留每一项</td></tr><tr><th scope="row">表格</th><td>用制表符分隔，可以粘贴到 Excel 和 Numbers</td></tr><tr><th scope="row">代码</th><td>保留缩进</td></tr></tbody></table></div></div></section>
+    <section><h2>各系统的快捷键</h2><div><div class="scroll" tabindex="0" role="region" aria-label="表格"><table class="keep"><thead><tr><td></td><th scope="col">Mac</th><th scope="col">Windows 和 Linux</th></tr></thead><tbody><tr><th scope="row">截图取字</th><td>⌥C</td><td>Alt+Shift+C</td></tr><tr><th scope="row">截图翻译</th><td>⌥T</td><td>Alt+Shift+T</td></tr></tbody></table></div></div></section>
+    <section><h2>常见问题</h2><div><h3>图片会上传吗？</h3><p>默认不会，文字在本机识别。如果打开“精确识别”并使用云端模型，框选的区域会发给该模型。使用云端模型翻译时，只发送文字。</p><h3>需要下载模型吗？</h3><p>在 Mac 上拷贝文字不需要。Windows 和 Linux 首次使用时会下载约 120 到 150 MB。</p><h3>会翻译成什么语言？</h3><p>你的语言。如果原文就是你的语言，会翻译成英文。</p><h3>翻译需要什么？</h3><p>Apple 芯片、16 GB 及以上内存的 Mac 可以在本机翻译，需要下载 3.4 GB 的模型。其他电脑需要云端模型和你的 API Key。</p><h3>需要付费吗？</h3><p>不需要。Blurt 免费，使用 MIT 许可证。如果你添加了云端模型，费用由该服务商收取。</p></div></section>
+    <p class="fine">更新于 2026 年 12 月 26 日，适用于 Blurt 1.5.0。</p>
+  </article>
+  <nav class="wrap more-t" aria-label="专题"><a href="../dictation/">语音输入</a><a href="../agents/">截图和录屏</a><a href="../copy-text/">截图取字和翻译</a><a href="../remote/">远程控制</a><a href="../compare/">对比</a></nav>
+  <footer class="wrap foot">
+    <p><b>Blurt</b> 1.5.0 · MIT · <a href="https://github.com/AGIHunt">AGI Hunt</a><small>与 AssemblyAI 的 Blurt 和 PyPI 上的 blurt 无关。</small></p>
+    <p><a href="https://github.com/AGIHunt/blurt">GitHub</a><a href="https://github.com/AGIHunt/blurt/blob/main/docs/guide.md#中文">使用指南</a><a href="https://github.com/AGIHunt/blurt/blob/main/docs/faq.zh-CN.md">常见问题</a><a href="https://github.com/AGIHunt/blurt/blob/main/docs/faq.zh-CN.md#隐私">隐私</a><a href="/privacy/">手机 App 隐私政策</a><a href="/support/">支持</a><a href="/llms.txt">llms.txt</a></p>
+  </footer>
+</main>
+<script src="../page.js?v=2.0.0-11" defer></script>
+</body>
+</html>

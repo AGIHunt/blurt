@@ -353,10 +353,10 @@ final class SettingsCatalogTests: XCTestCase {
         XCTAssertFalse(ids("voice").contains("dictation.mode"))      // a pane keyword alone doesn't pull in its rows
         XCTAssertTrue(ids("model").contains("speech.threads"))       // "model" names the Models pane (v1.0.4): its rows come
         XCTAssertTrue(ids("model").contains("storage.models"))
-        XCTAssertEqual(ids("shortcuts").first, "shortcuts.record")   // a pane's name: its rows lead, in page order
-        XCTAssertEqual(ids("shortcut").first, "shortcuts.record")    // …or the start of it, as it's typed
-        XCTAssertEqual(ids("short").first, "shortcuts.record")
-        XCTAssertEqual(ids("快捷").first, "shortcuts.record")
+        XCTAssertEqual(ids("shortcuts").first, "shortcuts.dictation_key")   // a pane's name: its rows lead, in page order
+        XCTAssertEqual(ids("shortcut").first, "shortcuts.dictation_key")    // …or the start of it, as it's typed
+        XCTAssertEqual(ids("short").first, "shortcuts.dictation_key")
+        XCTAssertEqual(ids("快捷").first, "shortcuts.dictation_key")
         XCTAssertNotEqual(ids("s").first, "shortcuts.record")        // one letter isn't a pane's name yet
         XCTAssertEqual(top("codex"), "agents.list")                   // an agent's name finds the agents list
         XCTAssertEqual(top("claude"), "agents.list")
@@ -375,8 +375,8 @@ final class SettingsCatalogTests: XCTestCase {
         XCTAssertEqual(top("镜像"), "speech.mirror")
         XCTAssertEqual(top("login"), "general.login")                 // English in the Chinese UI
         XCTAssertTrue(ids("快捷键").contains("shortcuts.record"))
-        XCTAssertEqual(ids("快捷").first, "shortcuts.record")
-        XCTAssertEqual(ids("short").first, "shortcuts.record")
+        XCTAssertEqual(ids("快捷").first, "shortcuts.dictation_key")
+        XCTAssertEqual(ids("short").first, "shortcuts.dictation_key")
         XCTAssertEqual(top("codex"), "agents.list")
         XCTAssertEqual(SettingsCatalog.title(SettingsCatalog.entry("general.login")!), "登录时打开 Blurt")
     }
@@ -427,7 +427,7 @@ final class SettingsCatalogTests: XCTestCase {
             // the pane named leads, as one hit with its settings after it in the page's order — not Restore defaults
             XCTAssertEqual(r.first?.pane, "shortcuts", lang)
             XCTAssertEqual(r.first?.paneHit, true, lang)
-            XCTAssertEqual(r.first?.hits.first?.entry.id, "shortcuts.record", lang)
+            XCTAssertEqual(r.first?.hits.first?.entry.id, "shortcuts.dictation_key", lang)
             XCTAssertFalse(r.first?.hits.contains { $0.entry.id == "shortcuts.restore" } ?? true, lang)
             XCTAssertEqual(r.first?.hits.map { $0.entry.section }.filter { $0 == "shortcuts.capture" }.count, 5, lang)   // record, snap, text, translate, voice
             // the other pages' hits follow, each place once; the page's order is the search's

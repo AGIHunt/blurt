@@ -1,25 +1,36 @@
-// Home (the Mac's MainWindow/HomePage.swift + HomeViews.swift; docs/design/capabilities.md): the main window's first
-// page. A row of small cards, one per capability that is on: its keys, or its state, or the one thing in its way with
-// the one way to fix it; a capability never used yet says in a line what it does. No switches here (2026-12-11): they are
-// in Settings → General, and the capabilities that are off are one quiet line with the way there. Then Recent, one
-// timeline of what was made with the capabilities that are on (dictations, cards, text read or translated from the
-// screen, recordings with their state, items), newest first by day.
-// A card goes to its page; its right-click menu also opens its options.
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+// Home (the Mac's MainWindow/HomePage.swift + HomeViews.swift; docs/design/capabilities.md §5.5): the main window's first
+// page. Top to bottom:
+//   the search     one field for everything the page can list — dictations, cards, text from the screen, every recording
+//                  and items (Ctrl+F, /, or just typing) —; the rows under it are the results while it holds a word, looked
+//                  for a moment after the last key; a kind with more than fits has its "Show All …" under them
+//   the keys       the shortcuts in one row, each with its name, only those that are set; a click does what the key does
+//   a line         for each thing that stops a feature (a key another app has, no speech model, screenshots not allowed),
+//                  with the button that fixes it. Only that: no offers, no set-up reminders, no switches
+//   recent         one timeline of what was made with the features that are on, newest first by day. Under the pointer a
+//                  row has its one button (Copy; Open for an item) in the time's place; a double click opens it (home.ts
+//                  `opens`: never what costs something, as organising a recording does). Nothing yet: the key to press
+// The keyboard: ↑ ↓ line by line, ← → along the keys (home.ts `walk`), Tab with the timeline as one stop, Enter as a double
+// click, Ctrl+C copies, Esc empties the search or lets go of the row, a letter goes to the search.
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Icon } from '@blurt/icons';
-import { KindIcon } from '@blurt/ui/react';
-import { api, listen, type AppStatus, type CardInfo, type HotkeyRow, type ItemRow, type Summary } from '../api';
-import { CAPS, feedDays, feedId, mergeFeed, phoneHeadline, phoneNeedsAttention, SHOWN_KEYS, type Capability, type FeedEntry, type FeedKind } from '../capabilities';
+import { keysOf, keyTone } from '@blurt/ui';
+import { Keys, KindIcon } from '@blurt/ui/react';
+import { api, listen, type AppStatus, type CardInfo, type DictationHistory, type HotkeyRow, type ItemRow, type ScreenTextEntry } from '../api';
+import { FEED_LIMIT, feedDays, feedId, mergeFeed, phoneNeedsAttention, SHOWN_KEYS, type Capability, type FeedEntry, type FeedKind } from '../capabilities';
 import * as D from '../dictation';
+import { boundKeyName } from '../dictkey';
+import { closing, found, homeKeys, opens, walk } from '../home';
+import { printed, sharedModifiers } from '../keyboardart';
 import { i18n, t } from '../i18n';
-import { needsYouParts, type Place } from '../places';
+import type { Place } from '../places';
 import { useRemoteStatus } from '../settings/phone';
+import { keyInText } from '../util';
+import { AppTile, exeOf } from './DictationView';
 import { useMenu, type MenuEntry } from './Menu';
 import { inlineAction, type Recording } from '../recordings';
 import { actionLabel, recClick, recLength, recMenu, recStateText, recTip, recTitle, runRecAction, type RecHandlers } from './Recordings';
-import { screenTextSource } from './ScreenTextPage';
 import { mb, ModelProgress, useDictationModels } from './ModelDownload';
-import { CAP_ICON, dictationKeyName } from './SettingsView';
 import { useOff } from './useCapabilities';
 import './pages.css';
 
@@ -38,41 +49,34 @@ function dayLabel(day: number): string {
 }
 const clock = (time: number) => new Intl.DateTimeFormat(i18n().locale, { hour: 'numeric', minute: '2-digit' }).format(new Date(time * 1000));
 
-/** What each does, for a card never used yet: lines other pages already say. */
-const WHAT: Record<Capability, string> = {
-  dictation: 'st.dictation.settings.enable.detail',
-  cards: 'welcome.use.snap.detail',
-  screen_text: 'feature.screen_text.what',
-  recording: 'feature.recording.what',
-  phone: 'phonepage.head.none.detail',
-};
-/** The capabilities that were used at least once: the others' cards say what they do. */
-const USED = 'blurt.used';
-const usedBefore = (): Set<string> => {
-  try {
-    return new Set(JSON.parse(localStorage.getItem(USED) ?? '[]') as string[]);
-  } catch {
-    return new Set();
-  }
-};
+const cardKey = (c: CardInfo) => `${c.session ?? ''}#${c.n}`;
 
-/** Where a capability's card goes. */
-const PLACE: Record<Capability, Place> = { dictation: 'dictation', cards: 'cards', screen_text: 'screen_text', recording: 'inbox', phone: 'phone' };
-/** Its options (a link as blurt://settings takes it). */
-const PANE: Record<Capability, string> = { dictation: 'dictation', cards: 'cards', screen_text: 'screentext', recording: 'recording', phone: 'phone' };
+/** The search looks this long after the last key (as on the Mac): not everything again at every one. */
+const SEARCH_MS = 120;
 
-export function HomePage({ status, hotkeys, summary, onGo, onReveal, onToast, onSettings, tick, recordings, recAgent, recHandlers }: {
+/** The page's list of every kind, as read; what shows of it is `rows` below. */
+interface Lists {
+  dict: DictationHistory | null;
+  cards: CardInfo[];
+  texts: ScreenTextEntry[];
+}
+
+export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings, onSnap, onRecord, tick, recordings, onSearch, recAgent, recHandlers }: {
   status: AppStatus;
   hotkeys: HotkeyRow[];
-  summary: Summary | null;
-  onGo: (p: Place) => void;
+  /** `search`: what the page is to look for (a search's “Show All …”) */
+  onGo: (p: Place, search?: string) => void;
   onReveal: (uid: string) => void;
   onToast: (m: string) => void;
   onSettings: (pane: string) => void;
+  onSnap: () => void;
+  onRecord: () => void;
   /** the window's refresh tick (items changed) */
   tick: number;
   /** the recordings with their state (App: recordings_list + the jobs) */
   recordings: Recording[];
+  /** a search started: `recordings` is to have the older ones too */
+  onSearch: () => void;
   /** an agent can organise in the background (null: not known yet) */
   recAgent: boolean | null;
   recHandlers: RecHandlers;
@@ -81,203 +85,191 @@ export function HomePage({ status, hotkeys, summary, onGo, onReveal, onToast, on
   const remote = useRemoteStatus();
   const menu = useMenu();
   const built = { dictation: status.features?.dictation ?? status.platform === 'win', screen_text: status.features?.screen_text ?? status.platform === 'win' };
-  const shownCaps = CAPS.filter((c) => (c !== 'dictation' || built.dictation) && (c !== 'screen_text' || built.screen_text));
-  const on = shownCaps.filter((c) => !off.has(c));
-  const offCaps = shownCaps.filter((c) => off.has(c));
+  const has = (c: Capability) => !off.has(c) && (c !== 'dictation' || built.dictation) && (c !== 'screen_text' || built.screen_text);
   const [cfg, setCfg] = useState<Record<string, any> | null>(null);
   const dict = useDictationModels();
-  const agentReady = recAgent;
   const [shotsAllowed, setShotsAllowed] = useState(true);
-  const [lists, setLists] = useState<{ dictations: FeedEntry[]; cards: FeedEntry[]; screenTexts: FeedEntry[]; items: FeedEntry[] }>({ dictations: [], cards: [], screenTexts: [], items: [] });
+  const [lists, setLists] = useState<Lists>({ dict: null, cards: [], texts: [] });
+  /** the items, and the search they answer ("": the newest) */
+  const [items, setItems] = useState<{ q: string; rows: ItemRow[] }>({ q: '', rows: [] });
   const [loaded, setLoaded] = useState(false);
-  const [cardsTick, setCardsTick] = useState(0);
+  const [changed, setChanged] = useState(0);
+  /** the field's text, and what of it is looked for (SEARCH_MS behind; emptied, at once) */
+  const [typed, setTyped] = useState('');
+  const [query, setQuery] = useState('');
+  useEffect(() => {
+    if (!typed.trim()) return setQuery('');
+    const h = setTimeout(() => setQuery(typed), SEARCH_MS);
+    return () => clearTimeout(h);
+  }, [typed]);
+  const terms = useMemo(() => D.queryTerms(query), [query]);
+  const searching = terms.length > 0;
+  useEffect(() => {
+    if (searching) onSearch();
+  }, [searching]);
   /** failed dictations whose Retry is running: "Recognizing…" until the history has their text */
   const [retrying, setRetrying] = useState<Set<string>>(new Set());
-  const [used, setUsed] = useState(usedBefore);
+  /** the row chosen (a click, the arrows), and the one just copied: its button shows the check for 1.2 s */
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     api.settings().then((s) => setCfg(s.config), () => {});
   }, [off]);
-  useEffect(() => listen('cards://changed', () => setCardsTick((n) => n + 1)), []);
-  useEffect(() => listen('screen-text://changed', () => setCardsTick((n) => n + 1)), []);
-  // a take landed, failed or was retried (a failed one is a row with Retry; once retried, a dictation like any other)
-  useEffect(() => listen('dictation://changed', () => setCardsTick((n) => n + 1)), []);
+  // a card, a text from the screen, a take that landed, failed or was retried
+  useEffect(() => {
+    const again = () => setChanged((n) => n + 1);
+    const offs = ['cards://changed', 'screen-text://changed', 'dictation://changed'].map((e) => listen(e, again));
+    return () => offs.forEach((o) => o());
+  }, []);
   useEffect(() => {
     if (status.platform === 'gnome' && !off.has('screen_text')) api.screenTextAllowed().then(setShotsAllowed, () => {});
   }, [status.platform, off.has('screen_text')]);
 
-  // Recent: the lists, each only while its capability is on
   const load = useCallback(async () => {
-    const [dh, cl, st, it] = await Promise.all([
-      off.has('dictation') ? null : api.dictationHistory().catch(() => null),
-      off.has('cards') ? null : api.cardsList().catch(() => null),
-      off.has('screen_text') || !built.screen_text ? null : api.screenTextHistory().catch(() => null),
-      off.has('recording') ? null : api.items({ sort: 'updated', ascending: false, limit: 40 }).catch(() => null),
+    const [dh, cl, st] = await Promise.all([
+      has('dictation') ? api.dictationHistory().catch(() => null) : null,
+      has('cards') ? api.cardsList().catch(() => null) : null,
+      has('screen_text') ? api.screenTextHistory().catch(() => null) : null,
     ]);
-    // a take that wasn't recognised, its recording kept, is a row too: its action is Retry (DictationRetry.onHome)
-    const dictations: FeedEntry[] = (dh?.entries ?? [])
-      .filter((e) => D.onHome(e, !!dh?.can_retry && !!e.audio_path))
-      .slice(0, 40)
+    setLists({ dict: dh, cards: [...(cl?.current ?? []), ...(cl?.history ?? [])].filter((c) => c.wall || c.taken), texts: st?.entries ?? [] });
+    setLoaded(true);
+  }, [off, built.dictation, built.screen_text]);
+  useEffect(() => {
+    void load();
+  }, [load, tick, changed]);
+  const wanted = searching ? query.trim() : '';
+  // the items: the newest few, or the search's (the index searches their words; `snippet` is the line that has them)
+  useEffect(() => {
+    if (off.has('recording')) return setItems({ q: wanted, rows: [] });
+    let live = true;
+    // (one more than fits says that the list goes on)
+    void api.items({ sort: 'created', ascending: false, limit: searching ? FEED_LIMIT + 1 : 10, ...(searching ? { query: wanted } : {}) })
+      .then((p) => live && setItems({ q: wanted, rows: p.items }), () => live && setItems({ q: wanted, rows: [] }));
+    return () => {
+      live = false;
+    };
+  }, [wanted, off, tick]);
+  /** (the newest ones are no search's results, nor the other way round, until the answer is here) */
+  const itemRows = useMemo(() => (!!items.q === searching ? items.rows : []), [items, searching]);
+
+  // ---- the timeline
+  const sources = useMemo(() => ({
+    dictation: new Map((lists.dict?.entries ?? []).map((e) => [e.id, e])),
+    card: new Map(lists.cards.map((c) => [cardKey(c), c])),
+    text: new Map(lists.texts.map((e) => [e.id, e])),
+    recording: new Map(recordings.map((r) => [r.info.dir, r])),
+    item: new Map(itemRows.map((i) => [i.uid, i])),
+  }), [lists, recordings, itemRows]);
+  const feed = useMemo(() => {
+    const q = query;
+    const dictations: FeedEntry[] = (lists.dict?.entries ?? [])
+      // a take that wasn't recognised, its recording kept, is a row too: its action is Retry (DictationRetry.onHome)
+      .filter((e) => D.onHome(e, !!lists.dict?.can_retry && !!e.audio_path) && found(q, D.finalText(e), e.raw, D.appName(e)))
+      .slice(0, FEED_LIMIT + 1)
       .map((e) => {
         const failed = D.failedNotCancelled(e);
         const len = i18n().formatDuration(Math.round(e.duration || 0), 'clock');
         return {
-          kind: 'dictation',
-          key: e.id,
-          time: new Date(e.t).getTime() / 1000,
-          source: D.appName(e) ?? '',
+          kind: 'dictation', key: e.id, time: new Date(e.t).getTime() / 1000,
+          source: [t('home.key.dictation'), D.appName(e)].filter(Boolean).join(' · '),
           text: failed ? t('home.entry.failed', { len }) : D.preview(D.finalText(e)),
           ...(failed ? { sub: 'failed' } : {}),
         };
       });
-    const card = (c: CardInfo): FeedEntry => ({
-      kind: 'card',
-      key: `${c.session ?? ''}#${c.n}`,
-      time: c.taken ?? c.wall ?? 0,
+    const cards: FeedEntry[] = lists.cards.filter((c) => found(q, c.text, c.ref)).map((c) => ({
+      kind: 'card', key: cardKey(c), time: c.taken ?? c.wall ?? 0,
       source: t(c.ref ? 'home.entry.file' : c.textCard ? 'home.entry.text' : c.kind === 'voice' || !c.src ? 'home.entry.voice' : 'home.entry.snap'),
-      text: (c.text ?? '').trim(),
-      sub: c.ref ? 'file' : c.textCard ? 'text' : c.kind === 'voice' || !c.src ? 'voice' : 'shot',
-    });
-    const cards = [...(cl?.current ?? []), ...(cl?.history ?? [])].filter((c) => c.wall || c.taken).map(card);
-    const items: FeedEntry[] = (it?.items ?? []).map((r: ItemRow) => ({
-      kind: 'item',
-      key: r.uid,
-      time: r.updated || r.created,
-      source: [r.item_id, r.project_id === 'inbox' ? t('project.inbox') : r.project_name].filter(Boolean).join(' · '),
-      text: r.title,
-      sub: r.kind,
+      text: D.preview(c.text ?? '') || (c.ref ? c.ref.split(/[\\/]/).pop()! : ''),
     }));
-    const screenTexts: FeedEntry[] = (st?.entries ?? []).slice(0, 40).map((e) => ({
-      kind: 'screen_text',
-      key: e.id,
-      time: e.time,
-      source: screenTextSource(e),
+    const screenTexts: FeedEntry[] = lists.texts.filter((e) => found(q, e.text, e.source, e.app)).slice(0, FEED_LIMIT + 1).map((e) => ({
+      kind: 'screen_text', key: e.id, time: e.time,
+      source: [t(e.translated ? 'home.entry.translation' : 'home.entry.copied'), e.app].filter(Boolean).join(' · '),
       text: D.preview(e.text),
-      sub: e.translated ? 'translate' : 'copy',
     }));
-    setLists({ dictations, cards, screenTexts, items });
-    setLoaded(true);
-  }, [off, built.screen_text]);
-  useEffect(() => {
-    void load();
-  }, [load, tick, cardsTick]);
-  // a recording: "Recording · 3:12 · 2 items" over the first thing said in it
-  const recByKey = useMemo(() => new Map(recordings.map((r) => [r.info.dir, r])), [recordings]);
-  const recEntries = useMemo((): FeedEntry[] => recordings.map((r) => ({
-    kind: 'recording',
-    key: r.info.dir,
-    time: r.info.created ?? 0,
-    source: [t('inbox.mode.video'), recLength(r), recStateText(r)].filter(Boolean).join(' · '),
-    text: r.info.first_line ?? '',
-    sub: r.state.kind,
-  })), [recordings]);
-  // used once is used: remembered, as the lists themselves are cut after a while
-  useEffect(() => {
-    const now = new Set(used);
-    if (lists.dictations.length || cfg?.record?.dictation?.retention_days === 0) now.add('dictation');
-    if (lists.cards.length) now.add('cards');
-    if (lists.screenTexts.length || cfg?.record?.screen_text?.history_days === 0) now.add('screen_text');
-    if (recordings.length || lists.items.length) now.add('recording');
-    if (remote?.devices.length) now.add('phone');
-    if (now.size === used.size) return;
-    setUsed(now);
-    try {
-      localStorage.setItem(USED, JSON.stringify([...now]));
-    } catch {
-      /* a private window: nothing kept */
-    }
-  }, [used, lists, recordings, remote, cfg]);
-  const feed = useMemo(() => mergeFeed({ ...lists, recordings: recEntries }, off), [lists, recEntries, off]);
+    // "Recording · 3:12 · 2 items" over the first thing said in it
+    const recs: FeedEntry[] = recordings.map((r): FeedEntry => ({
+      kind: 'recording', key: r.info.dir, time: r.info.created ?? 0,
+      source: [t('inbox.mode.video'), recLength(r), recStateText(r)].filter(Boolean).join(' · '),
+      text: recTitle(r), sub: r.state.kind,
+    })).filter((e) => found(q, e.source, e.text));
+    const its: FeedEntry[] = itemRows.map((r) => ({
+      kind: 'item', key: r.uid, time: r.created,
+      source: [r.item_id, r.project_id === 'inbox' ? t('project.inbox') : r.project_name].filter(Boolean).join(' · '),
+      text: r.title, sub: r.kind,
+    }));
+    return mergeFeed({ dictations, cards, screenTexts, recordings: recs, items: its }, off, FEED_LIMIT, searching ? ['recording'] : []);
+  }, [lists, recordings, itemRows, query, searching, off]);
 
+  // ---- the keys
   const hk = (a: string) => hotkeys.find((h) => h.action === a);
-  const keyLabel = (a: string) => {
-    const h = hk(a);
-    return h && h.spec !== 'off' && h.label ? h.label : '';
-  };
-  const dictKey = dictationKeyName(status, cfg ?? undefined);
-  /** a card's shortcuts, each with what it does as its tip */
-  const keysOf = (c: Capability): { label: string; tip: string }[] =>
-    c === 'dictation' ? [{ label: dictKey, tip: t('feature.dictation') }] : SHOWN_KEYS[c].map((a) => ({ label: keyLabel(a), tip: t(`st.capture.action.${a}`) })).filter((k) => k.label);
-
-  /** What stands in a capability's way now, and its one fix (only while it is on). */
-  const fix = (c: Capability): ReactNode => {
-    if (off.has(c)) return null;
-    if (c === 'dictation') {
-      const m = dict.models;
-      if (dict.dl) return <ModelProgress dl={dict.dl} total={m?.models.find((x) => x.id === dict.dl!.id)?.size_mb} onStop={() => void api.modelDownloadCancel().catch(() => {})} />;
-      if (m && !m.ready) {
-        const rec = m.models.find((x) => x.id === m.recommended);
-        return (
-          <FixLine text={t('home.dictation.no_model')}>
-            <button className="pg-small" onClick={() => void dict.download(m.recommended)} data-testid="home-download">
-              {t('home.dictation.download')}{rec?.size_mb ? ` · ${mb(rec.size_mb)}` : ''}
-            </button>
-          </FixLine>
-        );
-      }
-    }
-    const taken = [...(c === 'dictation' ? HOTKEYS_DICT : SHOWN_KEYS[c])].filter((a) => {
-      const h = hk(a);
-      return h && BAD.has(h.result);
-    });
-    if (taken.length) {
-      const labels = taken.map((a) => hk(a)!.label || a);
-      const text = labels.length === 1 ? t('home.keys.taken', { a: labels[0] }) : t('home.keys.taken_several', { a: t('home.keys.and', { a: labels[0], b: labels[1] }) });
-      return (
-        <FixLine text={text}>
-          <button className="pg-small" onClick={() => onSettings('shortcuts')}>{t('home.keys.change')}</button>
-        </FixLine>
-      );
-    }
-    if (c === 'screen_text' && status.platform === 'gnome' && !shotsAllowed)
-      return (
-        <FixLine text={t('home.screen_text.allow')}>
-          <button className="pg-small" onClick={() => void api.screenTextAllow().then((r) => setShotsAllowed(r.ok), () => {})}>{t('st.screentext.allow.button')}</button>
-        </FixLine>
-      );
-    if (c === 'recording' && agentReady === false)
-      return (
-        <FixLine text="" quiet>
-          <button className="pg-small" title={t('home.recording.no_agent')} onClick={() => onSettings('agents')}>{t('home.recording.set_up_agent')}</button>
-        </FixLine>
-      );
-    if (c === 'phone' && remote && phoneNeedsAttention(remote))
-      return (
-        <FixLine text={t('home.phone.needs_access')}>
-          <button className="pg-small" onClick={() => onGo('phone')}>{t('home.phone.look')}</button>
-        </FixLine>
-      );
-    if (c === 'phone' && remote?.service && remote.serviceOld)
-      return (
-        <FixLine text={t('phone.service.old')} quiet>
-          <button className="pg-small" onClick={() => onGo('phone')}>{t('home.phone.look')}</button>
-        </FixLine>
-      );
-    return null;
+  const dictKey = boundKeyName(status, cfg);
+  const noModel = !!dict.models && !dict.models.ready;
+  const on = homeKeys(off).filter((k) => has(k.cap));
+  const keys = on.flatMap((k) => {
+    // (GNOME has no key for it, or not yet: left out, as a shortcut that isn't set is)
+    if (k.id === 'dictation') return !dictKey ? [] : [{ id: k.id, label: dictKey, dim: noModel, tip: t('feature.dictation.what', { a: keyInText(dictKey, i18n().lang) }) }];
+    const h = hk(k.id);
+    return h && h.spec !== 'off' && h.label ? [{ id: k.id, label: h.label, dim: BAD.has(h.result) || h.result === 'manual' || h.result === 'pending', tip: t(`welcome.keys.${k.id}`) }] : [];
+  });
+  // (Alt, Shift in front of every letter is the heaviest thing on a quiet page: said once when it is the same for all)
+  const combos = keys.filter((k) => k.id !== 'dictation');
+  const shared = combos.length > 1 ? sharedModifiers(combos.map((k) => keysOf(k.label))) : null;
+  const keycap = (k: (typeof keys)[number]) => (
+    <button key={k.id} type="button" className={`hm-key${k.dim ? ' dim' : ''}`} data-stop={`key:${k.id}`} title={k.tip} aria-label={`${k.label} ${t(`home.key.${k.id}`)}`} data-testid={`home-key-${k.id}`} onClick={() => press(k.id)}>
+      <Keys label={shared && k.id !== 'dictation' ? printed(keysOf(k.label), shared) : k.label} tone={keyTone(k.id)} size={13} />
+      <span>{t(`home.key.${k.id}`)}</span>
+    </button>
+  );
+  const press = (id: string) => {
+    if (id === 'dictation') return onGo('dictation'); // it types where the cursor is: its page says how
+    if (id === 'snap') return onSnap();
+    if (id === 'record') return onRecord();
+    void api.pressShortcut(id).catch((e) => onToast(String(e)));
   };
 
-  /** What a card says under its name besides the keys: the phone's state, what waits in the Inbox. */
-  const stateOf = (c: Capability): string => {
-    if (c === 'phone' && remote) {
-      const h = phoneHeadline(remote);
-      return h.kind === 'connected' ? t('phonepage.head.connected', { a: h.name || t('phonepage.unnamed') }) : h.kind === 'not_connected' ? t('phonepage.head.not_connected') : '';
-    }
-    if (c === 'recording' && summary) return needsYouParts(summary.new ?? 0, summary.to_verify ?? 0, t);
-    return '';
-  };
+  // ---- what stands in the way: a line each, with its one fix
+  const troubles: { id: string; text: ReactNode; fix?: { label: string; run: () => void }; quiet?: boolean }[] = [];
+  if (has('dictation') && dict.dl) {
+    troubles.push({ id: 'download', quiet: true, text: <ModelProgress dl={dict.dl} total={dict.models?.models.find((x) => x.id === dict.dl!.id)?.size_mb} onStop={() => void api.modelDownloadCancel().catch(() => {})} /> });
+  } else if (has('dictation') && noModel) {
+    const rec = dict.models!.models.find((x) => x.id === dict.models!.recommended);
+    troubles.push({ id: 'model', text: t('home.dictation.no_model'), fix: { label: `${t('home.dictation.download')}${rec?.size_mb ? ` · ${mb(rec.size_mb)}` : ''}`, run: () => void dict.download(dict.models!.recommended) } });
+  }
+  const taken = (['dictation', 'cards', 'screen_text', 'recording'] as const).filter(has)
+    .flatMap((c) => (c === 'dictation' ? DICTATION_KEYS : SHOWN_KEYS[c])).filter((a) => BAD.has(hk(a)?.result ?? '')).map((a) => hk(a)!.label || a);
+  if (taken.length) {
+    const all = taken.slice(1).reduce((a, b) => t('home.keys.and', { a, b }), taken[0]);
+    troubles.push({ id: 'keys', text: t(taken.length === 1 ? 'home.keys.taken' : 'home.keys.taken_several', { a: all }), fix: { label: t('home.keys.change'), run: () => onSettings('shortcuts') } });
+  }
+  if (has('screen_text') && status.platform === 'gnome' && !shotsAllowed)
+    troubles.push({ id: 'shots', text: t('home.screen_text.allow'), fix: { label: t('st.screentext.allow.button'), run: () => void api.screenTextAllow().then((r) => setShotsAllowed(r.ok), () => {}) } });
+  if (has('phone') && remote && phoneNeedsAttention(remote)) troubles.push({ id: 'phone', text: t('home.phone.needs_access'), fix: { label: t('home.phone.look'), run: () => onGo('phone') } });
+  else if (has('phone') && remote?.service && remote.serviceOld) troubles.push({ id: 'phone', quiet: true, text: t('phone.service.old'), fix: { label: t('home.phone.look'), run: () => onGo('phone') } });
 
-  const cardMenu = (c: Capability): MenuEntry[] => [
-    { label: t('home.row.open', { a: t(`feature.${c}`) }), run: () => onGo(PLACE[c]) },
-    { label: c === 'recording' ? t('home.row.settings', { a: t('st.settings.kit.recording') }) : t('home.row.options', { a: t(`feature.${c}`) }), run: () => onSettings(PANE[c]) },
-  ];
-
-  const isFailed = (e: FeedEntry) => e.kind === 'dictation' && e.sub === 'failed';
-  const recOf = (e: FeedEntry) => (e.kind === 'recording' ? recByKey.get(e.key) ?? null : null);
-  /** a recording's one action on its row, under the pointer in the time's place: Retry or Organize (the click shows
-   *  its detail; Set Up an Agent… is there) */
+  // ---- a row's one action
+  const recOf = (e: FeedEntry) => (e.kind === 'recording' ? sources.recording.get(e.key) ?? null : null);
   const recAct = (r: Recording) => {
-    const a = inlineAction(r, agentReady);
-    return a === 'set_up_agent' ? null : a;
+    const a = inlineAction(r, recAgent);
+    return a === 'set_up_agent' ? null : a; // (its detail has it)
+  };
+  const isFailed = (e: FeedEntry) => e.kind === 'dictation' && e.sub === 'failed';
+  const actionOf = (e: FeedEntry): string => {
+    const r = recOf(e);
+    if (r) return recAct(r) ? actionLabel(recAct(r)!, r) : t('home.entry.open');
+    return t(isFailed(e) ? 'home.entry.retry' : e.kind === 'item' ? 'home.entry.open' : 'home.entry.copy');
+  };
+  const copy = (e: FeedEntry) => {
+    const c = e.kind === 'card' ? sources.card.get(e.key) : null;
+    const text = e.kind === 'dictation' ? D.finalText(sources.dictation.get(e.key)!) : e.kind === 'screen_text' ? sources.text.get(e.key)!.text : e.text;
+    // a card: its picture and its note, as the Cards page copies it
+    const done = c?.session ? api.cardAction('copy', c.session, c.n) : api.copyText(text);
+    done.then(() => {
+      setCopied(feedId(e));
+      setTimeout(() => setCopied((k) => (k === feedId(e) ? null : k)), 1200);
+    }, (err) => onToast(String(err)));
   };
   /** A failed dictation's Retry: the recording again, the text onto the clipboard (never pasted: the user is here). */
   const retry = async (e: FeedEntry) => {
@@ -297,142 +289,207 @@ export function HomePage({ status, hotkeys, summary, onGo, onReveal, onToast, on
       });
     }
   };
-  const primary = (e: FeedEntry) => {
+  const act = (e: FeedEntry) => {
     const r = recOf(e);
-    if (r) return runRecAction(recClick(r), r, recHandlers);
-    return isFailed(e) ? void retry(e) : openEntry(e);
+    if (r) return runRecAction(recAct(r) ?? recClick(r), r, recHandlers);
+    if (isFailed(e)) return void retry(e);
+    return e.kind === 'item' ? onReveal(e.key) : copy(e);
   };
-  const openEntry = (e: FeedEntry) => (e.kind === 'dictation' ? onGo('dictation') : e.kind === 'card' ? onGo('cards') : e.kind === 'screen_text' ? onGo('screen_text') : onReveal(e.key));
-  const entryMenu = (e: FeedEntry): MenuEntry[] => recOf(e) ? recMenu(recOf(e)!, agentReady, recHandlers) : isFailed(e) ? [
-    { label: t('home.entry.retry'), disabled: retrying.has(e.key), run: () => void retry(e) },
-    { label: t('home.entry.open'), run: () => openEntry(e) },
-  ] : [
-    { label: t('home.entry.open'), run: () => openEntry(e) },
-    ...(e.text ? [{ label: e.kind === 'item' ? t('home.entry.copy_title') : t('home.entry.copy'), run: () => void api.copyText(e.text).then(() => onToast(t('dictation_page.copied')), () => {}) }] : []),
-  ];
-  // recordings have no page of their own: their link is the items'
-  const ALL: Partial<Record<FeedKind, { key: string; place: Place }>> = {
-    dictation: { key: 'home.all.dictation', place: 'dictation' },
-    card: { key: 'home.all.cards', place: 'cards' },
-    screen_text: { key: 'home.all.screen_text', place: 'screen_text' },
-    item: { key: 'home.all.items', place: 'all' },
+  /** A double click, Enter: the recording's detail, never its Organize. */
+  const open = (e: FeedEntry) => {
+    const r = recOf(e);
+    switch (opens(e)) {
+      case 'recording': return r ? runRecAction(recClick(r), r, recHandlers) : undefined;
+      case 'dictation': return onGo('dictation');
+      case 'item': return onReveal(e.key);
+      default: return copy(e);
+    }
   };
+  const entryMenu = (e: FeedEntry): MenuEntry[] => {
+    const r = recOf(e);
+    if (r) return recMenu(r, recAgent, recHandlers);
+    const all = ALL[e.kind]!;
+    return [
+      { label: actionOf(e), disabled: retrying.has(e.key), run: () => act(e) },
+      ...(e.kind === 'item' && e.text ? [{ label: t('home.entry.copy_title'), run: () => copy(e) }] : []),
+      { kind: 'separator' } as MenuEntry,
+      { label: t(all.key), run: () => onGo(all.place) },
+    ];
+  };
+  const links = closing(feed, searching).filter((k) => ALL[k]);
+
+  // ---- the keyboard
+  const rowIds = feed.entries.map((e) => `row:${feedId(e)}`);
+  const at = cursor && rowIds.includes(cursor) ? cursor : null;
+  const goTo = (id: string | null) => {
+    if (!id) return;
+    if (id.startsWith('row:')) setCursor(id);
+    root.current?.querySelector<HTMLElement>(`[data-stop="${CSS.escape(id)}"]`)?.focus();
+  };
+  const onKey = (e: KeyboardEvent) => {
+    const el = e.target as HTMLElement | null;
+    if (e.defaultPrevented || e.isComposing || !(el === document.body || root.current?.contains(el))) return;
+    const ctrl = e.ctrlKey || e.metaKey;
+    const stop = (f: () => void) => {
+      e.preventDefault();
+      f();
+    };
+    const toField = () => {
+      field.current?.focus();
+      field.current?.select();
+    };
+    if (ctrl && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'f') return stop(toField);
+    const stops = (p: string) => [...(root.current?.querySelectorAll<HTMLElement>(`[data-stop^="${p}"]`) ?? [])].map((x) => x.dataset.stop!);
+    const below = [...stops('fix:'), ...stops('row:'), ...stops('link:')];
+    if (el === field.current) {
+      // ↓ or Enter go into the results, Esc empties the field and lets go
+      if (e.key === 'ArrowDown' || e.key === 'Enter')
+        return stop(() => {
+          if (typed.trim() !== query.trim()) flushSync(() => setQuery(typed)); // (sooner than it would look: the results of these words)
+          goTo(stops('row:')[0] ?? null);
+        });
+      if (e.key === 'Escape')
+        return stop(() => {
+          setTyped('');
+          field.current?.blur();
+        });
+      return;
+    }
+    const from = el?.closest<HTMLElement>('[data-stop]')?.dataset.stop ?? at;
+    const dir = ({ ArrowDown: 'down', ArrowUp: 'up', ArrowLeft: 'left', ArrowRight: 'right' } as const)[e.key as 'ArrowDown'];
+    if (dir && !ctrl && !e.altKey) return stop(() => goTo(walk(stops('key:'), below, from, dir)));
+    const row = from?.startsWith('row:') ? feed.entries.find((x) => `row:${feedId(x)}` === from) : undefined;
+    if (row && el?.dataset.stop === from && !ctrl && (e.key === 'Enter' || e.key === ' ')) return stop(() => open(row));
+    if (row && ctrl && e.key.toLowerCase() === 'c' && !window.getSelection()?.toString() && row.kind !== 'recording' && !isFailed(row)) return stop(() => copy(row));
+    if (e.key === 'Escape') {
+      if (at) return stop(() => {
+        setCursor(null);
+        (document.activeElement as HTMLElement | null)?.blur();
+      });
+      if (typed) return stop(() => setTyped(''));
+      return;
+    }
+    if (ctrl || e.altKey) return;
+    if (e.key === '/') return stop(toField);
+    // a letter or a digit starts a search with it (the key itself lands in the field)
+    if (e.key.length === 1 && /[\p{L}\p{N}]/u.test(e.key)) toField();
+  };
+  const keyRef = useRef(onKey);
+  keyRef.current = onKey;
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => keyRef.current(e);
+    window.addEventListener('keydown', h, true);
+    return () => window.removeEventListener('keydown', h, true);
+  }, []);
+  // a new search starts from the top
+  useEffect(() => setCursor(null), [query]);
+
+  const mark = (s: string) => (searching ? D.marked(s, terms).map(([x, on], i) => (on ? <mark key={i}>{x}</mark> : x)) : s);
+  const hold = cfg?.record?.dictation?.mode === 'hold';
 
   return (
     <div className="pg" data-testid="home">
-      <div className="pg-col wide hm-col">
-        <h1 className="pg-title">{t('home.title')}</h1>
+      <div className="pg-col hm-col" ref={root}>
+        <h1 className="hm-title">{t('home.title')}</h1>
+        <div className="hm-search">
+          <Icon name="search" size={16} />
+          <input ref={field} type="search" value={typed} placeholder={t('home.search')} aria-label={t('home.search')} spellCheck={false}
+            onChange={(e) => setTyped(e.target.value)} data-testid="home-search" />
+          {!typed && <Keys label="Ctrl+F" size={10} />}
+        </div>
 
-        {on.length > 0 && (
-          <section className="hm-cards" data-n={on.length} aria-label={t('home.features')}>
-            {on.map((c) => {
-              const line = fix(c);
-              const state = stateOf(c);
-              // never used yet: what it does, in a line
-              const fresh = loaded && !used.has(c);
-              const name = t(`feature.${c}`);
-              return (
-                <div key={c} className={`hm-card ${line ? 'fix' : ''}`} data-testid={`home-cap-${c}`}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    menu.open(cardMenu(c), { x: e.clientX, y: e.clientY }, name);
-                  }}>
-                  <span className="hm-card-ic"><Icon name={CAP_ICON[c]} size={18} /></span>
-                  {/* the whole card is this button (its ::after covers it); a fix's button lies above */}
-                  <button type="button" className="hm-card-go" onClick={() => onGo(PLACE[c])} data-testid={`home-go-${c}`}>{name}</button>
-                  {keysOf(c).length > 0 && <span className="hm-card-keys">{keysOf(c).map((k) => <kbd key={k.label} title={k.tip}>{k.label}</kbd>)}</span>}
-                  {fresh ? <span className="hm-card-line">{t(WHAT[c])}</span> : !line && state ? <span className="hm-card-line">{state}</span> : null}
-                  {line}
+        {!searching && keys.length > 0 && (
+          <div className={`hm-keys${shared ? ' one' : ''}`}>
+            {shared ? (
+              <>
+                {keys.filter((k) => k.id === 'dictation').map(keycap)}
+                {/* what the rest start with, once, and all of them on one plate with it: it is held for each, not for the first */}
+                <div className="hm-chord">
+                  <span className="hm-mods" aria-hidden><Keys label={shared} size={13} />+</span>
+                  {keys.filter((k) => k.id !== 'dictation').map(keycap)}
                 </div>
-              );
-            })}
-          </section>
+              </>
+            ) : keys.map(keycap)}
+          </div>
         )}
-        {loaded && offCaps.length > 0 && (
-          <p className="hm-off" data-testid="home-off">
-            <span>{t('home.off', { a: offCaps.map((c) => t(`feature.${c}`)).join(t('dictation_words.sep')) })}</span>
-            <button className="pg-link" onClick={() => onSettings('general/general.features')}>{t('home.off.manage')}</button>
-          </p>
+
+        {!searching && troubles.length > 0 && (
+          <div className="hm-troubles">
+            {troubles.map((x) => (
+              <div key={x.id} className={`hm-trouble${x.quiet ? ' quiet' : ''}`} data-testid={`home-trouble-${x.id}`}>
+                <span>{x.text}</span>
+                {x.fix && <button type="button" className="pg-link" data-stop={`fix:${x.id}`} onClick={x.fix.run}>{x.fix.label}</button>}
+              </div>
+            ))}
+          </div>
         )}
 
         {!loaded ? null : feed.entries.length === 0 ? (
-          // what to press is on the cards above
-          <p className="pg-quiet hm-recent" data-testid="home-empty">{t(on.length ? 'home.empty.title' : 'home.empty.all_off')}</p>
+          <div className="hm-empty" data-testid="home-empty">
+            {searching ? items.q === wanted && <p className="hm-empty-none">{t('home.search.none')}</p>
+              : !on.length ? <p className="hm-empty-title quiet">{t('home.empty.all_off')}</p>
+              : has('dictation') && dictKey && !noModel ? <p className="hm-empty-title">{t(hold ? 'home.empty.press_hold' : 'home.empty.press', { a: keyInText(dictKey, i18n().lang).trimEnd() })}</p>
+              : <p className="hm-empty-title quiet">{t('home.empty.title')}</p>}
+            {!searching && has('dictation') && has('cards') && <p className="hm-empty-line">{t('home.empty.detail')}</p>}
+          </div>
         ) : (
-          <section className="hm-recent" aria-label={t('home.recent')} data-testid="home-recent">
+          <div className="hm-recent" data-testid="home-recent">
             {feedDays(feed.entries).map((d) => (
-              <section key={d.day} className="hm-day">
-                <h2 className="hm-day-title">{dayLabel(d.day)}</h2>
-                <div className="pg-box">
-                  {d.rows.map((e) => {
-                    const rec = recOf(e);
-                    if (rec) {
-                      // a recording: its state in the quiet line (a failure in the attention ink), what was said in it,
-                      // its one action under the pointer
-                      const act = recAct(rec);
-                      const recFailed = rec.state.kind === 'failed';
-                      return (
-                        <button key={feedId(e)} className={`hm-entry ${act ? 'failed' : ''}`} onClick={() => primary(e)} data-testid={`home-entry-recording-${rec.state.kind}`}
-                          title={recTip(rec, agentReady) || undefined}
-                          onContextMenu={(ev) => {
-                            ev.preventDefault();
-                            menu.open(entryMenu(e), { x: ev.clientX, y: ev.clientY });
-                          }}>
-                          <span className="hm-entry-ic">{entryIcon(e)}</span>
-                          <span className="hm-entry-text">
-                            <span className={`hm-entry-src ${recFailed ? 'attn' : ''}`}>{e.source}</span>
-                            <span className={`hm-entry-body ${e.text ? '' : 'none'}`}>{recTitle(rec)}</span>
-                          </span>
-                          <span className="hm-entry-end">
-                            <span className="hm-entry-time">{clock(e.time)}</span>
-                            {act && (
-                              <span className="hm-entry-act" role="button" tabIndex={-1} data-testid="home-entry-recording-act"
-                                onClick={(ev) => {
-                                  ev.stopPropagation();
-                                  runRecAction(act, rec, recHandlers);
-                                }}>
-                                {actionLabel(act, rec)}
-                              </span>
-                            )}
-                          </span>
-                        </button>
-                      );
-                    }
-                    const failed = isFailed(e);
-                    const busy = failed && retrying.has(e.key);
-                    return (
-                      <button key={feedId(e)} className={`hm-entry ${failed ? 'failed' : ''}`} onClick={() => primary(e)} aria-busy={busy || undefined}
-                        data-testid={failed ? 'home-entry-dictation-failed' : `home-entry-${e.kind}`} title={failed ? t('dictation_page.retry.tip') : undefined}
-                        onContextMenu={(ev) => {
-                          ev.preventDefault();
-                          menu.open(entryMenu(e), { x: ev.clientX, y: ev.clientY });
-                        }}>
-                        <span className="hm-entry-ic">{entryIcon(e)}</span>
-                        <span className="hm-entry-text">
-                          <span className="hm-entry-src">{e.source}</span>
-                          {/* not recognised, recording kept: said in the attention ink, Retry is the row's action */}
-                          <span className={`hm-entry-body ${failed ? 'attn' : e.text ? '' : 'none'}`}>{busy ? t('home.entry.retrying') : e.text || t('cards.no_note')}</span>
+              <section key={d.day}>
+                <h2 className="hm-day">{dayLabel(d.day)}</h2>
+                {d.rows.map((e) => {
+                  const id = `row:${feedId(e)}`;
+                  const rec = recOf(e);
+                  const card = e.kind === 'card' ? sources.card.get(e.key) : null;
+                  const item = e.kind === 'item' ? sources.item.get(e.key) : null;
+                  const de = e.kind === 'dictation' ? sources.dictation.get(e.key) : null;
+                  const failed = isFailed(e);
+                  const snippet = searching && item?.snippet && !found(query, e.text) ? item.snippet : null;
+                  return (
+                    <div key={id} role="button" className={`hm-row${at === id ? ' sel' : ''}${copied === feedId(e) ? ' copied' : ''}`} data-stop={id} tabIndex={(at ?? rowIds[0]) === id ? 0 : -1}
+                      data-testid={rec ? `home-entry-recording-${rec.state.kind}` : failed ? 'home-entry-dictation-failed' : `home-entry-${e.kind}`}
+                      title={(rec && recTip(rec, recAgent)) || (failed ? t('dictation_page.retry.tip') : undefined)} aria-busy={retrying.has(e.key) || undefined}
+                      onClick={() => setCursor(id)} onDoubleClick={() => open(e)}
+                      onContextMenu={(ev) => {
+                        ev.preventDefault();
+                        setCursor(id);
+                        menu.open(entryMenu(e), { x: ev.clientX, y: ev.clientY });
+                      }}>
+                      <span className="hm-row-text">
+                        <span className={`hm-row-title${failed ? ' attn' : e.text ? '' : ' none'}`}>{failed && retrying.has(e.key) ? t('home.entry.retrying') : e.text ? mark(e.text) : t('cards.no_note')}</span>
+                        <span className="hm-row-sub">
+                          {de && <AppTile name={D.appName(de) ?? '?'} exe={exeOf(de)} size={16} />}
+                          {item && <KindIcon kind={item.kind} size={14} />}
+                          <span className={rec?.state.kind === 'failed' ? 'attn' : undefined}>{e.source}</span>
+                          {snippet && <span className="hm-row-match">{mark(snippet.replace(/[[\]]/g, ''))}</span>}
                         </span>
-                        {failed ? (
-                          <span className="hm-entry-end">
-                            <span className="hm-entry-time">{clock(e.time)}</span>
-                            {!busy && <span className="hm-entry-act">{t('home.entry.retry')}</span>}
-                          </span>
-                        ) : (
-                          <span className="hm-entry-time">{clock(e.time)}</span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
+                      </span>
+                      {card?.src && <img className="hm-pic" src={card.src} alt="" draggable={false} />}
+                      <span className="hm-row-end">
+                        <time>{clock(e.time)}</time>
+                        <button type="button" tabIndex={-1} className="hm-act" disabled={retrying.has(e.key)} aria-label={copied === feedId(e) ? t('dictation_page.copied') : actionOf(e)}
+                          onClick={(ev) => {
+                            ev.stopPropagation();
+                            setCursor(id);
+                            act(e);
+                          }} onDoubleClick={(ev) => ev.stopPropagation()}>
+                          <span>{actionOf(e)}</span>
+                          {copied === feedId(e) && <Icon name="check" size={14} />}
+                        </button>
+                      </span>
+                    </div>
+                  );
+                })}
               </section>
             ))}
-            <div className="hm-all">
-              {feed.kinds.filter((k) => ALL[k]).map((k) => (
-                <button key={k} className="pg-link" onClick={() => onGo(ALL[k]!.place)}>{t(ALL[k]!.key)}</button>
-              ))}
-            </div>
-          </section>
+            {links.length > 0 && (
+              <div className="hm-all">
+                {links.map((k) => (
+                  <button key={k} className="pg-link" data-stop={`link:${k}`} onClick={() => onGo(ALL[k]!.place, searching ? query.trim() : undefined)}>{t(ALL[k]!.key)}</button>
+                ))}
+              </div>
+            )}
+          </div>
         )}
       </div>
       {menu.node}
@@ -440,25 +497,13 @@ export function HomePage({ status, hotkeys, summary, onGo, onReveal, onToast, on
   );
 }
 
-/** The one thing in a capability's way, on its card: the attention mark and the problem, then its fix. `quiet`: a
- *  hint, not a problem (no mark). */
-function FixLine({ text, quiet, children }: { text: string; quiet?: boolean; children?: ReactNode }) {
-  return (
-    <span className={`hm-fix ${quiet ? 'quiet' : ''}`}>
-      {!quiet && <Icon name="warning" size={13} />}
-      {text && <span className="hm-fix-text">{text}</span>}
-      {children}
-    </span>
-  );
-}
-
 /** Dictation's own shortcuts besides its key (Edit by voice, Reformat the last dictation): said when one is taken too. */
-const HOTKEYS_DICT = ['edit', 'reformat'];
+const DICTATION_KEYS = ['edit', 'reformat'];
 
-function entryIcon(e: FeedEntry): ReactNode {
-  if (e.kind === 'dictation') return <Icon name="character-cursor" size={15} />;
-  if (e.kind === 'recording') return <Icon name="video" size={15} />;
-  if (e.kind === 'screen_text') return <Icon name={e.sub === 'translate' ? 'languages' : 'text-viewfinder'} size={15} />;
-  if (e.kind === 'card') return <Icon name={e.sub === 'voice' ? 'mic' : e.sub === 'file' ? 'document' : e.sub === 'text' ? 'quote' : 'snap'} size={15} />;
-  return <KindIcon kind={e.sub ?? 'note'} size={15} />;
-}
+/** Each kind's own page (a recording has none: its link is the items', home.ts `closing`). */
+const ALL: Partial<Record<FeedKind, { key: string; place: Place }>> = {
+  dictation: { key: 'home.all.dictation', place: 'dictation' },
+  card: { key: 'home.all.cards', place: 'cards' },
+  screen_text: { key: 'home.all.screen_text', place: 'screen_text' },
+  item: { key: 'home.all.items', place: 'all' },
+};

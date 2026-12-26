@@ -2,7 +2,7 @@
    and data-theme = light | dark on <html>); kind icons, state rings and the state menu are @blurt/ui's .kind-ic /
    .sring / .spill / .smenu. Class names
    avoid the ones the review canvas styles globally (.schip .done .dot .egg .keys .search .sev .nm .toast .toolbar …).
-   Brand colour (system.md §3.3): the one primary button per view is --brand-button with white text; selection,
+   Brand colour (system.md §3.3): the one primary button per view is a key (--key-face, system.md §2.7a); selection,
    drop targets and chips are --brand-tint with --brand-ink marks; --rec / --attn / --ok come from the generated block. */
 :root {
   --side-w: 236px;
@@ -50,25 +50,28 @@ body {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
+/* the primary is a key, as in the shared review pane (packages/ui base.css .btn.primary) and on the Mac */
 .app button:where(:not(.rv-root *)).primary {
-  background: var(--brand-button);
+  background: var(--key-face);
   border-color: transparent;
-  color: var(--on-brand-button);
+  color: var(--key-ink);
   font-weight: 600;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 1px 2px rgb(4 38 30 / 0.25);
+  box-shadow: 0 2px 0 var(--key-wall);
+  transform: translateY(-1px);
 }
 .app button:where(:not(.rv-root *)).primary:hover:not(:disabled) {
-  background: var(--brand-button);
-  filter: brightness(1.04);
+  background: color-mix(in srgb, var(--key-face), var(--key-ink) 9%);
 }
 .app button:where(:not(.rv-root *)).primary:active:not(:disabled) {
-  background: var(--brand-button);
-  filter: brightness(0.92);
+  background: var(--key-face);
+  transform: translateY(0.5px);
+  box-shadow: 0 0.5px 0 var(--key-wall);
 }
 .app button:where(:not(.rv-root *)).primary:disabled {
   background: var(--chip);
   color: var(--faint);
   box-shadow: none;
+  transform: none;
   opacity: 1;
 }
 .app button:where(:not(.rv-root *)).danger {
@@ -146,15 +149,6 @@ body {
   box-shadow: inset 0 -2px 0 var(--focus);
 }
 /* keycaps in the UI font, as the shared base and the Mac's menus set them (in a monospace O reads as 0) */
-.app kbd:where(:not(.rv-root *)) {
-  font: 500 11px var(--font);
-  font-variant-numeric: tabular-nums;
-  color: var(--faint);
-  border: 1px solid var(--line-2);
-  border-radius: 4px;
-  padding: 1px 5px;
-  background: none;
-}
 .app mark:where(:not(.rv-root *)) {
   background: var(--brand-tint);
   color: inherit;
@@ -935,9 +929,8 @@ tr.conflict td:first-child {
 
 /* ------------------------------------------------------------ the Welcome (components/Welcome.tsx) */
 /* The Mac's setup assistant (system.md §3.4), and like the Mac's it is the window: mainwin.rs sizes the window to it
-   (880×600) while it shows. The hero on the left (paper / night with a soft mint light behind the mascot), then the
-   title in gradient text, the step's rows over hairlines — the one scroll region — and the footer with the dots,
-   Skip Setup, Back and one primary. */
+   (960×600) while it shows. The keyboard's steps are all stage (components/keyboard-step.css); the two between: Peep on a
+   panel of the stage, then the title, the step's rows over hairlines — the one scroll region — and the footer. */
 .app.wl-app {
   display: block;
   height: 100vh;
@@ -962,33 +955,14 @@ tr.conflict td:first-child {
 }
 .wl-hero {
   flex: none;
-  width: 200px;
+  width: 240px;
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
   padding-bottom: 10%;
-  overflow: hidden; /* the mascot's light stays in its own pane */
-  background: linear-gradient(180deg, #f3efe8, #ede8e0);
-}
-[data-theme='dark'] .wl-hero {
-  background: linear-gradient(180deg, #181d1e, #121516);
-}
-.wl-glow {
-  position: absolute;
-  width: 260px;
-  height: 260px;
-  left: calc(50% - 130px);
-  top: calc(45% - 130px);
-  background: radial-gradient(closest-side, rgb(97 219 189 / 0.26), transparent);
-}
-[data-theme='dark'] .wl-glow {
-  background: radial-gradient(closest-side, rgb(97 219 189 / 0.16), transparent);
-}
-@media (prefers-reduced-transparency: reduce) {
-  .wl-glow {
-    display: none;
-  }
+  overflow: hidden;
+  background: var(--stage-ground);
 }
 .wl-hero .mascot {
   position: relative;
@@ -1074,35 +1048,13 @@ tr.conflict td:first-child {
   align-items: center;
   gap: 8px;
 }
-/* step 1's capabilities: the keys, then the switch; off, the glyph, the name and the keys step back */
-.wl-capkeys {
-  display: inline-flex;
-  gap: 8px;
-  margin-inline-end: 6px;
-}
-.wl-row.muted .wl-glyph,
-.wl-row.muted .wl-capkeys {
+.wl-row.muted .wl-glyph {
   opacity: 0.4;
 }
 .wl-row.muted .wl-title {
   color: var(--mute);
 }
-.wl-caps {
-  display: inline-flex;
-  gap: 4px;
-}
 /* keycaps: quiet filled chips, no outline (the Mac's), one per key */
-.app kbd:where(:not(.rv-root *)).wl-cap {
-  font: 500 12px var(--sans, inherit);
-  color: var(--ink-2);
-  min-width: 24px; /* a letter's cap one fixed width, so Alt and Shift stand in one column row after row */
-  box-sizing: border-box;
-  text-align: center;
-  padding: 3px 6px;
-  border: none;
-  border-radius: 5px;
-  background: var(--chip);
-}
 /* a section heading in sentence case, the same in both languages (the Mac's "Permissions") */
 .wl-head {
   margin: 24px 0 2px;
@@ -1150,16 +1102,6 @@ tr.conflict td:first-child {
   background: var(--brand-tint);
   border-radius: var(--r-sm);
 }
-.wl-pinned {
-  margin-top: auto;
-  padding-top: 18px;
-}
-.wl-pinned > .wl-row {
-  border-top: 1px solid var(--line);
-}
-.wl-pinned > .wl-note {
-  margin-top: 4px;
-}
 .wl-state {
   display: inline-flex;
   align-items: center;
@@ -1168,37 +1110,32 @@ tr.conflict td:first-child {
   font-size: 12.5px;
   color: var(--mute);
 }
-/* waiting for the key: a hollow ring where the check will be (the same mark + word anatomy as every status) */
-.wl-ring {
-  flex: none;
-  width: 12px;
-  height: 12px;
-  margin: 1px;
-  border-radius: 50%;
-  border: 1.5px solid currentColor;
-  box-sizing: border-box;
-  opacity: 0.7;
-}
 /* the dictation key's pop-up at the Mac's compact width ("Right Alt" / "Either Alt" and the chevron), so the row's
    description keeps to one line */
 .wl-row .st-popup-btn {
   width: 136px;
   min-width: 0;
 }
-/* the footer's Back: a neutral filled button with no outline (the Mac's), beside the brand Next */
-.wl-footer > button:not(.primary):not(.link) {
-  background: var(--chip);
+/* the footer's Back: a plain key beside the primary one (the Mac's quietKey) */
+.app .wl-footer > button:not(.primary):not(.link) {
+  background: var(--key-plain-face);
   border-color: transparent;
-  box-shadow: none;
+  box-shadow:
+    0 2px 0 var(--key-plain-wall),
+    0 0 0 0.5px var(--key-rim),
+    0 2px 0 0.5px var(--key-rim);
+  color: var(--key-plain-ink);
+  transform: translateY(-1px);
 }
-.wl-footer > button:not(.primary):not(.link):hover {
-  background: var(--hover, var(--chip));
+.app .wl-footer > button:not(.primary):not(.link):hover {
+  background: color-mix(in srgb, var(--key-plain-face), var(--key-plain-ink) 6%);
 }
-.wl-sdot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: currentColor;
+.app .wl-footer > button:not(.primary):not(.link):active {
+  box-shadow:
+    0 0.5px 0 var(--key-plain-wall),
+    0 0 0 0.5px var(--key-rim),
+    0 0.5px 0 0.5px var(--key-rim);
+  transform: translateY(0.5px);
 }
 .wl-state.good {
   color: var(--ink-2);
@@ -1223,23 +1160,12 @@ tr.conflict td:first-child {
     transform: rotate(360deg);
   }
 }
-.wl-press {
-  margin: 2px 0 0 42px;
-  padding: 10px 12px;
-  border-radius: var(--r-sm);
-  border: 1px dashed var(--line-2);
-  transition: background 120ms ease, border-color 120ms ease;
-}
-.wl-press.down {
-  background: var(--brand-tint);
-  border-color: var(--brand-ink);
-}
 .wl-status {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 6px;
-  margin: 0 0 12px 42px;
+  margin: 0 0 12px 44px;
 }
 /* the download across the content column: the bar, "412 MB of 950 MB", a regular Stop (the Mac's s05_download) */
 .mprog.wide {
@@ -1289,164 +1215,6 @@ tr.conflict td:first-child {
   align-items: center;
   gap: 8px;
   font-weight: 600;
-}
-.wl-cloud {
-  margin: 0 0 4px 42px;
-  padding: 4px 12px;
-  border-radius: var(--r);
-  background: var(--panel-2);
-}
-.wl-cloud .kv > div {
-  flex-wrap: wrap;
-  gap: 8px 12px;
-}
-.wl-cloud .kv > div:last-child {
-  border-bottom: none;
-}
-.wl-cloud .kv > div > span:first-child {
-  width: 110px;
-}
-.app .wl-cloud .kv input {
-  flex: 1;
-  min-width: 140px;
-}
-.wl-press + .wl-foot {
-  margin-left: 42px;
-}
-.wl-trycard {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  flex: 1;
-  min-height: 240px;
-  margin-bottom: 8px;
-  padding: 16px;
-  border-radius: var(--r);
-  background: var(--panel);
-  border: 1px solid var(--line-2);
-}
-.wl-trycard:focus-within {
-  border-color: var(--brand-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-accent) 18%, transparent);
-}
-/* once a dictation landed the success mark carries the colour, the card goes back to neutral (the Mac's) */
-.wl-trycard.done,
-.wl-trycard.done:focus-within {
-  border-color: var(--line-2);
-  box-shadow: none;
-}
-/* blocked: the same card, filled and solid (a dashed outline reads as a drop zone), the mark centred over a neutral
-   title (the Mac's try-it-blocked) */
-.wl-trycard.blocked {
-  justify-content: center;
-  background: var(--panel-2);
-  border-color: var(--line);
-}
-.wl-trycard.blocked .wl-notice {
-  background: none;
-  align-items: center;
-  text-align: center;
-  gap: 6px;
-}
-.wl-trycard.blocked .wl-notice .mprog {
-  width: 70%;
-  margin-top: 8px;
-}
-/* the field inside is the card's text, never a second field: no Fluent underline of its own */
-[data-platform='win'] .app .wl-trycard textarea:focus {
-  border: none;
-  box-shadow: none;
-}
-.wl-live {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 7px;
-  border-radius: 50%;
-  background: var(--brand-ink);
-  vertical-align: 1px;
-  animation: wl-live 1.2s ease-in-out infinite;
-}
-@keyframes wl-live {
-  50% {
-    opacity: 0.35;
-  }
-}
-.wl-works {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  font-weight: 500;
-}
-.wl-sub {
-  padding-left: 23px;
-  font-size: 13px;
-}
-.wl-how {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.app .wl-trycard textarea {
-  flex: 1;
-  resize: none;
-  border: none;
-  background: none;
-  padding: 0;
-  font-size: 15px;
-  line-height: 1.5;
-  box-shadow: none;
-  outline: none; /* the card's own border shows the focus */
-}
-.wl-checks {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.wl-switch {
-  position: relative;
-  display: inline-block;
-  width: 34px;
-  height: 20px;
-}
-.app .wl-switch input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  margin: 0;
-  min-height: 0;
-  cursor: pointer;
-}
-.wl-switch span {
-  position: absolute;
-  inset: 0;
-  border-radius: 10px;
-  background: var(--line-2);
-  transition: background 120ms ease;
-  pointer-events: none;
-}
-.wl-switch span::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
-  transition: transform 120ms ease;
-}
-.wl-switch input:checked + span {
-  background: var(--brand-accent);
-}
-.wl-switch input:checked + span::after {
-  transform: translateX(14px);
-}
-.wl-switch input:focus-visible + span {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
 }
 .wl-footer {
   display: flex;
@@ -2390,18 +2158,6 @@ tr.conflict td:first-child {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-.dict-keys kbd {
-  display: inline-block;
-  min-width: 14px;
-  padding: 1px 5px;
-  border: 1px solid var(--line);
-  border-bottom-width: 2px;
-  border-radius: 4px;
-  font: 500 11px var(--font);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-2);
-  text-align: center;
 }
 .dict-detail-in > .dict-keys {
   justify-content: flex-start;

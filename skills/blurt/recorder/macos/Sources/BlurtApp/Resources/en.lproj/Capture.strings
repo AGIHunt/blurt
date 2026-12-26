@@ -39,8 +39,6 @@
 "capture.card.tip_hint" = "Click to copy · Drag into any app";
 "capture.card.tip_keys" = "← → Choose · ↩ Copy · ⌫ Delete · esc Close";
 "capture.change" = "Change";
-"capture.countdown.finish" = "Finish";
-"capture.countdown.pause" = "Pause";
 "capture.countdown.ready" = "Get ready";
 "capture.countdown.skip" = "Skip the countdown and start recording now";
 "capture.countdown.start_now" = "Start now";
@@ -129,6 +127,7 @@
 "capture.note.done" = "Done";
 "capture.note.done_tip" = "Finish this snap (⏎). Esc discards it; you can undo.";
 "capture.note.chip_tip" = "Choose the project for this snap (Tab). Unassigned snaps stay as cards under the notch.";
+"capture.note.chip_none" = "Project";
 "capture.note.chip_ax" = "Goes to %@";
 "capture.note.unassigned_caption" = "stays as a card";
 "capture.note.unassigned_tip" = "No project: the snap stays as a card under the notch.";
@@ -142,10 +141,7 @@
 "capture.note.ph_mic_gone" = "Mic disconnected. Type a note";
 "capture.note.ph_no_mic" = "Mic unavailable. Type a note";
 "capture.note.ph_mic_off" = "Microphone is off for Blurt. Type a note";
-"capture.note.st_voice" = "Tab accept · type to replace";
-"capture.note.st_voice_short" = "Tab accept";
 "capture.note.st_pick" = "↑↓ choose · ↩ pick · Esc back";
-"capture.note.stage_hint" = "Drag to draw · ⇧ box · ⌥ ellipse · ⇧⌥ arrow · Esc discards";
 "capture.note.st_copy" = "↩ Save as Card · ⌘↩ Copy and Finish";
 "capture.note.st_copy_short" = "↩ Save · ⌘↩ Copy";
 "capture.ink.strip" = "Markup tools";

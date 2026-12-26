@@ -455,7 +455,17 @@ public final class HotkeyCenter {
     /// any binding or state changed (settings UI refresh)
     public var onChange: (() -> Void)?
 
-    private var refs: [UInt32: EventHotKeyRef] = [:]
+    private var refs: [UInt32: (ref: EventHotKeyRef, code: Int, mods: Int)] = [:]
+    /// fixed keys of ours another one took over (`over`), the last one taken at the end: each has its key back when that
+    /// one lets go
+    private var waiting: [(id: UInt32, code: Int, mods: Int)] = []
+    /// macOS's side of it (tests put their own in)
+    var carbon: (take: (UInt32, Int, Int) -> (OSStatus, EventHotKeyRef?), give: (EventHotKeyRef) -> Void) = ({ id, code, mods in
+        var ref: EventHotKeyRef?
+        let st = RegisterEventHotKey(UInt32(code), UInt32(mods), EventHotKeyID(signature: OSType(0x626C7274), id: id),
+                                     GetApplicationEventTarget(), 0, &ref)
+        return (st, ref)
+    }, { UnregisterEventHotKey($0) })
     private var handlerInstalled = false
     /// record.hotkeys as load() last read it: reloadIfChanged tells an edit made outside the app from it
     private var loaded: NSDictionary?
@@ -668,14 +678,26 @@ public final class HotkeyCenter {
     public func simulate(_ a: Action, released: Bool) { released ? onRelease?(a) : onFire?(a) }
 
     /// A fixed key of the app's own (id < 100). Already registered = noErr.
+    /// macOS gives a combination to one of a process's hot keys only (−9878 for a second): asked for while another of ours
+    /// has it, it isn't had. `over`: it is taken from that one, which gets it back when this one lets go — for what comes up
+    /// over everything else (a screen picker's Esc while a voice note has it, or the 3-2-1).
     @discardableResult
-    public func registerRaw(_ id: UInt32, code: Int, mods: Int) -> OSStatus {
+    public func registerRaw(_ id: UInt32, code: Int, mods: Int, over: Bool = false) -> OSStatus {
         installHandler()
         guard refs[id] == nil else { return noErr }
-        var ref: EventHotKeyRef?
-        let st = RegisterEventHotKey(UInt32(code), UInt32(mods), EventHotKeyID(signature: OSType(0x626C7274), id: id),
-                                     GetApplicationEventTarget(), 0, &ref)
-        if let r = ref { refs[id] = r }
+        let holder = over ? refs.first { $0.value.code == code && $0.value.mods == mods } : nil
+        if let h = holder {
+            carbon.give(h.value.ref)
+            refs[h.key] = nil
+        }
+        let (st, ref) = carbon.take(id, code, mods)
+        if let r = ref {
+            refs[id] = (r, code, mods)
+            waiting.removeAll { $0.id == id }
+            if let h = holder { waiting.append((h.key, code, mods)) }
+        } else if let h = holder, let r = carbon.take(h.key, code, mods).1 {
+            refs[h.key] = (r, code, mods)
+        }
         return st
     }
 
@@ -683,7 +705,10 @@ public final class HotkeyCenter {
     public func isRegisteredRaw(_ id: UInt32) -> Bool { refs[id] != nil }
 
     public func unregisterRaw(_ id: UInt32) {
-        if let r = refs.removeValue(forKey: id) { UnregisterEventHotKey(r) }
+        waiting.removeAll { $0.id == id }
+        guard let r = refs.removeValue(forKey: id) else { return }
+        carbon.give(r.ref)
+        if let w = waiting.last(where: { $0.code == r.code && $0.mods == r.mods }) { registerRaw(w.id, code: w.code, mods: w.mods) }
     }
 
     // MARK: other running Blurts

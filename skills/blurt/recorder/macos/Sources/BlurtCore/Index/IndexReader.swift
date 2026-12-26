@@ -266,6 +266,11 @@ public final class IndexReader {
         return out
     }
 
+    /// An item's text, as indexed.
+    public func body(uid: String) -> String? {
+        (try? rows("SELECT body FROM items WHERE uid = ?", [uid]) { $0.text(0) })?.first
+    }
+
     public func count(_ q: ItemQuery) throws -> Int {
         let (base, args, _) = whereClause(q)
         return try scalarInt("SELECT COUNT(*) \(base)", args)
@@ -449,8 +454,9 @@ public final class IndexReader {
     }
 
     /// The host's own snippet for LIKE-only matches (index.py _snippet: ~20 characters either side of the hit).
-    static func snippet(_ r: ItemRow, _ terms: [String], width: Int = 40) -> String? {
-        for text in [r.title, r.quote] {
+    static func snippet(_ r: ItemRow, _ terms: [String], width: Int = 40) -> String? { snippet([r.title, r.quote], terms, width: width) }
+    public static func snippet(_ texts: [String], _ terms: [String], width: Int = 40) -> String? {
+        for text in texts {
             let lower = text.lowercased()
             for t in terms {
                 guard let k = lower.range(of: t.lowercased()) else { continue }

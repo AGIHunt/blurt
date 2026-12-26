@@ -141,11 +141,11 @@ enum IslandGlyph {
 }
 
 /// A control on the island: a round icon button, or a pill with a title. The island's primary actions ("Hand to AI",
-/// AI sort, Done, a question's suggested answer) take `gradient` (BrandGradient.buttonStops) with a white title: hover is
-/// a white film (×1.04), pressed a black one (×0.92). `fg`: the title and symbol colour.
+/// AI sort, Done, a question's suggested answer) are `primary`: the white key, its face down on its wall while pressed.
+/// `fg`: the title and symbol colour.
 /// Composed of layers (wantsUpdateLayer), never drawn: while the island grows, AppKit draws a drawn view piece by piece
 /// as the clip uncovers it, and the seams of those pieces showed as dark scanlines and stair-step ghosts through the
-/// gradient (dogfood: 排成清单 / Undo / 在访达中显示 for most of the grow animation). Layers are whole at every frame.
+/// fill (dogfood: 排成清单 / Undo / 在访达中显示 for most of the grow animation). Layers are whole at every frame.
 /// The title is a picture of the line drawn with font smoothing (BlurtCore TextImage), not a CATextLayer: a text layer
 /// draws without smoothing, and the semibold title came out ~20 % lighter than the drawn button's.
 final class IslandButton: NSView {
@@ -173,7 +173,8 @@ final class IslandButton: NSView {
     var titleGap: CGFloat = 6 { didSet { setFrameSize(intrinsicContentSize); needsDisplay = true } }
     var title: String? { didSet { needsDisplay = true } }
     var fill: NSColor? { didSet { needsDisplay = true } }
-    var gradient: [(UInt32, CGFloat)]? { didSet { needsDisplay = true } }
+    /// the one filled button of a view: the white key (KeyCapArt), its words in the key's ink
+    var primary = false { didSet { needsDisplay = true } }
     var fg: NSColor = .white { didSet { needsDisplay = true } }
     /// The key that does the same, after the title in the title's colour at 60 % ("Keep Recording  ↩"): every default
     /// answer on the capture surfaces carries its ↩, as the picker's primary does.
@@ -182,7 +183,7 @@ final class IslandButton: NSView {
     /// No fill at rest, the island's white film under the pointer: home's record / snap / voice and the project chip —
     /// controls that are always there stay quiet until they are pointed at.
     var ghost = false { didSet { needsDisplay = true } }
-    /// The title's weight: semibold on a filled (gradient) button, medium on a quiet one.
+    /// The title's weight: semibold on a filled button, medium on a quiet one.
     var titleWeight: NSFont.Weight = .semibold { didSet { setFrameSize(intrinsicContentSize); needsDisplay = true } }
     var titleFont: NSFont { NSFont.systemFont(ofSize: 12.5, weight: titleWeight) }
     /// A project's key badge before the title — the current-project chip.
@@ -192,35 +193,32 @@ final class IslandButton: NSView {
     var symbolInset: CGFloat = 14 { didSet { setFrameSize(intrinsicContentSize); needsDisplay = true } }
     static let badgeInset: CGFloat = 7
     private var hover = false, pressed = false
-    private let gradientLayer = CAGradientLayer()
-    private let film = CALayer()             // hover / pressed
-    private let highlight = CALayer()        // the 1 pt inner highlight along the top of a gradient pill
+    private let face = CALayer()             // a primary's face, over the wall (the view's own layer)
     private let iconLayer = CALayer()
     private let titleLayer = CALayer()
     private let badgeLayer = CALayer()
     private let keyLayer = CALayer()
 
     init(symbol: String = "", icon: BlurtIcon? = nil, title: String? = nil, tip: String, fill: NSColor? = nil,
-         gradient: [(UInt32, CGFloat)]? = nil, fg: NSColor = .white, action: @escaping () -> Void) {
+         primary: Bool = false, fg: NSColor = .white, action: @escaping () -> Void) {
         self.symbol = symbol
         self.icon = icon
         self.title = title
         self.tip = tip
         self.fill = fill
-        self.gradient = gradient
-        self.fg = fg
+        self.primary = primary
+        self.fg = primary ? BrandColor.Key.white.ink : fg
         self.action = action
         super.init(frame: .zero)
         wantsLayer = true
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         if let l = layer {
             l.masksToBounds = true
-            for sub in [gradientLayer, film, highlight, badgeLayer, iconLayer, titleLayer, keyLayer] as [CALayer] {
+            for sub in [face, badgeLayer, iconLayer, titleLayer, keyLayer] as [CALayer] {
                 sub.actions = IslandButton.noActions
                 l.addSublayer(sub)
             }
         }
-        highlight.backgroundColor = NSColor(white: 1, alpha: 0.18).cgColor
         iconLayer.contentsGravity = .resizeAspect
         titleLayer.contentsScale = 2
         badgeLayer.contentsScale = 2
@@ -270,26 +268,22 @@ final class IslandButton: NSView {
         CATransaction.setDisableActions(true)
         let scale = window?.backingScaleFactor ?? 2
         let b = bounds
-        l.cornerRadius = b.height / 2
-        if let g = gradient {
-            BrandGradient.layer(g, .diagonal, flipped: true, into: gradientLayer)
-            gradientLayer.frame = b
-            gradientLayer.isHidden = false
-            l.backgroundColor = nil
-            film.backgroundColor = pressed ? NSColor(white: 0, alpha: 1 - BrandGradient.buttonPressed).cgColor
-                : hover ? NSColor(white: 1, alpha: BrandGradient.buttonHover - 1).cgColor : nil
-            highlight.frame = CGRect(x: b.height * 0.3, y: 0, width: max(0, b.width - b.height * 0.6), height: 1)
-            highlight.isHidden = false
+        // a primary is a key: its face over its wall, down on it while pressed; what is on it moves with it
+        let wall = primary ? KeyCapArt.wall(b.height) : 0, sunk = primary && pressed ? wall - 0.5 : 0, lift = sunk - wall / 2
+        face.isHidden = !primary
+        l.cornerRadius = primary ? KeyCapArt.radius(b.height) : b.height / 2
+        if primary {
+            let p = BrandColor.Key.white
+            l.backgroundColor = p.wall.cgColor
+            face.frame = CGRect(x: 0, y: sunk, width: b.width, height: b.height - wall)
+            face.cornerRadius = l.cornerRadius
+            face.backgroundColor = (hover && !pressed ? p.face.blended(withFraction: 0.06, of: .black) ?? p.face : p.face).cgColor
         } else {
-            gradientLayer.isHidden = true
-            highlight.isHidden = true
             let base = fill ?? NSColor(white: 1, alpha: 0.1)
             let c = pressed ? base.blended(withFraction: 0.3, of: .white) ?? base : hover ? base.blended(withFraction: 0.16, of: .white) ?? base : base
             l.backgroundColor = ghost ? (pressed ? NSColor(white: 1, alpha: 0.2) : hover ? NSColor(white: 1, alpha: 0.12) : nil)?.cgColor
                 : c.cgColor
-            film.backgroundColor = nil
         }
-        film.frame = b
         var x: CGFloat = title == nil ? 0 : symbolInset
         iconLayer.isHidden = true
         // our glyph: 15 pt alone in a round button, 14 beside a title (docs/design/system.md §2.6), the family's line
@@ -303,7 +297,7 @@ final class IslandButton: NSView {
             let ix = title == nil ? (b.width - s.width) / 2 : x
             iconLayer.contents = img
             iconLayer.contentsScale = 2
-            iconLayer.frame = CGRect(x: ix.rounded(), y: ((b.height - s.height) / 2).rounded(), width: s.width, height: s.height)
+            iconLayer.frame = CGRect(x: ix.rounded(), y: ((b.height - s.height) / 2 + lift).rounded(), width: s.width, height: s.height)
             iconLayer.isHidden = false
             x = ix + s.width + titleGap
         }
@@ -333,11 +327,11 @@ final class IslandButton: NSView {
                 titleLayer.contents = line.image
                 titleLayer.contentsScale = scale
                 // centred on its optical middle (BA-60: "完成" sat low when its typographic box was centred)
-                titleLayer.frame = CGRect(x: tx, y: line.top(centredOn: b.height / 2, scale: scale), width: line.size.width, height: line.size.height)
+                titleLayer.frame = CGRect(x: tx, y: line.top(centredOn: b.height / 2 + lift, scale: scale), width: line.size.width, height: line.size.height)
                 if let k = key, let kl = TextImage.line(k, font: IslandButton.keyFont, color: fg.withAlphaComponent(0.6).cgColor, scale: scale) {
                     keyLayer.contents = kl.image
                     keyLayer.contentsScale = scale
-                    keyLayer.frame = CGRect(x: titleLayer.frame.maxX + 7, y: ((b.height - kl.size.height) / 2).rounded(),
+                    keyLayer.frame = CGRect(x: titleLayer.frame.maxX + 7, y: ((b.height - kl.size.height) / 2 + lift).rounded(),
                                             width: kl.size.width, height: kl.size.height)
                 }
             } else {
@@ -745,10 +739,10 @@ final class IslandContent: NSView {
             let b = cur.map { p in
                 IslandButton(icon: .spark, title: Loc.t("capture.island.organize", table: "Capture"),
                              tip: Loc.t("capture.island.organize_tip", table: "Capture", p.name),
-                             gradient: BrandGradient.buttonStops) { snapper.handToAI(project: p.id) }
+                             primary: true) { snapper.handToAI(project: p.id) }
             } ?? IslandButton(icon: .spark, title: Loc.t("capture.island.organize", table: "Capture"),
                               tip: Loc.plural("capture.island.organize_all_tip", table: "Capture", count: cards),
-                              gradient: BrandGradient.buttonStops) { snapper.handToAI() }
+                              primary: true) { snapper.handToAI() }
             let r = IslandRow(icon: IslandContent.lineIcon(.cards), title: Loc.plural("capture.island.cards_waiting", table: "Capture", count: cards),
                               height: 36) { hanging.openCardsPage() }
             r.toolTip = tip("capture.action.cards", .cards)
@@ -970,7 +964,7 @@ final class IslandContent: NSView {
                 return IslandButton(title: t, tip: t, fill: NSColor(white: 1, alpha: 0.12)) { rec.stop(discard: true, restart: true) }
             case .keep:
                 let t = Loc.t("capture.rec.keep", table: "Capture")
-                let k = IslandButton(title: t, tip: t, gradient: BrandGradient.buttonStops) { [weak island] in island?.confirmDiscard(false) }
+                let k = IslandButton(title: t, tip: t, primary: true) { [weak island] in island?.confirmDiscard(false) }
                 k.key = "↩"
                 return k
             }
@@ -1037,7 +1031,7 @@ final class IslandContent: NSView {
         let wx = L - 3 + cs + 8
         // Done: the voice note ends when you say so (v0.8.6) — this button, the key again, or letting go of it
         let done = IslandButton(icon: .check, title: Loc.t("capture.voice.done", table: "Capture"),
-                                tip: tip("capture.voice.done_tip", .voice), gradient: BrandGradient.buttonStops) { VoiceInput.shared.toggle() }
+                                tip: tip("capture.voice.done_tip", .voice), primary: true) { VoiceInput.shared.toggle() }
         done.isHidden = v.holding
         let we = v.holding ? R : R - done.frame.width - 14
         let wv = Bars(frame: NSRect(x: wx, y: y + (rowH - 28) / 2, width: we - wx, height: 28))
@@ -1510,7 +1504,7 @@ final class IslandContent: NSView {
         for (title, act, filled) in [(t.thirdTitle, t.third, false), (t.secondTitle, t.second, false), (t.actionTitle, t.action, true)].reversed() {
             guard let title = title, let act = act else { continue }
             let b = IslandButton(symbol: "", title: title, tip: title, fill: NSColor(white: 1, alpha: 0.14),
-                                 gradient: filled ? BrandGradient.buttonStops : nil) {
+                                 primary: filled) {
                 [weak self] in self?.island?.dismissToast(); act()
             }
             bx -= b.frame.width

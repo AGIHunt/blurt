@@ -1,3 +1,5 @@
+/* one key, one drawing: every shortcut and the white key button (system.md §2.7a) */
+@import '@blurt/ui/key.css';
 /* Han on Windows: YaHei UI has a Regular and a Bold and nothing between, and WebView2 set 500 ("medium") in its Bold —
    a CJK line read a size heavier than the Latin beside it. One face per weight band, the Han range only (Latin keeps
    Segoe UI): 300–500 Regular, 600–900 Bold. Elsewhere the local() names don't exist and this face is skipped. */
@@ -52,6 +54,19 @@
   --brand-gradient-h: linear-gradient(90deg, #66d97a 0%, #61dbbd 45%, #4aabe2 100%);
   --brand-button: linear-gradient(to bottom right, #028932 0%, #02866f 45%, #087eb3 100%);
   --on-brand-button: #ffffff;
+  --key-plain-face: #474c4a;
+  --key-plain-wall: #1f2221;
+  --key-plain-ink: #f4f6f5;
+  --key-white-face: #fbfcfa;
+  --key-white-wall: #c3cbc6;
+  --key-white-ink: #10201c;
+  --key-mint-face: #61dbbd;
+  --key-mint-wall: #36b295;
+  --key-mint-ink: #04261e;
+  --key-coral-face: #ff5a3c;
+  --key-coral-wall: #c23a20;
+  --key-coral-ink: #ffffff;
+  --key-rim: rgba(255, 255, 255, 0.10);
   --brand-text: linear-gradient(90deg, #66d97a 0%, #61dbbd 45%, #4aabe2 100%);
   --brand-ink-light: #0b735e;
   --selection: #1ca288;
@@ -63,11 +78,13 @@
   --kind-note-light: #4467d2;
   --kind-task: #aa98f2;
   --kind-task-light: #7559cb;
-  --glow-opacity: 0.45;
+  --key-primary-light-face: #22302c;
+  --key-primary-light-wall: #0c1412;
+  --key-primary-light-ink: #ffffff;
 }
-@media (prefers-reduced-transparency: reduce) {
+@media (prefers-contrast: more) {
   :root {
-    --glow-opacity: 0;
+    --key-rim: rgba(255, 255, 255, 0.30);
   }
 }
 /* @end generated colour */
@@ -113,4 +130,35 @@ input {
 [data-reduce-motion='1'] * {
   transition-duration: 0s !important;
   animation: none !important;
+}
+
+/* the one filled button on the capture chrome's black (the island, the picker, the note, the countdown): the white key,
+   down on its wall while pressed; its wall's room is in its margin */
+.key-btn {
+  --kb-face: var(--key-white-face);
+  --kb-wall: var(--key-white-wall);
+  --kb-ink: var(--key-white-ink);
+  margin-bottom: 2px;
+  border: 0;
+  border-radius: 7.5px;
+  background: var(--kb-face);
+  box-shadow: 0 2px 0 var(--kb-wall);
+  color: var(--kb-ink);
+  font-weight: 600;
+  transition:
+    transform 110ms ease-out,
+    box-shadow 110ms ease-out;
+}
+.key-btn:hover {
+  background: color-mix(in srgb, var(--kb-face), var(--kb-ink) 8%);
+}
+.key-btn:active {
+  transform: translateY(1.5px);
+  box-shadow: 0 0.5px 0 var(--kb-wall);
+  transition-duration: 60ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .key-btn {
+    transition: none;
+  }
 }

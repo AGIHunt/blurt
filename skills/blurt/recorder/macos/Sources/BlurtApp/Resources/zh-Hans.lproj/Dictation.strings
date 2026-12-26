@@ -629,7 +629,7 @@
 "dictation.toast.not_set_up" = "听写未设置";
 "dictation.toast.not_set_up.action" = "设置…";
 "dictation.menu.set_up" = "设置听写…";
-"dictation.menu.set_up.subtitle" = "语音组件未下载";
+"dictation.menu.set_up.subtitle" = "语音工具未安装";
 "dictation.menu.get_model" = "下载语音模型…";
 "dictation.menu.get_model.subtitle" = "听写需要 · %@";
 "dictation.menu.get_model.subtitle_plain" = "听写需要";

@@ -174,9 +174,9 @@ export const SECTIONS: Record<string, Key> = {
  * in Dictation → Options) leads its section. The pen only latches on / off (no hold-to-draw key: recording.md §4.6),
  * and the tray menu can't be opened from a key: "menu" opens the window (the Mac's "main"). */
 export const SHORTCUT_SECTIONS: { section: string; actions: string[] }[] = [
-  { section: 'shortcuts.capture', actions: ['record', 'snap', 'text', 'translate', 'voice'] },
-  { section: 'shortcuts.recording', actions: ['pause', 'pen', 'stop'] },
   { section: 'shortcuts.dictation', actions: ['edit', 'reformat'] },
+  { section: 'shortcuts.capture', actions: ['snap', 'voice', 'text', 'translate', 'record'] },
+  { section: 'shortcuts.recording', actions: ['pause', 'pen', 'stop'] },
   { section: 'shortcuts.open', actions: ['project', 'cards', 'menu'] },
 ];
 /** The action's name on the page (the Mac's capture.action.<name>): Windows' "menu" is the Mac's "main". */
@@ -312,8 +312,8 @@ type Catalog = Record<string, string>;
 const cat = (lang: Lang) => CATALOGS[lang] as Catalog;
 
 /** Arguments for a title with placeholders (the hotkey in "Alt+Shift+T translates into"), by key — set by the page;
- * without them a placeholder reads "…". */
-let args: (key: Key) => Record<string, string> | undefined = () => undefined;
+ * without them a placeholder reads "…". Or the string to read in its place (it names a shortcut, and none is set). */
+let args: (key: Key) => Record<string, string> | Key | undefined = () => undefined;
 export const setArguments = (f: typeof args) => (args = f);
 
 /** A key's text in a language (the settings catalog's "st." key, else the main window's own); undefined when missing. */
@@ -327,9 +327,10 @@ export const onLinux = () => desk === 'gnome';
 
 export function textIn(key: Key | undefined, lang: Lang): string | undefined {
   if (!key) return undefined;
+  const a = args(key);
+  if (typeof a === 'string') return textIn(a, lang);
   const c = cat(lang) as Catalog;
   const s = (onLinux() ? c[`st.${key}.linux`] : undefined) ?? c[`st.${key}`] ?? c[key];
-  const a = args(key);
   return s?.replace(/\{(\w+)\}/g, (_, n: string) => a?.[n] ?? '…');
 }
 const kwKey = (e: Entry) => `settings.kw.${e.id}`;

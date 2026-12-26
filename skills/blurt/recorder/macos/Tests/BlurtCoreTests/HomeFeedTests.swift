@@ -43,6 +43,24 @@ final class HomeFeedTests: XCTestCase {
         XCTAssertEqual(f.cut, [.dictation, .item])
     }
 
+    /// A search that found more than it shows says so with the kind's link; recordings have no page to go on to, so all of
+    /// them are there, in their place.
+    func testASearchLinksToWhatItCutAndNeverCutsRecordings() {
+        let ds = (0..<50).map { d("d\($0)", Double($0)) }
+        let rs = [0.5, 45, 300].map { HomeFeed.Entry(kind: .recording, key: "r\($0)", time: at($0), text: "grey button") }
+        let f = HomeFeed.merge(dictations: ds, cards: [c("c1", 0.7)], recordings: rs, items: [], limit: 40, whole: [.recording])
+        XCTAssertEqual(f.entries.filter { $0.kind == .recording }.map(\.key), ["r0.5", "r45.0", "r300.0"])
+        XCTAssertEqual(f.entries.count, 42)
+        XCTAssertEqual(f.entries.map(\.time), f.entries.map(\.time).sorted(by: >))
+        XCTAssertEqual(f.links(searching: true), [.dictation])
+        XCTAssertEqual(f.links(searching: false), [.dictation, .card, .recording])
+        // everything it found is there: no link
+        let few = HomeFeed.merge(dictations: [d("d1", 1)], cards: [c("c1", 2)], items: [i("i1", 3)], whole: [.recording])
+        XCTAssertEqual(few.links(searching: true), [])
+        // one more than the limit is enough to know
+        XCTAssertEqual(HomeFeed.merge(dictations: Array(ds.prefix(41)), cards: [], items: [], limit: 40).links(searching: true), [.dictation])
+    }
+
     func testAnOffCapabilitysRowsAreLeftOut() {
         let f = HomeFeed.merge(dictations: [d("d1", 1)], cards: [c("c1", 2)], items: [i("i1", 3)], off: [.cards, .recording])
         XCTAssertEqual(f.entries.map(\.id), ["dictation:d1"])
@@ -82,75 +100,52 @@ final class HomeFeedTests: XCTestCase {
 
     // MARK: the keyboard's walk
 
-    private let walk = HomeFeed.Walk(cards: [.dictation, .cards, .recording, .phone], columns: 4, fixes: [.cards, .screenText], links: ["manage"],
-                                     entries: ["dictation:a", "card:b"], closing: ["all.dictation"])
+    private let walk = HomeFeed.Walk(keys: ["dictation", "snap", "record"], fixes: ["cards"], entries: ["dictation:a", "card:b"], closing: ["all.dictation"])
 
-    func testDownGoesFromACardToItsFixThenLineByLine() {
-        XCTAssertEqual(walk.fixes, [.cards])                    // a feature that is off has no card, so no fix
-        XCTAssertEqual(walk.vertical(from: nil, down: true), .card(.dictation))
+    func testDownGoesLineByLineUnderTheShortcuts() {
+        XCTAssertEqual(walk.vertical(from: nil, down: true), .entry("dictation:a"))      // the newest row first
         XCTAssertEqual(walk.vertical(from: nil, down: false), .link("all.dictation"))
-        XCTAssertEqual(walk.vertical(from: .card(.dictation), down: true), .link("manage"))
-        XCTAssertEqual(walk.vertical(from: .card(.cards), down: true), .fix(.cards))
-        XCTAssertEqual(walk.vertical(from: .fix(.cards), down: true), .link("manage"))
-        XCTAssertEqual(walk.vertical(from: .fix(.cards), down: false), .card(.cards))
-        XCTAssertEqual(walk.vertical(from: .link("manage"), down: true), .entry("dictation:a"))
-        XCTAssertEqual(walk.vertical(from: .link("manage"), down: false), .card(.dictation))
+        XCTAssertEqual(walk.vertical(from: .key("snap"), down: true), .fix("cards"))
+        XCTAssertEqual(walk.vertical(from: .fix("cards"), down: true), .entry("dictation:a"))
+        XCTAssertEqual(walk.vertical(from: .entry("dictation:a"), down: false), .fix("cards"))
+        XCTAssertEqual(walk.vertical(from: .fix("cards"), down: false), .key("dictation"))
         XCTAssertEqual(walk.vertical(from: .entry("card:b"), down: true), .link("all.dictation"))
         // the ends hold: no wrapping
-        XCTAssertEqual(walk.vertical(from: .card(.phone), down: false), .card(.phone))
+        XCTAssertEqual(walk.vertical(from: .key("record"), down: false), .key("record"))
         XCTAssertEqual(walk.vertical(from: .link("all.dictation"), down: true), .link("all.dictation"))
+        // nothing made yet: the shortcuts
+        XCTAssertEqual(HomeFeed.Walk(keys: ["dictation"]).vertical(from: nil, down: true), .key("dictation"))
+        // while searching there are only results
+        XCTAssertEqual(HomeFeed.Walk(keys: [], entries: ["card:b"]).vertical(from: .entry("card:b"), down: false), .entry("card:b"))
     }
 
-    func testAcrossTheCards() {
-        XCTAssertEqual(walk.horizontal(from: .card(.dictation), right: true), .card(.cards))
-        XCTAssertEqual(walk.horizontal(from: .fix(.cards), right: true), .card(.recording))
-        XCTAssertEqual(walk.horizontal(from: .card(.phone), right: true), .card(.phone))
-        XCTAssertEqual(walk.horizontal(from: .card(.dictation), right: false), .card(.dictation))
+    func testAcrossTheShortcuts() {
+        XCTAssertEqual(walk.horizontal(from: .key("dictation"), right: true), .key("snap"))
+        XCTAssertEqual(walk.horizontal(from: .key("record"), right: true), .key("record"))
+        XCTAssertEqual(walk.horizontal(from: .key("dictation"), right: false), .key("dictation"))
         XCTAssertEqual(walk.horizontal(from: .entry("card:b"), right: true), .entry("card:b"))
     }
 
-    /// Five cards in a narrow window: three and two.
-    func testCardsInTwoRows() {
-        let w = HomeFeed.Walk(cards: Capability.allCases, columns: 3, entries: ["card:b"])
-        XCTAssertEqual(w.vertical(from: .card(.dictation), down: true), .card(.recording))
-        XCTAssertEqual(w.vertical(from: .card(.screenText), down: true), .card(.phone))         // the last of a shorter row
-        XCTAssertEqual(w.vertical(from: .card(.phone), down: true), .entry("card:b"))
-        XCTAssertEqual(w.vertical(from: .card(.phone), down: false), .card(.cards))
-        XCTAssertEqual(w.vertical(from: .entry("card:b"), down: false), .card(.recording))
-    }
-
-    func testHowManyCardsInARow() {
-        func n(_ cards: Int, _ width: Double) -> Int { HomeFeed.columns(cards: cards, width: width, least: 140, gap: 10) }
-        XCTAssertEqual(n(5, 760), 5)
-        XCTAssertEqual(n(5, 640), 3)
-        XCTAssertEqual(n(4, 640), 4)
-        XCTAssertEqual(n(4, 560), 2)
-        XCTAssertEqual(n(1, 760), 4)            // one card isn't as wide as the page
-        XCTAssertEqual(n(3, 460), 3)
-        XCTAssertEqual(n(5, 100), 1)
-    }
-
-    func testTabVisitsCardsFixesLinksAndTheTimelineAsOneStop() {
-        XCTAssertEqual(walk.tabs(current: nil), [.card(.dictation), .card(.cards), .fix(.cards), .card(.recording), .card(.phone), .link("manage"),
-                                                 .entry("dictation:a"), .link("all.dictation")])
-        XCTAssertEqual(walk.tab(from: nil, forward: true), .card(.dictation))
-        XCTAssertEqual(walk.tab(from: .link("manage"), forward: true), .entry("dictation:a"))
+    func testTabVisitsShortcutsFixesAndTheTimelineAsOneStop() {
+        XCTAssertEqual(walk.tabs(current: nil), [.key("dictation"), .key("snap"), .key("record"), .fix("cards"), .entry("dictation:a"), .link("all.dictation")])
+        XCTAssertEqual(walk.tab(from: nil, forward: true), .key("dictation"))
+        XCTAssertEqual(walk.tab(from: .fix("cards"), forward: true), .entry("dictation:a"))
         // from a row inside the timeline Tab leaves the timeline
         XCTAssertEqual(walk.tab(from: .entry("card:b"), forward: true), .link("all.dictation"))
-        XCTAssertEqual(walk.tab(from: .entry("card:b"), forward: false), .link("manage"))
-        XCTAssertEqual(walk.tab(from: .link("all.dictation"), forward: true), .card(.dictation))
-        XCTAssertEqual(walk.tab(from: .card(.dictation), forward: false), .link("all.dictation"))
+        XCTAssertEqual(walk.tab(from: .entry("card:b"), forward: false), .fix("cards"))
+        XCTAssertEqual(walk.tab(from: .link("all.dictation"), forward: true), .key("dictation"))
+        XCTAssertEqual(walk.tab(from: .key("dictation"), forward: false), .link("all.dictation"))
     }
 
     func testTheKeyboardStaysPutWhenThePageChangesUnderIt() {
-        XCTAssertEqual(walk.keep(.card(.cards)), .card(.cards))
-        XCTAssertEqual(walk.keep(.card(.screenText)), .card(.dictation))        // turned off under the keyboard
-        XCTAssertEqual(HomeFeed.Walk(cards: [.cards]).keep(.fix(.cards)), .card(.cards))        // fixed
+        XCTAssertEqual(walk.keep(.key("snap")), .key("snap"))
+        XCTAssertEqual(walk.keep(.key("text")), .key("dictation"))        // turned off under the keyboard
+        XCTAssertEqual(HomeFeed.Walk(keys: ["snap"]).keep(.fix("cards")), .key("snap"))        // fixed
         XCTAssertEqual(walk.keep(.entry("item:gone")), .entry("dictation:a"))
         XCTAssertNil(walk.keep(.link("inbox")))
         XCTAssertNil(walk.keep(nil))
-        XCTAssertNil(HomeFeed.Walk(cards: []).keep(.entry("x")))
-        XCTAssertNil(HomeFeed.Walk(cards: []).keep(.card(.cards)))
+        XCTAssertNil(HomeFeed.Walk(keys: []).keep(.entry("x")))
+        XCTAssertNil(HomeFeed.Walk(keys: []).keep(.key("snap")))
     }
 
     func testScreenTextRowsJoinTheTimelineInTheCapabilitiesOrder() {

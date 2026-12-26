@@ -20,14 +20,22 @@ final class OnboardingFlowTests: XCTestCase {
         XCTAssertEqual(OnboardingFlow.clamp(2, off: [.dictation]), 0)
     }
 
+    func testThePageInFrontNeverKeepsAShortcutFromEndingWhatRuns() {
+        for a in HotkeyCenter.Action.allCases {
+            XCTAssertTrue(OnboardingFlow.explains(a, recording: false, voiceNote: false), "\(a)")
+            XCTAssertEqual(OnboardingFlow.explains(a, recording: true, voiceNote: false), a != .toggleRecord, "\(a)")
+            XCTAssertEqual(OnboardingFlow.explains(a, recording: false, voiceNote: true), a != .voice, "\(a)")
+        }
+    }
+
     func testTheLastStep() {
         XCTAssertTrue(OnboardingFlow.isLast(3, off: []))
         XCTAssertFalse(OnboardingFlow.isLast(0, off: []))
         XCTAssertTrue(OnboardingFlow.isLast(0, off: [.dictation]), "Dictation off: the first step ends the assistant")
     }
 
-    func testNothingOfDictationsIsFetchedBeforeTheFirstStepIsAnswered() {
-        // the first run, still on "what do you want to use": not yet
+    func testNothingOfDictationsIsFetchedBeforeTheFirstStepIsLeft() {
+        // the first run, still on the keyboard: not yet
         XCTAssertFalse(OnboardingFlow.setsUpDictation(off: [], firstRun: true, step: 0))
         // …past it with Dictation on: now
         XCTAssertTrue(OnboardingFlow.setsUpDictation(off: [], firstRun: true, step: 1))
@@ -36,12 +44,5 @@ final class OnboardingFlowTests: XCTestCase {
         XCTAssertFalse(OnboardingFlow.setsUpDictation(off: [.dictation], firstRun: false, step: 0))
         // opened again later from Settings: as before, the models are read as it opens
         XCTAssertTrue(OnboardingFlow.setsUpDictation(off: [], firstRun: false, step: 0))
-    }
-
-    func testTheCardIsTaughtOnTryItWhileCardsIsOn() {
-        XCTAssertTrue(OnboardingFlow.teachesCard(off: [], step: 3))
-        XCTAssertFalse(OnboardingFlow.teachesCard(off: [.cards], step: 3))
-        XCTAssertFalse(OnboardingFlow.teachesCard(off: [], step: 2))
-        XCTAssertFalse(OnboardingFlow.teachesCard(off: [.dictation], step: 0), "its row on the first step says it there")
     }
 }

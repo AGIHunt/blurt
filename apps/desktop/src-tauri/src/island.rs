@@ -433,10 +433,6 @@ pub(crate) fn update_tray(app: &AppHandle) {
     }
 }
 
-fn in_front(app: &AppHandle) -> bool {
-    app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false)
-}
-
 fn system_notify(app: &AppHandle, kind: &'static str, title: &str, body: &str) {
     {
         let hub = app.state::<Hub>();
@@ -458,7 +454,7 @@ pub fn notices(app: &AppHandle, list: Vec<Notice>) {
         match n {
             Notice::Sorted { job, title, items, long } => {
                 send(app, json!({"op": "toast", "kind": "sorted", "n": items, "job": job}));
-                if !recording && !in_front(app) && long && on("done") {
+                if !recording && !crate::mainwin::in_front(app) && long && on("done") {
                     let t = title.unwrap_or_else(|| l10n::t("job.type.process"));
                     let body = if items == 0 { l10n::t("notify.sorted.empty") } else { l10n::plural("notify.sorted.body", items as i64, &[]) };
                     system_notify(app, "sorted", &l10n::tf("notify.sorted", &[("title", t)]), &body);
@@ -469,7 +465,7 @@ pub fn notices(app: &AppHandle, list: Vec<Notice>) {
                     continue; // K4: nothing while recording
                 }
                 send(app, json!({"op": "toast", "kind": "failed", "code": code, "job": job, "type": kind}));
-                if !in_front(app) {
+                if !crate::mainwin::in_front(app) {
                     let title = l10n::tf("notify.failed", &[("title", l10n::t(&format!("job.type.{kind}")))]);
                     system_notify(app, "failed", &title, &l10n::t(&format!("error.{}", if code == "auth" || code == "no_agent" { "no_agent" } else { "unknown" })));
                 }

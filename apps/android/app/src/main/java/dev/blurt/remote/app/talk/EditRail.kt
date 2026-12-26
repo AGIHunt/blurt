@@ -13,6 +13,9 @@ import dev.blurt.remote.app.R
 import dev.blurt.remote.app.Remote
 import dev.blurt.remote.app.Theme
 import dev.blurt.remote.app.dp
+import dev.blurt.remote.app.keys.KeyCap
+import dev.blurt.remote.app.keys.KeyPress
+import dev.blurt.remote.app.keys.KeyTone
 import kotlin.math.min
 
 class EditRail(c: Context) {
@@ -61,6 +64,7 @@ class EditRail(c: Context) {
 @SuppressLint("ViewConstructor")
 class RailButton(c: Context, act: () -> Unit) : View(c) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Fonts.medium; textAlign = Paint.Align.CENTER }
+    private val cap = KeyPress(this)
     private var text = ""
 
     init {
@@ -82,12 +86,12 @@ class RailButton(c: Context, act: () -> Unit) : View(c) {
 
     override fun onDraw(canvas: Canvas) {
         val h = height.toFloat()
-        p.color = if (isPressed) EditLine.PRESSED else Theme.slabPressed
-        canvas.drawRoundRect(0f, 0f, width.toFloat(), h, h / 2, h / 2, p)
-        p.color = if (isEnabled) Theme.mark else Theme.faint
+        cap.set(isPressed, still = !isLaidOut)
+        val dy = KeyCap.draw(canvas, 0f, 0f, width.toFloat(), h, KeyTone.PLAIN, p, h / 2, cap.at, isPressed)
+        p.color = if (isEnabled) KeyTone.PLAIN.ink else Theme.faint
         p.textSize = 15.dp
         p.textSize = 15.dp * min(1f, (width - 8.dp) / p.measureText(text))
         val fm = p.fontMetrics
-        canvas.drawText(text, width / 2f, h / 2 - (fm.ascent + fm.descent) / 2, p)
+        canvas.drawText(text, width / 2f, dy + (h - KeyCap.wall(h)) / 2 - (fm.ascent + fm.descent) / 2, p)
     }
 }

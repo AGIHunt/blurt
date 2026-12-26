@@ -159,6 +159,16 @@ def check_contrast() -> list[str]:
             if "onWhite" in t:
                 for mode in ("light", "dark"):
                     need(f"{group}.{name} white on {mode}", contrast("#FFFFFF", t[mode]), t["onWhite"])
+    for name, k in T["key"].items():
+        if isinstance(k, dict):
+            for m in ("light", "dark", "any"):
+                if m in k:
+                    need(f"key.{name} {m}: its letter on its face", contrast(k[m]["ink"], k[m]["face"]), k["min"])
+    st = T["stage"]
+    for mode in ("light", "dark"):
+        for ink in ("ink", "soft"):
+            for on in ("ground", "field"):
+                need(f"stage.{ink} on stage.{on} ({mode})", contrast(over(st[ink][mode], st[on][mode]), st[on][mode]), 7 if ink == "ink" else 4.5)
     # the AI-working hairline: quiet (a translucent ink) but visible on every surface of its appearance; one colour
     wk = T["brand"]["working"]
     for mode in ("light", "dark", "island"):
@@ -244,7 +254,7 @@ def swift_field(layers) -> str:
 
 SWIFT_TEMPLATE = r'''// @@HEADER@@
 // The API every surface uses: docs/design/system.md §2 (tokens), §5.1 (recipes). Views built on it (BrandButton,
-// FieldView, GlowLayer, WorkingOutline, gradient text) live in Icons/BrandViews.swift.
+// FieldView, WorkingOutline, gradient text) live in Icons/BrandViews.swift.
 import AppKit
 import QuartzCore
 
@@ -297,6 +307,17 @@ enum BrandColor {
         static let markup = @@i_markup@@
     }
 
+    /// A key as the app draws it (KeyCap): its face, the wall under it, its letter.
+    enum Key {
+        typealias Paint = (face: NSColor, wall: NSColor, ink: NSColor)
+@@keys@@
+    }
+
+    /// The first run's window, under the drawn keyboard; nowhere else.
+    enum Stage {
+@@stage@@
+    }
+
     /// Item kinds (icon tints): light / dark sRGB, ≥ 3:1 on every surface.
     enum Kind {
         static let palette: [String: (UInt32, UInt32)] = [
@@ -339,23 +360,14 @@ enum BrandGradient {
     static let mint = BrandColor.srgb(@@mint@@)
     static let blue = BrandColor.srgb(@@blue@@)
 
-    /// gradient.linear: the base (capture stroke, level bars, listening glow); `BrandColor.on` text on it
+    /// gradient.linear: the base (capture stroke, level bars); `BrandColor.on` text on it
     static let linearStops: [(UInt32, CGFloat)] = @@linear@@
-    /// gradient.button: the base hue path, deeper, for white bold text (≥ @@button_min@@:1 everywhere)
-    static let buttonStops: [(UInt32, CGFloat)] = @@button@@
-    static let buttonHover: CGFloat = @@button_hover@@
-    static let buttonPressed: CGFloat = @@button_pressed@@
-    /// gradient.text: the onboarding title only (≥ @@text_pt@@ pt); deeper on light, the base on dark
+    /// gradient.text: hero numbers only (≥ @@text_pt@@ pt); deeper on light, the base on dark
     static let textLightStops: [(UInt32, CGFloat)] = @@text_light@@
     static let textDarkStops: [(UInt32, CGFloat)] = @@text_dark@@
     static let textMinPoints: CGFloat = @@text_pt@@
     /// gradient.spectrum: the onboarding hero art only (a still, blurred glow behind the mascot)
     static let spectrumStops: [(UInt32, CGFloat)] = @@spectrum@@
-    /// gradient.glow: the island's listening aura
-    static let glowOpacity: CGFloat = @@glow_opacity@@
-    static let glowRange: ClosedRange<CGFloat> = @@glow_min@@...@@glow_max@@
-    static let glowBlur: CGFloat = @@glow_blur@@
-    static let glowFadeIn: CFTimeInterval = @@glow_fade@@
     /// grain: overlay noise on field / deep surfaces ≥ minSize pt only
     static let grainLight: CGFloat = @@grain_light@@
     static let grainDark: CGFloat = @@grain_dark@@
@@ -381,7 +393,6 @@ enum BrandGradient {
     }
 
     static func linear(_ dir: Direction = .diagonal, flipped: Bool = false) -> CAGradientLayer { layer(linearStops, dir, flipped: flipped) }
-    static func button(flipped: Bool = false) -> CAGradientLayer { layer(buttonStops, .diagonal, flipped: flipped) }
     static func textStops(dark: Bool) -> [(UInt32, CGFloat)] { dark ? textDarkStops : textLightStops }
 
     /// A CGGradient for drawing with CGContext (sRGB).
@@ -499,20 +510,22 @@ def gen_swift() -> str:
         rep["i_" + n] = swift_static(S[n], "island")
     rep["kinds"] = "\n".join(f'            "{k}": ({sx(T["kind"][k]["light"])}, {sx(T["kind"][k]["dark"])}),'
                              for k in ("issue", "idea", "note", "task"))
+    def paint(k: dict) -> str:
+        return "(" + ", ".join(f"srgb({sx(k[p])})" for p in ("face", "wall", "ink")) + ")"
+    keys = []
+    for name, k in T["key"].items():
+        if isinstance(k, dict):
+            keys += [f"        /// {k['use']}"] + [f"        static let {name}{'' if m == 'any' else m.capitalize()}: Paint = {paint(k[m])}"
+                                                   for m in ("light", "dark", "any") if m in k]
+    rep["keys"] = "\n".join(keys)
+    rep["stage"] = "\n".join(f"        static let {n} = {swift_color(T['stage'][n])}" for n in ("ground", "ink", "soft", "field"))
     rep["gap_lo"], rep["gap_hi"] = (str(x) for x in T["kind"]["customHueGap"])
     rep["green"], rep["mint"], rep["blue"] = (sx(G["stops"][k]) for k in ("green", "mint", "blue"))
     rep["linear"] = swift_stops(stops(G["linear"]["stops"]))
-    b = G["button"]
-    rep["button"] = swift_stops(stops(b["stops"]))
-    rep["button_min"] = f"{b['onMin']:g}"
-    rep["button_hover"], rep["button_pressed"] = f"{b['hover']:g}", f"{b['pressed']:g}"
     rep["text_light"] = swift_stops(stops(G["text"]["light"]["stops"]))
     rep["text_dark"] = swift_stops(stops(G["text"]["dark"]["stops"]))
     rep["text_pt"] = f"{G['text']['minPoints']:g}"
     rep["spectrum"] = swift_stops(stops(G["spectrum"]["stops"]))
-    gl = G["glow"]
-    rep.update(glow_opacity=f"{gl['opacity']:g}", glow_min=f"{gl['min']:g}", glow_max=f"{gl['max']:g}",
-               glow_blur=f"{gl['blur']:g}", glow_fade=f"{gl['fadeIn']:g}")
     rep["working_width"] = f"{B['working']['width']:g}"
     gr = G["grain"]
     rep.update(grain_light=f"{gr['light']:g}", grain_dark=f"{gr['dark']:g}", grain_min=f"{gr['minSize']:g}")
@@ -563,6 +576,11 @@ def grain_url() -> str:
     return 'url("data:image/svg+xml;base64,' + base64.b64encode(svg.encode()).decode() + '")'
 
 
+# the hairline that keeps a white key's edge on a white page (KeyCapArt.rim), and under Increase Contrast
+RIM = {"light": "rgba(0, 0, 0, 0.13)", "dark": "rgba(255, 255, 255, 0.10)"}
+RIM_HC = {"light": "rgba(0, 0, 0, 0.39)", "dark": "rgba(255, 255, 255, 0.30)"}
+
+
 def css_vars(mode: str, island: bool = False) -> list[str]:
     B, S, K = T["brand"], T["semantic"], T["kind"]
     m = "island" if island else mode
@@ -595,6 +613,19 @@ def css_vars(mode: str, island: bool = False) -> list[str]:
     add("brand-gradient-h", css_lin(lin, "90deg"))
     add("brand-button", css_lin(stops(G["button"]["stops"]), "to bottom right"))
     add("on-brand-button", G["button"]["on"].lower())
+    if not island:
+        # the primary button as a key (base.css .btn.primary): its face, the wall under it, its words
+        for part in ("face", "wall", "ink"):
+            add(f"key-{part}", T["key"]["primary"][mode][part].lower())
+        # the first run's page (Welcome.tsx); nowhere else
+        for n in ("ground", "ink", "soft", "field"):
+            add(f"stage-{n}", css_color(T["stage"][n][mode]))
+    # the keys (packages/ui key.css, the Mac's KeyCapArt): each one's face, wall and letter, and the hairline round them
+    for name in ("plain", "white", "mint", "coral"):
+        k = T["key"][name]
+        for part in ("face", "wall", "ink"):
+            add(f"key-{name}-{part}", k.get("any", k.get(mode))[part].lower())
+    add("key-rim", RIM[mode])
     tx = G["text"]["dark" if (island or mode == "dark") else "light"]
     add("brand-text", css_lin(stops(tx["stops"]), "90deg"))
     if island:
@@ -606,11 +637,14 @@ def css_vars(mode: str, island: bool = False) -> list[str]:
         for k in ("issue", "idea", "note", "task"):
             add(f"kind-{k}", css_color(K[k]["dark"]))
             add(f"kind-{k}-light", css_color(K[k]["light"]))
+        # the snap note's Done on its light surface
+        for part in ("face", "wall", "ink"):
+            add(f"key-primary-light-{part}", T["key"]["primary"]["light"][part].lower())
     if not island:
         layers = G["deep" if mode == "dark" else "field"]["layers"]
         add("brand-field", "\n    " + css_field(layers))
         add("grain-opacity", f"{G['grain'][mode]:g}")
-    add("glow-opacity", f"{G['glow']['opacity']:g}")
+        add("glow-opacity", f"{G['glow']['opacity']:g}")
     return v
 
 
@@ -622,9 +656,11 @@ def gen_ui_block() -> str:
     lines += ["}"]
     B = T["brand"]
     hc_l = [f"  --brand-ink: {css_color(B['ink']['hc']['light'])};", f"  --brand-tint: {css_color(B['tint']['hc']['light'])};",
-            f"  --brand-working: {css_color(B['working']['hc']['light'])};", "  --brand-text: none;"]
+            f"  --brand-working: {css_color(B['working']['hc']['light'])};", "  --brand-text: none;",
+            f"  --key-rim: {RIM_HC['light']};"]
     hc_d = [f"  --brand-ink: {css_color(B['ink']['hc']['dark'])};", f"  --brand-tint: {css_color(B['tint']['hc']['dark'])};",
-            f"  --brand-working: {css_color(B['working']['hc']['dark'])};", "  --brand-text: none;"]
+            f"  --brand-working: {css_color(B['working']['hc']['dark'])};", "  --brand-text: none;",
+            f"  --key-rim: {RIM_HC['dark']};"]
     lines += ["/* Increase Contrast: deeper ink, a stronger wash, gradient text falls back to flat ink (.g-text) */",
               "@media (prefers-contrast: more) {", "  :root,", '  [data-theme="light"] {'] + ["  " + x for x in hc_l] + \
              ["  }", '  [data-theme="dark"] {'] + ["  " + x for x in hc_d] + ["  }", "}"]
@@ -637,7 +673,7 @@ def gen_overlay_block() -> str:
     lines = [BEGIN, "/* island values: overlays sit on top of anything, so they are always dark */", ":root {",
              "  accent-color: var(--brand);"]
     lines += css_vars("dark", island=True)
-    lines += ["}", "@media (prefers-reduced-transparency: reduce) {", "  :root {", "    --glow-opacity: 0;", "  }", "}", END]
+    lines += ["}", "@media (prefers-contrast: more) {", "  :root {", f"    --key-rim: {RIM_HC['dark']};", "  }", "}", END]
     return "\n".join(lines)
 
 

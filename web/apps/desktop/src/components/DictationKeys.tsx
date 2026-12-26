@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, type HotkeyResult, type HotkeyRow } from '../api';
 import { CANCELS, cancelKey, dictationKey, KEYS, keyName } from '../dictkey';
 import { onLinux, shortcutTitle } from '../settings/catalog';
+import { Keys } from '@blurt/ui/react';
 import { Popup, Row, S } from '../settings/kit';
 import { comboFromEvent, comboLabel } from '../util';
 
@@ -58,12 +59,12 @@ function Recorder({ name, onDone }: { name: string; onDone: (combo: string | nul
         else setHeld(mods(e).join('+'));
       }}>
       {held ? <Caps label={held} /> : <span className="st-key-type">{S('capture.keys.type')}</span>}
-      <kbd className="st-key-esc">Esc</kbd>
+      <Keys label="Esc" />
     </button>
   );
 }
 
-const Caps = ({ label: l }: { label: string }) => <span className="st-caps">{l.split('+').map((k) => <kbd key={k}>{k}</kbd>)}</span>;
+const Caps = ({ label: l }: { label: string }) => <Keys label={l} size={12} />;
 
 function KeyRow({ id, slot, value, choices, combos, detail, onPick, reload }: {
   id: string;

@@ -790,7 +790,6 @@ final class ItemBanner: NSView {
                 let p = BrandButton(title: t, target: self, action: #selector(tap(_:)))
                 p.fontSize = 11.5
                 p.hPad = 11
-                p.radius = 6
                 p.keyEquivalent = "\r"
                 p.keyEquivalentModifierMask = [.command, .shift]
                 b = p

@@ -116,7 +116,7 @@ def test_peep_is_imported_from_its_release_package():
         assert not (brand / gone).exists(), gone
     m = json.loads((PEEP / "peep.json").read_text())
     assert set(m["sets"]["dark"]["clips"]) == set(STATES), "the notch plays every state"
-    assert {"idle", "hello", "done"} <= set(m["sets"]["paper"]["clips"])
+    assert {"idle", "hello", "done"} <= set(m["sets"]["paper"]["clips"]) <= set(m["sets"]["dark-l"]["clips"]), "60 pt and up"
     assert set(m["glyph"]["clips"]) == set(STATES)
     for name, st in m["sets"].items():
         for clip in st["clips"]:
@@ -289,8 +289,8 @@ def test_cards_have_one_look():
 
 
 def test_web_mascot_is_peep():
-    """Windows / Linux show Peep as the Mac does: @blurt/icons/mascot plays the release package's clay sheets (the notch
-    set without the contact shadow, cut per tier by import_peep.py — `s` for the island, `l` for the app window), each
+    """Windows / Linux show Peep as the Mac does: @blurt/icons/mascot plays the release package's clay sheets (the dark
+    sets, cut per tier by import_peep.py — `s` for the island, `l` for the app window), each
     app importing only its tier; the island's ear talks with the voice while you dictate, listens to a voice note and
     thinks while captures are organised; the welcome says hello, the empty states idle. The Tauri app's icons and tray
     are Peep's tiles and flat mark. The 1A chick's strips are gone."""
@@ -311,7 +311,7 @@ def test_web_mascot_is_peep():
         assert gone not in island, gone
     desk = ROOT / "web/apps/desktop/src"
     assert "import '@blurt/icons/peep-l'" in (desk / "main.tsx").read_text()
-    assert "clip={last ? 'done' : 'hello'} then=\"idle\"" in (desk / "components/Welcome.tsx").read_text()
+    assert 'clip="hello" then="idle"' in (desk / "components/Welcome.tsx").read_text()
     empty = (desk / "components/EmptyState.tsx").read_text()
     assert "<Mascot clip={busy ? 'thinking' : 'idle'} size={80}" in empty  # idle at rest, thinking while a place loads
     icons = ROOT / "apps/desktop/src-tauri/icons"
@@ -372,8 +372,7 @@ def test_mac_mascot_is_peep_frames():
     island = (app / "Capture/Island/Island.swift").read_text()
     assert ".peepLevel(.talking, Dictation.shared.levels)" in island and ".peepLevel(.listening" in island
     assert "playChick(ok ? .done : .error)" in ears
-    assert "MascotView(size: 26, backdrop: .dark)" in (app / "Capture/Chrome.swift").read_text()
-    assert ".done : .hello, then: .idle" in (app / "Onboarding/Onboarding.swift").read_text()
+    assert "clip: .hello, then: .idle" in (app / "Onboarding/Onboarding.swift").read_text()
     for gone in ("ChickenArt", "HenView", "HenMood", "drawEgg", "eggImage", "BLURT_MASCOT_DIR"):
         assert gone not in src, gone
 

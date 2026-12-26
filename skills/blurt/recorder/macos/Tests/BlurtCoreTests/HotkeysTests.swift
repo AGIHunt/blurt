@@ -9,6 +9,44 @@ import XCTest
 final class HotkeysTests: XCTestCase {
     func combo(_ s: String) -> KeyCombo { KeyCombo.parse(s)! }
 
+    /// Esc is waited for by one thing at a time, the last to come up first: ⌥C's crosshair over the 3-2-1 over a voice note.
+    /// Each gets it back when the one over it is gone — the countdown's Esc was dropped with the crosshair's.
+    func testAFixedKeyGoesBackToTheOneItWasTakenFrom() {
+        let c = HotkeyCenter()
+        var held: [UInt32: Int] = [:]           // id → code: one hot key a combination, as macOS has it
+        c.carbon = ({ id, code, _ in
+            guard !held.values.contains(code) else { return (-9878, nil) }
+            held[id] = code
+            return (noErr, OpaquePointer(bitPattern: Int(id) + 1))
+        }, { ref in held[UInt32(Int(bitPattern: ref) - 1)] = nil })
+        let esc = kVK_Escape, voice: UInt32 = 15, countdown: UInt32 = 28, crosshair: UInt32 = 27
+        XCTAssertEqual(c.registerRaw(voice, code: esc, mods: 0), noErr)
+        XCTAssertEqual(c.registerRaw(countdown, code: esc, mods: 0), -9878, "not asked for over it: the first keeps it")
+        XCTAssertEqual(Array(held.keys), [voice])
+        XCTAssertEqual(c.registerRaw(countdown, code: esc, mods: 0, over: true), noErr)
+        XCTAssertEqual(c.registerRaw(crosshair, code: esc, mods: 0, over: true), noErr)
+        XCTAssertEqual(c.registerRaw(voice, code: esc, mods: 0), -9878, "asked for again while it waits: it still waits")
+        XCTAssertEqual(Array(held.keys), [crosshair])
+        c.unregisterRaw(crosshair)
+        XCTAssertEqual(Array(held.keys), [countdown], "Esc still calls the countdown off")
+        c.unregisterRaw(countdown)
+        XCTAssertEqual(Array(held.keys), [voice])
+        // one that let go while it waited doesn't come back
+        c.registerRaw(countdown, code: esc, mods: 0, over: true)
+        c.registerRaw(crosshair, code: esc, mods: 0, over: true)
+        c.unregisterRaw(countdown)
+        c.unregisterRaw(voice)
+        c.unregisterRaw(crosshair)
+        XCTAssertEqual(held, [:])
+        // another key is none of its business
+        c.registerRaw(voice, code: esc, mods: 0)
+        c.registerRaw(crosshair, code: kVK_Return, mods: 0, over: true)
+        XCTAssertEqual(held, [voice: esc, crosshair: kVK_Return])
+        c.unregisterRaw(crosshair)
+        c.unregisterRaw(voice)
+        XCTAssertEqual(held, [:])
+    }
+
     func testPlainCommandWithATypingKeyIsReserved() {
         XCTAssertEqual(combo("cmd+C").reserved, .copy)
         XCTAssertEqual(combo("cmd+V").reserved, .paste)

@@ -1002,48 +1002,36 @@ final class PaletteCell: NSTableCellView {
 
 // MARK: - keycaps
 
-/// Shortcut keys as small keycaps (§2.7: the UI font with tabular figures, never a monospace — ⌘O must not read as
-/// ⌘0): each modifier and the key in its own rounded box (r 4, quaternary fill), 11 pt medium, secondary ink. The
-/// one AppKit keycap view (the palette, the keyboard shortcuts panel), twin of the SwiftUI `KeyCaps`
-/// (HotkeySettings.swift), whose `split` it uses.
+/// A shortcut's keys in an AppKit view (the palette, the keyboard shortcuts panel): KeyCapArt at 11 pt, as the
+/// SwiftUI `KeyCaps`.
 final class KeyCapsView: NSView {
-    static let font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-    static let symbolFont = NSFont.systemFont(ofSize: 12, weight: .medium)
-    static let capHeight: CGFloat = 18, gap: CGFloat = 3, pad: CGFloat = 5
+    static let size: CGFloat = 11, capHeight: CGFloat = 19, gap: CGFloat = 3
 
     var keys: [String] = [] { didSet { invalidateIntrinsicContentSize(); needsDisplay = true } }
+    var tone = KeyTone.plain { didSet { needsDisplay = true } }
 
-    convenience init(_ keys: [String]) {
+    convenience init(_ keys: [String], tone: KeyTone = .plain) {
         self.init(frame: .zero)
         self.keys = keys
+        self.tone = tone
         setContentHuggingPriority(.required, for: .horizontal)
         setContentCompressionResistancePriority(.required, for: .horizontal)
     }
 
-    private func attrs(_ k: String) -> [NSAttributedString.Key: Any] {
-        let symbol = k.count == 1 && !(k.first?.isLetter ?? false) && !(k.first?.isNumber ?? false)
-        return [.font: symbol ? Self.symbolFont : Self.font, .foregroundColor: NSColor.secondaryLabelColor]
-    }
-
-    private func widths() -> [CGFloat] {
-        keys.map { max(Self.capHeight, ceil(($0 as NSString).size(withAttributes: attrs($0)).width) + Self.pad * 2) }
-    }
+    private func widths() -> [CGFloat] { keys.map { KeyCapArt.width($0, size: Self.size, height: Self.capHeight) } }
 
     override var intrinsicContentSize: NSSize {
         let w = widths()
         return NSSize(width: w.reduce(0, +) + Self.gap * CGFloat(max(w.count - 1, 0)), height: Self.capHeight)
     }
 
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true }
+
     override func draw(_ dirtyRect: NSRect) {
         var x: CGFloat = 0
-        let y = (bounds.height - Self.capHeight) / 2
-        for (k, w) in zip(keys, widths()) {
-            let r = NSRect(x: x, y: y, width: w, height: Self.capHeight)
-            NSColor.quaternaryLabelColor.setFill()
-            NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4).fill()
-            let a = attrs(k)
-            let sz = (k as NSString).size(withAttributes: a)
-            (k as NSString).draw(at: NSPoint(x: r.midX - sz.width / 2, y: r.midY - sz.height / 2), withAttributes: a)
+        let y = (bounds.height - Self.capHeight) / 2, dark = KeyCapArt.isDark(effectiveAppearance)
+        for ((k, w), t) in zip(zip(keys, widths()), KeyTone.each(keys, tone)) {
+            KeyCapArt.draw(k, in: NSRect(x: x, y: y, width: w, height: Self.capHeight), size: Self.size, tone: t, dark: dark)
             x += w + Self.gap
         }
     }

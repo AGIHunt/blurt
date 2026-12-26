@@ -533,9 +533,6 @@ body {
 .act:active {
   transform: scale(0.96);
 }
-.act kbd {
-  background: transparent;
-}
 .act.drop svg {
   color: var(--drop);
 }
@@ -552,10 +549,6 @@ body {
 [data-theme="dark"] .act.keep {
   background: var(--ok);
 }
-.act.keep kbd {
-  color: inherit;
-  border-color: color-mix(in srgb, currentColor 35%, transparent);
-}
 .act.keep:hover {
   filter: brightness(1.08);
 }
@@ -563,9 +556,6 @@ body {
 [data-theme="dark"] .act.keep.on {
   background: var(--ok-soft);
   color: var(--ok);
-}
-.act.keep.on kbd {
-  border-color: currentColor;
 }
 .act.ghost {
   background: transparent;

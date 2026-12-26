@@ -462,20 +462,6 @@
   display: inline-flex;
   align-items: center;
 }
-.st-caps {
-  display: inline-flex;
-  gap: 4px;
-}
-.app .st-caps kbd {
-  font: 500 12px var(--font);
-  color: var(--ink-2);
-  background: var(--chip);
-  border: none;
-  border-radius: 4px;
-  padding: 2px 7px;
-  min-width: 22px;
-  text-align: center;
-}
 .app .st-key.rec {
   margin-inline-end: 0;
   min-width: 170px;
@@ -490,14 +476,6 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.app .st-key .st-key-esc {
-  font: 500 11px var(--font);
-  color: var(--mute);
-  background: var(--raise);
-  border: none;
-  border-radius: 4px;
-  padding: 1px 6px;
-}
 .st-key-none {
   color: var(--mute);
 }
@@ -505,17 +483,11 @@
   border-color: var(--brand-ink);
   background: var(--brand-tint);
 }
-.app .st-caps.pending kbd {
-  color: var(--brand-ink);
-  background: var(--raise);
-}
 .app .st-key.refused {
   border-color: var(--attn);
   background: var(--attn-soft);
 }
-.app .st-caps.refused kbd {
-  color: var(--attn-ink);
-  background: var(--raise);
+.st-caps.refused kbd {
   text-decoration: line-through;
 }
 /* the swap question: secondary ink, "Swap" in the brand ink, "Cancel" quiet — text actions on the line itself */
@@ -586,17 +558,6 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-}
-.app .st-keyhint kbd {
-  font: 500 11px var(--font);
-  color: var(--ink-2);
-  background: var(--chip);
-  border: none;
-  border-radius: 4px;
-  padding: 1px 5px;
-}
-.st-keyhint kbd + kbd {
-  margin-inline-start: -1px;
 }
 .st-rgroup {
   margin-top: 22px;

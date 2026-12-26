@@ -7,7 +7,17 @@ Source: https://github.com/AGIHunt/blurt
 User guide: https://github.com/AGIHunt/blurt/blob/main/docs/guide.md
 Download (macOS): https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg (the latest release)
 Or have your agent install it: `curl -fsSL https://blurt.work/install.sh | sh` (downloads the latest release, checks it is signed and notarized, puts Blurt.app in Applications and opens it; the user turns on the microphone and Accessibility in the setup window). Agents: the full steps, including connecting Blurt to yourself, are under "Install" at the end of this file.
-Film (2:02, English voice-over, Chinese and English subtitles): https://blurt.work/assets/promo.mp4
+Film (0:56, music and on-screen text, no narration): https://blurt.work/assets/promo-en.mp4 (English), https://blurt.work/assets/promo.mp4 (Chinese)
+
+## Not to be confused with
+This is Blurt by AGI Hunt: blurt.work, github.com/AGIHunt/blurt. AssemblyAI's Blurt (assemblyai.com/blurt, github.com/AssemblyAI/blurt) is a different open-source dictation app that uses AssemblyAI's cloud, and the `blurt` package on PyPI is a different command-line tool. Neither is related to this one.
+
+## Pages (each answers one question; Chinese at the same address without /en)
+- Dictation on Mac, Windows and Linux, and what each system needs: https://blurt.work/en/dictation/
+- Screenshots and screen recordings for Claude Code, Codex and Cursor: https://blurt.work/en/agents/
+- Copy and translate text from the screen: https://blurt.work/en/copy-text/
+- Control a Mac, Windows or Linux computer from a phone: https://blurt.work/en/remote/
+- Blurt next to Typeless, Wispr Flow, Superwhisper, Aqua Voice and open-source dictation apps: https://blurt.work/en/compare/
 
 ## Facts
 - Name: Blurt (in every language). License: MIT. Made by AGI Hunt. Price: free, no word limit, no account.
@@ -37,7 +47,7 @@ Film (2:02, English voice-over, Chinese and English subtitles): https://blurt.wo
 - In terminals and code editors the text stays on one line, so Claude Code doesn't fold it into "[Pasted N lines]". Password fields are never read or typed into.
 - Works in the first minute: on macOS 26 dictation uses macOS's own speech recognition, so there is no model to download before you start (if macOS hasn't got its speech files yet, it fetches them once, about 400 MB, kept by macOS). Nothing else downloads until the user chooses it: for better accuracy and offline use, a speech model in Settings → Models & API. On macOS 13–15, the user downloads a local model first (or adds a cloud key). Two optional upgrades: one AI-service key (fixes misheard names and punctuation, and powers translation and the cloud second reading of copied text) and the local models below.
 - Translate while you talk: double-tap ⌘ (either side) while dictating. Auto: speak your language and English is typed, or the other way round, and any other language goes into your language (Dictation → Settings → Translate into also offers Japanese, Korean, French, German, Spanish, Portuguese, Italian, Russian and Traditional Chinese). The notch shows the translate mark and still shows what you said. With an AI-service key the cloud model translates, about 1 s after you let go (median, own test); without one, the local polish model does, about 0.2 s, rougher. With neither, double-tapping ⌘ only says how to set one up.
-- Local models: speech recognition runs on your Mac; after a one-time model download no internet is needed (not yet tested with the network switched off). Open-source models, picked for the Mac (docs/design/dictation.md, "Defaults by Mac"): Macs with 16 GB or more get Qwen3-ASR 1.7B for speech and Gemma 4 E2B for polish (2.5 + 3.4 GB to download, about 3.1 + 2.3 GB of memory in use); 8 GB Macs and base M1 / M2 chips get Fun-ASR-Nano (for Chinese, English and Japanese speakers, 1.6 GB) or else Qwen3-ASR 0.6B (1.0 GB); 8 GB Macs have no local polish. Idle models unload after 10 minutes, sooner when memory runs short.
+- Local models: speech recognition runs on your Mac; after a one-time model download no internet is needed (tested 2026-12-24: with all network access blocked, the speech model and the polish model ran on an M5 Max; the whole app with Wi-Fi off was not tested). Open-source models, picked for the Mac (docs/design/dictation.md, "Defaults by Mac"): Macs with 16 GB or more get Qwen3-ASR 1.7B for speech and Gemma 4 E2B for polish (2.5 + 3.4 GB to download, about 3.1 + 2.3 GB of memory in use); 8 GB Macs and base M1 / M2 chips get Fun-ASR-Nano (for Chinese, English and Japanese speakers, 1.6 GB) or else Qwen3-ASR 0.6B (1.0 GB); 8 GB Macs have no local polish. Idle models unload after 10 minutes, sooner when memory runs short.
 - Cloud models (optional): Settings → Models & API → Add Cloud Model… lists about a dozen services: DeepSeek, Alibaba Cloud Model Studio, Volcengine Ark, Moonshot (Kimi), Zhipu (GLM), MiniMax, Xiaomi MiMo, OpenAI, Anthropic, Google Gemini, OpenRouter, or any OpenAI- or Anthropic-compatible API. Cloud dictation can use Model Studio or Volcengine Speech.
 
 ## Measured (Blurt's own tests on one Apple M5 Max, 128 GB, with speech from macOS `say` as the microphone)
@@ -45,7 +55,7 @@ Film (2:02, English voice-over, Chinese and English subtitles): https://blurt.wo
 - First live words about 0.6 s after you start (three 42–54 s takes); live text lags 0.9–1.3 s on average.
 - Chinese and mixed Chinese–English, Qwen3-ASR 1.7B (the larger optional model): CER 2.7% on 20 clips with product names; 90–97% of product names right. On a harder set (6 voices, room noise): CER 26.7%, 38% of names.
 - English: WER 1.9% for the speech model alone (7 sentences, 2 voices).
-- Next to others (checked 2026-10-25): end of speech to text at the cursor, Wispr Flow about 1.5 s and Typeless about 3.0 s, both from a VoiceDash comparison (https://voicedash.ai/wispr-flow-vs-typeless/; VoiceDash is a competing vendor). Typeless and Wispr Flow transcribe in the cloud; Blurt on your Mac. Blurt is free with no word limit; Typeless Pro is $12/month billed yearly. None of Typeless, Wispr Flow, Superwhisper or Aqua Voice offers snap or voice-note cards for agents, or turns screen recordings into items.
+- Next to others (checked 2026-10-25): end of speech to text at the cursor, Wispr Flow about 1.5 s and Typeless about 3.0 s, both from a VoiceDash comparison (https://voicedash.ai/wispr-flow-vs-typeless/; VoiceDash is a competing vendor). Typeless and Wispr Flow transcribe in the cloud; Blurt on your Mac. Blurt is free with no word limit; Typeless Pro is $12/month billed yearly. Checked 2026-12-24: Superwhisper (Draw, on the Mac) and Aqua Voice (Aqua Pen) also take screenshots while you talk; the websites of Typeless, Wispr Flow, Superwhisper and Aqua Voice don't mention turning screen recordings into items or controlling the computer from a phone. Full table with sources: https://blurt.work/en/compare/.
 - Real microphones and accents were not measured; latency was measured on the one test Mac. Other products' published numbers come from different methods and are not directly comparable.
 
 ## Copy Text from Screen (⌥C) and Translate Text from Screen (⌥T)
@@ -56,8 +66,8 @@ Film (2:02, English voice-over, Chinese and English subtitles): https://blurt.wo
 
 ## Snap (⌥A) and Voice Note (⌥V)
 - ⌥A: drag an area; the picture freezes. Draw on it: drag for freehand, ⇧ for a box, ⌥ for an ellipse; rest half a second at the end of a stroke to straighten it; ⌘Z takes a stroke back. Say or type a note; ⏎ (or Done) saves it, Tab takes the words heard into the note to edit, typing replaces them.
-- ⌥V: a voice note, up to 10 minutes; pausing to think doesn't end it.
-- Snaps and voice notes wait under the notch as cards; several can hang there at once. Drag it into Claude, ChatGPT, Slack, Notion, Feishu/Lark or WeChat: the picture goes in as an attachment, then the note in the same message box. Into a terminal running Claude Code or Codex: the paths of the picture and a Markdown note; nothing runs in the shell. Into Cursor or VS Code: the picture, with the note on the clipboard. Click a card to copy it. Cards you dragged out are kept for 7 days, 30 days or until you delete them (Cards → Settings).
+- ⌥V: a voice note, up to 1 hour; pausing to think doesn't end it.
+- Snaps and voice notes wait under the notch as cards; several can hang there at once. Drag it into Claude, ChatGPT, Slack, Notion, Feishu/Lark or WeChat: the picture goes in as an attachment, then the note in the same message box. Into a terminal, or an agent's own app (Codex, Claude Code in the Claude app, Cursor, Windsurf, Kiro…): one line with the picture's path and then the note, so the agent opens the picture and keeps it with its words; nothing runs in the shell. Into VS Code and other code editors: the picture, with the note on the clipboard. Click a card to copy it. Cards you dragged out are kept for 7 days, 30 days or until you delete them (Cards → Settings).
 
 ## Record (⌥R) into items
 - Record your screen while you talk; hold ⌃ to circle things. Your own agent turns the recording into items: issues with repro steps and the code most likely involved, ideas, notes and to-dos, each with a frame. Review with the keyboard (A keeps, X discards, J/K move).

@@ -67,7 +67,7 @@ final class ScreenTextCopy {
         guard let d = drag else { return }
         d.close()
         drag = nil
-        if app?.picker == nil { unregisterHotkey(.pickEsc) }     // shared with the area picker: never take its Esc
+        unregisterHotkey(.textEsc)
     }
 
     /// ⌥C / ⌥T's crosshair is up. One screen picker at a time: ⌥A and ⌥R wait until it is done, as this one waits for
@@ -92,13 +92,13 @@ final class ScreenTextCopy {
         DictationField.wakeWebAccessibility(NSWorkspace.shared.frontmostApplication)
         let target = Self.target()
         let p = TextDragPicker(use: translate ? .translate : .text) { [weak self] r, crop in
-            if self?.app?.picker == nil { unregisterHotkey(.pickEsc) }     // shared with the area picker: never take its Esc
+            unregisterHotkey(.textEsc)
             self?.drag = nil
             guard let r = r else { return }
             self?.read(r, via: via, translate: translate, target: target, still: crop)
         }
         drag = p
-        registerHotkey(.pickEsc, key: kVK_Escape, mods: 0)
+        registerHotkey(.textEsc, key: kVK_Escape, mods: 0, over: true)      // (the 3-2-1's, a voice note's: theirs again after)
         p.show()
     }
 
@@ -288,6 +288,8 @@ final class ScreenTextCopy {
     }
     /// The cloud model ⌥T translates with: the Translate job's (Settings → Models), nil when it runs on this Mac.
     static var translateCloud: [String: Any]? { CloudStore.payload(.translate) }
+    /// Something can translate: a cloud model or a local one (else ⌥T says what it needs; Home and the first run say it first).
+    static var canTranslate: Bool { translateCloud != nil || Dictation.shared.polishModel != nil }
 
     static func warmTranslator() {
         guard translateCloud == nil, !WarmServer.running("polish-serve") else { return }

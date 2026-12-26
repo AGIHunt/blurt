@@ -18,17 +18,6 @@ final class CapabilityWatch {
         NotificationCenter.default.addObserver(forName: Capability.didChange, object: nil, queue: .main) { [weak self] _ in self?.changed() }
         // Dictation's switch is record.dictation.enabled: it says so by a notification of its own
         NotificationCenter.default.addObserver(forName: Dictation.settingsChanged, object: nil, queue: .main) { [weak self] _ in self?.look() }
-        // the first time each feature made something (Home's cards say what a feature does until then)
-        let made: [(Notification.Name, Capability, () -> Bool)] = [
-            (DictationHistory.changed, .dictation, { true }),
-            (.blurtCardsChanged, .cards, { !snapper.cards.isEmpty }),
-            (.blurtScreenTextChanged, .screenText, { !ScreenTextHistory.shared.load().isEmpty }),
-        ]
-        for (name, c, really) in made {
-            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
-                if !Capability.used().contains(c), really() { Capability.markUsed(c) }
-            }
-        }
     }
 
     /// Something may have changed the switches without saying so: say it.
@@ -48,7 +37,7 @@ final class CapabilityWatch {
             if flipped.contains(.dictation) {
                 _ = Dictation.shared.reloadIfChanged()
                 // dictation turned off: the speech models it was fetching stop with it (a stop the queue remembers,
-                // so nothing resumes at the next launch); turning it back on offers them again on Home
+                // so nothing resumes at the next launch)
                 if now.contains(.dictation), ModelDownloads.shared.active { ModelDownloads.shared.stop() }
             }
             if flipped.contains(.phone) { RemoteServer.shared.capabilityChanged() }

@@ -9,8 +9,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '@blurt/icons';
 import { api, builds, listen, type AppStatus, type HotkeyResult, type HotkeyRow, type LoginItem, type MicState, type ProjectList, type Settings } from '../api';
+import { keyTone } from '@blurt/ui';
+import { Keys } from '@blurt/ui/react';
 import { i18n, t } from '../i18n';
-import { dictationKeyName as dictKeyOf } from '../dictkey';
+import { boundKeyName, dictationKeyName as dictKeyOf } from '../dictkey';
 import { comboFromEvent, comboLabel, keyInText } from '../util';
 import {
   ACTIONS, ENTRIES, pane, paneOf, paneReason, placeOf, reason, results, SECTIONS, setArguments, SETTINGS_PANES, SHORTCUT_SECTIONS, shortcutTitle,
@@ -61,12 +63,13 @@ export function useSettings(given: AppStatus, onToast: (m: string) => void) {
   // titles that name a hotkey ("Alt+Shift+T translates into"): the user's key, else the action's name; the dictation
   // key's name for Dictation's line in General ("Press Right Alt and speak…")
   const keyOf = useCallback((a: string) => s?.hotkeys.find((r) => r.action === a && r.spec !== 'off')?.label ?? '', [s]);
-  const dictKeyName = dictationKeyName(status, s?.config);
-  setArguments((k): Record<string, string> | undefined => {
+  const dictKeyName = boundKeyName(status, s?.config);
+  setArguments((k): Record<string, string> | Key | undefined => {
     if (k === 'settings.screen_text.translate' || k === 'settings.screen_text.section.translate') return { '1': keyOf('translate') || S('capture.action.translate') };
     // Copy Text from Screen's Copy section names its own key, as Translate does (the Mac's "Copy (⌥C)")
     if (k === 'settings.screen_text.section.copy') return { '1': keyOf('text') || S('capture.action.text') };
-    if (k === 'feature.dictation.what') return { a: keyInText(dictKeyName, lang()) };
+    // (GNOME has no key for it: only what it does)
+    if (k === 'feature.dictation.what') return dictKeyName ? { a: keyInText(dictKeyName, lang()) } : 'speech.purpose.dictation.detail';
     return undefined;
   });
 
@@ -247,7 +250,7 @@ export function SettingsView({ status: given, ask, onToast, onLang, onWelcome, o
         <div className="st-page" aria-busy="true" />
       ) : searching ? (
         <SearchResults query={query} groups={groups} stops={stops} sel={sel} setSel={setSel} open={open} clear={() => setQuery('')} setQuery={setQuery} hotkeys={s.hotkeys}
-          counts={counts} dictKey={dictationKeyName(status, cfg)} />
+          counts={counts} dictKey={boundKeyName(status, cfg)} />
       ) : cur === 'general' ? (
         <GeneralPane status={status} cfg={cfg} save={save} onToast={onToast} onLang={onLang} onWelcome={onWelcome} checkUpdates={checkUpdates} off={off} shown={shown} />
       ) : cur === 'recording' ? (
@@ -341,7 +344,7 @@ function SearchResults({ query, groups, stops, sel, setSel, open, clear, setQuer
             <div className="st-results-lead">
               <span>{total === 1 ? S('settings.search.count_only.one') : S('settings.search.count_only', total)}</span>
               {total > 1 && (
-                <span className="st-keyhint"><kbd>↑</kbd><kbd>↓</kbd> {S('settings.search.hint.choose')} <kbd>Enter</kbd> {S('settings.search.hint.open')}</span>
+                <span className="st-keyhint"><Keys label={['↑', '↓']} /> {S('settings.search.hint.choose')} <Keys label="Enter" /> {S('settings.search.hint.open')}</span>
               )}
             </div>
             {groups.map((g) => {
@@ -379,7 +382,7 @@ function SearchResults({ query, groups, stops, sel, setSel, open, clear, setQuer
                             <span className="st-hit-title"><Marked text={textIn(e.title, L) ?? ''} q={q} /></span>
                             {why && !key && <span className="why">{why}</span>}
                           </span>
-                          {key ? <KeyCaps label={key} /> : where ? <span className="where">{where}</span> : null}
+                          {key ? <KeyCaps label={key} action={e.id.replace(/^(shortcuts|dictation)\./, '').replace(/^key$/, 'dictation_key')} /> : where ? <span className="where">{where}</span> : null}
                         </button>
                       </div>
                     );
@@ -403,13 +406,6 @@ function SearchResults({ query, groups, stops, sel, setSel, open, clear, setQuer
 }
 
 // ------------------------------------------------------------------ General
-
-/** The dictation key's short name as Settings and Home write it ("Right Alt"; GNOME's own shortcut when it bound one). */
-export function dictationKeyName(status: AppStatus, cfg: Record<string, any> | undefined): string {
-  const { portalKey } = builds(status);
-  if (portalKey !== null) return portalKey || S('dictation.key.portal.unset');
-  return dictKeyOf(cfg?.record?.dictation ?? {});
-}
 
 /** A capability's glyph (the sidebar's, Home's, the Welcome's). */
 /** the pane with a capability's own settings (catalog.ts PANES) */
@@ -634,14 +630,9 @@ function stateText(r: { result: string; of?: string; action?: string; name?: str
   }
 }
 
-/** A shortcut as keycaps, one quiet chip per key (the Mac's KeyCaps; Windows names: Alt, Shift, Win). */
-export function KeyCaps({ label, tone }: { label: string; tone?: 'pending' | 'refused' }) {
-  const keys = label.split('+').map((k) => k.trim()).filter(Boolean);
-  return (
-    <span className={`st-caps ${tone ?? ''}`}>
-      {keys.map((k, i) => <kbd key={i}>{k}</kbd>)}
-    </span>
-  );
+/** A shortcut in Settings: its keys, the key itself in its action's colour (keyTone); `state` while it is being set. */
+export function KeyCaps({ label, action, state }: { label: string; action?: string; state?: 'pending' | 'refused' }) {
+  return <Keys label={label} size={12} tone={keyTone(action ?? '')} className={state && `st-caps ${state}`} />;
 }
 
 function KeyField({ row, pending, refused, onSet, onAsk, onRecording }: {
@@ -691,14 +682,14 @@ function KeyField({ row, pending, refused, onSet, onAsk, onRecording }: {
       {rec ? (
         <>
           {held ? <KeyCaps label={held} /> : <span className="st-key-type">{S('capture.keys.type')}</span>}
-          <kbd className="st-key-esc">Esc</kbd>
+          <Keys label="Esc" />
         </>
       ) : refused ? (
-        <KeyCaps label={refused} tone="refused" />
+        <KeyCaps label={refused} state="refused" />
       ) : pending ? (
-        <KeyCaps label={pending} tone="pending" />
+        <KeyCaps label={pending} action={row.action} state="pending" />
       ) : row.label ? (
-        <KeyCaps label={row.label} />
+        <KeyCaps label={row.label} action={row.action} />
       ) : (
         <span className="st-key-none">{S('capture.keys.none')}</span>
       )}
@@ -763,7 +754,7 @@ function ShortcutsPane({ s, status, reload, goDictation, off }: { s: Settings; s
           <Group key={sec.section} id={sec.section}>
             {sec.section === 'shortcuts.dictation' && (
               <Row id="shortcuts.dictation_key" detail={<TextLink ink onClick={goDictation}>{S('win.keys.dictation')}</TextLink>}>
-                <span className="st-key static"><KeyCaps label={portalKey !== null ? portalKey || S('dictation.key.portal.unset') : dictKeyOf(d)} /></span>
+                <span className="st-key static">{portalKey === '' ? <span className="st-key-none">{S('dictation.key.portal.unset')}</span> : <KeyCaps label={portalKey ?? dictKeyOf(d)} action="dictation_key" />}</span>
               </Row>
             )}
             {actions.map((a) => {

@@ -22,6 +22,7 @@ import { iconSvg, type IconName } from '@blurt/icons/core';
 import { mascotHtml, setMascotLevel } from '@blurt/icons/mascot';
 import '@blurt/icons/mascot.css';
 import '@blurt/icons/peep-s';
+import { keysHtml, keysOf, type KeyTone } from '@blurt/ui/key';
 import {
   BELOW,
   CardReveal,
@@ -100,7 +101,6 @@ function showCaption(text: string) {
   clearTimeout(captionTimer);
   captionTimer = window.setTimeout(() => captionEl.classList.remove('shown'), 5000);
 }
-const glow = document.querySelector<HTMLElement>('.glow');
 // a right-click menu (a card's, the island's) or the recording's ··· menu: dark, as the island it hangs from
 // the strip between the screen's top edge and the pill: part of the island's target, so the pointer pushed against
 // the top of the screen (Fitts: the Mac's notch opens there) opens it — at 150 % the pill starts 9 px down
@@ -460,12 +460,34 @@ function voiceHint(): string {
   return s;
 }
 
+/** The same line with its keys drawn as keys. */
+function voiceHintHtml(): string {
+  let s = esc(voiceHint());
+  for (const k of [S.hotkeys.voice, 'Esc']) if (k) s = s.replace(esc(k), () => keysHtml(k));
+  return s;
+}
+
 // the take just ended: the dot and the time turn into the ok check and its length for 1.6 s (RecordingDone)
 let recDone: null | { text: string; until: number } = null;
 /** capture lines that came during the take's ✓ moment, shown in order when it ends (see the 'toast' op) */
 const afterMoment: { key?: string; op: Extract<IslandOp, { op: 'toast' }> }[] = [];
 const toastKey = (o: Extract<IslandOp, { op: 'toast' }>): string | undefined => ('key' in o ? o.key : undefined);
 let afterMomentTimer: ReturnType<typeof setTimeout> | 0 = 0;
+
+/** The key a state belongs to, at the right ear's end (the Mac's EarCap): a shortcut's own key alone ("V" of
+ *  Alt+Shift+V), in its colour; one with none set, nothing. */
+const earCap = (label: string | undefined, tone: KeyTone) => {
+  const k = keysOf(label ?? '').at(-1);
+  return k ? keysHtml([k], tone) : '';
+};
+const dictCap = () => earCap(S.dictation?.key, 'mint');
+
+/** The colour of what is going on, for the lit lower edge: the key's own (the Mac's Island.edgeColor). Idle, sent, saved: none. */
+function edge(): '' | 'coral' | 'attn' | 'white' | 'mint' | 'work' {
+  if (S.recording) return recDone && performance.now() < recDone.until ? '' : S.recording.paused ? 'attn' : 'coral';
+  if (S.voice) return 'white';
+  return S.dictation ? (S.dictation.phase === 'listening' ? 'mint' : 'work') : '';
+}
 
 function ears(): { l: string; r: string } {
   // the moment wins over a state that still says recording (its refresh can land just after rec_done)
@@ -480,17 +502,17 @@ function ears(): { l: string; r: string } {
     if (r.pen && !r.paused) right = `${ic('pencil', 15, 'mint')}${r.shots > 0 ? right : ''}`;
     // paused: the pause bars, not the dot (never colour alone)
     const mark = r.paused ? '<i class="rec-pause" aria-hidden="true"><b></b><b></b></i>' : '<i class="rec-dot"></i>';
-    return { l: `${mark}<span class="time${r.paused ? ' attn-t' : ''}" data-clock="rec">${clock(recElapsed())}</span>`, r: right };
+    return { l: `${mark}<span class="time${r.paused ? ' attn-t' : ''}" data-clock="rec">${clock(recElapsed())}</span>`, r: right + earCap(S.hotkeys.record, 'coral') };
   }
   if (S.voice && open && !drawer) {
     // one live meter at a time: the open island has the big waveform, so the ear shows the mic there
-    return { l: ic('mic', 15, 'mint'), r: `<span class="time" data-clock="voice">${clock(voiceElapsed())}</span>` };
+    return { l: ic('mic', 15, 'mint'), r: `<span class="time" data-clock="voice">${clock(voiceElapsed())}</span>${earCap(S.hotkeys.voice, 'white')}` };
   }
   if (S.voice) {
     const hint = voiceElapsed() < VOICE_HINT_S;
     return {
       l: `${mascotHtml('listening', { size: 24 })}${waveHtml(7)}`,
-      r: hint ? `<span class="sub" data-voice-end>${esc(voiceEndHint())}</span>` : `<span class="time" data-clock="voice">${clock(voiceElapsed())}</span>`,
+      r: hint ? `<span class="sub" data-voice-end>${esc(voiceEndHint())}</span>` : `<span class="time" data-clock="voice">${clock(voiceElapsed())}</span>${earCap(S.hotkeys.voice, 'white')}`,
     };
   }
   // "Sent": Peep done on the left, the keyboard, ✓ and the word on the right (island.dictation-sent keeps Peep in the
@@ -509,10 +531,10 @@ function ears(): { l: string; r: string } {
   if (S.dictation) {
     const d = S.dictation;
     if (d.phase === 'listening') {
-      return { l: `${mascotHtml('talking', { size: 24, level: true })}${waveHtml(5, 'mirror')}`, r: `${dictMarks()}${dictClockHtml()}` };
+      return { l: `${mascotHtml('talking', { size: 24, level: true })}${waveHtml(5, 'mirror')}`, r: `${dictMarks()}${dictClockHtml()}${dictCap()}` };
     }
     // transcribing, polishing: Peep thinks (its eye looks round), three dots
-    return { l: mascotHtml('thinking', { size: 24 }), r: `<span class="dots" aria-label="${esc(t(`island.dictation.${d.phase}`))}"><i></i><i></i><i></i></span>` };
+    return { l: mascotHtml('thinking', { size: 24 }), r: `<span class="dots" aria-label="${esc(t(`island.dictation.${d.phase}`))}"><i></i><i></i><i></i></span>${dictCap()}` };
   }
   // the right ear's one thing: a run that just ended, Peep thinking with the count, the inbox's news
   let lr: { l: string; r: string } | null = null;
@@ -569,7 +591,7 @@ function toastHtml(): string {
           : `<span class="slot quiet-peep">${mascotHtml('idle', { size: 18 })}</span>`;
   const third = tt.action && tt.second && tt.third ? `<button class="quiet" data-a="toast.third">${esc(t(tt.third.label, tt.third.vars))}</button>` : '';
   const second = tt.action && tt.second ? `${third}<button class="quiet" data-a="toast.second">${esc(t(tt.second.label, tt.second.vars))}${keyHtml(tt.second.key)}</button>` : '';
-  const act = tt.action ? `${second}<button class="quiet${second ? ' fill' : ''}" data-a="toast.act">${esc(t(tt.action.label, tt.action.vars))}${keyHtml(tt.action.key)}</button>` : '';
+  const act = tt.action ? `${second}<button class="${second ? 'key-btn' : 'quiet'}" data-a="toast.act">${esc(t(tt.action.label, tt.action.vars))}${keyHtml(tt.action.key)}</button>` : '';
   // two answers: a question (IslandContent.buildQuestion) — the text on its own line at the open width, the answers
   // on a row of their own under it, right-aligned on the 14 px edge
   const q = !!second;
@@ -635,7 +657,7 @@ function homeBody() {
     const tip = p ? t('island.organize_tip', { project: p.name }) : plural('island.organize_all_tip', n);
     rows.push(`<div class="row cards-row" data-a="cards.reveal" role="button" tabindex="-1">
       <span class="lead">${ic('cards', 15)}</span><span class="txt"><span class="title">${esc(plural('island.cards_waiting', n))}</span></span>
-      <button class="primary" data-a="cards.organize" data-tip="${esc(tip)}">${ic('spark', 14)}<span>${esc(t('island.organize'))}</span></button></div>`);
+      <button class="primary key-btn" data-a="cards.organize" data-tip="${esc(tip)}">${ic('spark', 14)}<span>${esc(t('island.organize'))}</span></button></div>`);
   }
   if (S.toReview > 0) {
     rows.push(`<button class="row" data-a="open.inbox" aria-label="${esc(t('island.inbox') + ', ' + plural('island.to_review', S.toReview))}">
@@ -667,7 +689,7 @@ function recBody() {
       <div class="answers"><span class="grow"></span>
       <button class="pillbtn err" data-a="discard.yes">${esc(t('island.rec.discard'))}</button>
       <button class="pillbtn" data-a="restart">${esc(t('island.rec.restart'))}</button>
-      <button class="primary" data-a="discard.no"><span>${esc(t('island.rec.keep'))}</span><span class="k">↩</span></button></div></div>`;
+      <button class="primary key-btn" data-a="discard.no"><span>${esc(t('island.rec.keep'))}</span><span class="k">↩</span></button></div></div>`;
   }
   const pause = r.paused
     ? `<button class="circle resume" data-a="resume" aria-label="${esc(t('island.rec.resume'))}" data-tip="${esc(t('island.rec.resume'))}">${ic('play', 15)}</button>`
@@ -684,8 +706,8 @@ function recBody() {
   return `<div class="rec-body"><div class="controls">${pause}${snap}${bin}<span class="grow"></span>${more}${vo}${fin}</div>${penLine()}</div>`;
 }
 
-/** The pen's quiet key line under the controls (the Mac's KeyLine): on — "Pen on · [Esc] Pen off"; off — its key and
- *  the shapes, the first three takes only. */
+/** The pen's quiet key line under the controls (the Mac's KeyLine): on — "Pen on · [Esc] Pen off"; off — its key
+ *  alone (Shift and Alt do nothing until it is on), the first three takes only. */
 let penTakes = (() => {
   try {
     return Number(localStorage.getItem('blurt.penHintTakes') ?? 0) || 0;
@@ -695,18 +717,18 @@ let penTakes = (() => {
 })();
 function penLine(): string {
   const r = S.recording!;
-  const cap = (k: string) => `<kbd>${esc(k)}</kbd>`;
+  const cap = (k: string) => keysHtml(k);
   // on: the pencil in the ear says so; the line is the keys (the Mac's KeyLine: keycap + label pairs)
   if (r.pen && !r.paused) return `<div class="penline">${cap('Esc')}<span>${esc(t('island.rec.pen_off'))}</span>${cap('Shift')}<span>${esc(t('island.rec.pen_box'))}</span>${cap('Alt')}<span>${esc(t('island.rec.pen_ellipse'))}</span></div>`;
   if (!S.hotkeys.pen || penTakes > 3 || r.paused) return '';
-  return `<div class="penline">${cap(S.hotkeys.pen)}<span>${esc(t('island.rec.pen_keys'))}</span></div>`;
+  return `<div class="penline">${cap(S.hotkeys.pen)}<span>${esc(t('island.rec.pen'))}</span></div>`;
 }
 
 // ------------------------------------------------------------------ voice note (IslandContent.buildVoice)
 function voiceBody() {
   const v = S.voice!;
   const holding = v.ends === 'hold' || !!v.hold;
-  const done = holding ? '' : `<button class="primary" data-a="voice.stop" data-tip="${esc(tipKey(t('island.voice.done_tip'), S.hotkeys.voice))}">${ic('check', 14)}<span>${esc(t('island.voice.done'))}</span></button>`;
+  const done = holding ? '' : `<button class="primary key-btn" data-a="voice.stop" data-tip="${esc(tipKey(t('island.voice.done_tip'), S.hotkeys.voice))}">${ic('check', 14)}<span>${esc(t('island.voice.done'))}</span></button>`;
   const structured = (v as { structured?: boolean }).structured;
   const chip =
     structured === undefined
@@ -714,7 +736,7 @@ function voiceBody() {
       : `<button class="chip${structured ? ' on' : ''}" data-a="voice.structured" aria-pressed="${structured}">${ic('list', 13)}<span>${esc(t('island.voice.structured'))}</span></button>`;
   const dest = S.project ? t('island.voice.goes_to', { project: S.project.name }) : t('island.voice.goes_card');
   return `<div class="voice-body"><div class="vrow">${mascotHtml('listening', { size: 32 })}${waveHtml(40, 'big track')}${done}</div>
-    <div class="vrow2">${chip}<span class="sub" data-voice-hint>${esc(voiceHint())}</span><span class="grow"></span><span class="sub dest" title="${esc(dest)}">${esc(dest)}</span></div></div>`;
+    <div class="vrow2">${chip}<span class="sub" data-voice-hint="${esc(voiceHint())}">${voiceHintHtml()}</span><span class="grow"></span><span class="sub dest" title="${esc(dest)}">${esc(dest)}</span></div></div>`;
 }
 
 // ------------------------------------------------------------------ the drawer: switcher and drop targets
@@ -805,7 +827,7 @@ const liveBtn = (a: string, label: string, key?: string | null, cls = '') => `<b
 /** What listens, or is being made, at the left; the buttons at the right, each with its key (the Mac's LiveFootRow). */
 const footHtml = (f: LiveFoot) =>
   `<div class="live-foot"><span class="what">${ic('pencil', 13)}${esc(t(f.done ? 'dictation.edit.title' : 'dictation.edit.working'))}</span>${liveBtn('dictation.edit_cancel', 'dictation.edit.cancel', f.cancel)}${
-    f.done ? liveBtn('dictation.edit_done', 'dictation.edit.done', f.done.key, ' main') : ''
+    f.done ? liveBtn('dictation.edit_done', 'dictation.edit.done', f.done.key, ' key-btn') : ''
   }</div>`;
 
 livePanel.addEventListener('click', (e) => {
@@ -833,7 +855,7 @@ function renderLive() {
   const head = tail ? lt.text.slice(0, lt.text.length - tail.length) : lt.text;
   const words = `<span class="done">${esc(head)}${
     lt.typed ? `<span class="tail">${esc(tail)}${lt.held ? '' : ic('check', 13, 'ok in')}</span>` : ''
-  }</span>${lt.partial ? `<span class="partial">${esc(lt.partial)}</span>` : ''}${lt.typed ? '' : '<i class="caret" aria-hidden="true"></i>'}`;
+  }</span>${lt.partial ? `<span class="partial">${esc(lt.partial)}</span>` : ''}`;
   const foot = liveFoot ? footHtml(liveFoot) : lt.offer ? liveBtn('dictation.edit_offer', 'dictation.edit.title', lt.offer.key) : '';
   const lines = `style="--lines:${lt.typed ? 8 : 3}"`;
   const html = foot ? `<div class="live-in footed${liveFoot ? '' : ' offer'}"><div class="live-words" ${lines}>${words}</div>${foot}</div>` : `<div class="live-in" ${lines}>${words}</div>`;
@@ -846,24 +868,29 @@ function renderLive() {
   placeLive();
 }
 
-/** The island's lower half: 6 px under it, in its width family (IslandLayout.livePanelWidth), below the hanging cards
- *  when they are down — and once its text has gone in, it stays where it is. */
+/** The island's lower half, one black shape with it: its width, no gap, no corners between the two, the lit edge under
+ *  the pair. By itself, 6 px under the island, when a line has made the island wider than the words, or under the hanging
+ *  cards when they are down — and once its text has gone in, it stays where it is. */
 function placeLive() {
-  if (!liveText) return;
-  const ib = island.getBoundingClientRect();
-  const w = island.classList.contains('open') ? ib.width : Math.min(OPEN_W, Math.max(LIVE_CAPSULE_W, restingW));
-  livePanel.style.width = `${Math.round(Math.min(w, (stage.clientWidth || innerWidth) - 32))}px`;
-  if (liveText.typed && liveTop) {
-    // it doesn't move sideways or up once its text went in — but a line that comes after it ("Sent", "Sounds like a
-    // list") grows the island, and the panel moves down under it instead of sliding beneath it
-    liveTop = Math.max(liveTop, Math.round(TOP + islandH + 6));
-    livePanel.style.top = `${liveTop}px`;
-    return;
-  }
-  let top = TOP + islandH + 6;
-  if (downK.value > 0.5) for (const l of hanging()) if (l.el.style.display !== 'none') top = Math.max(top, l.face.getBoundingClientRect().bottom + 10);
-  liveTop = Math.round(top);
-  livePanel.style.top = `${liveTop}px`;
+  if (!liveText) return joinLive(false);
+  const w = Math.round(Math.min(island.classList.contains('open') ? OPEN_W : Math.min(OPEN_W, Math.max(LIVE_CAPSULE_W, restingW)), (stage.clientWidth || innerWidth) - 32));
+  livePanel.style.width = `${w}px`;
+  livePanel.style.setProperty('--live-w', `${w}px`);
+  let cards = 0;
+  if (downK.value > 0.5) for (const l of hanging()) if (l.el.style.display !== 'none') cards = Math.max(cards, l.face.getBoundingClientRect().bottom + 10);
+  // (the pair overlaps by the hairline each of them has along the seam)
+  const joined = !cards && w === islandW;
+  let top = Math.round(joined ? TOP + islandH - 2 : Math.max(TOP + islandH + 6, cards));
+  // it doesn't move up once its text went in: a line that comes after it ("Sent", "Sounds like a list") grows the
+  // island, and the panel moves down under it
+  if (liveText.typed && liveTop && !joined) top = Math.max(liveTop, TOP + islandH + 6);
+  liveTop = top;
+  livePanel.style.top = `${top}px`;
+  joinLive(joined);
+}
+function joinLive(on: boolean) {
+  island.classList.toggle('joined', on);
+  livePanel.classList.toggle('joined', on);
 }
 
 // ------------------------------------------------------------------ render
@@ -885,11 +912,8 @@ function render() {
   island.dataset.mode = S.recording ? 'rec' : S.dictation ? 'dict' : S.voice ? 'voice' : 'idle';
   // the recording / voice note island open: its ears ride out to the open shape's corners, over the body's edges
   island.classList.toggle('ears-open', expanded && open && !drawer && !toastShows() && !!(S.recording || S.voice));
-  // the listening glow: only while blurt listens (a voice note, a dictation), never while recording or idle
-  // a dictation keeps the same glow from listening through recognizing and polishing (only Peep and the right ear
-  // change), and it goes with the take
-  stage.dataset.glow = shown && (S.voice || S.dictation) && !S.recording ? '1' : '0';
-  stage.dataset.mode = island.dataset.mode;
+  // the lower edge lit in the colour of the key at work; with live words joined under the island their panel has it
+  island.dataset.edge = livePanel.dataset.edge = shown ? edge() : '';
   const ph = pillHtml();
   if (ph !== lastPill) {
     // only when it changed: a one-shot mascot clip (Peep's hop) must not restart on every state op
@@ -920,6 +944,7 @@ function render() {
 
 /** The island's box: measured content, animated by CSS (width / height / radius transitions). */
 let islandH = PILL_H;
+let islandW = PILL_MIN_W;
 let remeasure = 0;
 let takeLineW = 0; // the widest line under this take's ears so far
 /** A toast row's width on one line (its slot, its text unwrapped, its buttons): measured with the text on one line —
@@ -986,11 +1011,8 @@ function size(expanded: boolean) {
   island.style.width = `${w}px`;
   island.style.height = `${h}px`;
   hot.style.width = `${w}px`;
-  if (glow) {
-    glow.style.width = `${w}px`;
-    glow.style.height = `${h}px`;
-  }
   islandH = h;
+  islandW = w;
 }
 
 const islandBottom = () => (visible() ? TOP + islandH : TOP + PILL_H);
@@ -999,7 +1021,10 @@ const islandBottom = () => (visible() ? TOP + islandH : TOP + PILL_H);
 function ticks() {
   for (const el of island.querySelectorAll<HTMLElement>('[data-voice-hint]')) {
     const h = voiceHint();
-    if (el.textContent !== h) el.textContent = h;
+    if (el.dataset.voiceHint !== h) {
+      el.dataset.voiceHint = h;
+      el.innerHTML = voiceHintHtml();
+    }
   }
   if (S.voice && voiceElapsed() >= VOICE_HINT_S && island.querySelector('[data-voice-end]')) render();
   for (const el of island.querySelectorAll<HTMLElement>('[data-clock]')) {
@@ -2845,9 +2870,8 @@ addEventListener('blur', () => {
   if (panel && panelFocused && performance.now() - panelOpenedAt > 400) closePanel();
 });
 
-const keycap = (k: string) => `<kbd>${esc(k)}</kbd>`;
-function keysHtml(items: [string[], string][]) {
-  return items.map(([ks, label]) => `<span class="kh">${ks.map(keycap).join('')}<span>${esc(label)}</span></span>`).join('');
+function footKeys(items: [string[], string][]) {
+  return items.map(([ks, label]) => `<span class="kh">${keysHtml(ks)}<span>${esc(label)}</span></span>`).join('');
 }
 
 function tileHtml(c: HCard, i: number, seg: Segment) {
@@ -2899,7 +2923,7 @@ function renderPanel() {
     ? `<span class="fnote">${esc(fc.text || cardName(fc))}</span>${when ? `<span class="fwhen">${esc(when)}</span>` : ''}`
     : `<span class="fhint">${esc(t(seg === 'used' ? 'island.cards.history_hint' : 'island.cards.overview_hint'))}</span>`;
   const keys = cards.length
-    ? keysHtml(
+    ? footKeys(
         seg === 'hanging'
           ? [
               [['←', '→'], t('island.keys.choose')],

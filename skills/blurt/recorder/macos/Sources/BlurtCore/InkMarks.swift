@@ -265,24 +265,22 @@ public struct InkHistory: Equatable {
 // MARK: - Where the tool strip goes
 
 public enum StripDock {
-    /// Where a `strip`-sized row goes for `selection` inside `screen` (unflipped, y up), never over `avoid` (the note
-    /// bubble): under the selection with their right edges lined up (WeChat's place), else its left edges, else above
-    /// it (right, then left), else inside the selection along its bottom. Clamped to the screen.
+    /// Where a `strip`-sized row goes for `selection` inside `screen` (unflipped, y up), never over `avoid` (the note):
+    /// over the selection from its left edge, else under it (under the note where that is), else inside the selection
+    /// along its top. Clamped to the screen.
     public static func place(strip: CGSize, selection sel: CGRect, screen: CGRect, avoid: CGRect? = nil,
                              gap: CGFloat = 8, margin: CGFloat = 8) -> CGPoint {
         let w = strip.width, h = strip.height
         func clampX(_ x: CGFloat) -> CGFloat { min(max(x, screen.minX + margin), screen.maxX - margin - w) }
-        let below = sel.minY - gap - h, above = sel.maxY + gap
-        let candidates: [CGPoint] = [
-            CGPoint(x: clampX(sel.maxX - w), y: below), CGPoint(x: clampX(sel.minX), y: below),
-            CGPoint(x: clampX(sel.maxX - w), y: above), CGPoint(x: clampX(sel.minX), y: above),
-        ]
+        let x = clampX(sel.minX)
+        let candidates = [sel.maxY + gap, max(sel.maxY, avoid?.maxY ?? sel.maxY) + gap, sel.minY - gap - h,
+                          min(sel.minY, avoid?.minY ?? sel.minY) - gap - h].map { CGPoint(x: x, y: $0) }
         for o in candidates {
             let r = CGRect(origin: o, size: strip)
             guard r.minY >= screen.minY + margin, r.maxY <= screen.maxY - margin else { continue }
             if let a = avoid, a.insetBy(dx: -2, dy: -2).intersects(r) { continue }
             return o
         }
-        return CGPoint(x: clampX(sel.maxX - w - gap), y: max(screen.minY + margin, sel.minY + gap))
+        return CGPoint(x: clampX(sel.minX + gap), y: min(screen.maxY - margin, sel.maxY) - gap - h)
     }
 }

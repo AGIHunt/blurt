@@ -66,7 +66,8 @@ def build_app(tmp: Path) -> Path:
     r = subprocess.run(["uv", "run", "-q", str(SCRIPTS / "record.py"), "build"], cwd=ROOT, env=env,
                        capture_output=True, text=True, timeout=1800)
     built = home / "Blurt.app"
-    if not (built / "Contents" / "MacOS" / "blurt-recorder").exists():
+    # (a build that failed leaves the one before it there: the tests would run on old code)
+    if "native recorder build failed" in r.stderr or not (built / "Contents" / "MacOS" / "blurt-recorder").exists():
         raise RuntimeError("build failed:\n" + r.stdout[-2000:] + r.stderr[-2000:])
     return built
 
@@ -169,7 +170,7 @@ class App:
 
     def pids(self) -> list[int]:
         """This copy's processes (LaunchServices starts it, not us: found by its executable's path)."""
-        exe = str(self.app / "Contents" / "MacOS" / "blurt-recorder")
+        exe = str(self.app.resolve() / "Contents" / "MacOS" / "blurt-recorder")     # (/var is /private/var to ps)
         ps = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True).stdout
         return [int(l.split(None, 1)[0]) for l in ps.splitlines() if len(l.split(None, 1)) == 2 and l.split(None, 1)[1].startswith(exe)]
 
@@ -244,9 +245,9 @@ def screens(app: App) -> list[tuple[str, str, list[tuple[str, str]]]]:
     for sc in MAIN_SCOPES:
         # (a feature's page is left on its Settings tab by the settings above: its own tab here)
         s.append(("main", f"main {sc}", [("wp6", f"main {sc}"), ("wp6", "settingstab main")]))
-    # Home with a feature off (one card fewer, the line that says so), and before anything was used (what each does)
+    # Home with a feature off (one key fewer), and searching
     s.append(("main", "main home, one off", [("wp6", "main home"), ("shell", "capability recording off")]))
-    s.append(("main", "main home, first use", [("shell", "capability recording on"), ("shell", "home used none")]))
+    s.append(("main", "main home, searching", [("shell", "capability recording on"), ("shell", "home search 优惠码")]))
     s.append(("main", "main selection", [("wp6", "main all"), ("wp6", "mainsel 0")]))
     s.append(("main", "main job", [("wp6", "main inbox"), ("wp6", "mainfakejob process")]))
     s.append(("main", "main job done", [("wp6", "mainfakejob clear")]))
@@ -323,7 +324,7 @@ def grid_problems(app: "App", pane: str) -> list[dict]:
 
 MIN_SIZE_SCREENS = {"settings general", "settings dictation", "settings speech", "settings shortcuts", "settings agents",
                     "settings privacy", "settings storage", "settings recording", "settings cards", "settings screentext", "settings remote",
-                    "settings search", "main home", "main home, one off", "main home, first use", "main cards", "main screen_text", "main phone",
+                    "settings search", "main home", "main home, one off", "main home, searching", "main cards", "main screen_text", "main phone",
                     "main inbox", "main all", "main dictation", "main selection", "main empty first", "sessions window"}
 
 

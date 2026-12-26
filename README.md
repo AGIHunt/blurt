@@ -4,8 +4,8 @@
 Tell your agents what you want by voice, screenshot and screen recording. Runs locally. Free and open source.<br>
 <a href="https://blurt.work/en/">Website</a> · <a href="README.zh-CN.md">中文</a> · <a href="docs/guide.md">User guide</a> · <a href="https://github.com/AGIHunt/blurt/issues">Issues</a> · <a href="#community">WeChat group</a></p>
 
-<p align="center"><a href="https://blurt.work/en/#film"><img src="assets/film-poster.jpg" width="720" alt="Watch the 2-minute film"></a></p>
-<p align="center"><sub>Watch the 2-minute film, sound on · <a href="https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg">Download for Mac</a></sub></p>
+<p align="center"><a href="https://blurt.work/en/#film"><img src="assets/film-poster.jpg" width="720" alt="Watch the 1-minute video"></a></p>
+<p align="center"><sub><a href="https://blurt.work/en/#film">Watch the 1-minute video</a> · <a href="https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg">Download for Mac</a></sub></p>
 
 ---
 

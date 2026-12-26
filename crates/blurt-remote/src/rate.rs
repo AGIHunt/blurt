@@ -43,7 +43,7 @@ impl Probe {
     /// Bits a second, once there is enough to say (0.3 s of it); None before. Taking it starts over.
     pub fn take(&mut self) -> Option<i64> {
         let p = std::mem::take(self);
-        (p.time >= 0.3).then(|| (p.bytes as f64 * 8.0 / p.time) as i64)
+        (p.time >= 0.3).then_some((p.bytes as f64 * 8.0 / p.time) as i64)
     }
 }
 
