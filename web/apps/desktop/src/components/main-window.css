@@ -2431,8 +2431,8 @@ body.mw-resizing * {
 }
 .mw-side-alert {
   position: absolute;
-  left: -5px;
-  top: -3px;
+  right: -3px;
+  top: -2px;
   width: 6px;
   height: 6px;
   border-radius: 50%;

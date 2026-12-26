@@ -243,13 +243,24 @@
 .hm-keys.one {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 14px;
+  align-items: center;
+  gap: 10px 12px;
+}
+.hm-chord {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 8px;
+  padding: 5px 6px 5px 8px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ink) 4.5%, transparent);
 }
 .hm-mods {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  margin-right: -4px;
+  gap: 5px;
   color: var(--mute);
   font-size: 13px;
 }
@@ -326,6 +337,9 @@
 }
 .hm-row.sel {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.app .hm-row mark {
+  background: color-mix(in srgb, var(--brand) 38%, transparent);
 }
 .app .hm-row.sel mark {
   background: color-mix(in srgb, var(--brand) 48%, transparent);

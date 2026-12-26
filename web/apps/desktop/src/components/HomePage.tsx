@@ -11,7 +11,7 @@
 //                  `opens`: never what costs something, as organising a recording does). Nothing yet: the key to press
 // The keyboard: ↑ ↓ line by line, ← → along the keys (home.ts `walk`), Tab with the timeline as one stop, Enter as a double
 // click, Ctrl+C copies, Esc empties the search or lets go of the row, a letter goes to the search.
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { Icon } from '@blurt/icons';
 import { keysOf, keyTone } from '@blurt/ui';
@@ -217,7 +217,12 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
   // (Alt, Shift in front of every letter is the heaviest thing on a quiet page: said once when it is the same for all)
   const combos = keys.filter((k) => k.id !== 'dictation');
   const shared = combos.length > 1 ? sharedModifiers(combos.map((k) => keysOf(k.label))) : null;
-  const first = keys.findIndex((k) => k.id !== 'dictation');
+  const keycap = (k: (typeof keys)[number]) => (
+    <button key={k.id} type="button" className={`hm-key${k.dim ? ' dim' : ''}`} data-stop={`key:${k.id}`} title={k.tip} aria-label={`${k.label} ${t(`home.key.${k.id}`)}`} data-testid={`home-key-${k.id}`} onClick={() => press(k.id)}>
+      <Keys label={shared && k.id !== 'dictation' ? printed(keysOf(k.label), shared) : k.label} tone={keyTone(k.id)} size={13} />
+      <span>{t(`home.key.${k.id}`)}</span>
+    </button>
+  );
   const press = (id: string) => {
     if (id === 'dictation') return onGo('dictation'); // it types where the cursor is: its page says how
     if (id === 'snap') return onSnap();
@@ -395,16 +400,16 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
 
         {!searching && keys.length > 0 && (
           <div className={`hm-keys${shared ? ' one' : ''}`}>
-            {keys.map((k, i) => (
-              <Fragment key={k.id}>
-                {/* what all of them start with, once, before the first of them */}
-                {shared && k.id !== 'dictation' && i === first && <span className="hm-mods" aria-hidden><Keys label={shared} size={13} />+</span>}
-                <button type="button" className={`hm-key${k.dim ? ' dim' : ''}`} data-stop={`key:${k.id}`} title={k.tip} aria-label={`${k.label} ${t(`home.key.${k.id}`)}`} data-testid={`home-key-${k.id}`} onClick={() => press(k.id)}>
-                  <Keys label={shared && k.id !== 'dictation' ? printed(keysOf(k.label), shared) : k.label} tone={keyTone(k.id)} size={13} />
-                  <span>{t(`home.key.${k.id}`)}</span>
-                </button>
-              </Fragment>
-            ))}
+            {shared ? (
+              <>
+                {keys.filter((k) => k.id === 'dictation').map(keycap)}
+                {/* what the rest start with, once, and all of them on one plate with it: it is held for each, not for the first */}
+                <div className="hm-chord">
+                  <span className="hm-mods" aria-hidden><Keys label={shared} size={13} />+</span>
+                  {keys.filter((k) => k.id !== 'dictation').map(keycap)}
+                </div>
+              </>
+            ) : keys.map(keycap)}
           </div>
         )}
 
