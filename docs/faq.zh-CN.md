@@ -4,7 +4,7 @@
 
 ## 和同类产品的对比
 
-核对日期：**2026-10-25**，价格为 **2026-12-09**。价格和政策会变。
+核对日期：**2026-10-25**；价格、平台和功能为 **2026-12-24**（[facts.zh-CN.md 2.5](positioning/facts.zh-CN.md)）。“未提及”表示其官网没有说明。价格和政策会变。
 
 Blurt 的数字来自自己的测试，只在一台机器上测过：Apple M5 Max、128 GB 内存，语音由 macOS `say` 生成。合成语音比真实
 麦克风干净，错误率偏乐观；内存更小的 Mac、真实麦克风和口音都没有测。竞品的数字来自不同的人和方法，有的来自竞争厂商，
@@ -17,10 +17,10 @@ Blurt 的数字来自自己的测试，只在一台机器上测过：Apple M5 Ma
 | 说完到文字出现 | 说 3–60 秒后 0.29–0.54 秒 | 约 3.0 秒 [9] | 约 1.5 秒 [9] | 未公开 | “about 450ms”（厂商自述）[8] |
 | 英文准确率 | WER 1.9 %（只看识别模型） | WER 约 7.9 % [9] | WER 约 3.9 % [9] | 取决于所选模型；未公开 | OpenASR 平均 WER 6.24（厂商）[10] |
 | 中文准确率 | CER 1.3 %（只看识别模型） | 未公开 | 未公开 | 未公开 | 未公开 |
-| 平台 | macOS、Windows、Linux；iPhone、iPad 和安卓可远程控制 | macOS、Windows、Linux、iOS、Android | Mac、Windows、iOS、Android | Mac、Windows、iOS、Android | Mac、Windows、iOS、Android |
-| 离线 | 模型下载好后听写不需要联网（还没在断网状态下实测） | 不能 | 不能 | 能，用本地模型时 | 不能 |
-| 截图、语音备注卡片，交给 Agent | 有 | 没有 | 没有 | 没有 | 没有 |
-| 录屏整理成带截图和代码定位的事项 | 有 | 没有 | 没有 | 没有 | 没有 |
+| 平台 | macOS、Windows、Linux；iPhone、iPad 和安卓可远程控制 | macOS、Windows、Linux、iOS、Android | Mac、Windows、Linux、iOS、Android | Mac、Windows、Linux、iOS、Android | Mac、Windows、iOS、Android；Linux 仅有命令行工具 |
+| 离线 | 模型下载好后听写不需要联网（已在断开全部网络的状态下测试语音识别和润色，未测试整个 App） | 不能 | 不能 | 能，用本地模型时 | 不能 |
+| 截图并附语音说明 | 有 | 未提及 | 未提及 | 有，仅 Mac（Draw） | 有（Aqua Pen） |
+| 录屏整理成带截图和代码定位的事项 | 有 | 未提及 | 未提及 | 未提及 | 未提及 |
 | 交给 coding agent，并通过 MCP 回报状态 | 有 | 没有 | 没有 | 没有 | 免费版列出了“MCP/CLI”，没有细看 |
 
 <sub>Blurt 的出处：延迟见 `docs/design/dictation.md`（每项 3 次取中位数，模型已预热）；准确率见
