@@ -18,14 +18,22 @@ Text & Translation and Remote Control. The search field in Settings finds both: 
 English or Chinese — "login", "mirror", "快捷键" — and pick a result (or press `↩`) to jump to that setting.
 On a Mac, `⌘[` goes back to the page you came from.
 
-**Home** (`⌘0`) has a card for each feature, with its shortcut and anything that needs your attention. Features you don't use
-can be turned off in *Settings → General*; Home says in one line which are off, with *Manage…* to get there.
+**Home** (`⌘0`) starts with one search field for your dictations, cards, text from the screen, recordings and items: press
+`⌘F` or just start typing. Under it is a row with your shortcuts; click one to use it (*Dictation* opens its page). When
+something stops a feature from working, a line says what, with the button that fixes it. Below that are your recent
+dictations, cards, recordings and items, by day. Point at one to see its button, such as *Copy* or *Open*. Features you
+don't use can be turned off in
+*Settings → General*.
 
-**First minute.** Blurt lives in the menu bar (Peep, the little round chick). The first launch walks you through what dictation
-needs — the Microphone and Accessibility (Input Monitoring only if your key needs it); Screen Recording is asked for the
-first time you snap or record. There is nothing to download: on macOS 26 dictation uses the Mac's own speech
-recognition, and one optional AI-service key (DeepSeek recommended for polish, Aliyun for speech) fixes misheard words,
-punctuation and names. On macOS 13–15 the key comes first, since those versions lack the new recognizer. Local models
+**First minute.** Blurt lives in the menu bar (Peep, the little round chick). The first launch opens on a picture
+of a keyboard: press your dictation key and the same key in the picture goes down, or hold `⌥` and press a letter shown in
+the picture to see what it does. The next steps set up what dictation needs — the Microphone and Accessibility (Input
+Monitoring only if your key
+needs it); Screen Recording is asked for the first time you snap or record. On macOS 26 there is no model to download:
+dictation uses the Mac's own speech recognition (macOS may first download about 400 MB of speech files), and one optional
+AI-service key (DeepSeek recommended for polish, Aliyun for speech) fixes misheard words,
+punctuation and names. On macOS 13–15, which lack the new recognizer, the *Speech models* step asks for a key or a model
+download. Local models
 (more accurate, offline) are an optional download that takes over once it is in. After that, try `Fn` in any text
 field to dictate, `⌥A` to snap and `⌥C` to copy text from the screen. The notch at the top of the screen says one short line when there is something
 to know — at most one at launch. It always says the latest thing you did (a newer line takes the place of an older
@@ -40,16 +48,17 @@ Linux, a small capsule in the same place). Hover it to see your current project 
 
 | | Shortcut | What happens |
 |---|---|---|
-| **Snap** | `⌥A` | Drag an area and let go: the picture stays frozen where it is (the rest of the screen dims) and the note sits beside it. Say (or type) what's wrong — the words show in grey in the note as you talk, and the note waits for you, however long you pause: `⏎` (or *Done*) saves it with the words as they are; `Tab` takes the words into the note so you can fix or add to them with the keyboard (listening stops); typing straight away replaces them; `⇧⏎` starts a new line. Draw straight on the picture: drag for freehand, `⇧`-drag for a box, `⌥`-drag for an ellipse; rest the pointer for half a second at the end of a rough circle, box or line and it straightens out; `⌘Z` (or the undo arrow that shows with the pointer over the note) takes the last stroke back. Finish with `⏎`, *Done*, or a click outside the picture. The marked picture then flies up to the notch as the card (the unmarked one is kept: *Edit Note* opens the strokes again). The place under the note (a project, or *Unassigned* when there is no current project) changes where this snap goes: click it (or press Tab when there are no grey words), type to filter your recent projects, `⏎`; *Unassigned* at the bottom keeps it as a card until you pick a project. Next to it, *Type* says what the snap is: click it and pick *Issue*, *Idea*, *Note* or *Task*, or press `⌘1`–`⌘4` anywhere in the note (`⌘0` clears it; the list shows the keys). The item made from the snap is that kind, and organizing or *AI fill-in* won't change it; left unset, Blurt decides from the note as before. A card with a type shows the kind's icon. When the note is saved the rest of the screen brightens again at once. `Esc` clears what you typed; a second `Esc` discards the snap (*Undo* for 5 s). |
+| **Snap** | `⌥A` | Drag an area and let go: the picture stays frozen where it is (the rest of the screen dims) and the note sits right under it (above it when there is no room below). Say (or type) what's wrong — the words show in the note as you talk, and the note waits for you, however long you pause: `⏎` (or *Done*) saves it. The words you said become the note's text. Type to add to them (listening stops), or edit them like any other text. If you delete them all, the recording of your voice is deleted too. `⇧⏎` starts a new line. Draw straight on the picture: drag for freehand, `⇧`-drag for a box, `⌥`-drag for an ellipse; rest the pointer for half a second at the end of a rough circle, box or line and it straightens out; `⌘Z` (or the undo arrow that shows with the pointer over the note) takes the last stroke back. Finish with `⏎`, *Done*, or a click outside the picture. The marked picture then flies up to the notch as the card (the unmarked one is kept: *Edit Note* opens the strokes again). *Project* under the note (it shows the current project's name if there is one) changes where this snap goes: click it, type to filter your recent projects, `⏎`; *Unassigned* at the bottom keeps it as a card until you pick a project. `Tab` opens the same list; if you have just spoken, the first `Tab` stops listening and puts the cursor after your words, and the second opens the list. Next to it, *Kind* says what the snap is: click it and pick *Issue*, *Idea*, *Note* or *Task*, or press `⌘1`–`⌘4` anywhere in the note (`⌘0` clears it; the list shows the keys). The item made from the snap is that kind, and organizing or *AI fill-in* won't change it; left unset, Blurt decides from the note as before. A card with a kind shows its icon. When the note is saved the rest of the screen brightens again at once. `Esc` clears what you typed and keeps what you said; when you have typed nothing, it discards the snap (*Undo* for 5 s). |
 | **Voice note** | `⌥V` | Press once and talk — pauses to think are fine; press `⌥V` again (or *Done* at the notch) to finish, up to 1 hour. Or hold the keys and let go when you're done. `Esc` cancels in the first 10 seconds (with *Undo*); after that `Esc` belongs to your other apps again. The words show under the notch as you talk. Double-tap `⇧` while it listens (or click *Structured* at the notch) for a structured note, as in dictation. |
 | **Copy Text from Screen** | `⌥C` | Drag across any text on the screen (a crosshair, nothing dims) and let go: the text is on the clipboard about 0.2 s later, laid out as it was — lists, tables, code indentation — without the half lines cut off at the edges. With another app in front it is pasted there too, wherever dictation would paste (WeChat included; not into a password field, nor when nothing that takes text has the focus). The notch says *Pasted* only once the text shows in the field; where Blurt can't check that (WeChat), it says *Copied · ⌘V to paste*. The clipboard keeps the text either way. Nothing is saved as a card. Esc or a click without a drag cancels. It uses macOS's own text recognition, so nothing to download; with the AI service key (or a local model) a second read corrects it, and the clipboard is swapped for the corrected text only if you haven't copied something else meanwhile. |
 | **Translate Text from Screen** | `⌥T` | The same drag, then the text translated into the language set in *Text & Translation → Settings* (⌥T's own; dictation's ⌘ has its own, since reading usually goes the other way). *Auto* (the default) is your own language ↔ the other one, named in the list (*Auto: 简体中文 ↔ English*, *Auto: English ↔ 日本語*): text in your language goes into the other one, anything else into yours; a language you pick is always what you get — text already in it is copied as it is, and the notch says so (*Already in English · original copied*). Line breaks, lists, code, paths and names are kept. The notch says *Translating…*, then what became of it (*Translation pasted*, *Copied · ⌘V to paste* or *Translation copied*); the whole translation shows in a card under the notch, with *Copy*. The card goes after 10 s (not while the pointer is on it); with the pointer on it, Esc closes it — otherwise Esc stays with the app you're typing in. The translation is on the clipboard and pasted by the same rules as ⌥C. It uses the AI service key when you added one, else this Mac's polish model. |
-| **Record** | `⌥R` | Pick an area, a window or the full screen and click *Start recording*; after a 3-second countdown (*Start now* skips it), talk while you use your product. `⌥R` again (or *Finish* at the notch) stops. |
+| **Record** | `⌥R` | Pick an area, a window or the full screen and click *Start recording*. A 3-second countdown shows under the notch (*Start now* skips it, `Esc` cancels the recording); then talk while you use your product. `⌥R` again (or *Finish* at the notch) stops. |
 
 While recording: `⌥P` pause; `⌥A` (or the snap button on the notch) is the same snap as always — drag an area, say or type the note (its microphone
 hears you while the recording does), draw on it, and it hangs as a card — and the recording keeps going, so the
-snap is in the video too. The snap belongs to the recording: its picture, note, place and type go into the recording, and
-organizing makes an item of it with your note (of the type you chose, if you chose one) (its card's menu says *Organized with this recording*; the card leaves
+snap is in the video too. The snap belongs to the recording: its picture, note, place and kind go into the recording, and
+organizing makes an item of it with your note (of the kind you chose, if you chose one) (its card's menu says *Organized
+with this recording*; the card leaves
 the thread when you finish). Hold `⌃` and drag to draw on the
 screen — the same strokes as on a snap: `⌃⇧` for a box, `⌃⌥` for an ellipse, pressed in any order (the shape
 follows the keys you are holding), rest the pointer to straighten a rough
@@ -103,7 +112,7 @@ you cancelled stays cancelled, even if you quit before its *Undo* was gone.
 **Long voice notes.** A voice note no longer ends when you stop to think: it goes on until you press `⌥V` again,
 click *Done*, or let go of the keys if you held them (1 hour at most; the notch shows the time, and the time left
 in the last minute). Prefer the old way? *Cards → Settings → End a voice note*, set to
-*After a 1.5 s pause*, ends it on a silence. A snap's spoken note doesn't end on a pause either: it waits for `⏎`, *Done* or `Tab`.
+*After a 1.5 s pause*, ends it on a silence. A snap's spoken note doesn't end on a pause either: it waits for `⏎` or *Done*.
 
 **Structured voice notes.** While a voice note listens, double-tap `⇧` (or click *Structured* at the notch, or
 the time in the notch's right ear) to make it a structured note — the same switch as in dictation, any time before you
@@ -115,7 +124,7 @@ the notch says so. `⌥V` itself and `⇧` with another key (a capital letter, `
 does a single `⇧` — unless *Dictation → Settings → Structured / Translate key* is set to *Tap once*.
 
 **The words while you talk.** While a voice note or a dictation listens, what has been recognized so far shows in a
-small dark panel under the notch — the last two or three lines, the newest at the bottom, fading in; a snap's spoken
+black panel under the notch — the last two or three lines, the newest at the bottom, fading in; a snap's spoken
 note fills its own field the same way. When a dictation stops, the panel shows the text that went in from its top (up
 to eight lines), so a list keeps its heading while you check it before a double tap sends it. The words keep up with
 you even when you don't pause: the part you're still saying shows in a lighter grey and firms up to white as each
@@ -213,10 +222,10 @@ What you can do with a card:
 - Drag it onto **Unassigned** to file it without a project. **Organize** (in the notch, in a card's right-click menu,
   or *Organize All Cards* in the notch's right-click menu) hands the cards to the agent in one run: into the current
   project when there is one, otherwise into Unassigned with a suggested project for each item (see above).
-- **Read it on the card**: a snap shows its note along the bottom of the picture — what you typed first, then what you
-  said. The small mic mark means the words were spoken. While your words are still being written down the card says
+- **Read it on the card**: a snap shows its note along the bottom of the picture. The small mic mark means the words were
+  spoken. While your words are still being written down the card says
   *Transcribing…*; if that fails it says *Couldn't transcribe* and the right-click menu has *Retry Transcription*. If
-  you started talking and then typed instead (or the mic only heard the room), the recording is dropped: the card
+  you deleted the words you said and typed instead (or the mic only heard the room), the recording is dropped: the card
   keeps what you typed and shows no mic.
 - **Click to copy**, then `⌘V` anywhere: a snap copies its picture and its note together. Where a paste can take
   both at once — Notes, TextEdit, Mail, Pages — they go in as one, the way copying a picture-and-text message does.
@@ -283,7 +292,8 @@ What you can do with a card:
 - Double-click a card to edit its note. *Edit Note…* shows the whole note, the spoken words too, so you can fix what
   was heard wrong; the button before the words plays the voice note (or records one), *Record Again* shows with the
   pointer over the note (it records until you press `Tab` or *Save*, not until you pause), the place under it moves the
-  card to a project when you press *Save*, *Type* (or `⌘1`–`⌘4`, `⌘0`) changes its type, and `Esc` keeps the note as it was. A card waits until you do something
+  card to a project when you press *Save*, *Kind* (or `⌘1`–`⌘4`, `⌘0`) changes its kind, and `Esc` keeps the note as it
+  was. A card waits until you do something
   with it — however long that takes.
 - **Delete**: click ×, choose *Delete*, or press `⌫` with the keyboard on it. Nothing asks first: the notch says
   *Deleted · Undo* for 5 seconds, and *Undo* puts the card back where it was. Delete another while it shows and it
@@ -417,13 +427,22 @@ that doesn't apply says why (a discarded item needs `R` first).
 Dictation types what you say into **whichever app has the focus**: a chat box, an email, your editor, a terminal.
 It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dictation puts it where you're typing.
 
-- **Setting up.** The setup assistant (first launch, again from Settings → General) gets dictation ready in four
-  short steps: what Blurt does and its keys; the permissions dictation needs (the microphone and Accessibility, with
-  the permission guide below); *Download Recommended Models* — speech recognition, polish and voice notes picked for
-  this Mac, one progress bar, carrying on in the background (if it fails, *Small Model Only* gets SenseVoice Small,
-  228 MB); and a box to try it in — once a dictation lands, it asks you to try sending with a double tap — with *Open
-  Blurt at login* (on, so the key always works). Screen Recording isn't
-  asked there: the first snap or recording asks for it. Connecting an agent is in Settings → Agents.
+- **Setting up.** The setup assistant opens at the first launch, and again from *Settings → General → Setup Assistant…* or
+  *Help → Welcome to Blurt*. It has four short steps:
+  - a picture of a keyboard with your own shortcuts. Press the dictation key and the same key in the picture goes down; if
+    this Mac can
+    already recognize speech, say a sentence right there. Hold `⌥` and press a letter shown in the picture to see what it
+    does; nothing
+    is captured;
+  - the dictation key, and the permissions it needs (the microphone and Accessibility, with the permission guide below);
+  - speech models. On macOS 26 dictation uses the Mac's own recognition; *Speech model on this Mac* and *Cloud polish* are
+    optional. On macOS 13–15, add a cloud key or click *Download Models* (one progress bar, carrying on in the
+    background; if it fails, *Small Model for Now* gets SenseVoice Small, 228 MB);
+  - the keyboard again. If a permission or a speech model is still missing, it says so and has a button to fix it. After
+    you dictate something, it shows how to send a chat message: double-tap the dictation key when you finish talking.
+    *Open Blurt at login* is here too (on, so the key always works).
+
+  Screen Recording isn't asked there: the first snap or recording asks for it. Connecting an agent is in Settings → Agents.
 - **Model downloads.** Every model download — the assistant's, *Settings → Models & API*'s, the dictation key's — goes
   through one queue: one model at a time, never the same one twice. While it runs, the menu-bar menu's first row
   shows it ("Downloading speech models · 2.1 of 6.1 GB", with *Show* and *Stop*) and Settings → Models & API shows the bar
@@ -434,8 +453,10 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   nothing: the notch says so and offers *Download* (or shows how far the download is) — a key press never starts a
   download by itself.
 - **Tap Fn** (🌐, alone), talk, **tap it again**. Or **hold Fn** while you talk and let go to stop: anything held
-  longer than about 0.5 s is push-to-talk. The notch's ears show a keyboard and a mint level while it listens, then
-  a few dots while it transcribes and polishes. `Esc` cancels — while you talk, and also while the text is still on
+  longer than about 0.5 s is push-to-talk. While it listens, the notch shows Peep talking, the level of your voice, how
+  long you have been talking and your dictation key, and its lower edge lights up green; while it transcribes and
+  polishes, it
+  shows a few dots. `Esc` cancels — while you talk, and also while the text is still on
   its way (it then never goes in; *Undo* at the notch brings it back for a few seconds, in case that `Esc` was meant
   for another app). Fn used with another key (`Fn`-arrow, `Fn`-F-keys…) never starts a dictation.
   What has been recognized so far shows under the notch while you talk, about a second behind you: the words you're
@@ -552,8 +573,8 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   the corrected one. A pause to breathe in the
   middle of a sentence doesn't end it: the full stop comes where the sentence does. It doesn't rewrite, summarize,
   translate or answer. When its output looks like any of that, or it takes longer than the time limit (3 s), you
-  get the words exactly as spoken. The model comes with *Download Recommended Models* in the setup assistant (or
-  download it in Settings → Models & API); the recommended one depends on your Mac's memory. *Verbatim* types the raw
+  get the words exactly as spoken. Download the model in *Settings → Models & API*; the recommended one depends on your
+  Mac's memory. *Verbatim* types the raw
   transcript.
 - **Styles.** By default every app gets *Auto* (terminals get *Light*): the tidy-up above, with paragraphs or a list when that suits what you said. With a cloud service for
   polish, longer dictations are split into paragraphs and points you list become a list; on this Mac's own model, only
@@ -646,8 +667,9 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   marks for polished, *Not polished* (polish fell back; the reason on hover) and terms applied. The history has its own
   search field at the top of the list (`⌘F`; `↓` into the results, `Esc` clears it).
   Above the list are today's numbers (dictations, words, roughly the minutes saved). Select a dictation to see it on the right: what was typed and what the speech model heard, one at a time
-  or side by side, each with its own Copy button. From there you can **turn it into an item** in the current project
-  (or Unassigned) or delete it. The detail also shows the app, the length, how it was typed, the style the text is
+  or side by side, each with its own Copy button. **Copy** copies the text that was typed, **Turn into Item** makes it an
+  item in the current project (or Unassigned), and *Delete* is in the ⋯ menu. The detail also shows the app, the length,
+  how it was typed, the style the text is
   actually in, and the speech and polish models by name. A second tab, **Words**, is where your custom words are
   added, filtered and removed (above): paste "Claude, Codex, tmux" to add three at once (a word already there is
   pointed out, not added twice); `Tab` into the words, `←` `→` to move, `⌫` to remove, `Return` or a double-click to
@@ -659,7 +681,7 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   `⌘C` to copy, `⌫` to delete (the notch says so with **Undo**, and `⌘Z` puts it back — with its recording), `⌘F` to
   search. With no dictations yet, the page explains which key to tap and says when dictation is off, can't hear its
   key yet, or has no speech model yet. History is kept for 30 days (the line over the list changes it), checked every day, not only
-  when Blurt starts. **Keep the audio** (on by default, in *Settings*) keeps each dictation's recording and the
+  when Blurt starts. **Keep the audio** (on by default, in *Dictation → Settings*) keeps each dictation's recording and the
   text around the cursor with its entry for those 30 days; turn it off and the recording is deleted as soon as the
   text is in. A dictation cut short by quitting Blurt is listed as not typed, with **Try Again**.
 - Dictation is off while a screen recording runs, because the recording is using the microphone. Dictation and the
@@ -805,11 +827,12 @@ Blurt 把你说的、截的、录的整理成事项——问题、想法、笔�
 ——“开机”“镜像”“hotkey”——点一个结果（或按 `↩`）就跳到那一项。
 在 Mac 上按 `⌘[` 可以回到刚才的页面。
 
-**主页**（`⌘0`）每个功能一张卡片：快捷键或连接状态，和需要你处理的事。用不到的功能可以在“设置 → 通用”里关闭；主页上有一行写着哪些已关闭，点“管理…”就到那里。
+**主页**（`⌘0`）最上面是搜索框，听写、卡片、取字与翻译、录屏和事项都能搜到：按 `⌘F`，或者直接打字。下面一排是你的快捷键，点一下就能用（点“听写”会打开听写页）。某个功能暂时用不了时，会有一行说明原因，旁边是解决它的按钮。再往下是最近的记录，按天排列：鼠标移到一条记录上，会显示它的按钮，例如“拷贝”或“打开”。用不到的功能可以在“设置 → 通用”里关闭。
 
-**第一分钟。** Blurt 住在菜单栏里（那只圆圆的小鸡 Peep）。第一次打开会带你开好听写要用的权限（麦克风、辅助功能；你选的按键需要时才有输入监控）；
-屏幕录制等你第一次截图或录屏时再开。不用下载模型：macOS 26 上听写直接用系统自带的语音识别；再填一个 AI 服务的 key（可选，润色推荐 DeepSeek，
-语音识别推荐阿里云百炼），就会帮你改错字、加标点、认对专有名词。macOS 13–15 没有新的系统识别，设置助手第一步就是填 key。本机模型（更准、能离线）
+**第一分钟。** Blurt 住在菜单栏里（那只圆圆的小鸡 Peep）。第一次打开时会看到一张键盘图：按下听写键，图上的同一个键也会跟着按下去；按住 `⌥` 再按图中的字母键，会显示它的用途。
+接下来的几步会带你开好听写要用的权限（麦克风、辅助功能；你选的按键需要时才有输入监控）；
+屏幕录制等你第一次截图或录屏时再开。macOS 26 上不用下载模型，听写直接用系统自带的语音识别（系统可能要先下载约 400 MB 的语音文件）；再填一个 AI 服务的 key（可选，润色推荐 DeepSeek，
+语音识别推荐阿里云百炼），就会帮你改错字、加标点、认对专有名词。macOS 13–15 没有新的系统识别，要在“语音模型”这一步填 key 或下载模型。本机模型（更准、能离线）
 是可选的下载，下好后自动换上。之后在任意输入框里按 `Fn` 听写，按 `⌥A` 截图，按 `⌥C` 截图取字。
 屏幕顶部的刘海有事要说时只说一句短话——启动时最多一句。它说的总是你刚做的事
 （关于同一件事的新话会直接替换旧的）；带“撤销”的话至少停留 5 秒，鼠标指着时一直等着。点这句话会打开刘海，只有点它的按钮才会撤销。主窗口的提示（“已移到…”“已完成 · 撤销”）也在这里，提示消失后在主窗口按 `⌘Z` 照样能撤销。
@@ -820,14 +843,14 @@ Blurt 把你说的、截的、录的整理成事项——问题、想法、笔�
 
 | | 快捷键 | 做什么 |
 |---|---|---|
-| **截图** | `⌥A` | 框一块区域，松手：画面就停在原处（屏幕其余部分变暗），备注出现在它旁边。说出来（或者打字）哪里不对——说的时候，识别出的文字用灰色显示在备注里；停下来想多久都行，备注会等你：按 `⏎`（或点“完成”）保存，灰字原样采用；按 `Tab` 采用识别结果，文字变黑，可以接着用键盘改或补充（不再收音）；直接打字就替换掉灰字；`⇧⏎` 换行。直接在画面上画：拖动是自由画，`⇧` 拖动画方框，`⌥` 拖动画椭圆；画完一个歪歪的圈、框或线，停住半秒，它会变规整；`⌘Z` 撤销上一笔。按 `⏎`、点“完成”或点画面外面结束。画好的图随后飞到刘海，变成卡片（原图也保留：“编辑备注”能再改这些笔画）。备注保存后，屏幕其余部分马上恢复亮度。备注下面的项目（没有当前项目时是“未归类”）可以改这张截图去哪：点它（没有灰字时也可以按 Tab），打字筛选最近的项目，按 `⏎`；最下面的“未归类”会让它先作为卡片留在刘海下方，等你选项目。旁边的“类型”说明这张截图是什么：点它选“问题”“想法”“笔记”或“待办”，也可以在备注里任何地方按 `⌘1`–`⌘4`（`⌘0` 清除；列表里写着这些按键）。这张截图生成的事项就是这个类型，整理和“AI 补全”都不会改它；不选的话，和以前一样由 Blurt 根据备注判断。选了类型的卡片上会显示它的图标。按 `Esc` 先清掉打的字，再按一次丢弃这张截图（5 秒内可以撤销）。 |
+| **截图** | `⌥A` | 框一块区域，松手：画面就停在原处（屏幕其余部分变暗），备注就在它下面（下面放不下时在上面）。说出来（或者打字）哪里不对——说的时候，识别出的文字会显示在备注里；停下来想多久都行，备注会等你：按 `⏎`（或点“完成”）保存。说出来的文字就是备注的内容：可以接着往后打字（不再收音），也可以像普通文字一样修改；全部删掉后，这段录音也会删除。`⇧⏎` 换行。直接在画面上画：拖动是自由画，`⇧` 拖动画方框，`⌥` 拖动画椭圆；画完一个歪歪的圈、框或线，停住半秒，它会变规整；`⌘Z` 撤销上一笔。按 `⏎`、点“完成”或点画面外面结束。画好的图随后飞到刘海，变成卡片（原图也保留：“编辑备注”能再改这些笔画）。备注保存后，屏幕其余部分马上恢复亮度。备注下面的“项目”（有当前项目时显示项目名）可以更改这张截图归入哪个项目：点它，打字筛选最近的项目，按 `⏎`；最下面的“未归类”会让它先作为卡片留在刘海下方，等你选项目。按 `Tab` 也能打开这个列表；如果刚说完话，第一次按 `Tab` 会停止收音，光标移到文字末尾，再按一次才打开列表。旁边的“种类”说明这张截图是什么：点它选“问题”“想法”“笔记”或“待办”，也可以在备注里任何地方按 `⌘1`–`⌘4`（`⌘0` 清除；列表里写着这些按键）。这张截图生成的事项就是这个种类，整理和“AI 补全”都不会改它；不选的话，和以前一样由 Blurt 根据备注判断。选了种类的卡片上会显示它的图标。按 `Esc` 会清掉打的字，保留说的话；没有打字时，按 `Esc` 会丢弃这张截图（5 秒内可以撤销）。 |
 | **语音备注** | `⌥V` | 按一下开始说，中途停下来想一想也没关系；再按一次 `⌥V`（或点刘海上的“完成”）结束，最长 1 小时。也可以按住说、松开结束。开始后 10 秒内按 `Esc` 取消（可以撤销）；过了 10 秒，`Esc` 还给别的 App。说的时候，识别出的文字显示在刘海下方。双击 `⇧`（或点刘海上的“结构化”）可以把这条备注变成结构化，和听写一样。 |
 | **截图取字** | `⌥C` | 在屏幕上拖过任何文字（十字光标，屏幕不变暗），松手：大约 0.2 秒后文字就在剪贴板里，版面照原样——列表、表格、代码缩进都在，边缘被截掉的半行不会混进来。前台是别的 App 时同时粘贴进去，听写能粘贴的地方都行（包括微信；密码框、没有可输入的焦点时不粘贴）。确认输入框里出现了这段文字，刘海才说“已粘贴”；确认不了（比如微信）就说“已拷贝 · ⌘V 粘贴”。文字总会留在剪贴板里。没有粘贴进去时，刘海下面的小卡片显示全文（× 关闭，“拷贝”再拷贝一次）。不存成卡片，文字记在“取字与翻译”页里（见下）。按 `Esc` 或只点不拖就取消。用的是 macOS 自带的文字识别，不用下载；有 AI 服务 Key（或本机模型）时会再读一遍做修正，只有在你这期间没拷贝别的东西时，剪贴板才换成修正后的版本。 |
 | **截图翻译** | `⌥T` | 同样拖选，识别后翻译成“取字与翻译 → 设置”里选的语言（⌥T 自己的设置；听写的 ⌘ 翻译另有设置，因为读和写的方向通常相反）。默认“自动”是你的语言 ↔ 另一种，列表里会写出这一对（“自动：简体中文 ↔ English”）：你的语言译成另一种，其他任何语言译成你的语言（中文用户：中英互译，日文、法文等译成中文）；先由 macOS 判断文字是哪种语言，再交给模型翻译；选了某种语言就总是得到这种语言，已经是这种语言的文字原样拷贝，刘海上会说（“已是英语 · 原文已拷贝”）。换行、列表、代码、路径和名字都保留。刘海上先显示“正在翻译…”，再说结果（“已粘贴译文”“已拷贝 · ⌘V 粘贴”或“已拷贝译文”）。和 ⌥C 一样：粘贴进输入框了就不再弹卡片；只放进了剪贴板时，完整译文显示在刘海下面的小卡片里，左下 × 关闭，右下“拷贝”。卡片 10 秒后自己收起（指针在上面时不收）；指针在卡片上时按 Esc 关闭，否则 Esc 照常留给你正在用的 App。译文在剪贴板里，按和 ⌥C 一样的规则粘贴。加了 AI 服务 Key 就用它，否则用本机的润色模型。 |
-| **取字记录** | 主窗口“取字与翻译” | ⌥C 取到的文字和 ⌥T 的译文（连同原文、当时在用的 App）按天列出，可搜索；双击或 ⌘C 拷贝，右键可拷贝原文，⌫ 删除，⌘ / ⇧ 点选多条。主页的“最近”里也有。只存文字，不存图片。默认保留 30 天，可以点列表上方的“保留 30 天”改成 7 天、永久或不保存，也可以清空。 |
-| **录屏** | `⌥R` | 选区域、窗口或全屏，一边用产品一边说。再按 `⌥R`（或刘海上的“完成”）结束。 |
+| **取字记录** | 主窗口“取字与翻译” | ⌥C 取到的文字和 ⌥T 的译文（连同原文、当时在用的 App）按天列出，可搜索；双击或 ⌘C 拷贝，右键可拷贝原文，⌫ 删除，⌘ / ⇧ 点选多条。主页上也能看到。只存文字，不存图片。默认保留 30 天，可以点列表上方的“保留 30 天”改成 7 天、永久或不保存，也可以清空。 |
+| **录屏** | `⌥R` | 选区域、窗口或全屏，点“开始录屏”。刘海下方会倒计时 3 秒（点“现在开始”跳过，按 `Esc` 取消录屏），然后一边用产品一边说。再按 `⌥R`（或刘海上的“完成”）结束。 |
 
-录屏时：`⌥P` 暂停；`⌥A`（或刘海上的截图按钮）和平时的截图一样——框选区域，说或打备注（录屏在收音的同时，备注也能听到你说话），在图上画，然后挂成一张卡片——录屏不会暂停，截图的过程也录在视频里。这张截图属于这段录屏：图、备注、去处和类型都存进录屏里，整理时会按你的备注生成一个事项（选了类型就是这个类型）（卡片菜单里写着“随这段录屏一起整理”，点完成后卡片会收起）。按住 `⌃` 拖动在屏幕上画——和截图上的画法一样：`⌃⇧` 方框，`⌃⌥` 椭圆，按键不分先后（按住哪几个键就画哪种形状），停住半秒把歪的形状变规整（笔迹 3 秒后消失）；`⌥D` 让画笔常开。（1.0.7 起去掉了 `⌥M` 标记：`⌥A` 截图已经不会暂停录屏，你说的话本身就标出了那一刻。）录屏时不能听写，刘海上会说明。
+录屏时：`⌥P` 暂停；`⌥A`（或刘海上的截图按钮）和平时的截图一样——框选区域，说或打备注（录屏在收音的同时，备注也能听到你说话），在图上画，然后挂成一张卡片——录屏不会暂停，截图的过程也录在视频里。这张截图属于这段录屏：图、备注、去处和种类都存进录屏里，整理时会按你的备注生成一个事项（选了种类就是这个种类）（卡片菜单里写着“随这段录屏一起整理”，点完成后卡片会收起）。按住 `⌃` 拖动在屏幕上画——和截图上的画法一样：`⌃⇧` 方框，`⌃⌥` 椭圆，按键不分先后（按住哪几个键就画哪种形状），停住半秒把歪的形状变规整（笔迹 3 秒后消失）；`⌥D` 让画笔常开。（1.0.7 起去掉了 `⌥M` 标记：`⌥A` 截图已经不会暂停录屏，你说的话本身就标出了那一刻。）录屏时不能听写，刘海上会说明。
 刘海会显示当前状态：暂停时是琥珀色的暂停符号和时间；画笔常开时显示一支笔（这时点击会被画笔接走，按 `Esc` 或点“画笔已开”关掉）；截了几张图。展开刘海能看到文字说明：“截图 6 张”，下面一行是去处——“点完成后整理到 Atlas Web”。
 Blurt 自己也会像别的 App 一样被录进去——它的窗口、卡片、备注框、画笔笔迹和刘海——所以可以用录屏来反馈 Blurt 自己的问题；只有倒计时和红色边框永远不会录进去。不想录到刘海，就打开“设置 → 录屏与项目 → 录屏时不录刘海”（截图总会带上刘海）。
 
@@ -840,9 +863,9 @@ Gemini CLI 或 Grok。装了 Blurt skill 的 Agent 也能在对话里整理，Wo
 
 **出了状况时。** 没有“屏幕录制”权限时，截图和录屏会在选区域之前就在刘海上说明，点“去设置”。更新之后，macOS 有时还留着旧版本的授权、实际已经用不了：这时会提示“截不了图：需要重新授权屏幕录制”，点“重新授权…”会告诉你在列表里删掉 Blurt、再加回来，然后重新打开 Blurt。你自己结束的语音备注，就算环境吵也会留下，也不会不打招呼就删掉：要是什么也没听到，刘海上会提示“没听到声音”，8 秒内（鼠标停在上面时更久）可以点“留下”，没留下的录音会放进废纸篓，不会直接删掉；要是没识别出文字，会先作为卡片留着，写着“没识别出文字”，可以“重试”——有当前项目时也一样，重试拿到文字后才归进项目，不会放进去一条空事项。备注没能转成文字时，刘海上会提示并给“重试”，重试拿到文字后照样归到原来的项目。说着说着麦克风断开了（比如摘下 AirPods），备注会带着已说的部分结束；还没开口就断开的话，截图的备注会提示“麦克风断开了”，可以改成打字。录屏没能录完时会说明原因（比如“磁盘满了”“屏幕录制被拒绝”），并留下已有的内容：停下之前录到的那段视频（“磁盘满了，前 3:12 已保留”）和录屏期间截的图，可以直接“整理”；磁盘一满就马上停下，不会空跑到你点“完成”；开始前磁盘空间不多时也会先提醒。退出 Blurt 不会丢掉还在处理的截图或语音备注：要么先存好，要么下次打开时接着处理；已经取消的语音备注，就算在“撤销”消失前退出，也不会再回来。
 
-**长语音备注。** 语音备注不再因为你停下来思考就结束：再按一次 `⌥V`、点“完成”，或者按住说话时松开，才会结束（最长 1 小时；刘海上显示已录时长，最后一分钟显示剩余时间）。想要以前那样？打开“卡片 → 设置 → 结束语音备注”，选“停顿 1.5 秒后”。截图时说的备注也不会因为停顿结束：它等你按 `⏎`、点“完成”或按 `Tab`。
+**长语音备注。** 语音备注不再因为你停下来思考就结束：再按一次 `⌥V`、点“完成”，或者按住说话时松开，才会结束（最长 1 小时；刘海上显示已录时长，最后一分钟显示剩余时间）。想要以前那样？打开“卡片 → 设置 → 结束语音备注”，选“停顿 1.5 秒后”。截图时说的备注也不会因为停顿结束：它等你按 `⏎` 或点“完成”。
 
-**边说边显示文字。** 语音备注或听写在听的时候，已经识别出的文字会显示在刘海下方的深色小面板里：最后两三行，最新的在最下面，淡入；截图时说的备注也一样，文字直接出现在备注框里。听写停下后，面板从头显示打进去的文字（最多八行），清单的标题也在，方便按两下发送前看一眼。即使一直不停顿，文字也会跟上：还在说的那一段用浅一点的灰色显示，这一段说完后变成白色。备注用的语音模型很快，所以每台 Mac 上都这样。它不会抢焦点、不接收点击；如果会挡住你正在听写的那一行，就挪到屏幕底部；也不会被录进屏幕录制。语音备注是边说边分段转写的，所以一停下来，卡片上的文字几乎马上就有了。不需要的话，在“设置 → 通用 → 实时显示识别文字”里关掉。
+**边说边显示文字。** 语音备注或听写在听的时候，已经识别出的文字会显示在刘海下方的黑色面板里：最后两三行，最新的在最下面，淡入；截图时说的备注也一样，文字直接出现在备注框里。听写停下后，面板从头显示打进去的文字（最多八行），清单的标题也在，方便按两下发送前看一眼。即使一直不停顿，文字也会跟上：还在说的那一段用浅一点的灰色显示，这一段说完后变成白色。备注用的语音模型很快，所以每台 Mac 上都这样。它不会抢焦点、不接收点击；如果会挡住你正在听写的那一行，就挪到屏幕底部；也不会被录进屏幕录制。语音备注是边说边分段转写的，所以一停下来，卡片上的文字几乎马上就有了。不需要的话，在“设置 → 通用 → 实时显示识别文字”里关掉。
 
 菜单栏菜单里按住 `⌥`，“开始录屏”会变成“录上次的区域”。菜单很短：截图、录屏、语音备注、听写历史，“打开 Blurt”和一行“待处理”（有几条等你看），当前项目，设置和退出。倒计时、是否录系统声音、录完之后做什么，都在“设置 → 录屏与项目”里。菜单栏图标是单色的 Peep，和菜单栏里其他图标一致：听写时它的嘴跟着你说话动，语音备注时它在听，Blurt 干活时它四处看，有事做完时它会跳一下。从别的 App 打开的 `blurt://record` 或 `blurt://snap` 链接，会先在刘海里问一句、点一下才开始，除非 Blurt 自己就在最前面。
 
@@ -913,7 +936,7 @@ Gemini CLI 或 Grok。装了 Blurt skill 的 Agent 也能在对话里整理，Wo
 - **历史**：拖进或粘贴到别的 App 的卡片，会在卡片页的“历史”里保留 7 天（按 `⌥H`）；也可以改成 30 天或永久：点“历史”右侧的“保留 7 天”。每张都和刘海下的卡片一样大：双击、点眼睛图标或按 `Space` 放大看图，点“拷贝”（或按 `↩`）拷贝图片和备注，再拖进任意 App 就能再用一次；右键（或“···”）可以单独拷贝图片或备注、“放回刘海下方”让它重新成为卡片、在访达中显示，或者删除。最后一天时卡片上会写出来。到期后移到废纸篓；把保留时间改短，更早的会马上移到废纸篓。
 - “卡片 → 设置 → 把卡片拖进其他 App”决定放进去什么：**图片和备注**（默认）、**写有备注的图片**（备注加在图片下方，给只收一张图片的 App 用）或**仅图片**。“把卡片拖进 Agent”可以选“与其他 App 相同”。原来的截图不变。
 - 卡片上备注显示不全时，悬停可以看全文（语音备注那里还有播放按钮）。
-- 双击卡片改备注。“编辑备注…”显示完整的备注，说的话也在里面，识别错了可以直接改；点麦克风可以重录（停下来不会结束，按 `Tab` 或“保存”才结束），“类型”（或 `⌘1`–`⌘4`、`⌘0`）改它的类型，按 `Esc` 备注保持原样。卡片会一直留着，直到你处理它，放多久都不会自己消失。
+- 双击卡片改备注。“编辑备注…”显示完整的备注，说的话也在里面，识别错了可以直接改；点麦克风可以重录（停下来不会结束，按 `Tab` 或“保存”才结束），“种类”（或 `⌘1`–`⌘4`、`⌘0`）改它的种类，按 `Esc` 备注保持原样。卡片会一直留着，直到你处理它，放多久都不会自己消失。
 - **删除**：点 ×、右键“删除”，或者键盘在卡片上时按 `⌫`。不会先问你：刘海上显示“已删除 · 撤销”5 秒，点“撤销”卡片就回到原处。这时再删一张，会变成“已删除 2 张卡片 · 撤销”，两张一起回来。刘海的右键菜单里的“删除全部 N 张卡片”也一样，一次“撤销”全部回来。
 - 卡片并排挂着，最新的在最左边；一排放不下时可以左右滚动。所有卡片一次看全在卡片页（按 `⌥H`，或点刘海里卡片那一行）：双击改备注，点眼睛图标（或按 `Space`）放大看，右键是卡片的菜单，拖出一张（或选中的几张）到任意 App，`⌫` 删除。
 - 截图卡片跟着图片的形状走：宽屏截图对应一张更宽的卡片，工具栏、侧边栏这种很宽或很高的图会完整显示，不会只露出中间一截。说过备注的卡片，话筒标记在备注第一行的开头。备注没能转成文字时，卡片会用琥珀色写明，并保留话筒标记：右键卡片可以重试。
@@ -1000,14 +1023,20 @@ Gemini CLI 或 Grok。装了 Blurt skill 的 Agent 也能在对话里整理，Wo
 
 听写把你说的话打进**当前有焦点的 App**：聊天框、邮件、编辑器、终端都行。它和语音备注是两回事：`⌥V` 把说的话存进 Blurt，听写把它打在你正在输入的地方。
 
-- **设置。** 设置助手（第一次打开时出现，也可以从“设置 → 通用”再打开）用四小步把听写准备好：Blurt 能做什么、各自的按键；听写需要的权限（麦克风和辅助功能，用下面的权限向导）；“下载推荐模型”——按本机选好的语音识别、润色和语音备注模型，一个进度条，可以在后台继续下载（下载失败时可以“只下载小模型”，即 228 MB 的 SenseVoice Small）；最后一个输入框让你试一下（听写成功后，会再请你试一次用按两下发送），还有“登录时打开 Blurt”（默认打开，这样听写键随时都能用）。屏幕录制权限不在这里问，第一次截图或录屏时再问。接入 Agent 在“设置 → Agent”里。
+- **设置。** 第一次打开 Blurt 时会出现设置助手，之后可以从“设置 → 通用 → 设置助手…”再打开，也可以用菜单“帮助 → 欢迎使用 Blurt”。一共四小步：
+  - 一张键盘图，上面是你自己的快捷键。按下听写键，图上的同一个键也会跟着按下去；本机已经能识别语音时，可以当场说一句话。按住 `⌥` 再按图中的字母键，会显示它的用途，不会真的截图或录屏；
+  - 听写键，以及听写需要的权限（麦克风和辅助功能，用下面的权限向导）；
+  - 语音模型。macOS 26 上直接用系统自带的识别，“本机语音模型”和“云端润色”是可选的。macOS 13–15 上要填云端服务的 key，或者点“下载模型”（一个进度条，可以在后台继续下载；下载失败时可以“先下载小模型”，即 228 MB 的 SenseVoice Small）；
+  - 再次显示这张键盘图。如果还缺权限或语音模型，会在这里说明，并提供相应的按钮；听写成功后，会提示你：在聊天中，说完后双击听写键可以直接发送消息。“登录时打开 Blurt”也在这里（默认打开，这样听写键随时都能用）。
+
+  屏幕录制权限不在这里问，第一次截图或录屏时再问。接入 Agent 在“设置 → Agent”里。
 - **模型下载。** 所有模型下载——设置助手的、“设置 → 模型与 API”的、听写键提示里的——都排在同一个队列里：一次下一个，同一个模型不会下两遍。下载时菜单栏菜单第一行显示进度（“正在下载语音模型 · 2.1 / 6.1 GB”，可以“查看”或“停止”），“设置 → 模型与 API”里那个模型的行上有进度条（后面的显示“排队中”，压缩包下完后显示“正在解压…”）。退出或重启 Blurt 不会丢：下次打开接着下。某个模型下载失败，只停掉和它一起要下的那几个（它们的行上会写明，可以“重试”），别处要下的模型照常继续。听写自己的模型一到就能用（润色还在下也不影响），而且马上加载，第一下 Fn 不用等。还没有语音模型时，按 Fn 不会开始听写：刘海上会说明，并给“下载”（或者显示下载到哪了）——按键本身从不悄悄开始下载。
-- **按一下 Fn**（🌐 键，单独按），说话，**再按一下**结束。也可以**按住 Fn** 说话，松开就结束：按住超过约 0.5 秒就是按住说话。听的时候刘海的两侧显示键盘和薄荷色的音量条，转写和润色时变成几个跳动的点。`Esc` 取消：说话时可以，文字还在处理时也可以（那段话就不会输入；几秒内可以点刘海上的“撤销”找回来，免得按给别的 App 的 `Esc` 把它丢掉）。Fn 和别的键一起用（Fn 加方向键、Fn 加功能键等）时不会开始听写。说话时，已经识别出的文字显示在刘海下方，大约比你慢一秒：还在说的部分是浅灰色（之后可能还会变，说完前不会先加句号），这一段说完就变成白色。按下结束后，这里会从头显示真正输入的文字（润色过的，或者排好的清单；最多八行，清单的标题和第一条都在）约一秒半，文字长一点就多停一会儿，后面带一个小对勾，也就是按两下会发送出去的内容。它不会让粘贴变慢。（内存小于 16 GB 的 Mac 上不显示灰色的部分，文字在每次停顿后出现；`record.dictation.live_partial` 设为 true / false 可以改变这个默认。）
+- **按一下 Fn**（🌐 键，单独按），说话，**再按一下**结束。也可以**按住 Fn** 说话，松开就结束：按住超过约 0.5 秒就是按住说话。听的时候，刘海上显示正在说话的 Peep、音量、已录时长和听写键，下边缘亮起绿光；转写和润色时变成几个跳动的点。`Esc` 取消：说话时可以，文字还在处理时也可以（那段话就不会输入；几秒内可以点刘海上的“撤销”找回来，免得按给别的 App 的 `Esc` 把它丢掉）。Fn 和别的键一起用（Fn 加方向键、Fn 加功能键等）时不会开始听写。说话时，已经识别出的文字显示在刘海下方，大约比你慢一秒：还在说的部分是浅灰色（之后可能还会变，说完前不会先加句号），这一段说完就变成白色。按下结束后，这里会从头显示真正输入的文字（润色过的，或者排好的清单；最多八行，清单的标题和第一条都在）约一秒半，文字长一点就多停一会儿，后面带一个小对勾，也就是按两下会发送出去的内容。它不会让粘贴变慢。（内存小于 16 GB 的 Mac 上不显示灰色的部分，文字在每次停顿后出现；`record.dictation.live_partial` 设为 true / false 可以改变这个默认。）
 - **慢的时候。** 按下结束 3 秒后文字还没好（模型还在加载），刘海上会提示“还在识别… Esc 取消”（或“还在润色…”）。语音模型停止回应时——哪怕是之前的 Blurt 留下的——下次按键会发现并换一个新的，不会让你一直等。
 - **马上说下一段。** 刚结束就再按一下 Fn（隔半秒以上，免得算成按两下），下一段马上开始听，上一段还在输入也不影响；几段按你说的先后顺序输入。
 - **只输入到原来的地方。** 文字只会输入到你开始说话时所在的 App。等文字好了你已经换到别的 App（说得很长、模型还在加载），就改成拷贝，刘海上提示“已拷贝，⌘V 粘贴”；这时按两下也不会按回车，刘海上会在同一行说明：“已拷贝，没有发送 · ⌘V 粘贴”。
 - **忘了结束的听写。** 一次听写最长 1 小时。超过 20 秒没说话，刘海上提示“听写仍在进行 · 按 Fn 结束 · 按 Esc 取消”；按一下开始的听写，3 分钟没说话会自动结束，并输入你说的内容。最后一分钟时间变成琥珀色并开始倒数，提示“还剩 1 分钟”。这行提示还在时按的那一下不会开始新的一段。
-- **还没有语音模型。** 按 Fn 不会开始听，刘海下方提示“还没有语音模型（大小）”和**下载**，点它就在上面的下载队列里开始下载，刘海上会说开始了，点“查看”看进度；如果你在设置里选了某个模型而它不在，下载的就是那个。已经在下载时，刘海上显示下载到哪了。听写本身从不自己下载模型。如果某一段还是没能识别，录音会保留，刘海上说明原因并给出**重试**；模型下载好以后，刘海上会再给一次重试。刘海上的提示过去以后，还可以在这几处重试：菜单栏的“**重试上一条听写**”（最近一条没能识别时，它代替“拷贝上一条听写”）、主页“最近”里写着“没能识别”的那一行（指针移上去点“重试”）、听写页里的那一条。从菜单栏或主页重试时，识别出的文字放进剪贴板，不会打进当前的 App。你按 Esc 取消的听写不会出现在菜单栏和主页，只在听写页里。这种情况不会再显示“没听到内容”。听写页也会说明还没有语音模型，给出**下载**和下载进度；模型就绪之前不会说“听写已开启”。
+- **还没有语音模型。** 按 Fn 不会开始听，刘海下方提示“还没有语音模型（大小）”和**下载**，点它就在上面的下载队列里开始下载，刘海上会说开始了，点“查看”看进度；如果你在设置里选了某个模型而它不在，下载的就是那个。已经在下载时，刘海上显示下载到哪了。听写本身从不自己下载模型。如果某一段还是没能识别，录音会保留，刘海上说明原因并给出**重试**；模型下载好以后，刘海上会再给一次重试。刘海上的提示过去以后，还可以在这几处重试：菜单栏的“**重试上一条听写**”（最近一条没能识别时，它代替“拷贝上一条听写”）、主页上写着“未识别”的那一行（指针移上去点“重试”）、听写页里的那一条。从菜单栏或主页重试时，识别出的文字放进剪贴板，不会打进当前的 App。你按 Esc 取消的听写不会出现在菜单栏和主页，只在听写页里。这种情况不会再显示“没听到内容”。听写页也会说明还没有语音模型，给出**下载**和下载进度；模型就绪之前不会说“听写已开启”。
 - **在句子中间听写。** Blurt 会看光标前后的文字，只插入新的部分：光标放在“我知道你就是▮的。”里，说“就是从老家回来的”，得到的是“我知道你就是从老家回来的。”，不会重复“就是”，也不会多一个句号。标点和空格也会顺着句子来。它只修剪自己要输入的文字，从不改动框里已有的内容；读不到输入框文字的地方（比如微信），就照说的输入。光标前是“I think ▮”这样没说完的句子时，接着说的话不会另起一句（首字母不大写，人名除外）。在终端里，说出的命令保持命令的样子（“git status”，不大写、不加句号）；说给 Agent 的请求还是一句话。
 - **按两下 Fn 发送。** 快速按两下，就是在前台 App 里按回车。有两种用法：
   - **先看再发：** 按一下结束，看一眼文字（输入框里，或刘海下方的面板），再按两下发送；要改就先改。
@@ -1024,7 +1053,7 @@ Gemini CLI 或 Grok。装了 Blurt skill 的 Agent 也能在对话里整理，Wo
 - 在“听写 → 设置”（或设置助手）里可以把按键换成**右 Option**、**任一 Option 键**、**右 Command** 或**右 Control**（仅单独按下时触发，⌘C 等组合键照常使用），也可以选**自定义…**，设为功能键或自己的组合键。取消听写的按键也可以这样更换。方式可以换成只用“按一下开始，再按一下结束”或只用“按住说话”。以前没改过按键的，现在默认是 Fn；自己选过的按键保持不变。
 - **Fn 和 macOS。** macOS 自己也会用 Fn（“系统设置 → 键盘 → 按下 🌐 键时”：表情、切换输入法或系统听写）。开启“辅助功能”后，Blurt 会把 Fn 留给自己，macOS 的这个功能就不会同时触发（“Fn 仅用于听写”，默认开启）。这项系统设置也会响应 Fn 时，“听写 → 设置”会提示，点**去设置…**会打开键盘设置，并告诉你改哪一项。Blurt 不会替你改它。如果 Typeless 或 Wispr Flow 正在运行，“听写 → 设置”也会提示：两边都会响应 Fn，退出其中一个，或者给其中一个换个键。用 Fn 听写完一段、或者它们刚打开时，刘海上也会提示一次（每天一次），点**改用右 Option** 就马上换键。
 - **风格**（“听写 → 设置”）有四种，选一种：**原话**（语音模型听到的原样，不润色）、**轻度润色**、**结构化**或**自动**（默认）。它们用的润色模型和识别模型都在“设置 → 模型与 API → 听写”里选：推荐组合会写明一共多大，一个**下载**按钮就好；“听写 → 设置”显示正在用哪个，可以点“在‘模型与 API’中更换…”。
-- **润色**（轻度润色）在本机跑一个小模型：去掉语气词（嗯、那个、um、uh）和口吃，加标点。其余你说的话都保留——中途改口（“周三，不对，周四”“at two, I mean three”）时，前后两种说法都照你说的打出来；只想要改口后那一版，用下面的“结构化”。说到一半停下来换口气不算一句话结束：句号只加在句子真正说完的地方。它不改写、不总结、不翻译、不回答问题。一旦输出像在做这些，或者超过时限（3 秒），这次就不润色，直接输入识别原文。模型在设置助手的“下载推荐模型”里一起装好（也可以在“设置 → 模型与 API”里下载），推荐哪个取决于本机的内存。选“原话”就直接输入识别原文。
+- **润色**（轻度润色）在本机跑一个小模型：去掉语气词（嗯、那个、um、uh）和口吃，加标点。其余你说的话都保留——中途改口（“周三，不对，周四”“at two, I mean three”）时，前后两种说法都照你说的打出来；只想要改口后那一版，用下面的“结构化”。说到一半停下来换口气不算一句话结束：句号只加在句子真正说完的地方。它不改写、不总结、不翻译、不回答问题。一旦输出像在做这些，或者超过时限（3 秒），这次就不润色，直接输入识别原文。模型在“设置 → 模型与 API”里下载，推荐哪个取决于本机的内存。选“原话”就直接输入识别原文。
 - **风格。** 默认所有 App 都是“自动”（终端是“轻度润色”）：做上面这些整理，内容适合时再分段或排成列表。润色用云服务时，说得长会分段，列举的要点会排成列表；用本机模型时，只有明确数出来的要点才会排成列表。用词和语气都不改。“轻度润色”做同样的整理，但不排版。按 App 稍有不同：在聊天 App（微信、Slack、飞书、Telegram 等）里会让模型保留“吧、呢、啊”这类语气词，只有一句话时不加句号；在代码编辑器里不换行，打成一行。想要更整齐（一定整理成列表，或者只留改口后的说法）时：
   - **说话时双击 ⇧**（随时都行，说到一半也行，按住 Fn 说话时也行）：这一条就是“结构化”，刘海右侧会出现清单标记（头两次还会有一句短话说明它做什么）。松开按键后，同一个本地模型会把整段话再过一遍：你收回或重说的部分（不管你怎么说的）会去掉，你一条条数出来或列出来的要点会排成编号清单，前面那句话留作标题——只有真的在列举时才排，否则还是一段话。它不改写、不总结：结果一旦丢了内容，就打轻度润色的版本。这会多花一点时间（M 系列 Mac 上大约多 0.1–0.3 秒）。再双击 ⇧ 切回。单按一下 ⇧ 不触发（除非把“听写 → 设置 → 结构化 / 翻译快捷键”改成“按一下”）。听写时点一下刘海也一样。紧跟在清单后面说的内容，会另起一段。
   - **说话时双击 ⌘**（或点刘海里的小鸡）**翻译**：说的话翻译成上面“听写翻译语言”里选的语言再输入。打开时刘海上有一个小的语言标签（EN、中，“自动”是 ⇄……），字幕显示的是你说的原话，停下后输入译文。加了 AI 服务 Key 就用它，否则用本机的润色模型；翻译不成时输入原文，刘海上会说明。再双击 ⌘ 关掉。⇧⌘ 同时按不算，单按一下 ⇧ 或 ⌘ 也不触发（除非把触发方式改成“按一下”）。
@@ -1040,7 +1069,7 @@ Gemini CLI 或 Grok。装了 Blurt skill 的 Agent 也能在对话里整理，Wo
 - **光标附近的文字**也有帮助：开始说话时，Blurt 会读取光标前后各约 500 个字和窗口标题，让名字和文档里的写法一致。“保留录音”打开时（默认打开），它随这条听写记录一起保存，供听写实验室和反馈使用，到期一起删除；关掉后只用于这一次听写，不会保存。从不读密码框。这项和自动学习都可以在设置里关掉。
 - **权限**：“辅助功能”用来粘贴、读取光标附近的文字和听到 Fn；“输入监控”用来听到其他按键；还有麦克风。按键还听不到时，“听写 → 设置”最上面会提示；“权限”一栏列出每一项的状态（都开好时收成一行“都已开启”），以及上次在其他 App 里听到按键的时间。听不到的时候，菜单栏菜单第一行是“开启听写…”，刘海上大约每天提醒一次。这两处和“设置”标签里的“开启…”都会打开**权限向导**（见下）；开关打开后几秒内自动生效，不用重启。没有辅助功能权限、或者焦点不在输入框上时，文字会拷贝到剪贴板，刘海下方会提示“已拷贝，⌘V 粘贴”，按 `⌘V` 粘贴即可。粘贴之后，你原来的剪贴板内容会还原。光标在密码框里时既不输入也不拷贝：刘海上会说明，真要用的话点**拷贝**。
 - **权限向导。**“设置权限…”（设置助手、“设置 → 隐私”“听写 → 设置”）和每项权限的“允许…”会逐项引导你开启还没开的权限：Blurt 先把自己加进列表（第一次 macOS 可能弹出自己的提示），打开“系统设置”里正好那一页，再在“系统设置”窗口旁边放一个小面板告诉你怎么做，通常就是“在这里打开 Blurt 的开关”。列表里没有 Blurt 时，把面板上的 Blurt 图标拖进列表就行。面板跟着窗口走，显示每一步的状态，开关一打开就自动进入下一步；“跳过”可以留到以后。全部完成后 Blurt 回到最前面，打个勾：“好了，现在在任何 App 里都能听写。”屏幕录制权限在第一次截图或录屏需要时才问（截图失败的提示上有“允许…”），有时要重新打开 Blurt 才生效，面板和“设置 → 隐私”里有**重新打开 Blurt**按钮。Blurt 从不替你点击或修改“系统设置”里的任何东西。
-- **听写**是主窗口侧栏里的一页，在“全部事项”下面（也可以从菜单栏 →“听写历史…”、`⌥⌘D` 或命令面板进入）。它按天列出所有听写：打到了哪个 App、时间、文字，以及几个小标记：润色过、“未润色”（润色没成功，鼠标停在上面能看到原因）、用到了词库里的词。历史列表最上面有它自己的搜索框（`⌘F`；`↓` 进入结果，`Esc` 清空）。列表上方是今天的数字（听写次数、字数、大约省下的分钟）。选中一条，右边显示详情：输入的文字和语音模型识别的原文，可以分开看，也可以对照看，各有拷贝按钮。在这里还能**转为事项**（进当前项目，没有当前项目就进“未归类”）或删除，并能看到 App、时长、输入方式、文字实际是哪种风格，以及识别和润色模型的名字。第二个标签**词库**用来添加、筛选和移除你的自定义词（见上）：粘贴“Claude, Codex, tmux”一次加三个（已经有的会提示，不会重复加）；`Tab` 进入词，`←` `→` 移动，`⌫` 移除，`Return` 或双击改写法。移除、添加和忽略都会在刘海上提示，可以**撤销**（`⌘Z` 也行）。没能识别的听写会标出来，录音还在时可以**重试**。录音还在的听写可以在详情里播放（空格播放或暂停），可以拖动进度、切换 1.5 倍速；开始听写、语音备注或录屏时会自动暂停。⌥L 替换过的一条，详情里显示现在的文字，下面是最初的版本。按键：`↑` `↓` 切换，`E` / `Return` 改正，`⌘C` 拷贝，`⌫` 删除（刘海上会提示并可**撤销**，`⌘Z` 也行，录音也一起找回来），`⌘F` 搜索。还没有听写时，这一页会告诉你按哪个键，听写关着、还听不到按键或还没有语音模型时也会说明。历史默认保留 30 天（在列表上方改），每天检查一次，不只在启动时。“保留录音”（默认打开，在“选项”里）会把每条听写的录音和光标附近的文字随记录保留这 30 天；关掉后，文字输入完录音就删除。Blurt 在听写处理完之前退出的，会列为没有输入，可以**重试**。
+- **听写**是主窗口侧栏里的一页，在“全部事项”下面（也可以从菜单栏 →“听写历史…”、`⌥⌘D` 或命令面板进入）。它按天列出所有听写：打到了哪个 App、时间、文字，以及几个小标记：润色过、“未润色”（润色没成功，鼠标停在上面能看到原因）、用到了词库里的词。历史列表最上面有它自己的搜索框（`⌘F`；`↓` 进入结果，`Esc` 清空）。列表上方是今天的数字（听写次数、字数、大约省下的分钟）。选中一条，右边显示详情：输入的文字和语音模型识别的原文，可以分开看，也可以对照看，各有拷贝按钮。点**拷贝**会拷贝输入的文字，点**转为事项**会把它变成当前项目里的事项（没有当前项目就进“未归类”），“删除”在 ⋯ 菜单里。这里还能看到 App、时长、输入方式、文字实际是哪种风格，以及识别和润色模型的名字。第二个标签**词库**用来添加、筛选和移除你的自定义词（见上）：粘贴“Claude, Codex, tmux”一次加三个（已经有的会提示，不会重复加）；`Tab` 进入词，`←` `→` 移动，`⌫` 移除，`Return` 或双击改写法。移除、添加和忽略都会在刘海上提示，可以**撤销**（`⌘Z` 也行）。没能识别的听写会标出来，录音还在时可以**重试**。录音还在的听写可以在详情里播放（空格播放或暂停），可以拖动进度、切换 1.5 倍速；开始听写、语音备注或录屏时会自动暂停。⌥L 替换过的一条，详情里显示现在的文字，下面是最初的版本。按键：`↑` `↓` 切换，`E` / `Return` 改正，`⌘C` 拷贝，`⌫` 删除（刘海上会提示并可**撤销**，`⌘Z` 也行，录音也一起找回来），`⌘F` 搜索。还没有听写时，这一页会告诉你按哪个键，听写关着、还听不到按键或还没有语音模型时也会说明。历史默认保留 30 天（在列表上方改），每天检查一次，不只在启动时。“保留录音”（默认打开，在“听写 → 设置”里）会把每条听写的录音和光标附近的文字随记录保留这 30 天；关掉后，文字输入完录音就删除。Blurt 在听写处理完之前退出的，会列为没有输入，可以**重试**。
 - 录屏时听写不可用，因为麦克风正被录屏占用。听写和语音备注不会同时听：先开始的那个用完麦克风，另一个才能用。
 
 #### 听写测试台（开发者选项）
