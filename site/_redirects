@@ -2,6 +2,6 @@
 # /windows and /linux come from Blurt's own copy, which mainland China can reach (scripts/release-desktop-update.py uploads it).
 # /android, /windows and /linux name one release's files: move all three to the new one with each release (older ones still update themselves).
 /ios https://apps.apple.com/app/blurt-remote/id6837930182 302
-/android https://github.com/AGIHunt/blurt/releases/download/v1.4.1/Blurt-1.4.1-android.apk 302
-/windows https://dl.blurt.work/desktop/Blurt_1.4.1_x64-setup.exe 302
-/linux https://dl.blurt.work/desktop/Blurt_1.4.1_amd64.deb 302
+/android https://github.com/AGIHunt/blurt/releases/download/v1.5.0/Blurt-1.5.0-android.apk 302
+/windows https://dl.blurt.work/desktop/Blurt_1.5.0_x64-setup.exe 302
+/linux https://dl.blurt.work/desktop/Blurt_1.5.0_amd64.deb 302
