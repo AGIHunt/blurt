@@ -6,6 +6,7 @@
 //! sessions). What was accepted, and under which id, is in `ledger.rs`. Esc has a session and an app id of its own (`esc`).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{mpsc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -305,6 +306,9 @@ impl Keeper {
                 // what there was before is held again: GNOME knows it, and doesn't ask
                 if ask != Ask::Nothing {
                     Box::pin(self.bind(Ask::Nothing, &[])).await;
+                } else {
+                    // it had forgotten them (its settings were reset)
+                    self.holds(vec![]);
                 }
                 Answer::Refused
             }
@@ -379,7 +383,7 @@ async fn run(app: AppHandle, mut rx: UnboundedReceiver<Cmd>) {
     }
     // Esc's own question, once: on a first start, and on the first with this version for whoever has the others already
     if seen && answer == Answer::Bound && ledger().esc.is_none() {
-        ask_esc(&app).await;
+        ask_esc_beside(&app);
     }
     let a = app.clone();
     std::thread::spawn(move || super::apply(&a, None));
@@ -390,7 +394,7 @@ async fn run(app: AppHandle, mut rx: UnboundedReceiver<Cmd>) {
                     let r = k.bind(ask.clone(), &keys).await;
                     // the user is at it: Esc is asked about in the same go
                     if ask == Ask::All && r == Answer::Bound {
-                        ask_esc(&app).await;
+                        ask_esc_beside(&app);
                     }
                     if let Some(t) = reply {
                         let _ = t.send(r);
@@ -495,6 +499,8 @@ pub mod esc {
     static HOLDERS: Mutex<Vec<&'static str>> = Mutex::new(vec![]);
     static TX: OnceLock<UnboundedSender<Msg>> = OnceLock::new();
     static APP: OnceLock<AppHandle> = OnceLock::new();
+    /// the last try failed (the portal restarted, …): nothing names Esc until one works again
+    static FAILED: AtomicBool = AtomicBool::new(false);
 
     enum Msg {
         Hold(bool),
@@ -507,7 +513,12 @@ pub mod esc {
         if crate::dictation::keys::mode() == "evdev" {
             return Some("Esc".into());
         }
-        ledger().esc.filter(|l| !l.is_empty())
+        ledger().esc.filter(|l| !l.is_empty() && !FAILED.load(SeqCst))
+    }
+
+    /// GNOME can be asked: Blurt is installed as the package that has this app id's desktop file (the .deb).
+    pub fn offered() -> bool {
+        ["/usr/share", "/usr/local/share"].iter().any(|d| std::path::Path::new(d).join(format!("applications/{APP_ID}.desktop")).is_file())
     }
 
     /// `who` needs it, or not any more: a hotkey action (`countdownesc`, `penesc`, `pickeresc`, `textcardesc`), or "dictation" / "note".
@@ -528,7 +539,8 @@ pub mod esc {
         if crate::dictation::keys::mode() == "evdev" {
             return; // read off the keyboard: `pressed`
         }
-        if name().is_some() {
+        // (also after a failure: it is tried again each time it is needed)
+        if ledger().esc.is_some_and(|l| !l.is_empty()) {
             let _ = sender(app).send(Msg::Hold(some));
         }
     }
@@ -558,11 +570,15 @@ pub mod esc {
 
     fn sender(app: &AppHandle) -> &'static UnboundedSender<Msg> {
         TX.get_or_init(|| {
-            let (tx, rx) = unbounded_channel();
+            let (tx, mut rx) = unbounded_channel();
             let _ = APP.set(app.clone());
             tauri::async_runtime::spawn(async move {
-                if let Err(e) = run(rx).await {
-                    eprintln!("blurt: Esc through the portal: {e}");
+                // it failed: from the start again, the next time Esc is needed
+                while let Some(m) = rx.recv().await {
+                    if let Err(e) = run(m, &mut rx).await {
+                        FAILED.store(true, SeqCst);
+                        eprintln!("blurt: Esc through the portal: {e}");
+                    }
                 }
             });
             tx
@@ -577,7 +593,8 @@ pub mod esc {
         }
     }
 
-    async fn run(mut rx: UnboundedReceiver<Msg>) -> Result<(), ashpd::Error> {
+    async fn run(first: Msg, rx: &mut UnboundedReceiver<Msg>) -> Result<(), ashpd::Error> {
+        let mut first = Some(first);
         let conn = zbus::Connection::session().await?;
         if let Ok(id) = ashpd::AppID::try_from(APP_ID) {
             ashpd::register_host_app_with_connection(conn.clone(), id).await?;
@@ -588,9 +605,10 @@ pub mod esc {
         let one = || [NewShortcut::new(ID, super::name(ID)).preferred_trigger("Escape")];
         loop {
             tokio::select! {
-                Some(m) = rx.recv() => match m {
+                Some(m) = async { match first.take() { Some(m) => Some(m), None => rx.recv().await } } => match m {
                     Msg::Hold(true) if session.is_none() => match bind_once(&gs, &one(), None).await? {
                         Some((s, got)) => {
+                            FAILED.store(false, SeqCst);
                             learned(got.into_iter().next().map(|(_, l)| l).unwrap_or_default());
                             session = Some(s);
                         }
@@ -604,14 +622,13 @@ pub mod esc {
                     }
                     Msg::Ask(over, done) => {
                         if session.is_none() {
-                            let r = bind_once(&gs, &one(), over.as_ref()).await;
-                            match r {
-                                Ok(Some((s, got))) => {
+                            match bind_once(&gs, &one(), over.as_ref()).await? {
+                                Some((s, got)) => {
+                                    FAILED.store(false, SeqCst);
                                     learned(got.into_iter().next().map(|(_, l)| l).unwrap_or_default());
                                     let _ = s.close().await;
                                 }
-                                Ok(None) => learned(String::new()),
-                                Err(e) => eprintln!("blurt: Esc through the portal: {e}"),
+                                None => learned(String::new()),
                             }
                         }
                         let _ = done.send(());
@@ -631,12 +648,18 @@ async fn ask_esc(app: &AppHandle) {
     if crate::dictation::keys::evdev_available() {
         return;
     }
-    if ledger().esc.as_ref().is_some_and(|l| !l.is_empty()) || BOUND.lock().unwrap().is_empty() {
+    if esc::name().is_some() || BOUND.lock().unwrap().is_empty() || !esc::offered() {
         return;
     }
     esc::ask(app, parent(app).await).await;
     // the lines and Settings that name it
     let _ = tauri::Emitter::emit(app, "hotkeys://changed", serde_json::json!(super::rows(app)));
+}
+
+/// …while the others work already: waited for in their task, no key was heard until it was answered, and then all at once.
+fn ask_esc_beside(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move { ask_esc(&app).await });
 }
 
 /// Add… in Settings and on Home: every shortcut that is missing, or only Esc. → whether they are there now. Never on the

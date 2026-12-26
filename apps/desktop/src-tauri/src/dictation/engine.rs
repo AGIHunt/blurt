@@ -3218,6 +3218,9 @@ fn paste_worker(app: AppHandle, back: Sender<Msg>) -> Sender<Done> {
     let (tx, rx) = channel::<Done>();
     std::thread::spawn(move || {
         while let Ok(d) = rx.recv() {
+            // "Polishing" only where something will: without a service the take is typed as it was heard (the key's store is
+            // asked: not under the lock)
+            let polishing = d.translate || polishes(d.style);
             {
                 let mut l = line().lock().unwrap();
                 l.queued.retain(|x| x != &d.id);
@@ -3234,8 +3237,7 @@ fn paste_worker(app: AppHandle, back: Sender<Msg>) -> Sender<Done> {
                     continue;
                 }
                 l.current = Some(d.id.clone());
-                // "Polishing" only where something will: without a service the take is typed as it was heard
-                l.polishing = d.translate || polishes(d.style);
+                l.polishing = polishing;
                 l.working = true;
                 l.skip_polish = false;
                 l.send_cancelled = false;

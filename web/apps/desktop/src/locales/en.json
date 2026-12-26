@@ -117,7 +117,6 @@
   "settings.hotkey.portal": "Managed by the desktop",
   "settings.hotkey.pending": "Waiting for the desktop…",
   "settings.hotkey.manual": "On Wayland, add a custom shortcut in the system settings that runs “blurt {url}”",
-  "settings.hotkey.portal_note": "On Wayland, shortcuts go through the desktop’s shortcut service; change them in the system’s keyboard settings.",
   "settings.speech.loading": "Loading models…",
   "settings.speech.model": "Model",
   "settings.speech.languages": "Languages",

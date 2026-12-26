@@ -374,7 +374,8 @@ fn read_device(mut f: File) {
                 super::insert_linux::mask_alt();
             }
             send(to_vk(code), down);
-            if down && code == KEY_ESC {
+            // (Shift+Esc is the picker's own, Alt+Esc the desktop's)
+            if down && code == KEY_ESC && ![0x10, 0x11, 0x12].into_iter().any(held) {
                 crate::hotkeys::portal::esc::pressed(true);
             }
         }

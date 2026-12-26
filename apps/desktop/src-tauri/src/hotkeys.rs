@@ -634,6 +634,15 @@ pub fn esc_name() -> Option<String> {
     Some("Esc".into())
 }
 
+/// Settings has something to say about Esc: it cancels, or GNOME can be asked for it.
+pub fn esc_offered() -> bool {
+    #[cfg(target_os = "linux")]
+    if is_wayland() {
+        return portal::esc::name().is_some() || portal::esc::offered();
+    }
+    true
+}
+
 /// Esc leaves the picker while this lives, also where GNOME left the keyboard with the app in front (Wayland; elsewhere the
 /// picker has the keyboard).
 pub struct PickerEsc(#[allow(dead_code)] AppHandle);
@@ -830,9 +839,14 @@ fn set_with_portal(app: &AppHandle, action: &str, c: Combo) -> Value {
     if let Some(name) = system_conflict(&c) {
         return json!({"result": "system", "name": name, "spec": c.spec(), "label": c.label()});
     }
+    if let Some(name) = common(&c).filter(|_| action == KEY) {
+        return json!({"result": "common", "name": name, "spec": c.spec(), "label": c.label()});
+    }
     if let Some(o) = portal::holder(&c, a) {
         let o = if o == portal::DICTATE { KEY.to_string() } else { o };
-        return json!({"result": "duplicate", "action": o, "spec": c.spec(), "label": c.label()});
+        // "action" offers a swap, "of" only says who has it: Menu and the like can't be handed over
+        let who = if given_by_gnome(a) { "of" } else { "action" };
+        return json!({"result": "duplicate", who: o, "spec": c.spec(), "label": c.label()});
     }
     // (GNOME's dialog lets the user take other keys than these)
     let now = || {
@@ -853,11 +867,20 @@ fn set_with_portal(app: &AppHandle, action: &str, c: Combo) -> Value {
     json!({"result": "ok", "spec": spec, "label": label})
 }
 
+/// It has a key Blurt can't propose for another action (Menu, Print, …: picked in GNOME's dialog, or suggested as is).
+#[cfg(target_os = "linux")]
+fn given_by_gnome(action: &str) -> bool {
+    portal::label(action).is_some_and(|l| !l.is_empty() && parse(&l).is_none())
+}
+
 /// Swap with the action that has `combo`: both keys in one question.
 #[cfg(target_os = "linux")]
 pub fn swap(app: &AppHandle, action: &str, combo: &str, other: &str) -> Value {
     let Some(c) = parse(combo).filter(|_| with_portal(app)) else { return json!({"result": "invalid"}) };
     let id = |a: &str| if a == KEY { portal::DICTATE.to_string() } else { a.to_string() };
+    if given_by_gnome(&id(action)) {
+        return json!({"result": "invalid"});
+    }
     let mine = portal::label(&id(action)).as_deref().and_then(parse);
     let save = || keep_keys(&[(action, c.spec()), (other, mine.clone().map_or("off".into(), |m| m.spec()))]);
     match portal::change(vec![(id(action), Some(c.clone())), (id(other), mine.clone())], save) {

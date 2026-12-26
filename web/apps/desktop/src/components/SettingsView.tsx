@@ -620,10 +620,6 @@ function stateText(r: { result: string; of?: string; action?: string; name?: str
       return S('capture.keys.failed');
     case 'invalid':
       return S('win.keys.invalid', platform === 'win' ? 'Win' : 'Super');
-    case 'portal':
-      return S('win.keys.portal');
-    case 'pending':
-      return S('win.keys.pending');
     case 'manual':
       return S('win.keys.manual', r.hint_url ?? 'blurt://record');
     default:

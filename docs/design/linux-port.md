@@ -109,13 +109,13 @@ xdg-desktop-portal-gnome and gnome-control-center, then measured on the VM):
   binding changes. After a Cancel the old ids are bound again, and Settings keeps the old key.
 - Every screen shows the keys GNOME reports, never the config's. None yet: Home and Settings say "Keyboard shortcuts aren't
   added yet" with Add…. A refusal is remembered: the next launch doesn't ask by itself.
-- A swap, and Restore Defaults, are one question. A removed key or a feature turned off needs none.
+- A swap, and Restore Defaults, are one question. No swap is offered for a key Blurt can't propose (Menu, Print). A removed key or a feature turned off needs none.
 - A key GNOME has said yes to counts as wanted until the config has it (`PENDING`). Without that the config was read in
   between, the shortcut looked unwanted and GNOME forgot it (seen once on the VM).
 - **Esc is asked about by itself**, under a second app id (`dev.blurt.desktop.cancel`, a hidden desktop file in the .deb, on its
   own D-Bus connection): in the main list it would be Blurt's all day, and no other app would get it. It is bound only while
-  something can be cancelled: a dictation, a voice note, the countdown, the pen, a picker. The question comes once, after the
-  others (also on the first start after an update). Refused: no line names Esc, the slow lines have a Cancel button, and
+  something can be cancelled: a dictation, a voice note, the countdown, the pen, a picker, the text card under the pointer. The
+  question comes once, after the others (also on the first start after an update), and the other keys work while it is open. Refused: no line names Esc, the slow lines have a Cancel button, and
   the right button leaves the area picker.
 - The rpm and the AppImage have no such desktop file, so there Esc isn't offered.
 - The picker names F, L and ? only when it has the keyboard. GNOME often leaves that with the app in front.
@@ -324,7 +324,7 @@ What changed from the plan once it ran:
 - **Nothing says that the pointer left the island.** XWayland reports it coming and moving, and nothing when it goes on to a
   Wayland window: no leave event, and the last position stays (checked with xev). The page took it for still there and an
   empty pill stayed. `overlay.rs Pointer` asks mutter's IdleMonitor: when the user did something after the last movement seen here, the
-  pointer has gone (within about 0.9 s).
+  pointer has gone (within about 0.9 s). The text card uses the same: it never left, and kept Esc from the app in front.
 - **The working directory is `~/.blurt`.** uv reads the directory it runs in (a project's `.venv`, a pyproject);
   started from a terminal inside some project, or a folder it can't read, every script failed.
 - **The portals find the app by a desktop file named after its id.** The .deb ships a hidden

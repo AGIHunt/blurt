@@ -129,7 +129,7 @@
   "portal.reformat": "改写上一条听写",
   "portal.edit": "语音修改",
   "portal.dictate": "开始听写",
-  "portal.cancel": "取消听写或录屏倒计时",
+  "portal.cancel": "取消听写或截图",
   "tray.models.installing": "正在安装语音模型…",
   "tray.models.status.installing": "正在安装 · {pct}%",
   "agent_setup.ask.detail.linux": "30 分钟内可连接服务、选择模型和运行测试。API Key 保存在系统密钥环中。"

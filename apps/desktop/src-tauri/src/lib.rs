@@ -332,6 +332,7 @@ fn app_status(app: AppHandle, state: tauri::State<'_, AppState>) -> Value {
         "dictation_keys": dictation_keys(),
         // the key that cancels while Blurt has it (dictation, the countdown); null: the desktop has none for it
         "esc": hotkeys::esc_name(),
+        "esc_offered": hotkeys::esc_offered(),
         // test hook (smoke screenshots): open on this view — inbox | items | project:<id> | settings | …
         "start_view": std::env::var("BLURT_START_VIEW").ok(),
     })

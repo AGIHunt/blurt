@@ -498,7 +498,7 @@
   "dictation.toast.slow.polish.no_cancel": "正在润色…",
   "dictation.toast.still_listening.no_cancel": "听写仍在进行 · 按{key} 结束",
   "dictation.toast.cancel": "取消",
-  "dictation.toast.type_original": "输入原文",
+  "dictation.toast.type_original": "直接输入原文",
   "picker.lead_snap.no_windows": "拖动框选，或点击进行全屏截图",
   "picker.lead_record.no_windows": "拖动框选，或点击录制整个屏幕",
   "dictation.toast.retry_later.linux": "之后可在顶栏的 Blurt 菜单中重试",

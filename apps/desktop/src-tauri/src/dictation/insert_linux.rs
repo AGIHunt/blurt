@@ -169,7 +169,13 @@ async fn desk(hold: bool) -> Result<Arc<Desk>, String> {
 
 async fn desk_with(hold: bool, dialog: bool, parent: Option<u64>) -> Result<Arc<Desk>, String> {
     if !dialog && !has_access() {
-        return Err("no_access".into());
+        // "Remember This Selection" off: allowed for the session that is open, asked about again after it (not waited for: the
+        // lock is held while GNOME's dialog is up)
+        let open = DESK.try_lock().ok().and_then(|mut st| {
+            st.last_use = Some(Instant::now());
+            st.desk.clone()
+        });
+        return open.ok_or_else(|| "no_access".into());
     }
     let mut st = DESK.lock().await;
     st.last_use = Some(Instant::now());

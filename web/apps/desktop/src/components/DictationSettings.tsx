@@ -98,7 +98,7 @@ export function useCloud() {
 
 // ------------------------------------------------------------------ Dictation
 
-export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalKey = null, escKey = null }: {
+export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalKey = null, escKey = null, escOffered = true }: {
   cfg: Record<string, any>;
   save: Save;
   goModels: () => void;
@@ -109,6 +109,7 @@ export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalK
   portalKey?: string | null;
   /** …and the key that cancels there; null: GNOME has none for it */
   escKey?: string | null;
+  escOffered?: boolean;
 }) {
   const d = cfg.record?.dictation ?? {};
   const pair = useAutoPair(cfg.lang);
@@ -186,7 +187,7 @@ export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalK
               <Popup label={S('dictation.settings.mode')} value={mode} choices={(['auto', 'tap', 'hold'] as const).map((m) => [m, S(`dictation.mode.${m}`)] as [string, string])}
                 onChange={(v) => set({ mode: v })} />
             </Row>
-            {portal ? <PortalCancelRow esc={escKey} bound={!!portalKey} /> : <CancelKeyRow d={d} onPick={(v) => set({ cancel_key: v })} reload={() => save({})} />}
+            {portal ? escOffered && <PortalCancelRow esc={escKey} bound={!!portalKey} /> : <CancelKeyRow d={d} onPick={(v) => set({ cancel_key: v })} reload={() => save({})} />}
             {/* a Toggle with the Mac's ⓘ (tap to check, double-tap to send) */}
             <Row id="dictation.double_tap" detail={keyInline ? S('dictation.settings.double_tap.key', keyInline) : S('dictation.settings.double_tap.detail')} help={S('dictation.settings.double_tap.help')}>
               <Switch on={doubleTap} label={S('dictation.settings.double_tap')} set={(v) => set({ double_tap_send: v ? undefined : false })} />

@@ -498,7 +498,7 @@
   "dictation.toast.slow.polish.no_cancel": "Polishing…",
   "dictation.toast.still_listening.no_cancel": "Still listening · {key} to finish",
   "dictation.toast.cancel": "Cancel",
-  "dictation.toast.type_original": "Type original",
+  "dictation.toast.type_original": "Type the original",
   "picker.lead_snap.no_windows": "Drag an area, or click for the whole screen",
   "picker.lead_record.no_windows": "Drag an area, or click to record the whole screen",
   "dictation.toast.retry_later.linux": "You can retry it later from the Blurt menu in the top bar",

@@ -129,7 +129,7 @@
   "portal.reformat": "Reformat last dictation",
   "portal.edit": "Edit by voice",
   "portal.dictate": "Start dictation",
-  "portal.cancel": "Cancel dictation or recording countdown",
+  "portal.cancel": "Cancel dictation or snap",
   "tray.models.installing": "Installing speech model…",
   "tray.models.status.installing": "Installing · {pct}%",
   "agent_setup.ask.detail.linux": "For 30 minutes, it can connect services, choose models and run tests. API keys are stored in the system keyring."

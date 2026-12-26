@@ -116,7 +116,6 @@
   "settings.hotkey.portal": "由系统管理",
   "settings.hotkey.pending": "等待系统确认…",
   "settings.hotkey.manual": "Wayland 下请在系统设置里添加自定义快捷键，命令为“blurt {url}”",
-  "settings.hotkey.portal_note": "Wayland 下快捷键由系统的快捷键服务管理，请在系统的键盘设置里修改。",
   "settings.speech.loading": "读取模型…",
   "settings.speech.model": "模型",
   "settings.speech.languages": "语言",

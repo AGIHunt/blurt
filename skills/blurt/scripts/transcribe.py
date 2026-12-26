@@ -1239,6 +1239,7 @@ class _Told:
 
 
 def _install_archive(m: dict) -> None:
+    import bz2
     import tarfile
     inst = m["install"]
     dest = MODELS_DIR / inst["dir"]
@@ -1252,7 +1253,8 @@ def _install_archive(m: dict) -> None:
     # one pass over the archive, saying how far it is: a 799 MB one takes over a minute, twice that when it is listed first
     print(f"unpacking {m['id']}", file=sys.stderr, flush=True)
     how = {"filter": "data"} if sys.version_info >= (3, 12) else {}
-    with open(tmp, "rb") as raw, tarfile.open(fileobj=_Told(raw, tmp.stat().st_size), mode="r|bz2") as tar:
+    with open(tmp, "rb") as raw, bz2.BZ2File(_Told(raw, tmp.stat().st_size)) as data, \
+            tarfile.open(fileobj=data, mode="r|") as tar:
         for mem in tar:
             parts = Path(mem.name).parts
             rel = "/".join(parts[1:])  # drop the archive's top folder

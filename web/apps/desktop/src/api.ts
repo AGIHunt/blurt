@@ -233,6 +233,8 @@ export interface AppStatus {
   dictation_keys?: 'hook' | 'evdev' | 'portal';
   /** the key that cancels a dictation and the countdown ("Esc"); null: the desktop has none for it (GNOME, not added) */
   esc?: string | null;
+  /** …or GNOME can be asked for it (not where the package has no desktop file for that: the rpm, the AppImage) */
+  esc_offered?: boolean;
 }
 
 /** What Settings shows for this build: older backends had no `features`, and only Windows had dictation then. */
@@ -299,7 +301,10 @@ export interface HotkeyResult {
   /** common: every app uses these keys (dictation's own keys only; `name`: capture.keys.std.<name>) */
   /** declined: the user said Cancel in GNOME's question, the old keys still work */
   result: 'ok' | 'duplicate' | 'system' | 'common' | 'taken' | 'invalid' | 'declined';
+  /** duplicate: who has these keys, and the two can be swapped */
   action?: string;
+  /** …or can't (this one has a key only GNOME can give, such as Menu) */
+  of?: string;
   name?: string;
   spec?: string;
   label?: string;

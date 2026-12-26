@@ -1343,8 +1343,6 @@
  "st.win.keys.idle": "录屏时可用",
  "st.win.keys.invalid": "需包含 Ctrl、Alt 或 {1}，功能键可单独使用",
  "st.win.keys.manual": "在 Wayland 上，请在系统键盘设置中添加运行“blurt {1}”的快捷键",
- "st.win.keys.pending": "正在等待系统…",
- "st.win.keys.portal": "由系统设置",
  "st.win.keys.portal_note": "设置新的快捷键时，需要在系统弹窗中确认。",
  "st.win.keys.system": "与 Windows 快捷键冲突：{1}",
  "st.win.keys.system_named": "{1} 是 Windows 的“{2}”，加上 Alt 或 Ctrl 再试",

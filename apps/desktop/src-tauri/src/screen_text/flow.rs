@@ -439,6 +439,13 @@ fn show_card(app: &AppHandle, text: &str) {
     params.insert("text", text.to_string());
     let cfg = capture::overlay_config();
     let Ok(win) = overlay::open(app, Kind::TextCard, &cfg, at, params) else { return };
+    #[cfg(target_os = "linux")]
+    {
+        let a = app.clone();
+        overlay::on_pointer_left(&win, move || {
+            let _ = a.emit_to(Kind::TextCard.label(), overlay::ev::NOTE, json!({"op": "away"}));
+        });
+    }
     let a = app.clone();
     let id = overlay::listen_from(app, overlay::ev::ACTION, label, move |v| card_action(&a, &v));
     static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

@@ -28,7 +28,7 @@ function why(r: HotkeyResult | HotkeyRow, combo: string): string {
       return S('win.keys.system_named', combo, name === k ? r.name ?? '' : name);
     }
     case 'duplicate':
-      return S('capture.keys.duplicate', S(shortcutTitle(('action' in r && 'of' in r ? r.of : r.action) ?? '')));
+      return S('capture.keys.duplicate', S(shortcutTitle(r.of ?? r.action ?? '')));
     case 'taken':
       return S('capture.keys.failed');
     case 'invalid':

@@ -560,7 +560,12 @@ pub fn island<R: Runtime>(app: &AppHandle<R>, cfg: &OverlayConfig) -> tauri::Res
         pinned: pinned.clone(),
         peek: peek.clone(),
         #[cfg(target_os = "linux")]
-        pointer: Pointer::follow(&window),
+        pointer: {
+            let a = app.clone();
+            Pointer::follow(&window, move |x, y| {
+                let _ = a.emit_to(Kind::Island.label(), ev::ISLAND, json!({"op": "hover", "x": x, "y": y, "out": false}));
+            })
+        },
     });
     Ok(Arc::new(Island { app: app.clone(), window, sticky, listeners: Mutex::new(listeners), alive, at, pinned, peek }))
 }
@@ -598,16 +603,16 @@ impl Pointer {
     /// Movement this much later than the last seen here isn't here (the clock's and the events' own lag).
     const LAG: Duration = Duration::from_millis(400);
 
-    fn follow<R: Runtime>(w: &WebviewWindow<R>) -> Arc<Pointer> {
+    /// `back`: it moved over the window again after it was said to be gone (the page may have had it inside all along).
+    fn follow<R: Runtime>(w: &WebviewWindow<R>, back: impl Fn(f64, f64) + Clone + Send + 'static) -> Arc<Pointer> {
         use gtk::prelude::*;
-        fn each<R: Runtime>(widget: &gtk::Widget, app: &AppHandle<R>, p: &Arc<Pointer>) {
+        fn each(widget: &gtk::Widget, back: &(impl Fn(f64, f64) + Clone + Send + 'static), p: &Arc<Pointer>) {
             widget.add_events(gtk::gdk::EventMask::POINTER_MOTION_MASK | gtk::gdk::EventMask::ENTER_NOTIFY_MASK);
-            let (a, p2) = (app.clone(), p.clone());
+            let (b, p2) = (back.clone(), p.clone());
             widget.connect_motion_notify_event(move |_, e| {
                 if p2.seen.lock().unwrap().replace(Instant::now()).is_none() {
-                    // back after it was said to be gone: the page may have had it inside all along
                     let (x, y) = e.position();
-                    let _ = a.emit_to(Kind::Island.label(), ev::ISLAND, json!({"op": "hover", "x": x, "y": y, "out": false}));
+                    b(x, y);
                 }
                 gtk::glib::Propagation::Proceed
             });
@@ -618,14 +623,14 @@ impl Pointer {
                 gtk::glib::Propagation::Proceed
             });
             if let Some(c) = widget.downcast_ref::<gtk::Container>() {
-                c.children().iter().for_each(|x| each(x, app, p));
+                c.children().iter().for_each(|x| each(x, back, p));
             }
         }
         let p = Arc::new(Pointer::default());
         let (w2, p2) = (w.clone(), p.clone());
         let _ = w.run_on_main_thread(move || {
             if let Ok(gw) = w2.gtk_window() {
-                each(gw.upcast_ref(), w2.app_handle(), &p2);
+                each(gw.upcast_ref(), &back, &p2);
             }
         });
         p
@@ -645,6 +650,21 @@ impl Pointer {
         self.seen.lock().unwrap().take();
         true
     }
+}
+
+/// Says each time the pointer has left `w` (nothing else does on Linux, [`Pointer`]), as long as the window is there.
+#[cfg(target_os = "linux")]
+pub fn on_pointer_left<R: Runtime>(w: &WebviewWindow<R>, left: impl Fn() + Send + 'static) {
+    let p = Pointer::follow(w, |_, _| ());
+    let (app, label) = (w.app_handle().clone(), w.label().to_string());
+    thread::spawn(move || {
+        while app.get_webview_window(&label).is_some() {
+            thread::sleep(Duration::from_millis(500));
+            if p.left() {
+                left();
+            }
+        }
+    });
 }
 
 /// How long nothing was moved or typed (mutter's idle monitor; None on another desktop).
