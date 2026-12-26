@@ -277,6 +277,7 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
     return t(isFailed(e) ? 'home.entry.retry' : e.kind === 'item' ? 'home.entry.open' : 'home.entry.copy');
   };
   const copy = (e: FeedEntry) => {
+    if (busy(e)) return;
     const c = e.kind === 'card' ? sources.card.get(e.key) : null;
     const text = e.kind === 'dictation' ? D.finalText(sources.dictation.get(e.key)!) : e.kind === 'screen_text' ? sources.text.get(e.key)!.text : e.text;
     // a card: its picture and its note, as the Cards page copies it
