@@ -1246,8 +1246,23 @@ button.row:hover::before,
   mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
   transition: opacity 120ms ease;
 }
+/* why a snap's spoken note has no words: whole, on two lines where the picture is narrow */
+.face.shot .band.why {
+  display: flex;
+  gap: 4px;
+  height: auto;
+  min-height: 22px;
+  padding: 4px 6px;
+  box-sizing: border-box;
+  line-height: 14px;
+  white-space: normal;
+}
+.face.shot .band.why.attn {
+  color: var(--attn);
+}
 .face.shot .band .ic {
-  margin-right: 4px;
+  flex: none;
+  margin: 1px 0 0;
   vertical-align: -1px;
 }
 .card.lifted .band {

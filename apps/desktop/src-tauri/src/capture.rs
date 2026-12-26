@@ -1279,7 +1279,9 @@ fn hear(app: &AppHandle, session: &Path, n: u64, quiet: bool) -> bool {
         _ => {}
     }
     island::refresh_cards(app);
-    if !quiet && !heard.as_ref().is_ok_and(|t| !t.is_empty()) {
+    // (a screenshot's note that holds no words is gone: nothing to try again, and its card has no line about it)
+    let kept = now.get("type").and_then(Value::as_str) == Some("voice") || heard.is_err();
+    if !quiet && kept && !heard.as_ref().is_ok_and(|t| !t.is_empty()) {
         say_unheard(app, session, n, heard.as_ref().err().map(String::as_str));
     }
     !crate::dictation::flow::AsrFailure::definite(heard.err().as_deref())

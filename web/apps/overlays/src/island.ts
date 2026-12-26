@@ -1848,7 +1848,7 @@ function faceHtml(l: Live) {
   const gone = c.ref && c.missing ? `<span class="gone">${esc(t('island.card.missing'))}</span>` : '';
   // a snap's spoken note that has no words yet: its band says why
   const why = c.text ? null : wordless(c.words);
-  return `<div class="face shot${l.fills ? '' : ' whole'}${c.ref ? ' file' : ''}${c.missing ? ' missing' : ''}"><img alt="" draggable="false" crossorigin="anonymous" src="${esc(c.src)}">${name}${gone}${c.text ? `<span class="band">${esc(c.text.replace(/\s+/g, ' '))}</span>` : why ? `<span class="band${why.attn ? ' attn-t' : ''}">${ic('mic', 11)}${esc(t(why.key))}</span>` : ''}</div>`;
+  return `<div class="face shot${l.fills ? '' : ' whole'}${c.ref ? ' file' : ''}${c.missing ? ' missing' : ''}"><img alt="" draggable="false" crossorigin="anonymous" src="${esc(c.src)}">${name}${gone}${c.text ? `<span class="band">${esc(c.text.replace(/\s+/g, ' '))}</span>` : why ? `<span class="band why${why.attn ? ' attn' : ''}">${ic('mic', 11)}<span>${esc(t(why.key))}</span></span>` : ''}</div>`;
 }
 
 function measure(l: Live) {
