@@ -342,6 +342,47 @@ pub fn x11_id_of(app: &AppHandle, label: &str) -> Option<u64> {
     }
 }
 
+/// The first run's window waits for GNOME's "Add Keyboard Shortcuts": opened first, it had the keyboard, GNOME put the
+/// question behind it, and no shortcut worked while the page showed them.
+#[cfg(target_os = "linux")]
+static WAITS: AtomicBool = AtomicBool::new(false);
+/// …this long at most: the question may never come, or be left lying there.
+#[cfg(target_os = "linux")]
+const WAIT_MOST: Duration = Duration::from_secs(10);
+
+/// Before the question is asked; on the main thread, before the window was ever drawn.
+#[cfg(target_os = "linux")]
+pub fn wait_for_shortcuts(app: &AppHandle) {
+    use gtk::prelude::{GtkWindowExt, WidgetExt};
+    let Some(g) = app.get_webview_window("main").and_then(|w| w.gtk_window().ok()) else { return };
+    WAITS.store(true, Ordering::SeqCst);
+    g.hide();
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(WAIT_MOST);
+        if !WAITS.swap(false, Ordering::SeqCst) {
+            return;
+        }
+        let a = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let Some(g) = a.get_webview_window("main").and_then(|w| w.gtk_window().ok()) else { return };
+            // without the keyboard, GNOME puts it under the window that has it: the question stays on top
+            g.set_focus_on_map(false);
+            g.show();
+            g.set_focus_on_map(true);
+        });
+    });
+}
+
+/// The question was answered, or there was none to ask: the window opens, and its page knows which keys work.
+#[cfg(target_os = "linux")]
+pub fn shortcuts_answered(app: &AppHandle) {
+    if WAITS.swap(false, Ordering::SeqCst) {
+        let a = app.clone();
+        let _ = app.run_on_main_thread(move || crate::show_main(&a));
+    }
+}
+
 /// `x11_id_of` from any thread but the main one (it asks the main thread, where GTK lives, and waits up to 2 s).
 #[cfg(target_os = "linux")]
 pub fn x11_id_off_main(app: &AppHandle, label: &'static str) -> Option<u64> {

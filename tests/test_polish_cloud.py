@@ -6,6 +6,7 @@ model. A fake API on 127.0.0.1: nothing leaves the machine.
 """
 from __future__ import annotations
 
+import io
 import json
 import sys
 import threading
@@ -419,14 +420,15 @@ def test_openai_and_fixed_temperature_services_get_no_temperature():
     assert "temperature" not in body and h["x-api-key"] == "k"
 
 
-def test_a_refused_field_is_dropped_once_and_remembered(api):
+@pytest.mark.parametrize("code", [400, 422])
+def test_a_refused_field_is_dropped_once_and_remembered(api, code):
     calls = []
     orig = C._send
 
     def send(url, body, headers, timeout):
         calls.append(dict(body))
         if "temperature" in body:
-            raise C.urllib.error.HTTPError(url, 400, "bad", {}, None)
+            raise C.urllib.error.HTTPError(url, code, "bad", {}, None)
         return orig(url, body, headers, timeout)
     C._send = send
     try:
@@ -438,6 +440,36 @@ def test_a_refused_field_is_dropped_once_and_remembered(api):
     finally:
         C._send = orig
         C._bare.clear()
+
+
+def test_a_relay_that_refuses_the_thinking_field_with_422_still_answers(monkeypatch):
+    calls = []
+
+    def send(url, body, headers, timeout):
+        calls.append(dict(body))
+        if "thinking" in body or "response_format" in body:
+            raise C.urllib.error.HTTPError(url, 422, "extra fields not permitted", {}, None)
+        return {"choices": [{"message": {"content": "OK"}}]}
+    monkeypatch.setattr(C, "_send", send)
+    monkeypatch.setattr(C, "_bare", set())
+    monkeypatch.setattr(C, "_no_json", set())
+    cfg = {"provider": "deepseek", "base_url": "https://relay.example.com/v1", "model": "m", "protocol": "openai", "key": "k"}
+    assert C.complete(cfg, [{"role": "user", "content": "u"}], 5, 50, json_object=True)["text"] == "OK"
+    # JSON mode is given up first, then the optional fields; the last one has neither
+    assert [("response_format" in b, "thinking" in b) for b in calls] == [(True, True), (False, True), (False, False)]
+
+
+def test_a_second_refusal_says_what_was_wrong_and_drops_nothing_for_good(monkeypatch):
+    def send(url, body, headers, timeout):
+        first = "temperature" in body
+        raise C.urllib.error.HTTPError(url, 422 if first else 401, "refused", {}, io.BytesIO(b"{}"))
+    monkeypatch.setattr(C, "_send", send)
+    monkeypatch.setattr(C, "_bare", set())
+    cfg = {"provider": "deepseek", "base_url": "https://relay.example.com/v1", "model": "m", "protocol": "openai", "key": "k"}
+    with pytest.raises(C.CloudError) as e:
+        C.complete(cfg, [{"role": "user", "content": "u"}], 5, 50)
+    assert e.value.code == "auth"           # the second answer's, not the first one's
+    assert not C._bare                      # the fields weren't what was wrong: the next request has them
 
 
 def test_check_counts_an_answer_that_only_thought(api):

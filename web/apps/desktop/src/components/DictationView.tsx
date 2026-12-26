@@ -16,12 +16,12 @@
 // Accessibility banner.
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '@blurt/icons';
-import { api, inTauri, listen, type DictationEntry, type DictationHistory } from '../api';
+import { api, inTauri, listen, type AppStatus, type DictationEntry, type DictationHistory } from '../api';
 import * as D from '../dictation';
 import { Keys } from '@blurt/ui/react';
 import { i18n, plural, t } from '../i18n';
 import { isImeKey } from '../ime';
-import { inField, nextSelection } from '../util';
+import { inField, keyInText, nextSelection } from '../util';
 import { S, useFlash } from '../settings/kit';
 import { openSettings } from '../settings/open';
 import { FeedbackSheet } from './FeedbackSheet';
@@ -30,7 +30,7 @@ import { Menu, MenuItem } from './DictMenu';
 import { DictationWords } from './DictationWords';
 import { PageHead } from './PageHead';
 import { stem } from '../appstyles';
-import { dictationKeyName } from '../dictkey';
+import { boundKeyName } from '../dictkey';
 import { AppStylePopup, useApps } from './AppStyles';
 import { DictationPlayer } from './DictationPlayer';
 
@@ -137,7 +137,10 @@ export function AppTile({ name, exe, size = 16 }: { name: string; exe?: string |
 /** What the icon is looked up by: the executable's path when the take kept it, else its file name. */
 export const exeOf = (e: DictationEntry) => (typeof e.exe_path === 'string' && e.exe_path) || e.bundle || null;
 
-export function DictationView({ tab, onTab, project, onShowItem, onToast }: {
+export function DictationView({ status, search, tab, onTab, project, onShowItem, onToast }: {
+  status: AppStatus;
+  /** what it opens searching for (Home's search, by its “Show All …”) */
+  search: string;
   tab: 'history' | 'words';
   onTab: (tab: string) => void;
   /** the current project (items go there), "auto" or null: Unassigned */
@@ -149,7 +152,7 @@ export function DictationView({ tab, onTab, project, onShowItem, onToast }: {
   const root = useRef<HTMLDivElement>(null);
   useFlash(root);
   const [cfg, setCfg] = useState<Record<string, any>>({});
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(search);
   const [sel, setSel] = useState<Set<string>>(new Set());
   // Send Feedback… (the Mac's History → Send Feedback: FeedbackSheet.tsx)
   const [feedback, setFeedback] = useState(false);
@@ -438,7 +441,7 @@ export function DictationView({ tab, onTab, project, onShowItem, onToast }: {
   });
 
   const dict = cfg.record?.dictation ?? {};
-  const keyName = dictationKeyName(dict);
+  const keyName = boundKeyName(status, cfg);
   // the app the selected dictation went into, for the style it gets there: not Blurt's own window
   const into = current?.bundle && !/^blurt(-desktop)?(\.exe)?$/i.test(current.bundle) ? current.bundle : null;
   const intoApp = useApps(into ? [into] : [])?.find((a) => into && a.app === stem(into));
@@ -570,7 +573,7 @@ export function DictationView({ tab, onTab, project, onShowItem, onToast }: {
       ) : !entries.length ? (
         // history set to "Don't keep" (issue #36): empty on purpose, and it says so
         <EmptyState testId="dictation-empty" title={t(data.retention_days === 0 ? 'dictation_page.empty.off_title' : 'dictation_page.empty.title')}
-          body={data.retention_days === 0 ? t('dictation_page.empty.off_body') : t('dictation_page.empty.body', { key: keyName })}>
+          body={data.retention_days === 0 ? t('dictation_page.empty.off_body') : keyName ? t('dictation_page.empty.body', { key: keyInText(keyName, i18n().lang) }) : S('dictation.settings.enable.detail')}>
           {/* the state, one shape per meaning (a filled dot: on; a ring: off; "!": needs a model), then its one way on */}
           {blocked ? (
             <div className="dict-empty-acts">

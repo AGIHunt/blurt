@@ -114,8 +114,8 @@ export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalK
   const set = (patch: Record<string, unknown>) => save({ record: { dictation: { ...d, ...patch } } });
   // record.dictation.* as dictation/prefs.rs reads it (the Mac's keys; the engine reloads them when the file changes)
   const portal = portalKey !== null;
-  // the key as a sentence names it ("the right Alt key", or GNOME's "Menu")
-  const keyInline = portal ? S('dictation.key.portal.inline', portalKey || S('dictation.key.portal.unset')) : dictationKeyInline(d);
+  // the key as a sentence names it ("the right Alt key", or GNOME's "Menu"); "": GNOME has none, and no line names it
+  const keyInline = portal ? portalKey && S('dictation.key.portal.inline', portalKey) : dictationKeyInline(d);
   const mode: string = ['auto', 'tap', 'hold'].includes(d.mode) ? d.mode : 'auto';
   const styles: Record<string, any> = d.styles ?? {};
   const style = d.polish === 'off' ? 'verbatim' : defaultStyle(styles);
@@ -181,13 +181,13 @@ export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalK
             ) : (
               <DictationKeyRow d={d} onPick={(v) => set({ key: v })} reload={() => save({})} />
             )}
-            <Row id="dictation.mode" detail={S(`dictation.mode.${mode}.detail`, keyInline)} help={modeHelp}>
+            <Row id="dictation.mode" detail={keyInline ? S(`dictation.mode.${mode}.detail`, keyInline) : null} help={modeHelp}>
               <Popup label={S('dictation.settings.mode')} value={mode} choices={(['auto', 'tap', 'hold'] as const).map((m) => [m, S(`dictation.mode.${m}`)] as [string, string])}
                 onChange={(v) => set({ mode: v })} />
             </Row>
             {!portal && <CancelKeyRow d={d} onPick={(v) => set({ cancel_key: v })} reload={() => save({})} />}
             {/* a Toggle with the Mac's ⓘ (tap to check, double-tap to send) */}
-            <Row id="dictation.double_tap" detail={S('dictation.settings.double_tap.key', keyInline)} help={S('dictation.settings.double_tap.help')}>
+            <Row id="dictation.double_tap" detail={keyInline ? S('dictation.settings.double_tap.key', keyInline) : S('dictation.settings.double_tap.detail')} help={S('dictation.settings.double_tap.help')}>
               <Switch on={doubleTap} label={S('dictation.settings.double_tap')} set={(v) => set({ double_tap_send: v ? undefined : false })} />
             </Row>
             {!portal && <Row id="dictation.modifier_tap">

@@ -8,7 +8,6 @@ import {
   filterPlaces,
   inkFit,
   inkWidth,
-  joined,
   kindForDigit,
   merged,
   editApply,
@@ -18,6 +17,9 @@ import {
   snapTool,
   takenNote,
   goesOnFromWords,
+  settle,
+  strokeOf,
+  takesWords,
   NoteJoin,
   type Box,
   type JoinSide,
@@ -53,8 +55,8 @@ describe('NoteKeys', () => {
     expect(noteAction({ k: 'shiftReturn' }, st())).toEqual({ a: 'ignore' });
     expect(noteAction({ k: 'shiftReturn' }, st({ mode: 'edit' }))).toEqual({ a: 'newLine' });
   });
-  it('typing replaces the grey words; before speaking it is a typed note; elsewhere just typing', () => {
-    expect(noteAction({ k: 'typing' }, st({ voice: 'words' }))).toEqual({ a: 'typeOver' });
+  it('text beside the words joins them; before speaking it is a typed note; elsewhere just typing', () => {
+    expect(noteAction({ k: 'typing' }, st({ voice: 'words' }))).toEqual({ a: 'joinWords' });
     expect(noteAction({ k: 'typing' }, st({ voice: 'listening' }))).toEqual({ a: 'typedNote' });
     expect(noteAction({ k: 'typing' }, st())).toEqual({ a: 'pass' });
     expect(noteAction({ k: 'typing' }, st({ mode: 'edit', voice: 'words' }))).toEqual({ a: 'pass' });
@@ -65,6 +67,22 @@ describe('NoteKeys', () => {
     expect(goesOnFromWords(st({ voice: 'words', typed: 'x' }))).toBe(false);
     expect(goesOnFromWords(st({ voice: 'words', composing: true }))).toBe(false);
     expect(goesOnFromWords(st({ mode: 'edit', voice: 'words' }))).toBe(false);
+    expect(goesOnFromWords(st({ voice: 'words', picking: true }))).toBe(false);
+    expect(goesOnFromWords(st({ voice: 'words', pickingKind: true }))).toBe(true); // into the note under the type list
+  });
+  it('a key that writes takes the words, one that means nothing to a text goes on listening', () => {
+    const k = (key: string, o: { ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean } = {}) => strokeOf({ key, ctrlKey: false, altKey: false, metaKey: false, ...o });
+    for (const key of ['a', '。', ' ', 'Dead', 'Process', 'Unidentified']) expect(k(key), key).toBe('inserts');
+    expect(k('@', { ctrlKey: true, altKey: true })).toBe('inserts'); // AltGr
+    for (const key of ['Backspace', 'Delete', 'ArrowLeft', 'Home']) expect(k(key), key).toBe('edits');
+    expect(k('a', { ctrlKey: true })).toBe('edits');
+    for (const key of ['Shift', 'Control', 'F5', 'CapsLock']) expect(k(key), key).toBe('other');
+    expect(k('z', { ctrlKey: true })).toBe('other'); // a pen stroke undone, the mic still on
+    expect(k('v', { metaKey: true })).toBe('other');
+    // said, but not on the screen yet: text takes the words all the same, ⌫ has nothing to work on
+    const s = st({ voice: 'words' });
+    expect([takesWords(s, 'inserts', false), takesWords(s, 'edits', false), takesWords(s, 'edits', true), takesWords(s, 'other', true)]).toEqual([true, false, true, false]);
+    expect(takesWords(st({ voice: 'listening' }), 'inserts', false)).toBe(false);
   });
   it('Esc: typed text first, then the snap', () => {
     expect(noteAction({ k: 'escape' }, st({ typed: 'x' }))).toEqual({ a: 'clearText' });
@@ -96,7 +114,7 @@ describe('NoteKeys', () => {
     expect(noteAction({ k: 'escape' }, p)).toEqual({ a: 'closeKinds' });
     expect(noteAction({ k: 'tab' }, p)).toEqual({ a: 'closeKinds' });
     expect(noteAction({ k: 'shiftReturn' }, p)).toEqual({ a: 'ignore' });
-    expect(noteAction({ k: 'typing' }, st({ pickingKind: true, voice: 'words' }))).toEqual({ a: 'typeOver' });
+    expect(noteAction({ k: 'typing' }, st({ pickingKind: true, voice: 'words' }))).toEqual({ a: 'joinWords' });
     expect(noteAction({ k: 'up' }, st())).toEqual({ a: 'pass' });
   });
 });
@@ -108,13 +126,25 @@ describe('the note’s text', () => {
     expect(merged(null, ' said ')).toBe('said');
     expect(merged(' ', null)).toBeNull();
   });
-  it('joins the taken words and what was typed after them', () => {
+  it('puts the words heard before what was typed, as they read on', () => {
+    const joined = (w: string, typed: string) => settle(w, null, typed, 0, 0)!.text;
     expect(joined('save button', 'too faint')).toBe('save button too faint');
     expect(joined('保存按钮', '太浅')).toBe('保存按钮太浅');
-    expect(joined('words', ' ')).toBe('words');
     expect(joined('make the border of', 'Also the Apply button')).toBe('make the border of. Also the Apply button');
     expect(joined('看不见。', '另外按钮太灰')).toBe('看不见。另外按钮太灰');
     expect(joined('the API is slow', 'API keys too')).toBe('the API is slow API keys too');
+    expect(joined('make it blue', ', not green')).toBe('make it blue, not green');
+  });
+  it('leaves what was typed letter for letter, and the caret where it is in it', () => {
+    // typed before any word was on the screen: "too |faint " keeps its space at the end
+    expect(settle('save button', null, 'too faint ', 4, 4)).toEqual({ text: 'save button too faint ', start: 16, end: 16 });
+    expect(settle('save button', null, '', 0, 0)).toEqual({ text: 'save button', start: 11, end: 11 });
+    // the final words in place of the live ones, a selection after them kept
+    expect(settle('The save button.', 'the save button', 'the save button is faint', 16, 24)).toEqual({ text: 'The save button. is faint', start: 17, end: 25 });
+    // inside the words that change: no further than their end
+    expect(settle('Save', 'save it', 'save it', 6, 6)).toEqual({ text: 'Save', start: 4, end: 4 });
+    // the user changed the words: the field is the note
+    expect(settle('The save button.', 'the save button', 'that save button', 0, 0)).toBeNull();
   });
   it('NoteEdit: untouched taken words keep the final words, an edit replaces them', () => {
     expect(takenNote('the save button', 'The save button.', 'the save button')).toEqual({ typed: null, said: 'The save button.' });

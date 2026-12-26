@@ -173,6 +173,10 @@ pub fn onboarding_get(app: AppHandle) -> Value {
         "dictation": {
             "available": cfg!(windows),
             "key": d.get("key").and_then(Value::as_str).unwrap_or("right_option"),
+            // Linux without /dev/input: GNOME's shortcut is the key, not the one above — its name once it is bound, else null
+            // (app_status says the same two)
+            "source": crate::dictation_keys(),
+            "label": crate::hotkeys::dictate_label(),
             "mode": d.get("mode").and_then(Value::as_str).unwrap_or("auto"),
             "enabled": d.get("enabled").and_then(Value::as_bool).unwrap_or(true),
         },

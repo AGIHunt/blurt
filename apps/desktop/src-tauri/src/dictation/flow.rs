@@ -526,7 +526,7 @@ pub mod toast_keys {
         if let Some(why) = msg.strip_prefix("dictation.edit.") {
             return crate::dictation::edit::mark(why);
         }
-        const WORKING: [&str; 2] = ["dictation.toast.model_downloading", "dictation.toast.model_started"];
+        const WORKING: [&str; 3] = ["dictation.toast.model_downloading", "dictation.toast.model_started", "dictation.toast.first_download"];
         if WARN.iter().any(|w| msg.starts_with(w))
             || msg == "dictation.toast.mic"
             || matches!(msg, "dictation.translate.toast.key" | "dictation.translate.toast.quota" | "dictation.translate.toast.offline")
@@ -873,6 +873,7 @@ mod tests {
         assert_eq!(mark("dictation.remember.saved.both"), Some("check"));
         assert_eq!(mark("dictation.remember.kept.both"), None);
         assert_eq!(mark("dictation.toast.model_started.size"), Some("spinner"));
+        assert_eq!(mark("dictation.toast.first_download"), Some("spinner"));
         assert_eq!(mark("dictation.toast.no_model.downloading"), Some("warning"));
         assert_eq!(mark("dictation.toast.cancelled"), None);
         assert_eq!(mark("dictation.toast.mic"), Some("warning"));

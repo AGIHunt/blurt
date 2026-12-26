@@ -403,8 +403,9 @@ pub fn pretty_trigger(s: &str) -> String {
     parts.join("+")
 }
 
+/// None while GNOME hasn't bound it, or bound it without a key.
 pub fn dictate_label() -> Option<String> {
-    DICTATE_LABEL.lock().unwrap().clone()
+    DICTATE_LABEL.lock().unwrap().clone().filter(|l| !l.is_empty())
 }
 
 /// Called once from setup (which runs on the main thread).
@@ -768,6 +769,10 @@ pub mod portal {
     }
 
     pub fn start(app: AppHandle, combos: Vec<(&'static str, Option<Combo>)>) {
+        // a first run: GNOME asks about the shortcuts, and none works before the answer (mainwin.rs)
+        if crate::onboarding::needed() {
+            crate::mainwin::wait_for_shortcuts(&app);
+        }
         tauri::async_runtime::spawn(async move {
             let res: Result<(), ashpd::Error> = async {
                 register_host_app().await;
@@ -816,6 +821,7 @@ pub mod portal {
                     }
                 }
                 let _ = app.emit("hotkeys://changed", json!(rows(&app)));
+                crate::mainwin::shortcuts_answered(&app);
                 let mut stream = gs.receive_activated().await?;
                 let mut ups = gs.receive_deactivated().await?;
                 let _keep = (&gs, &session);
@@ -873,6 +879,7 @@ pub mod portal {
                 }
                 drop(st);
                 let _ = app.emit("hotkeys://changed", json!(rows(&app)));
+                crate::mainwin::shortcuts_answered(&app);
             }
         });
     }
@@ -908,6 +915,16 @@ mod tests {
         assert_eq!(super::pretty_trigger("Menu"), "Menu");
         assert_eq!(super::pretty_trigger("Press <Primary>t"), "Ctrl+T");
         assert_eq!(super::pretty_trigger("<odd"), "<odd");
+    }
+
+    #[test]
+    fn the_dictation_key_has_no_name_until_gnome_bound_one() {
+        assert_eq!(super::dictate_label(), None);
+        *super::DICTATE_LABEL.lock().unwrap() = Some(super::pretty_trigger("<Control><Alt>space"));
+        assert_eq!(super::dictate_label().as_deref(), Some("Ctrl+Alt+Space"));
+        *super::DICTATE_LABEL.lock().unwrap() = Some(super::pretty_trigger("")); // bound without a key
+        assert_eq!(super::dictate_label(), None);
+        *super::DICTATE_LABEL.lock().unwrap() = None;
     }
 
     #[test]

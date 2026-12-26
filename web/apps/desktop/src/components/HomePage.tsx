@@ -1,22 +1,26 @@
 // Home (the Mac's MainWindow/HomePage.swift + HomeViews.swift; docs/design/capabilities.md §5.5): the main window's first
 // page. Top to bottom:
-//   the search     one field for everything the page can list — dictations, cards, text from the screen, recordings and
-//                  items (Ctrl+F, /, or just typing) —; the rows under it are the results while it holds a word
-//   the keys       the shortcuts in one row, each with its name; a click does what the key does
+//   the search     one field for everything the page can list — dictations, cards, text from the screen, every recording
+//                  and items (Ctrl+F, /, or just typing) —; the rows under it are the results while it holds a word, looked
+//                  for a moment after the last key; a kind with more than fits has its "Show All …" under them
+//   the keys       the shortcuts in one row, each with its name, only those that are set; a click does what the key does
 //   a line         for each thing that stops a feature (a key another app has, no speech model, screenshots not allowed),
 //                  with the button that fixes it. Only that: no offers, no set-up reminders, no switches
 //   recent         one timeline of what was made with the features that are on, newest first by day. Under the pointer a
-//                  row has its one button (Copy; Open for an item) in the time's place. Nothing yet: the key to press
-// The keyboard: ↑ ↓ line by line, ← → along the keys (home.ts `walk`), Tab with the timeline as one stop, Enter the row's
-// action, Ctrl+C copies, Esc empties the search or lets go of the row, a letter goes to the search.
+//                  row has its one button (Copy; Open for an item) in the time's place; a double click opens it (home.ts
+//                  `opens`: never what costs something, as organising a recording does). Nothing yet: the key to press
+// The keyboard: ↑ ↓ line by line, ← → along the keys (home.ts `walk`), Tab with the timeline as one stop, Enter as a double
+// click, Ctrl+C copies, Esc empties the search or lets go of the row, a letter goes to the search.
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Icon } from '@blurt/icons';
 import { keysOf, keyTone } from '@blurt/ui';
 import { Keys, KindIcon } from '@blurt/ui/react';
 import { api, listen, type AppStatus, type CardInfo, type DictationHistory, type HotkeyRow, type ItemRow, type ScreenTextEntry } from '../api';
-import { feedDays, feedId, mergeFeed, phoneNeedsAttention, SHOWN_KEYS, type Capability, type FeedEntry, type FeedKind } from '../capabilities';
+import { FEED_LIMIT, feedDays, feedId, mergeFeed, phoneNeedsAttention, SHOWN_KEYS, type Capability, type FeedEntry, type FeedKind } from '../capabilities';
 import * as D from '../dictation';
-import { found, homeKeys, walk } from '../home';
+import { boundKeyName } from '../dictkey';
+import { closing, found, homeKeys, opens, walk } from '../home';
 import { printed, sharedModifiers } from '../keyboardart';
 import { i18n, t } from '../i18n';
 import type { Place } from '../places';
@@ -27,7 +31,6 @@ import { useMenu, type MenuEntry } from './Menu';
 import { inlineAction, type Recording } from '../recordings';
 import { actionLabel, recClick, recLength, recMenu, recStateText, recTip, recTitle, runRecAction, type RecHandlers } from './Recordings';
 import { mb, ModelProgress, useDictationModels } from './ModelDownload';
-import { dictationKeyName } from './SettingsView';
 import { useOff } from './useCapabilities';
 import './pages.css';
 
@@ -48,6 +51,9 @@ const clock = (time: number) => new Intl.DateTimeFormat(i18n().locale, { hour: '
 
 const cardKey = (c: CardInfo) => `${c.session ?? ''}#${c.n}`;
 
+/** The search looks this long after the last key (as on the Mac): not everything again at every one. */
+const SEARCH_MS = 120;
+
 /** The page's list of every kind, as read; what shows of it is `rows` below. */
 interface Lists {
   dict: DictationHistory | null;
@@ -55,10 +61,11 @@ interface Lists {
   texts: ScreenTextEntry[];
 }
 
-export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings, onSnap, onRecord, tick, recordings, recAgent, recHandlers }: {
+export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings, onSnap, onRecord, tick, recordings, onSearch, recAgent, recHandlers }: {
   status: AppStatus;
   hotkeys: HotkeyRow[];
-  onGo: (p: Place) => void;
+  /** `search`: what the page is to look for (a search's “Show All …”) */
+  onGo: (p: Place, search?: string) => void;
   onReveal: (uid: string) => void;
   onToast: (m: string) => void;
   onSettings: (pane: string) => void;
@@ -68,6 +75,8 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
   tick: number;
   /** the recordings with their state (App: recordings_list + the jobs) */
   recordings: Recording[];
+  /** a search started: `recordings` is to have the older ones too */
+  onSearch: () => void;
   /** an agent can organise in the background (null: not known yet) */
   recAgent: boolean | null;
   recHandlers: RecHandlers;
@@ -81,12 +90,23 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
   const dict = useDictationModels();
   const [shotsAllowed, setShotsAllowed] = useState(true);
   const [lists, setLists] = useState<Lists>({ dict: null, cards: [], texts: [] });
-  const [items, setItems] = useState<ItemRow[]>([]);
+  /** the items, and the search they answer ("": the newest) */
+  const [items, setItems] = useState<{ q: string; rows: ItemRow[] }>({ q: '', rows: [] });
   const [loaded, setLoaded] = useState(false);
   const [changed, setChanged] = useState(0);
+  /** the field's text, and what of it is looked for (SEARCH_MS behind; emptied, at once) */
+  const [typed, setTyped] = useState('');
   const [query, setQuery] = useState('');
+  useEffect(() => {
+    if (!typed.trim()) return setQuery('');
+    const h = setTimeout(() => setQuery(typed), SEARCH_MS);
+    return () => clearTimeout(h);
+  }, [typed]);
   const terms = useMemo(() => D.queryTerms(query), [query]);
   const searching = terms.length > 0;
+  useEffect(() => {
+    if (searching) onSearch();
+  }, [searching]);
   /** failed dictations whose Retry is running: "Recognizing…" until the history has their text */
   const [retrying, setRetrying] = useState<Set<string>>(new Set());
   /** the row chosen (a click, the arrows), and the one just copied: its button shows the check for 1.2 s */
@@ -120,19 +140,20 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
   useEffect(() => {
     void load();
   }, [load, tick, changed]);
+  const wanted = searching ? query.trim() : '';
   // the items: the newest few, or the search's (the index searches their words; `snippet` is the line that has them)
   useEffect(() => {
-    if (off.has('recording')) return setItems([]);
+    if (off.has('recording')) return setItems({ q: wanted, rows: [] });
     let live = true;
-    const h = setTimeout(
-      () => void api.items({ sort: 'created', ascending: false, limit: searching ? 40 : 10, ...(searching ? { query: query.trim() } : {}) })
-        .then((p) => live && setItems(p.items), () => {}),
-      searching ? 80 : 0);
+    // (one more than fits says that the list goes on)
+    void api.items({ sort: 'created', ascending: false, limit: searching ? FEED_LIMIT + 1 : 10, ...(searching ? { query: wanted } : {}) })
+      .then((p) => live && setItems({ q: wanted, rows: p.items }), () => live && setItems({ q: wanted, rows: [] }));
     return () => {
       live = false;
-      clearTimeout(h);
     };
-  }, [query, searching, off, tick]);
+  }, [wanted, off, tick]);
+  /** (the newest ones are no search's results, nor the other way round, until the answer is here) */
+  const itemRows = useMemo(() => (!!items.q === searching ? items.rows : []), [items, searching]);
 
   // ---- the timeline
   const sources = useMemo(() => ({
@@ -140,14 +161,14 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
     card: new Map(lists.cards.map((c) => [cardKey(c), c])),
     text: new Map(lists.texts.map((e) => [e.id, e])),
     recording: new Map(recordings.map((r) => [r.info.dir, r])),
-    item: new Map(items.map((i) => [i.uid, i])),
-  }), [lists, recordings, items]);
+    item: new Map(itemRows.map((i) => [i.uid, i])),
+  }), [lists, recordings, itemRows]);
   const feed = useMemo(() => {
     const q = query;
     const dictations: FeedEntry[] = (lists.dict?.entries ?? [])
       // a take that wasn't recognised, its recording kept, is a row too: its action is Retry (DictationRetry.onHome)
       .filter((e) => D.onHome(e, !!lists.dict?.can_retry && !!e.audio_path) && found(q, D.finalText(e), e.raw, D.appName(e)))
-      .slice(0, 41)
+      .slice(0, FEED_LIMIT + 1)
       .map((e) => {
         const failed = D.failedNotCancelled(e);
         const len = i18n().formatDuration(Math.round(e.duration || 0), 'clock');
@@ -163,7 +184,7 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
       source: t(c.ref ? 'home.entry.file' : c.textCard ? 'home.entry.text' : c.kind === 'voice' || !c.src ? 'home.entry.voice' : 'home.entry.snap'),
       text: D.preview(c.text ?? '') || (c.ref ? c.ref.split(/[\\/]/).pop()! : ''),
     }));
-    const screenTexts: FeedEntry[] = lists.texts.filter((e) => found(q, e.text, e.source, e.app)).slice(0, 41).map((e) => ({
+    const screenTexts: FeedEntry[] = lists.texts.filter((e) => found(q, e.text, e.source, e.app)).slice(0, FEED_LIMIT + 1).map((e) => ({
       kind: 'screen_text', key: e.id, time: e.time,
       source: [t(e.translated ? 'home.entry.translation' : 'home.entry.copied'), e.app].filter(Boolean).join(' · '),
       text: D.preview(e.text),
@@ -174,22 +195,24 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
       source: [t('inbox.mode.video'), recLength(r), recStateText(r)].filter(Boolean).join(' · '),
       text: recTitle(r), sub: r.state.kind,
     })).filter((e) => found(q, e.source, e.text));
-    const its: FeedEntry[] = items.map((r) => ({
+    const its: FeedEntry[] = itemRows.map((r) => ({
       kind: 'item', key: r.uid, time: r.created,
       source: [r.item_id, r.project_id === 'inbox' ? t('project.inbox') : r.project_name].filter(Boolean).join(' · '),
       text: r.title, sub: r.kind,
     }));
     return mergeFeed({ dictations, cards, screenTexts, recordings: recs, items: its }, off);
-  }, [lists, recordings, items, query, off]);
+  }, [lists, recordings, itemRows, query, off]);
 
   // ---- the keys
   const hk = (a: string) => hotkeys.find((h) => h.action === a);
-  const dictKey = dictationKeyName(status, cfg ?? undefined);
+  const dictKey = boundKeyName(status, cfg);
   const noModel = !!dict.models && !dict.models.ready;
-  const keys = homeKeys(off).filter((k) => has(k.cap)).flatMap((k) => {
-    if (k.id === 'dictation') return [{ id: k.id, label: dictKey, dim: noModel, tip: t('feature.dictation.what', { a: keyInText(dictKey, i18n().lang) }) }];
+  const on = homeKeys(off).filter((k) => has(k.cap));
+  const keys = on.flatMap((k) => {
+    // (GNOME has no key for it, or not yet: left out, as a shortcut that isn't set is)
+    if (k.id === 'dictation') return !dictKey ? [] : [{ id: k.id, label: dictKey, dim: noModel, tip: t('feature.dictation.what', { a: keyInText(dictKey, i18n().lang) }) }];
     const h = hk(k.id);
-    return h && h.spec !== 'off' && h.label ? [{ id: k.id, label: h.label, dim: BAD.has(h.result), tip: t(`welcome.keys.${k.id}`) }] : [];
+    return h && h.spec !== 'off' && h.label ? [{ id: k.id, label: h.label, dim: BAD.has(h.result) || h.result === 'manual' || h.result === 'pending', tip: t(`welcome.keys.${k.id}`) }] : [];
   });
   // (Alt, Shift in front of every letter is the heaviest thing on a quiet page: said once when it is the same for all)
   const combos = keys.filter((k) => k.id !== 'dictation');
@@ -267,6 +290,16 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
     if (isFailed(e)) return void retry(e);
     return e.kind === 'item' ? onReveal(e.key) : copy(e);
   };
+  /** A double click, Enter: the recording's detail, never its Organize. */
+  const open = (e: FeedEntry) => {
+    const r = recOf(e);
+    switch (opens(e)) {
+      case 'recording': return r ? runRecAction(recClick(r), r, recHandlers) : undefined;
+      case 'dictation': return onGo('dictation');
+      case 'item': return onReveal(e.key);
+      default: return copy(e);
+    }
+  };
   const entryMenu = (e: FeedEntry): MenuEntry[] => {
     const r = recOf(e);
     if (r) return recMenu(r, recAgent, recHandlers);
@@ -278,7 +311,7 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
       { label: t(all.key), run: () => onGo(all.place) },
     ];
   };
-  const links = searching ? [] : feed.kinds.filter((k) => ALL[k]);
+  const links = closing(feed, searching).filter((k) => ALL[k]);
 
   // ---- the keyboard
   const rowIds = feed.entries.map((e) => `row:${feedId(e)}`);
@@ -305,10 +338,14 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
     const below = [...stops('fix:'), ...stops('row:'), ...stops('link:')];
     if (el === field.current) {
       // ↓ or Enter go into the results, Esc empties the field and lets go
-      if (e.key === 'ArrowDown' || e.key === 'Enter') return stop(() => goTo(rowIds[0] ?? null));
+      if (e.key === 'ArrowDown' || e.key === 'Enter')
+        return stop(() => {
+          if (typed.trim() !== query.trim()) flushSync(() => setQuery(typed)); // (sooner than it would look: the results of these words)
+          goTo(stops('row:')[0] ?? null);
+        });
       if (e.key === 'Escape')
         return stop(() => {
-          setQuery('');
+          setTyped('');
           field.current?.blur();
         });
       return;
@@ -317,14 +354,14 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
     const dir = ({ ArrowDown: 'down', ArrowUp: 'up', ArrowLeft: 'left', ArrowRight: 'right' } as const)[e.key as 'ArrowDown'];
     if (dir && !ctrl && !e.altKey) return stop(() => goTo(walk(stops('key:'), below, from, dir)));
     const row = from?.startsWith('row:') ? feed.entries.find((x) => `row:${feedId(x)}` === from) : undefined;
-    if (row && el?.dataset.stop === from && !ctrl && (e.key === 'Enter' || e.key === ' ')) return stop(() => act(row));
+    if (row && el?.dataset.stop === from && !ctrl && (e.key === 'Enter' || e.key === ' ')) return stop(() => open(row));
     if (row && ctrl && e.key.toLowerCase() === 'c' && !window.getSelection()?.toString() && row.kind !== 'recording' && !isFailed(row)) return stop(() => copy(row));
     if (e.key === 'Escape') {
       if (at) return stop(() => {
         setCursor(null);
         (document.activeElement as HTMLElement | null)?.blur();
       });
-      if (searching) return stop(() => setQuery(''));
+      if (typed) return stop(() => setTyped(''));
       return;
     }
     if (ctrl || e.altKey) return;
@@ -351,9 +388,9 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
         <h1 className="hm-title">{t('home.title')}</h1>
         <div className="hm-search">
           <Icon name="search" size={16} />
-          <input ref={field} type="search" value={query} placeholder={t('home.search')} aria-label={t('home.search')} spellCheck={false}
-            onChange={(e) => setQuery(e.target.value)} data-testid="home-search" />
-          {!query && <Keys label="Ctrl+F" size={10} />}
+          <input ref={field} type="search" value={typed} placeholder={t('home.search')} aria-label={t('home.search')} spellCheck={false}
+            onChange={(e) => setTyped(e.target.value)} data-testid="home-search" />
+          {!typed && <Keys label="Ctrl+F" size={10} />}
         </div>
 
         {!searching && keys.length > 0 && (
@@ -384,9 +421,9 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
 
         {!loaded ? null : feed.entries.length === 0 ? (
           <div className="hm-empty" data-testid="home-empty">
-            {searching ? <p className="hm-empty-none">{t('home.search.none')}</p>
-              : !keys.length ? <p className="hm-empty-title quiet">{t('home.empty.all_off')}</p>
-              : has('dictation') && !noModel ? <p className="hm-empty-title">{t(hold ? 'home.empty.press_hold' : 'home.empty.press', { a: keyInText(dictKey, i18n().lang).trimEnd() })}</p>
+            {searching ? items.q === wanted && <p className="hm-empty-none">{t('home.search.none')}</p>
+              : !on.length ? <p className="hm-empty-title quiet">{t('home.empty.all_off')}</p>
+              : has('dictation') && dictKey && !noModel ? <p className="hm-empty-title">{t(hold ? 'home.empty.press_hold' : 'home.empty.press', { a: keyInText(dictKey, i18n().lang).trimEnd() })}</p>
               : <p className="hm-empty-title quiet">{t('home.empty.title')}</p>}
             {!searching && has('dictation') && has('cards') && <p className="hm-empty-line">{t('home.empty.detail')}</p>}
           </div>
@@ -407,7 +444,7 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
                     <div key={id} role="button" className={`hm-row${at === id ? ' sel' : ''}${copied === feedId(e) ? ' copied' : ''}`} data-stop={id} tabIndex={(at ?? rowIds[0]) === id ? 0 : -1}
                       data-testid={rec ? `home-entry-recording-${rec.state.kind}` : failed ? 'home-entry-dictation-failed' : `home-entry-${e.kind}`}
                       title={(rec && recTip(rec, recAgent)) || (failed ? t('dictation_page.retry.tip') : undefined)} aria-busy={retrying.has(e.key) || undefined}
-                      onClick={() => setCursor(id)} onDoubleClick={() => act(e)}
+                      onClick={() => setCursor(id)} onDoubleClick={() => open(e)}
                       onContextMenu={(ev) => {
                         ev.preventDefault();
                         setCursor(id);
@@ -443,7 +480,7 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
             {links.length > 0 && (
               <div className="hm-all">
                 {links.map((k) => (
-                  <button key={k} className="pg-link" data-stop={`link:${k}`} onClick={() => onGo(ALL[k]!.place)}>{t(ALL[k]!.key)}</button>
+                  <button key={k} className="pg-link" data-stop={`link:${k}`} onClick={() => onGo(ALL[k]!.place, searching ? query.trim() : undefined)}>{t(ALL[k]!.key)}</button>
                 ))}
               </div>
             )}
@@ -458,7 +495,7 @@ export function HomePage({ status, hotkeys, onGo, onReveal, onToast, onSettings,
 /** Dictation's own shortcuts besides its key (Edit by voice, Reformat the last dictation): said when one is taken too. */
 const DICTATION_KEYS = ['edit', 'reformat'];
 
-/** Each kind's own page (a recording has none: its link is the items'). */
+/** Each kind's own page (a recording has none: its link is the items', home.ts `closing`). */
 const ALL: Partial<Record<FeedKind, { key: string; place: Place }>> = {
   dictation: { key: 'home.all.dictation', place: 'dictation' },
   card: { key: 'home.all.cards', place: 'cards' },

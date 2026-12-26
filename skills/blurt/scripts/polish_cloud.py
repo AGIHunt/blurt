@@ -311,6 +311,7 @@ def on_this_computer(base_url: str) -> bool:
 
 NO_TEMPERATURE = ("api.openai.com", "moonshot", "minimax")      # fixed at 1 there (some refuse any other value)
 OPTIONAL = ("temperature", "thinking", "enable_thinking", "reasoning_effort", "reasoning", "chat_template_kwargs")
+REFUSED = (400, 422)    # a body the service doesn't take: 422 from a relay that checks its fields (FastAPI's, LiteLLM's)
 _bare: set = set()      # (base URL, model) that refused an optional field: sent without them
 _no_json: set = set()   # … that refused JSON mode alone: the prompt asks for JSON anyway, and the rest stays as it was
 
@@ -362,18 +363,18 @@ def complete(cfg: dict, msgs: list[dict], timeout: float, max_tokens: int, allow
         try:
             j = _send(url, body, headers, timeout)
         except urllib.error.HTTPError as e:
-            if e.code != 400 or "response_format" not in body:
+            if e.code not in REFUSED or "response_format" not in body:
                 raise
             # JSON mode refused: that field alone is dropped first (the others may be fine), and remembered
             del body["response_format"]
             j = _send(url, body, headers, timeout)
             _no_json.add((cfg["base_url"].rstrip("/"), cfg["model"]))
     except urllib.error.HTTPError as e:
-        if e.code == 400 and any(k in body for k in OPTIONAL):
-            # a field this model doesn't take: once more without the optional ones, and remember it
-            _bare.add((cfg["base_url"].rstrip("/"), cfg["model"]))
+        if e.code in REFUSED and any(k in body for k in OPTIONAL):
+            # a field this model doesn't take: once more without the optional ones, and remembered when that was it
             try:
                 j = _send(url, {k: v for k, v in body.items() if k not in OPTIONAL}, headers, timeout)
+                _bare.add((cfg["base_url"].rstrip("/"), cfg["model"]))
             except urllib.error.HTTPError as e2:
                 raise _http_error(e2) from None
             except Exception as e2:  # noqa: BLE001 — the same mapping as the first try

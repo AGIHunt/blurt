@@ -136,6 +136,10 @@ function doc(scope: { session?: string; project?: string }) {
   };
 }
 
+/** Where the dictation key comes from, and GNOME's name for it (app_status, onboarding_get) */
+const mockKeySource = () => (param('platform') === 'win' ? 'hook' : param('keys') === 'evdev' ? 'evdev' : 'portal');
+const mockGnomeKey = () => (mockKeySource() === 'portal' ? (param('gnomekey') ?? 'Menu') || null : null);
+
 const hotkeyRows = () =>
   ['record', 'snap', 'text', 'translate', 'voice', 'pause', 'pen', 'stop', 'edit', 'reformat', 'project', 'cards', 'menu'].map((a) => {
     const k = ({ record: 'R', snap: 'A', text: 'C', translate: 'T', voice: 'V', project: 'O', cards: 'H', menu: 'B', pause: 'P', pen: 'D', stop: 'S', edit: 'E', reformat: 'L' } as Record<string, string>)[a];
@@ -144,7 +148,8 @@ const hotkeyRows = () =>
     const label = spec === 'off' ? '' : spec.replace('opt', 'Alt').replace('shift', 'Shift').replace('ctrl', 'Ctrl').replace(/\+(\w)$/, (_, c) => `+${c.toUpperCase()}`);
     // ?taken=snap: another app holds that key (Home's fix line)
     const disabled = mockOff().includes(OWNER[a] ?? '');
-    const result = spec === 'off' ? 'off' : disabled ? 'disabled' : param('taken') === a ? 'taken' : resident ? 'ok' : 'idle';
+    // ?hotkeys=manual: Linux without the shortcuts portal, nothing is bound; ?hotkeys=pending: GNOME's question isn't answered yet
+    const result = spec === 'off' ? 'off' : disabled ? 'disabled' : param('taken') === a ? 'taken' : !resident ? 'idle' : ['manual', 'pending'].includes(param('hotkeys') ?? '') ? param('hotkeys') : 'ok';
     return { action: a, spec, label, default: `opt+shift+${k}`, active: resident && !disabled, result };
   });
 const OWNER: Record<string, string> = { edit: 'dictation', reformat: 'dictation', snap: 'cards', voice: 'cards', cards: 'cards', text: 'screen_text', translate: 'screen_text', record: 'recording', pause: 'recording', pen: 'recording', stop: 'recording', project: 'recording' };
@@ -335,7 +340,7 @@ if (onb.needed && param('dl') === '1') mockDownload('fun-asr-nano-onnx');
 // the dictation key, as the hook would report it: right Alt on this page
 if (typeof window !== 'undefined') {
   for (const type of ['keydown', 'keyup'] as const)
-    window.addEventListener(type, (e) => e.code === 'AltRight' && !e.repeat && emit('dictation://key', { down: type === 'keydown' }));
+    window.addEventListener(type, (e) => e.code === 'AltRight' && !e.repeat && mockKeySource() !== 'portal' && emit('dictation://key', { down: type === 'keydown' }));
 }
 
 // the Dictation page (dictation/history.rs): a few takes today and yesterday, one copied, one not polished, one not
@@ -629,8 +634,9 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
       return r({ version: '0.7.0', os: param('platform') === 'win' ? 'windows' : 'linux', platform: param('platform') === 'win' ? 'win' : 'gnome', wayland: false, lang: param('lang') ?? navigator.language, blurt_home: `${H}/.blurt`, inbox_store: `${H}/Blurt/inbox`,
         handoff_dir: `${H}/.blurt/handoff`, index_ready: true, scripts: `${H}/.claude/skills/blurt/scripts`, uv: '/usr/bin/uv', capture: { recording: false, paused: false, session: null, voice: null }, hotkey_mode: param('platform') === 'win' ? 'plugin' : 'portal',
         // Linux: dictation and Copy Text built; ?keys=evdev for the input-group mode, else the portal's Menu key
+        // (?gnomekey=Ctrl%2BAlt%2BSpace: another; ?gnomekey=: none bound)
         features: { dictation: true, screen_text: true },
-        dictation_keys: param('platform') === 'win' ? 'hook' : param('keys') === 'evdev' ? 'evdev' : 'portal', dictation_key: param('platform') === 'win' ? null : 'Menu',
+        dictation_keys: mockKeySource(), dictation_key: mockGnomeKey(),
         start_view: param('view') });
     case 'cards_waiting':
       return r(mockOff().includes('cards') ? 0 : Number(param('cards') ?? mockCards.current.length));
@@ -936,7 +942,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
     // ?mic=denied|none, ?uv=failed|running for the other states
     case 'onboarding_get':
       return r({ ...onb, uv: !['failed', 'running'].includes(param('uv') ?? '') || onb.uvRetried, uv_state: ['failed', 'running'].includes(param('uv') ?? '') && !onb.uvRetried ? param('uv') : 'done', first_download_pending: false,
-        dictation: { available: param('dictation') !== '0', key: mockCfg.record?.dictation?.key ?? 'right_option', mode: 'auto', enabled: !mockOff().includes('dictation') }, off: mockOff() });
+        dictation: { available: param('dictation') !== '0', key: mockCfg.record?.dictation?.key ?? 'right_option', source: mockKeySource(), label: mockGnomeKey(), mode: 'auto', enabled: !mockOff().includes('dictation') }, off: mockOff() });
     case 'onboarding_step':
       onb.step = args.step;
       return r(undefined);
