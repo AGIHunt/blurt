@@ -780,15 +780,16 @@ final class NotePanel: NSPanel {
     /// the stroke undo below. (Why a typing undo once never returned: controlTextDidChange.)
     override func performKeyEquivalent(with e: NSEvent) -> Bool {
         if e.type == .keyDown, NoteBubble.claimsBeforeTheMenu(e), onKey?(e) == true { return true }
-        return super.performKeyEquivalent(with: e) || EditKeys.act(e, in: self)
+        return EditKeys.act(e, in: self) || super.performKeyEquivalent(with: e)
     }
 }
 
-/// ⌘X ⌘C ⌘V ⌘A ⌘Z in a panel's text while the app has no menu bar yet: opened at login, Blurt gets its Edit menu only when
-/// its window first opens (becomeRegular), and until then nothing answered them.
+/// ⌘X ⌘C ⌘V ⌘A ⌘Z in the text of a panel that types without activating the app. The Edit menu can't be left to answer them:
+/// opened at login, Blurt has no menu bar until its window first opens (becomeRegular), and while another app is in front
+/// NSApp finds no target for a menu's action. So they go to the panel's own text, as the menu would send them.
 enum EditKeys {
     static func act(_ e: NSEvent, in w: NSWindow) -> Bool {
-        guard NSApp.mainMenu == nil, e.type == .keyDown, w.isKeyWindow, w.firstResponder is NSTextView else { return false }
+        guard e.type == .keyDown, w.isKeyWindow, w.firstResponder is NSTextView else { return false }
         let shift = e.modifierFlags.contains(.shift)
         guard e.modifierFlags.intersection([.command, .option, .control]) == .command, let c = e.charactersIgnoringModifiers?.lowercased() else { return false }
         let act: Selector
@@ -801,7 +802,7 @@ enum EditKeys {
         case ("z", true): act = Selector(("redo:"))
         default: return false
         }
-        return NSApp.sendAction(act, to: nil, from: w)
+        return w.firstResponder?.tryToPerform(act, with: nil) ?? false
     }
 }
 
