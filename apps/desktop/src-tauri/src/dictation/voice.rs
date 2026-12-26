@@ -550,6 +550,58 @@ pub(super) fn whole_or(said: String, whole: Heard) -> (String, Option<String>) {
     }
 }
 
+/// Where a recording is cut to be heard piece by piece: (start, end) of each, which were cut without a pause, and the pauses after
+/// them.
+#[allow(clippy::type_complexity)]
+fn cut_up(samples: &[f32]) -> (Vec<(usize, usize)>, Vec<bool>, Vec<Option<f64>>) {
+    let mut seg = DictationSegmenter::new(SR as f64);
+    let (mut pieces, mut hard, mut next) = (vec![], vec![], 0usize);
+    for f in samples.chunks(SR / 10) {
+        for c in seg.feed(f) {
+            pieces.push((next.min(c.end), c.end));
+            hard.push(c.hard);
+            next = c.next_start;
+        }
+    }
+    if samples.len() > next + SR / 5 {
+        pieces.push((next, samples.len()));
+        hard.push(false);
+    }
+    let pauses = (0..pieces.len()).map(|i| seg.pauses().get(i).copied().flatten()).collect();
+    (pieces, hard, pauses)
+}
+
+/// A note's recording heard again (capture.rs `hear`), never ahead of someone talking. A long one goes piece by piece: the speech
+/// server answers one request at a time, and a dictation started meanwhile would wait minutes for an hour's note.
+pub fn hear_whole(runner: &crate::scripts::Runner, wav: &Path) -> Heard {
+    let quiet = || {
+        while dictation_busy() || active() {
+            std::thread::sleep(Duration::from_millis(300));
+        }
+    };
+    quiet();
+    let long = |s: &Vec<f32>| s.len() > 30 * SR;
+    let Some(samples) = std::fs::read(wav).ok().and_then(|b| super::cue_eraser::clip_from_wav(&b, SR as u32)).filter(long) else {
+        return super::engine::recognise_note(runner, wav);
+    };
+    let (pieces, hard, pauses) = cut_up(&samples);
+    let tmp = crate::paths::blurt_home().join("dictation").join("audio").join("pieces");
+    let _ = std::fs::create_dir_all(&tmp);
+    let tag = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let mut texts: Vec<Option<String>> = vec![];
+    for (i, (s, e)) in pieces.iter().enumerate() {
+        quiet();
+        let f = tmp.join(format!("h{tag}-{i}.wav"));
+        mic::write_wav(&f, &samples[*s..*e]).map_err(|e| e.to_string())?;
+        let prior: String = texts.iter().flatten().map(String::as_str).collect();
+        let r = super::engine::recognise_piece(runner, &f, &prior);
+        let _ = std::fs::remove_file(&f);
+        let t = super::engine::after_hard_cut(&hard, &texts, i, r?);
+        texts.push(Some(t));
+    }
+    Ok(stitch::join_pieces(&texts.into_iter().flatten().collect::<Vec<_>>(), &pauses))
+}
+
 /// Structured: polish's structuring pass over the note's words → (the card's note, the transcript when they differ).
 pub fn structure(runner: &crate::scripts::Runner, said: &str, structured: bool) -> (String, Option<String>) {
     if !structured || said.trim().is_empty() {
@@ -605,4 +657,23 @@ pub fn dictation_busy() -> bool {
 
 pub fn active() -> bool {
     CTL.lock().unwrap().is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_note_is_cut_at_its_pauses() {
+        // 50 s: 4 s of a 200 Hz tone, 1 s of silence, over and over
+        let s: Vec<f32> = (0..50 * SR)
+            .map(|i| if (i / SR) % 5 < 4 { (i as f32 * 200.0 * std::f32::consts::TAU / SR as f32).sin() * 0.3 } else { 0.0 })
+            .collect();
+        let (pieces, hard, pauses) = cut_up(&s);
+        assert!(pieces.len() >= 5 && pieces.len() == hard.len() && pieces.len() == pauses.len(), "{pieces:?}");
+        assert_eq!((pieces[0].0, pieces.last().unwrap().1), (0, s.len()), "all of it");
+        assert!(pieces.windows(2).all(|w| w[1].0 <= w[0].1), "nothing between two pieces is left out: {pieces:?}");
+        assert!(pieces.iter().all(|(a, b)| b > a && b - a <= 21 * SR));
+        assert_eq!(cut_up(&s[..SR / 10]).0, []);
+    }
 }

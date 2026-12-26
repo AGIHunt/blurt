@@ -1573,7 +1573,11 @@ function showIslandMenu(x: number, y: number) {
   );
 }
 
+/** Is there anything to copy? Not in a voice note that has no words (yet). */
+const copyable = (c: Card) => !!(c.src || c.text || c.file);
+
 function copyCard(l: Live, what: 'image' | 'text' | 'auto') {
+  if (!copyable(l.card)) return;
   void host.emit(EV.action, { action: what === 'text' ? 'card.copy_text' : 'card.copy', ...cardRef(l.card) });
   if (downK.value > 0.5 && l.el.style.display !== 'none') {
     copiedAt = { key: l.key, until: performance.now() + 1200 };
@@ -2923,7 +2927,7 @@ function tileHtml(c: HCard, i: number, seg: Segment) {
   const left = seg === 'used' && c.taken ? daysLeft(c.taken, nowS()) : 9;
   const last = left <= 1 ? `<div class="tlast">${esc(plural('island.taken.days_left', left))}</div>` : '';
   return `<div class="ptile${f ? ' focus' : ''}${pointed ? ' hover' : ''}${pick ? ' picked' : ''}"${pick ? ` data-pick="${pick}"` : ''} data-i="${i}" role="button" aria-selected="${pick > 0}" aria-label="${esc(c.text || cardName(c))}">${pic}
-    <div class="tacts"><button data-t="preview" aria-label="${esc(t('island.card.preview'))}">${ic('eye', 13)}</button><button data-t="menu" aria-label="${esc(t('island.taken.more'))}">${ic('more', 13)}</button><button data-t="copy" class="tcopy">${esc(t('island.taken.copy'))}</button></div>
+    <div class="tacts"><button data-t="preview" aria-label="${esc(t('island.card.preview'))}">${ic('eye', 13)}</button><button data-t="menu" aria-label="${esc(t('island.taken.more'))}">${ic('more', 13)}</button>${copyable(c) ? `<button data-t="copy" class="tcopy">${esc(t('island.taken.copy'))}</button>` : ''}</div>
     ${note}${last}</div>`;
 }
 
@@ -3014,6 +3018,7 @@ function panelTile(el: Element | null): { i: number; c: HCard } | null {
 }
 
 function copyPanelCard(c: HCard) {
+  if (!copyable(c)) return;
   void host.emit(EV.action, { action: 'card.copy', ...cardRef(c) });
   earMoment(t('island.cards.copied'));
 }
@@ -3439,9 +3444,25 @@ function apply(op: IslandOp) {
       lastBody = '';
       break;
     }
-    case 'cards':
+    case 'cards': {
+      const drawn = () => (panel?.seg === 'hanging' ? panelCards('hanging').map((c) => [keyOf(c), c.text, c.words, c.src, c.missing]) : []);
+      const was = drawn();
       setCards(op.cards);
+      const now = drawn();
+      // the open panel shows them as they are now: a note's words come in while it is looked at (not under a tile being dragged)
+      if (panel && JSON.stringify(was) !== JSON.stringify(now) && !stage.classList.contains('dragging')) {
+        const follow = (i: number | null) => CardsPanelRules.follow(was.map((c) => String(c[0])), now.map((c) => String(c[0])), i);
+        panel.focus = follow(panel.focus);
+        panel.pointed = follow(panel.pointed);
+        if (preview) {
+          const i = follow(preview.i);
+          if (i === null) closePreview();
+          else preview.i = i;
+        }
+        updatePanelFoot();
+      }
       break;
+    }
     case 'card':
       addCard(op.card, op.pull, op.from);
       if (op.offerNote && !op.pull) offerNote(op.card);

@@ -447,6 +447,10 @@ fn settle(
         said_now = d["said"].as_str().map(str::to_owned).or(auto.ok());
         line["voice"] = json!(rel);
         line["said"] = json!(said_now);
+    } else if let Some(w) = d["said"].as_str().filter(|w| !w.trim().is_empty()) {
+        // words taken as they were said (Tab), where the whole recording then gave none
+        said_now = Some(w.to_owned());
+        line["said"] = json!(w);
     }
     let strokes: Vec<Vec<[f64; 2]>> = serde_json::from_value(d["strokes"].clone()).unwrap_or_default();
     let mut shown = file.to_string();
@@ -475,7 +479,8 @@ fn settle(
     }
     let mut card = Card::from_shot(session, n, &shown, merged(text.as_deref(), said_now.as_deref()));
     card.words = (unheard.is_some() && said_now.is_none()).then(|| "failed".into());
-    let place = if save && !in_take && card.words.is_some() && card.text.is_none() { super::keep_card(session, u64::from(n), place) } else { place };
+    // (typed words don't go ahead alone: the said ones would never reach the item)
+    let place = if save && !in_take && card.words.is_some() { super::keep_card(session, u64::from(n), place) } else { place };
     // the card flies from where the picture was taken (the Mac's catchCapture from the selection)
     let from = island::screen_to_css(app, region);
     // the card exists from here (not from the shot): it flies from the selection into the island — once the stage's
@@ -703,6 +708,7 @@ pub fn edit_note(app: &AppHandle, session: &Path, n: u32, under: Option<Region>,
             let _ = dtx.send(None);
         }
     });
+    let editing = super::Editing::start(session, u64::from(n));
     // the row stays down while the card is being edited: the bubble's tail keeps pointing at it
     island::send(app, json!({"op": "editing", "on": true}));
     let done = drx.recv().ok().flatten();
@@ -726,14 +732,21 @@ pub fn edit_note(app: &AppHandle, session: &Path, n: u32, under: Option<Region>,
         return;
     };
     let mut out = json!({"n": n, "text": d["text"], "said": d["said"], "kind": d.get("kind").cloned().unwrap_or(Value::Null)});
+    let mut retaken = false;
     // a kept re-record takes the original's place; its words are the note's words now
     if let Some(m) = m {
         if let Some(words) = mic_finish(&m, d["voice"] == "keep", &session.join(&voice_rel)) {
+            retaken = true;
             out["voice"] = json!(voice_rel);
             if d["said"].is_null() {
                 out["said"] = json!(words.ok());
             }
         }
+    }
+    // words that are there stay: a re-record that held none took no one's place, and a note that had none when it was opened may
+    // have got them since (`hear`)
+    if !retaken && d["said"].is_null() && (d["voice"] == "keep" || said.is_none()) {
+        out.as_object_mut().map(|o| o.remove("said"));
     }
     let strokes: Vec<Vec<[f64; 2]>> = serde_json::from_value(d["strokes"].clone()).unwrap_or_default();
     if json!(strokes) != strokes_was {
@@ -759,6 +772,10 @@ pub fn edit_note(app: &AppHandle, session: &Path, n: u32, under: Option<Region>,
             Some(p) => super::file_now(app, session, vec![u64::from(n)], &p, Some("user")),
             None => append_line(session, &json!({"n": n, "project": null, "assigned_by": null})),
         }
+        drop(editing);
+    } else {
+        drop(editing);
+        super::goes_on(app, session, u64::from(n));
     }
     island::refresh_cards(app);
 }
@@ -780,7 +797,7 @@ pub fn undo(app: &AppHandle) {
 }
 
 /// The note's text and its words as one (the card's: BlurtCore CardNote.merged).
-fn merged(typed: Option<&str>, said: Option<&str>) -> Option<String> {
+pub(super) fn merged(typed: Option<&str>, said: Option<&str>) -> Option<String> {
     let c = |s: Option<&str>| s.map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
     match (c(typed), c(said)) {
         (Some(t), Some(s)) if t == s || t.contains(&s) => Some(t),

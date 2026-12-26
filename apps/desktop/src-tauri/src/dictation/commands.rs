@@ -325,12 +325,7 @@ pub fn model_download(app: AppHandle, id: String) -> R<()> {
             refresh_ready(&app.state::<AppState>().runner());
             // a take that failed for want of it gets Retry on the island
             #[cfg(dict)]
-            {
-                super::engine::model_arrived();
-                // spoken notes that waited for it get their words
-                let app = app.clone();
-                std::thread::spawn(move || crate::capture::hear_left(&app));
-            }
+            super::engine::model_arrived();
             // the warm server holds the old pick: the next key-down starts one with this model
             let _ = server::call(
                 server::ASR,
@@ -338,6 +333,9 @@ pub fn model_download(app: AppHandle, id: String) -> R<()> {
                 Duration::from_secs(2),
                 None,
             );
+            // spoken notes that waited for a model get their words (from the new server)
+            #[cfg(dict)]
+            crate::capture::hear_left(&app);
         }
     });
     Ok(())

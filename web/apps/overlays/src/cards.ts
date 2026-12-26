@@ -212,6 +212,12 @@ export const CardsPanelRules = {
     if (isOpen) return 'close';
     return CardsPanelRules.openSegment(hanging, used) ?? 'nothing';
   },
+  /** Where the tile at `i` is once the cards changed under the open panel (their keys, before and after): the chosen tile is the
+   *  same card, or none when that one left — never the next one in its place. */
+  follow(before: string[], after: string[], i: number | null): number | null {
+    const at = i === null ? -1 : after.indexOf(before[i]);
+    return at < 0 ? null : at;
+  },
   /** What `key` does with the keyboard on the panel (the one key map). `picked`: how many cards are selected. Current
    *  (the hanging cards) has the row's selection keys (drag-drop.md §2): Space picks, Shift+←/→ adds the next card,
    *  Ctrl+A all, Enter / Ctrl+C copies the selection when several are picked. History: Space previews. */

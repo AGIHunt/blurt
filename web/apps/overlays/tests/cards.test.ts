@@ -200,3 +200,11 @@ describe('a spoken note without words', () => {
     expect(wordless(undefined)).toBeNull();
   });
 });
+
+it('the chosen tile stays the same card when the cards change under the open panel', () => {
+  const follow = R.follow;
+  expect(follow(['c', 'b', 'a'], ['d', 'c', 'b', 'a'], 1)).toBe(2); // a new one came in before it
+  expect(follow(['c', 'b', 'a'], ['b', 'a'], 1)).toBe(0); // one before it left
+  expect(follow(['c', 'b', 'a'], ['c', 'a'], 1)).toBe(null); // it left: Delete never takes the next one
+  expect(follow(['c'], ['c'], null)).toBe(null);
+});

@@ -402,7 +402,7 @@ pub fn refresh_cards(app: &AppHandle) {
 }
 
 /// How many captures hang waiting for a project (the main window's Inbox notice, the Mac's CapturesBanner).
-#[tauri::command]
+#[tauri::command(async)]
 pub fn cards_waiting() -> usize {
     capture::load_cards().len()
 }

@@ -312,8 +312,14 @@ note" for the same card. Nothing heard it again, not even once the model was in.
   cards, the Cards panel, Home and the Cards page. A snap's spoken note too.
 - **The island says why, once:** "Speech model not installed · recording kept · Download", or the reason with Try Again.
 - **It is heard again:** by Retry on the card, and by itself at launch and when a speech model arrives.
-- **A note on its way into a project stays a card** until it has words (`intended_project` in shots.jsonl, the Mac's field), then goes
-  into the project.
+- **A note on its way into a project stays a card** until it has words, said or typed (`intended_project` in shots.jsonl, the Mac's
+  field), then goes into the project. One moved to a project while it is being heard waits the same way. A picture whose note turns
+  out to hold nothing goes as a picture.
+- **What the user did stands:** words typed in Edit Note stay beside the ones heard later (`snap::merged`), and saving Edit Note never
+  empties words that came in meanwhile.
+- **Dictation comes first.** The speech server answers one request at a time, so a note over 30 s is heard piece by piece
+  (`voice::hear_whole`, cut at pauses as dictation is), and no piece starts while someone is talking.
+- **An open Cards panel is redrawn** when a card changes; the chosen tile stays the same card (`CardsPanelRules.follow`).
 
 | On the VM (Ubuntu 26.04, Fun-ASR-Nano CPU, a WAV into a virtual microphone) | |
 |---|---|
@@ -321,6 +327,9 @@ note" for the same card. Nothing heard it again, not even once the model was in.
 | Three notes without a model (one a snap's), then Download from the island | words in all three once the model was in |
 | 3 s of noise | "No words recognized", Try Again |
 | A note for a project without a model, then with it | a card, then item SHO-2 in the project |
+| A 30 s and a 3 min note (9 and 54 times the same sentence), heard at launch | all 9 and 54; the 30 s one 15 s after launch, model load included |
+| The 3 min note moved to a project while it was being heard | still a card, then one item, with its words |
+| Words typed on a note that couldn't be heard | the note goes on to its project |
 
 ![A voice note without a speech model: 1.5.0 and now](linux-port/1227-10-note.png)
 
@@ -330,8 +339,12 @@ batch is closed only when an agent organized it (`projects::is_organized`: an it
 judged by itself (no project, not handed to an agent, not in `local`). The projects' own batches are read too, as on the Mac:
 a note waiting for its words lives there.
 
+Every refresh of the cards asks for every batch, and each filed snap leaves one behind, so a batch's lines are kept in memory until
+shots.jsonl or batch.json changes (`unfiled`).
+
 **Left as is:** an agent run on one card still closes its whole batch; after a note is stopped, the island's clock runs on until the
-words are in (seconds while the model loads).
+words are in (seconds while the model loads); with the pointer on GNOME's desktop (its icons window), the first click in a Cards panel
+opened by its shortcut goes to the desktop and closes the panel. 1.5.0 does it too; over an app's window it doesn't happen.
 
 **Dictation into Blurt's own window** was listed as "WebKitWebProcess": the focused field belongs to WebKitGTK's page process.
 `insert_linux.rs` `app_of` goes up to the app that started it. Without Remote Desktop access such a take also said ✓ with nothing
