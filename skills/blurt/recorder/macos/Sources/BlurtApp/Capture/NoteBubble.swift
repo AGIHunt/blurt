@@ -780,7 +780,28 @@ final class NotePanel: NSPanel {
     /// the stroke undo below. (Why a typing undo once never returned: controlTextDidChange.)
     override func performKeyEquivalent(with e: NSEvent) -> Bool {
         if e.type == .keyDown, NoteBubble.claimsBeforeTheMenu(e), onKey?(e) == true { return true }
-        return super.performKeyEquivalent(with: e)
+        return super.performKeyEquivalent(with: e) || EditKeys.act(e, in: self)
+    }
+}
+
+/// ⌘X ⌘C ⌘V ⌘A ⌘Z in a panel's text while the app has no menu bar yet: opened at login, Blurt gets its Edit menu only when
+/// its window first opens (becomeRegular), and until then nothing answered them.
+enum EditKeys {
+    static func act(_ e: NSEvent, in w: NSWindow) -> Bool {
+        guard NSApp.mainMenu == nil, e.type == .keyDown, w.isKeyWindow, w.firstResponder is NSTextView else { return false }
+        let shift = e.modifierFlags.contains(.shift)
+        guard e.modifierFlags.intersection([.command, .option, .control]) == .command, let c = e.charactersIgnoringModifiers?.lowercased() else { return false }
+        let act: Selector
+        switch (c, shift) {
+        case ("x", false): act = #selector(NSText.cut(_:))
+        case ("c", false): act = #selector(NSText.copy(_:))
+        case ("v", false): act = #selector(NSText.paste(_:))
+        case ("a", false): act = #selector(NSText.selectAll(_:))
+        case ("z", false): act = Selector(("undo:"))
+        case ("z", true): act = Selector(("redo:"))
+        default: return false
+        }
+        return NSApp.sendAction(act, to: nil, from: w)
     }
 }
 
