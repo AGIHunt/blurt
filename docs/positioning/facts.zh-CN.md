@@ -34,23 +34,23 @@ Agent 开始干活之前的那一段：把你想说的放进 Agent 的输入框�
   （`docs/guide.md` §7）
 - 识别和润色都在 Mac 上运行：识别用 Qwen3-ASR（32 GB 及以上内存用 1.7B，16–24 GB 用 0.6B），润色用 Gemma 4 E2B，都通过 MLX。
   （`docs/design/dictation.md` §Recognition model、§Defaults by hardware tier）
-- 默认的「轻整理」去掉语气词和口吃，加标点；不改写、不概括、不翻译，也不把话排成清单。说话时单按 `⇧` 切到「结构化」：你确实在列点时
-  排成清单。`⌥⇧L` 重排上一条听写。（`docs/guide.md` §7）
+- 默认的「轻整理」去掉语气词和口吃，加标点；不改写、不概括、不翻译，也不把话排成清单。说话时双击 `⇧` 切到「结构化」：你确实在列点时
+  排成清单；双击 `⌘` 则输入译文。`⌥L` 重排上一条听写。（`docs/guide.md` §7）
 - 说话时，识别出的文字显示在刘海下方，大约落后一秒，你可以在文字进去之前决定直接发送还是先改。（`docs/design/dictation.md` §Live text）
 - 聊天软件、邮件、编辑器、终端都能用；在终端和代码编辑器里文字保持一行；不会往密码框里打字。（`docs/guide.md` §7）
 
 **2. 截图和语音备注变成卡片。** 截图或语音备注作为卡片留在刘海下方，用的时候拖进或粘贴到任意 App。
 
-- `⌥⇧A` 截图：框一块区域，说一句（或打字）哪里不对，停约 2 秒就保存；可以在图上拖动圈出位置。`⌥⇧V` 语音备注：最长 10 分钟。
+- `⌥A` 截图：框一块区域，说一句（或打字）哪里不对，停约 2 秒就保存；可以在图上拖动圈出位置。`⌥V` 语音备注：最长 1 小时。
   （`docs/guide.md` §1）
 - 把卡片拖进 Claude、ChatGPT、Slack、Notion、飞书、微信：图片作为附件进去，Blurt 再把备注贴进同一个输入框。拖进 Terminal、iTerm2、
   Ghostty、Warp：Claude Code 或 Codex 拿到一行字，图片路径后面跟着备注，每张图都带着自己的那段话。（`docs/guide.md` §3）
-- 单击卡片复制，再 `⌘V`；按住 `⌘` 点几张，一起复制；`⌥⇧H` 放下卡片，用键盘操作。（`docs/guide.md` §3）
+- 单击卡片复制，再 `⌘V`；按住 `⌘` 点几张，一起复制；`⌥H` 放下卡片，用键盘操作。（`docs/guide.md` §3）
 - 拖走的卡片 7 天内还能找回；删除的卡片 5 秒内可以撤销。（`docs/guide.md` §3）
 
 **3. 录屏整理成事项，再交给 Agent。** 一边录屏一边讲，拿回一份 Agent 可以接着做的事项清单。
 
-- `⌥⇧R` 开始、再按一次结束，可以录一块区域、一个窗口或全屏。按住 `⌃` 拖动可以在屏幕上圈出来，笔迹 3 秒后消失。
+- `⌥R` 开始、再按一次结束，可以录一块区域、一个窗口或全屏。按住 `⌃` 拖动可以在屏幕上圈出来，笔迹 3 秒后消失。
   （`README.zh-CN.md` §用起来是什么样）
 - 你的 Agent 把录屏拆成事项（问题、想法、笔记、待办），给每个事项挑一帧截图、框出位置，写好实际效果和预期效果、复现步骤、
   可能有关的代码。（`README.zh-CN.md`）
@@ -119,12 +119,30 @@ Agent 开始干活之前的那一段：把你想说的放进 Agent 的输入框�
 | 价格 | 免费，MIT 协议，不限字数。录屏整理成事项用的是你自己的 coding agent；三段 7–20 分钟的真实录屏，按 API 价格每段约 2–2.6 美元（`README.md` FAQ）。 | 免费版每周有额度；Pro 按年付每月 12 美元，按月付 30 美元（[定价页](https://www.typeless.com/pricing)）。App Store 用户说免费额度从每周 8,000 字降到了 2,000 字。 | 免费版桌面端每周 2,000 词；Pro 每月 15 美元，按年付每月 12 美元（[定价页](https://wisprflow.ai/pricing)） | 免费版可用本地 Whisper 模型；Pro 每月 8.49 美元（[superwhisper.com](https://superwhisper.com/)）；第三方指南说按年 84.99 美元、买断 249.99 美元（[Voibe](https://www.getvoibe.com/resources/superwhisper-pricing/)，竞争厂商） | 免费 1,000 词；Pro 每月 12 美元，按年付每月 10 美元；Max 每月 24 美元（[定价页](https://aquavoice.com/pricing)） |
 | 语音在哪里处理 | 在你的电脑上。可选：录屏可以用你自己的 Groq、OpenAI 或 DashScope（阿里云百炼）密钥。写事项由你选的 Agent 完成，它会把转写文字和几帧截图发给这个 Agent 的模型服务商。 | 云端：「Transcription is performed on the cloud」（[数据说明](https://typeless.com/data-controls)，2026-10-13 更新） | 云端：「Transcription always occurs on the cloud」（[数据说明](https://wisprflow.ai/data-controls)，2026-08-18 更新） | 本地模型或云端模型，自己选（[文档](https://superwhisper.com/docs/llms-full.txt)） | 云端：「dictation runs in the cloud」（[Aqua 博客](https://aquavoice.com/blog/wispr-flow-alternatives)） |
 | 平台 | 听写和卡片：macOS。录屏整理成事项：macOS、Windows、Linux（X11）。 | macOS、Windows、Linux、iOS、Android（[官网](https://www.typeless.com/)） | Mac、Windows、iOS、Android | Mac、Windows、iOS、Android | Mac、Windows、iOS、Android |
-| 离线 | 模型下载好之后，听写不需要联网；还没有在断网状态下实测。 | 不能（转写在云端） | 不能（转写在云端） | 能，用本地模型时（「works offline」） | 不能（云端） |
-| 风格 | 原话、轻整理、结构化、自动；按 App 类型设风格（聊天、代码和终端、邮件、笔记、其他）；说话时按 `⇧`；事后 `⌥⇧L` | 没有风格选项；按 App 自动调语气（[官网](https://www.typeless.com/)） | 按类别设 Styles，只支持英文；整理程度从 None 到 High（[文档](https://docs.wisprflow.ai/articles/2368263928-how-to-setup-flow-styles)） | 模式（Modes），可以写自己的 prompt，说话中途可以切换（[文档](https://superwhisper.com/docs/modes)） | 自定义指令（Pro） |
+| 离线 | 模型下载好之后，听写不需要联网；2026-12-24 在断开全部网络的状态下测过语音识别和润色，整个 App 没测。 | 不能（转写在云端） | 不能（转写在云端） | 能，用本地模型时（「works offline」） | 不能（云端） |
+| 风格 | 原话、轻整理、结构化、自动；按 App 类型设风格（聊天、代码和终端、邮件、笔记、其他）；说话时双击 `⇧`；事后 `⌥L` | 没有风格选项；按 App 自动调语气（[官网](https://www.typeless.com/)） | 按类别设 Styles，只支持英文；整理程度从 None 到 High（[文档](https://docs.wisprflow.ai/articles/2368263928-how-to-setup-flow-styles)） | 模式（Modes），可以写自己的 prompt，说话中途可以切换（[文档](https://superwhisper.com/docs/modes)） | 自定义指令（Pro） |
 | 自定义词 | 词库，会从你的修改里学（可撤销），也参考光标前后的文字；词只作提示，从不替换 | 个人词典 | 词典 | 词汇和替换规则 | 个人词典（Pro） |
 | 截图、语音备注卡片，交给 Agent | 有 | 没有 | 没有 | 没有 | 没有 |
 | 录屏整理成带截图和代码定位的事项 | 有 | 没有 | 没有 | 没有 | 没有 |
 | 交给 coding agent，并通过 MCP 回报状态 | 有（指令粘贴到哪个 Agent 都行；它通过 MCP 回报） | 没有 | 没有 | 没有 | 免费版列出了「MCP/CLI」，没有细看 |
+
+### 2.5 2026-12-24 重新核对（网站的对比用这些数据）
+
+信息来自各家自己的网页。“not mentioned”表示这些网页没有提到，不等于对方说没有。七款 App 都没有提到把录屏整理成事项，也没有提到用手机控制电脑。
+更正 2026-10-25 的说法：截图附说明已经不是 Blurt 独有的功能。
+
+| App | 平台 | 语音识别 | 价格 | 说话时翻译 | 截图并附说明 | 来源 |
+|---|---|---|---|---|---|---|
+| Typeless | Mac, Windows, Linux, iOS, Android | cloud | free with a weekly limit; Pro $12/month yearly, $30 monthly; Ultra $200/month | yes | not mentioned | [pricing](https://www.typeless.com/pricing), [data controls](https://typeless.com/data-controls), [translate](https://www.typeless.com/help/quickstart/translate) |
+| Wispr Flow | Mac, Windows, Linux, iPhone, iPad, Android | cloud | free about 2,000 words a week on Mac and Windows; Pro $15/month, $12 yearly | not mentioned (selected text only, Command Mode) | not mentioned | [pricing](https://wisprflow.ai/pricing), [data controls](https://wisprflow.ai/data-controls), [free tier](https://docs.wisprflow.ai/articles/4760791189-free-tier-weekly-word-cap-and-bonus-words-remove-desktop-trial-experiment) |
+| Superwhisper | Mac, Windows, Linux, iOS, Android | local or cloud | unlimited with local Whisper; Pro $8.49/month, $84.99/year, $249.99 once | into English (Pro) | yes: Draw, Mac 3.9.0 (2026-12-16) | [plans](https://superwhisper.com/docs/billing/plans.md), [changelog](https://superwhisper.com/changelog) |
+| Aqua Voice | Mac, Windows, iOS, Android; Linux command line only | cloud | 2,000 words in total; Pro $12/month, $10 yearly; Max $24, $19 yearly | not mentioned (selected text only, Edit Mode) | yes: Aqua Pen, Mac and Windows (2026-11-14) | [pricing](https://aquavoice.com/pricing), [Aqua Pen](https://aquavoice.com/pen) |
+| Handy 0.10.3 | Mac, Windows, Linux | local (cloud only for optional post-processing) | free, MIT | some models, into English | not mentioned | [GitHub](https://github.com/cjpais/Handy), [docs](https://handy.computer/docs/models) |
+| VoiceInk 2.31 | macOS 15 or later; iPhone and iPad | local or cloud | $25, $39 or $49 once, free if you build it; GPL-3.0 | custom prompt | not mentioned (screen context as text only) | [site](https://tryvoiceink.com), [GitHub](https://github.com/Beingpax/VoiceInk) |
+| OpenWhispr 1.12.7 | Mac, Windows, Linux, iOS, Android | local or cloud | free with local recognition, 2,000 cloud words a week; Pro $8/month, $80/year; desktop app MIT | yes | not mentioned | [pricing](https://openwhispr.com/pricing), [GitHub](https://github.com/OpenWhispr/openwhispr) |
+
+还有两个项目同名：[AssemblyAI 的 Blurt](https://www.assemblyai.com/blurt)（开源听写 App，在 AssemblyAI 的云端识别）和 PyPI 上的
+[`blurt` 软件包](https://pypi.org/project/blurt/)（Apple 芯片 Mac 上的命令行听写工具）。当天用搜索工具查“Blurt dictation”等五种说法，排在前面的都是它们，没有 blurt.work。
 
 ---
 
@@ -137,7 +155,7 @@ Agent 开始干活之前的那一段：把你想说的放进 Agent 的输入框�
 
 | 抱怨 | 大致多常见 | Blurt 的做法 | 状态 |
 |---|---|---|---|
-| **改了我说的话**：改写、概括、硬排成清单。"now it just writes what it thinks I said"（akmeds301，Typeless iOS，2026-10-22） | `dictation-styles.md` 里排第一；Typeless 57 条低分里 4 条；Wispr 也因为同样的抱怨，在更新日志里加了整理程度档位 | 默认「轻整理」，从不重排、不概括。润色如果丢了或多了内容，就改打原始转写。「原话」打的就是识别模型听到的。只有按 `⇧` 才「结构化」，`⌥⇧L` 可以把上一条改回去。 | 已做 |
+| **改了我说的话**：改写、概括、硬排成清单。"now it just writes what it thinks I said"（akmeds301，Typeless iOS，2026-10-22） | `dictation-styles.md` 里排第一；Typeless 57 条低分里 4 条；Wispr 也因为同样的抱怨，在更新日志里加了整理程度档位 | 默认「轻整理」，从不重排、不概括。润色如果丢了或多了内容，就改打原始转写。「原话」打的就是识别模型听到的。只有按 `⇧` 才「结构化」，`⌥L` 可以把上一条改回去。 | 已做 |
 | **说的内容丢了、中途断了**。「频繁中断、内容直接丢失」（Hao wang11，Typeless iOS，2026-07-22）；"everything i said was just eaten"（nerdhappy，Wispr Flow iOS，2026-10-11） | Typeless 57 条低分里 5 条；Wispr 29 条低分里 5 条 | 说话时就能看到识别出的文字。每条听写在「听写历史」里保存 30 天，可以复制。按下键的那一刻就开麦，开头的字不会被吞（实测：麦克风即开时，从按键后 5–6 毫秒就有音频）。「粘贴确认之前一直保留音频」还在计划里，没做。 | 部分做了 |
 | **价格和字数额度**。"2000 is way too low"（Yeahyea588，Typeless iOS，2026-09-28） | Typeless 57 条低分里约 11 条；Wispr 29 条里 3 条 | 免费开源，不限字数，不用注册账号。录屏整理用的是你自己 Agent 的 token。 | 已做 |
 | **人名、语言、简繁**。"I spoke in Cantonese, but it showed the simplified Chinese"（plchan，Typeless iOS） | Typeless 57 条低分里约 6 条；V2EX、极客公园也提到名词和中英混说 | 有词库，识别模型会照着听；从你的修改里学（学的是词，不是替换规则）；参考光标前后的文字。简体用户得到简体字，繁体用户保留模型写的字。粤语没测。「听写只认你说的那几种语言」的设置：还没做。 | 部分做了 |
@@ -160,7 +178,7 @@ Agent 开始干活之前的那一段：把你想说的放进 Agent 的输入框�
 2. **松开键，文字就在那里。** 60 秒的听写，松开 `Fn` 后 0.39 秒进去；3 分钟的 0.58 秒。（`dictation.md` §Streaming；内部试用 D46）
 3. **说什么打什么。** 在「轻整理」里说「周三，不对，周四」：两个都保留；按一下 `⇧`：只留「周四」。（内部试用 D30）
 4. **插进句子中间。** 光标在「我知道你就是▮的。」，说「就是从老家回来的」，得到「我知道你就是从老家回来的。」。（内部试用 D23）
-5. **截图卡片拖进 Claude。** `⌥⇧A`，圈出有问题的按钮，说一句，把卡片拖进 Claude 桌面版：先进去图片，再在同一个输入框里贴上备注。
+5. **截图卡片拖进 Claude。** `⌥A`，圈出有问题的按钮，说一句，把卡片拖进 Claude 桌面版：先进去图片，再在同一个输入框里贴上备注。
    拍中文版时可以换成飞书或微信。
 6. **同一张卡片拖进终端。** Claude Code 拿到图片路径，备注跟在同一行后面，命令行里什么都不会执行。
 7. **录屏整理成事项。** 一段 5 分钟、12 条的录屏，点「完成」后 51 秒就能开始审；一段 14 分钟的录屏，本地转写 12 秒，整理出 23 条，
@@ -187,7 +205,7 @@ Agent 开始干活之前的那一段：把你想说的放进 Agent 的输入框�
   Gemini CLI、Grok。Agent 自己会变强，下一个新 Agent 出来，Blurt 也能配合。
 - **不做云服务。** 没有 Blurt 的服务器，也不用注册账号。语音在你的电脑上转写。联网只有这几种情况：下载模型、检查更新、你自己加的云端语音密钥、
   你的 Agent 发给它的服务商的内容。
-- **听写不改写。** 不概括、不翻译、不回答、不改语气。想要更整齐的版本，按 `⇧` 或 `⌥⇧L`。
+- **听写默认不改写。** 不概括、不回答、不改语气。想要更整齐的版本或译文，说话时双击 `⇧` 或 `⌘`；`⌥L` 重排上一条。
 - **不认口头指令。** 「帮我列个清单」「make a list」照原样打出来，因为你常常是在给 Agent 口述指令。
 - **不悄悄学习。** 发现你在某个 App 里总是同样地切换风格，只问一次；不会自己改设置。
 
@@ -239,5 +257,5 @@ Windows、Linux（X11）。Windows 和 Linux 上的听写在计划中，还没�
 - Typeless 目前免费版的字数：定价页只写「Limited, reset weekly」；2,000 这个数来自用户评论。
 - Superwhisper 的年付和买断价格：只有第三方指南。
 - Blurt 在 8 GB、16 GB Mac 上，用真实麦克风、带口音时的表现：没测。
-- Blurt 断网时的听写：没测。
+- Blurt 断网时的听写：切断全部网络后（`sandbox-exec`，M5 Max，2026-12-24），语音模型（Qwen3-ASR 1.7B，`transcribe.py note --dictation --no-server --no-download`）正确识别了一句 4 秒的话。整个 App 关掉 Wi-Fi 使用：没测。
 - Blurt 在 16 GB 以下 Mac 上的实时文字延迟：不适用（那里不显示灰色实时文字）；Blurt 的粤语准确率：没测。

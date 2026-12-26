@@ -1,11 +1,11 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/peep-readme-dark.png"><img src="assets/peep-readme.png" width="132" alt="Blurt"></picture></p>
 <h1 align="center">Blurt</h1>
 <p align="center"><b>Agent 时代的输入法</b><br>
-用说话、截图和录屏，把你想要的交给 Agent。本地运行，免费开源。<br>
+用语音、截图和录屏，告诉 Agent 你想要什么。本地运行，免费开源。<br>
 <a href="https://blurt.work">官网</a> · <a href="README.md">English</a> · <a href="docs/guide.md#中文">使用指南</a> · <a href="https://github.com/AGIHunt/blurt/issues">Issues</a> · <a href="#交流群">微信交流群</a></p>
 
-<p align="center"><a href="https://blurt.work/#film"><img src="assets/film-poster.jpg" width="720" alt="看两分钟的介绍视频"></a></p>
-<p align="center"><sub>两分钟介绍视频，请打开声音 · <a href="https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg">下载 Mac 版</a></sub></p>
+<p align="center"><a href="https://blurt.work/#film"><img src="assets/film-poster.jpg" width="720" alt="观看一分钟介绍视频"></a></p>
+<p align="center"><sub><a href="https://blurt.work/#film">观看一分钟介绍视频</a> · <a href="https://github.com/AGIHunt/blurt/releases/latest/download/Blurt.dmg">下载 Mac 版</a></sub></p>
 
 ---
 
