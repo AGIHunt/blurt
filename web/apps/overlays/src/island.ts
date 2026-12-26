@@ -1831,7 +1831,8 @@ function wordsHtml(c: Card) {
   const why = c.text ? null : wordless(c.words);
   return why ? `<span class="cap${why.attn ? ' attn-w' : ''}">${esc(t(why.key))}</span>` : `<span class="cap">${esc(c.text || t('island.cards.voice'))}</span>`;
 }
-const needsHearing = (c: Card) => !!wordless(c.words)?.attn;
+/** Its menu offers "Retry transcription": where the card says it has no words (not beside a note that was typed). */
+const needsHearing = (c: Card) => !c.text && !!wordless(c.words)?.attn;
 
 function faceHtml(l: Live) {
   const c = l.card;
@@ -1847,7 +1848,7 @@ function faceHtml(l: Live) {
   const gone = c.ref && c.missing ? `<span class="gone">${esc(t('island.card.missing'))}</span>` : '';
   // a snap's spoken note that has no words yet: its band says why
   const why = c.text ? null : wordless(c.words);
-  return `<div class="face shot${l.fills ? '' : ' whole'}${c.ref ? ' file' : ''}${c.missing ? ' missing' : ''}"><img alt="" draggable="false" crossorigin="anonymous" src="${esc(c.src)}">${name}${gone}${c.text ? `<span class="band">${esc(c.text.replace(/\s+/g, ' '))}</span>` : why ? `<span class="band${why.attn ? ' attn-t' : ''}">${esc(t(why.key))}</span>` : ''}</div>`;
+  return `<div class="face shot${l.fills ? '' : ' whole'}${c.ref ? ' file' : ''}${c.missing ? ' missing' : ''}"><img alt="" draggable="false" crossorigin="anonymous" src="${esc(c.src)}">${name}${gone}${c.text ? `<span class="band">${esc(c.text.replace(/\s+/g, ' '))}</span>` : why ? `<span class="band${why.attn ? ' attn-t' : ''}">${ic('mic', 11)}${esc(t(why.key))}</span>` : ''}</div>`;
 }
 
 function measure(l: Live) {
@@ -2912,8 +2913,10 @@ function tileHtml(c: HCard, i: number, seg: Segment) {
   const pic = isVoice(c)
     ? `<div class="tpic voice">${c.textCard ? '' : ic('mic', 13, 'vmic')}${wordsHtml(c)}</div>`
     : `<div class="tpic"><img alt="" draggable="false" crossorigin="anonymous" src="${esc(c.src)}"></div>`;
+  // a snap's spoken note without words says why here too
+  const why = c.text || c.missing ? null : wordless(c.words);
   const note = !isVoice(c)
-    ? `<div class="tnote${c.text && !c.missing ? '' : ' quiet'}">${esc(c.missing ? t('island.card.missing') : c.text || cardName(c))}</div>`
+    ? `<div class="tnote${why?.attn ? ' attn-w' : c.text && !c.missing ? '' : ' quiet'}">${esc(c.missing ? t('island.card.missing') : c.text || (why ? t(why.key) : cardName(c)))}</div>`
     : '';
   // Current: the card's place in the selection (1, 2, 3), as on the row
   const pick = seg === 'hanging' ? selection.badge(keyOf(c)) : 0;
@@ -2982,6 +2985,9 @@ function renderPanel() {
   // the key row whole: its words are as wide as this system's font makes them (Ubuntu's cut the last one)
   const row = panelEl.querySelector<HTMLElement>('.pkeys');
   if (row?.childElementCount && row.offsetWidth + KEYS_AROUND > w) panelEl.style.width = `${row.offsetWidth + KEYS_AROUND}px`;
+  // how to use a tile: said whole or not at all
+  const hint = panelEl.querySelector<HTMLElement>('.fhint');
+  if (hint && hint.scrollWidth > hint.clientWidth) hint.hidden = true;
   placePanel();
   if (preview) renderPreview();
   reportHits(true);

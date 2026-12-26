@@ -111,9 +111,11 @@ export function CardsPage({ search: from, hotkeys, onSnap, onToast, onTab }: {
     const k = kindOf(c);
     const id = keyOf(c);
     const name = c.ref ? c.ref.split(/[\\/]/).pop() : null;
+    const none = wordless(c);
+    const why = t((none?.key ?? 'cards.no_note') as Parameters<typeof t>[0]);
     return (
       <button key={id} className={`cd-tile ${sel === id ? 'sel' : ''} cd-k-${k}`} data-testid="cards-tile"
-        aria-label={[t(k === 'voice' ? 'home.entry.voice' : k === 'file' ? 'home.entry.file' : k === 'text' ? 'home.entry.text' : 'home.entry.snap'), c.text || '', ago(when(c))].filter(Boolean).join(', ')}
+        aria-label={[t(k === 'voice' ? 'home.entry.voice' : k === 'file' ? 'home.entry.file' : k === 'text' ? 'home.entry.text' : 'home.entry.snap'), c.text || (none ? why : ''), ago(when(c))].filter(Boolean).join(', ')}
         title={t('cards.ax.help')}
         onClick={() => setSel(id)}
         onDoubleClick={() => void act(c, 'copy')}
@@ -132,7 +134,7 @@ export function CardsPage({ search: from, hotkeys, onSnap, onToast, onTab }: {
         )}
         <span className="cd-text">
           {c.missing ? <span className="cd-note warn"><Icon name="warning" size={12} />{t('cards.missing')}</span>
-            : <span className={`cd-note ${c.text ? '' : wordless(c)?.retry ? 'attn' : 'none'}`}>{c.text || t((wordless(c)?.key ?? 'cards.no_note') as Parameters<typeof t>[0])}</span>}
+            : <span className={`cd-note ${c.text ? '' : none?.retry ? 'attn' : 'none'}`}>{c.text || why}</span>}
           <span className="cd-when">{ago(when(c))}</span>
         </span>
       </button>

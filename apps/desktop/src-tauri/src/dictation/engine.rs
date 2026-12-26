@@ -181,13 +181,16 @@ pub(crate) fn note_unheard(app: &AppHandle, key: &str, card: Value, why: Option<
         return say_no_model(app, "dictation.toast.no_model.kept", 8000);
     }
     let line = f.line();
+    let plain = line == super::flow::AsrLine::Failed;
     let msg = match why {
         None => "island.card.no_words",
         Some("gone") => "dictation.toast.retry_gone",
+        // the card's own words, beside it: one failure, one name (the Mac's `failedToast`)
+        Some(_) if plain => "island.card.transcribe_failed",
         Some(_) => line.key(),
     };
     let mut op = json!({"op": "toast", "kind": "dictation", "msg": msg, "key": key, "ms": 8000});
-    if let Some(m) = keys::mark(msg) {
+    if let Some(m) = keys::mark(if plain && why.is_some() { line.key() } else { msg }) {
         op["mark"] = json!(m);
     }
     if !line.retry_helps() {
@@ -3462,10 +3465,11 @@ fn deliver(app: &AppHandle, d: Done) -> Delivered {
     let no_field = focus.as_ref().is_some_and(|f| f.editable == Some(false));
     let password = focus.as_ref().is_some_and(|f| f.password);
     let decision = paste_policy::decide(&sit);
-    // nothing can be typed before GNOME allows it, whether or not the app in front could be told: that is the reason said
+    // nothing can be typed before GNOME allows it, whether or not the app in front could be told (Blurt's own window
+    // too): that is the reason said
     #[cfg(target_os = "linux")]
     let decision = match decision {
-        Decision::Copy { .. } if !ins::has_access() => Decision::Copy { reason: "no_accessibility" },
+        Decision::Copy { .. } | Decision::Own if !ins::has_access() => Decision::Copy { reason: "no_accessibility" },
         d => d,
     };
     // fitted into the field at the cursor (fit.rs: the words that repeat the field go, punctuation and spacing follow

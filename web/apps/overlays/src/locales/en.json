@@ -193,7 +193,7 @@
   "island.card.transcribing": "Transcribing…",
   "island.card.transcribe_failed": "Couldn’t transcribe",
   "island.card.no_words": "No words recognized",
-  "island.card.retry_transcribe": "Retry Transcription",
+  "island.card.retry_transcribe": "Retry transcription",
   "island.card.copy_image": "Copy image",
   "island.card.copy_text": "Copy text",
   "island.card.copy_all_one": "Copy the card",

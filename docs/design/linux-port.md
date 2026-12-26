@@ -212,6 +212,20 @@ A GTK window with the island's settings (undecorated, keep-above, no focus, skip
 | Wayland | (813, 526) — centred by mutter | no |
 | XWayland | (780, 40) | yes, and no focus taken |
 
+**The island and the keyboard (2026-12-27).** The Cards panel, the project switcher and a snap's note need the keyboard while
+another app has it. Three things GNOME does differently, all in overlay.rs and hotkeys/portal.rs:
+
+- **Taking it.** mutter gives a window the keyboard only when it asks with a time newer than the user's last action. Tauri's
+  `set_focus` sends none, so the panel opened deaf (Esc and the arrows went to the app underneath). `take_keys` presents the
+  window with the X server's time.
+- **Not while the shortcut is held.** A window that takes the keyboard with the shortcut's key still down sees it pressed and never
+  let go: the switcher filled with "ooooo…". It waits for the portal's Deactivated (`portal::held`, 3 s at most).
+- **Giving it back.** X11 can't name a Wayland window, and when the island just refuses the keyboard nobody has it: the next words
+  typed are lost. When a window that has the keyboard closes, mutter hands it to the last used one, so an empty window takes it
+  for a moment and closes (`give_keys_back`). Tried first: unmapping the island (it came back without "above" and "not in the
+  dock", and a click on Blurt's dock icon raised it instead of the main window), and `XSetInputFocus(None)` (mutter keeps the
+  focus empty).
+
 **No island at rest (founder, 2026-11-05).** On the Mac the island fills the notch, space the screen doesn't use
 anyway. Ubuntu has no notch: the top-centre spot is GNOME's clock and the top bar, so a resting island covers them.
 On Linux (and, to decide separately, Windows) the island shows only while something is happening: listening,
@@ -284,6 +298,44 @@ after works); Firefox / Chrome image drag (bytes, no path); a card dragged into 
 Terminal (paths typed), into Chrome's upload box, into Blurt's main window (filed, not duplicated); Esc during a card
 drag (it comes back); Ctrl+V in the main window with files copied in Files, a screenshot, a LibreOffice copy; the
 passive note doesn't take the keyboard.
+
+## Notes without words (2026-12-27, Windows too)
+
+**The fault.** A voice note made before a speech model was there stayed on "Transcribing…" for good. Reproduced on a fresh 26.04 VM
+with 1.5.0 on the first try: the recording was kept, its line said `said: null`, the job was "done" with `transcribe: skipped`, the
+island said nothing, and the card (only made once hearing is over) had one text for "no words": "Transcribing…". Home said "No
+note" for the same card. Nothing heard it again, not even once the model was in.
+
+**Now** (the Mac's CardNote rules; capture.rs `voice_filed`, `hear`, `hear_left`, `wordless`):
+
+- **A card says which it is:** "Transcribing…" only while it is being heard, "Couldn't transcribe", or "No words recognized", on the
+  cards, the Cards panel, Home and the Cards page. A snap's spoken note too.
+- **The island says why, once:** "Speech model not installed · recording kept · Download", or the reason with Try Again.
+- **It is heard again:** by Retry on the card, and by itself at launch and when a speech model arrives.
+- **A note on its way into a project stays a card** until it has words (`intended_project` in shots.jsonl, the Mac's field), then goes
+  into the project.
+
+| On the VM (Ubuntu 26.04, Fun-ASR-Nano CPU, a WAV into a virtual microphone) | |
+|---|---|
+| The note stuck in 1.5.0, first launch of the new build | "明天下午三点开会。", with no step |
+| Three notes without a model (one a snap's), then Download from the island | words in all three once the model was in |
+| 3 s of noise | "No words recognized", Try Again |
+| A note for a project without a model, then with it | a card, then item SHO-2 in the project |
+
+![A voice note without a speech model: 1.5.0 and now](linux-port/1227-10-note.png)
+
+**Which captures are cards.** `batch.json` in a batch used to close all of it. captures.py writes that file when *one* card is
+filed into a project, so filing one hid every other card of the batch (nine cards became none on the VM; the files stayed). Now a
+batch is closed only when an agent organized it (`projects::is_organized`: an items file, `agent_at` or `processing`); otherwise each capture is
+judged by itself (no project, not handed to an agent, not in `local`). The projects' own batches are read too, as on the Mac:
+a note waiting for its words lives there.
+
+**Left as is:** an agent run on one card still closes its whole batch; after a note is stopped, the island's clock runs on until the
+words are in (seconds while the model loads).
+
+**Dictation into Blurt's own window** was listed as "WebKitWebProcess": the focused field belongs to WebKitGTK's page process.
+`insert_linux.rs` `app_of` goes up to the app that started it. Without Remote Desktop access such a take also said ✓ with nothing
+typed; it asks for the access now, as for any other app.
 
 ## Capabilities (v1.0.23, 2026-11-16)
 

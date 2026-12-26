@@ -1246,6 +1246,10 @@ button.row:hover::before,
   mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
   transition: opacity 120ms ease;
 }
+.face.shot .band .ic {
+  margin-right: 4px;
+  vertical-align: -1px;
+}
 .card.lifted .band {
   opacity: 0; /* its note band steps away under the pointer (the hover title has all of it) */
 }
@@ -2127,6 +2131,7 @@ button.row:hover::before,
   font-weight: 400;
 }
 .ptile .tpic.voice .attn-w,
+.ptile .tnote.attn-w,
 .pvwords .attn-w {
   color: var(--attn);
 }

@@ -1186,10 +1186,10 @@ fn voice_filed(app: &AppHandle, session: &Path, project: Option<String>, n: u32,
 }
 
 /// A capture whose spoken note has no words yet doesn't go into its project as an untitled item: it stays a card, and goes on
-/// (`goes_to`) once its words are here (the Mac's `cardKeepingProject`). → where it goes now.
+/// (`intended_project`) once its words are here (the Mac's `cardKeepingProject`). → where it goes now.
 pub(crate) fn keep_card(session: &Path, n: u64, project: Option<String>) -> Option<String> {
     if let Some(p) = project {
-        append_line(session, &json!({"n": n, "project": null, "assigned_by": null, "goes_to": p}));
+        append_line(session, &json!({"n": n, "project": null, "assigned_by": null, "intended_project": p}));
     }
     None
 }
@@ -1225,7 +1225,7 @@ pub fn hear_again(_app: &AppHandle, _session: &Path, _n: u64) {}
 #[cfg(dict)]
 pub fn hear_left(app: &AppHandle) {
     let left = |c: &Card| c.words.as_deref() == Some("failed");
-    for (s, n) in open_shots_batches().iter().flat_map(|s| cards_of(s).into_iter().filter(left).map(|c| (s.clone(), u64::from(c.n))).collect::<Vec<_>>()) {
+    for (s, n) in card_batches().iter().flat_map(|s| cards_of(s).into_iter().filter(left).map(|c| (s.clone(), u64::from(c.n))).collect::<Vec<_>>()) {
         if !hear(app, &s, n, true) {
             return;
         }
@@ -1274,7 +1274,7 @@ fn hear(app: &AppHandle, session: &Path, n: u64, quiet: bool) -> bool {
         Err(_) => {}
     }
     let hangs = now.get("project").is_none_or(Value::is_null) && now.get("taken").is_none_or(Value::is_null);
-    match now.get("goes_to").and_then(Value::as_str) {
+    match now.get("intended_project").and_then(Value::as_str) {
         Some(p) if hangs && heard.as_ref().is_ok_and(|t| !t.is_empty()) => file_now(app, session, vec![n], p, Some("capture")),
         _ => {}
     }
@@ -1456,21 +1456,26 @@ pub fn voice_released(app: &AppHandle) {
 /// and a snap taken while a project was current whose note sent it to Unassigned (its line in that project's batch says
 /// project null; the Mac's cards hang from any store's batch, Snapper.cardBatches).
 pub fn load_cards() -> Vec<Card> {
-    open_shots_batches().iter().flat_map(|s| cards_of(s)).collect()
+    card_batches().iter().flat_map(|s| cards_of(s)).collect()
 }
 
-/// The inbox store's open shots batches, oldest first.
-fn open_shots_batches() -> Vec<PathBuf> {
-    let dir = crate::paths::inbox_store().join("sessions");
-    let mut sessions: Vec<PathBuf> = std::fs::read_dir(&dir)
-        .into_iter()
-        .flatten()
+/// The shots batches that can hold cards, oldest first: Unassigned's, and the projects' (a note that has no words yet stays a
+/// card there, `keep_card`; the Mac's `Snapper.restore` looks there too).
+fn card_batches() -> Vec<PathBuf> {
+    shots_batches(&Registry::load().stores()).into_iter().filter(|p| !projects::is_organized(p)).collect()
+}
+
+/// `stores`' shots batches, oldest first.
+fn shots_batches(stores: &[PathBuf]) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = stores
+        .iter()
+        .flat_map(|s| std::fs::read_dir(s.join("sessions")).into_iter().flatten())
         .filter_map(Result::ok)
         .map(|e| e.path())
-        .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().ends_with("-shots")) && projects::is_open_batch(p))
+        .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().ends_with("-shots")) && p.is_dir())
         .collect();
-    sessions.sort();
-    sessions
+    v.sort_by(|a, b| a.file_name().cmp(&b.file_name()));
+    v
 }
 
 /// One batch's unfiled captures (shots.jsonl: later lines for the same n win, field by field).
@@ -1500,16 +1505,21 @@ impl CardLine {
 
 /// The cards hanging now (load_cards), as the island shows them: with when each was captured.
 pub fn load_card_values() -> Vec<Value> {
-    open_shots_batches().iter().flat_map(|s| card_lines(s)).filter(|l| l.taken.is_none()).map(|l| l.to_json()).collect()
+    card_batches().iter().flat_map(|s| card_lines(s)).filter(|l| l.taken.is_none()).map(|l| l.to_json()).collect()
 }
 
 /// One batch's unfiled, undeleted captures with when each was dragged out into another app (`taken`, epoch seconds;
 /// None: it hangs) — the Mac's Recently Taken; captures.py skips a taken one too.
 pub fn card_lines(session: &Path) -> Vec<CardLine> {
     let hearing: Vec<u64> = HEARING.lock().unwrap().iter().filter(|(s, _)| s == session).map(|(_, n)| *n).collect();
+    // filed one by one: an item now (batch.json's `local`, "C-003")
+    let batch = settings::read_json(&session.join("batch.json")).unwrap_or_default();
+    let filed = |n: u64| batch["local"].get(format!("C-{n:03}").as_str()).is_some();
+    let none = |m: &serde_json::Map<String, Value>, k: &str| m.get(k).is_none_or(Value::is_null);
     lines_of(session)
         .into_iter()
-        .filter(|(_, m)| m.get("deleted") != Some(&Value::Bool(true)) && m.get("project").is_none_or(Value::is_null))
+        // (no project, and not handed to an agent on the Mac: "ai")
+        .filter(|(n, m)| m.get("deleted") != Some(&Value::Bool(true)) && none(m, "project") && none(m, "assigned_by") && !filed(*n))
         // a snap whose note is still open is no card yet (it flies in when the note is done)
         .filter(|(n, _)| !snap::noting(session, *n))
         .map(|(n, m)| {
@@ -1559,15 +1569,10 @@ fn wordless(m: &serde_json::Map<String, Value>, hearing: bool) -> Option<&'stati
 /// The Cards panel's History (the Mac's CardsSegment.used): cards dragged out or pasted into another app in the last
 /// 7 days, newest use first, each with `taken` (epoch seconds) and `wall` (when it was captured).
 pub fn load_history() -> Vec<Value> {
-    let dir = crate::paths::inbox_store().join("sessions");
     let now = chrono::Utc::now().timestamp_millis() as f64 / 1000.0;
-    let mut out: Vec<(f64, Value)> = std::fs::read_dir(&dir)
-        .into_iter()
-        .flatten()
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().ends_with("-shots")))
-        .flat_map(|s| card_lines(&s))
+    let mut out: Vec<(f64, Value)> = shots_batches(&Registry::load().stores())
+        .iter()
+        .flat_map(|s| card_lines(s))
         .filter_map(|l| l.taken.filter(|t| now - t < 7.0 * 86_400.0).map(|t| (t, l.to_json())))
         .collect();
     out.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -1717,12 +1722,39 @@ mod tests {
         let words = || cards_of(s).into_iter().map(|c| c.words).collect::<Vec<_>>();
         let w = |x: &str| Some(x.to_string());
         assert_eq!(words(), [w("failed"), w("none"), None, w("failed"), None, None], "a card, not a nameless item in its project");
-        assert_eq!(lines_of(s)[&1]["goes_to"], "p1", "…where it goes once it has its words");
+        assert_eq!(lines_of(s)[&1]["intended_project"], "p1", "…where it goes once it has its words");
         HEARING.lock().unwrap().push((s.to_path_buf(), 1));
         assert_eq!(words()[0], w("waiting"));
         HEARING.lock().unwrap().retain(|k| k.0 != s);
         append_line(s, &json!({"n": 1, "said": "改一下标题"}));
         assert_eq!((words()[0].clone(), cards_of(s)[0].text.as_deref()), (None, Some("改一下标题")));
+    }
+
+    #[test]
+    fn filing_one_card_leaves_the_others_hanging() {
+        let d = tempfile::tempdir().unwrap();
+        let store = |name: &str, day: &str| {
+            let s = d.path().join(name).join("sessions").join(format!("{day}-shots"));
+            std::fs::create_dir_all(&s).unwrap();
+            (d.path().join(name), s)
+        };
+        let ((inbox, a), (shop, b)) = (store("inbox", "20261227-100000"), store("shop", "20261226-090000"));
+        std::fs::create_dir_all(inbox.join("sessions/20261227-110000")).unwrap(); // a recording: no batch
+        for n in 1..=3 {
+            append_line(&a, &json!({"n": n, "file": format!("shots/{n:03}.png"), "project": null}));
+        }
+        // captures.py file: the card's line, and its item in batch.json
+        std::fs::write(a.join("batch.json"), json!({"local": {"C-002": "01X"}, "processing": false, "agent_at": null}).to_string()).unwrap();
+        append_line(&b, &json!({"n": 1, "type": "voice", "voice": "shots/001.wav", "said": null, "project": null, "assigned_by": null, "intended_project": "p1"}));
+        append_line(&b, &json!({"n": 2, "file": "shots/002.png", "project": null, "assigned_by": "ai"}));
+        assert_eq!(shots_batches(&[inbox, shop]), [b.clone(), a.clone()], "Unassigned's and the projects', oldest first");
+        let ns = |s: &Path| cards_of(s).iter().map(|c| c.n).collect::<Vec<_>>();
+        assert_eq!((ns(&a), ns(&b)), (vec![1, 3], vec![1]));
+        assert!(!projects::is_organized(&a) && !projects::is_organized(&b));
+        // an agent's run took the batch
+        std::fs::write(a.join("batch.json"), json!({"local": {}, "processing": false, "agent_at": "2026-12-27T10:00:00+08:00"}).to_string()).unwrap();
+        std::fs::write(b.join("items.json"), "{}").unwrap();
+        assert!(projects::is_organized(&a) && projects::is_organized(&b));
     }
 
     #[test]
