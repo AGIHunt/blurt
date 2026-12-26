@@ -1,5 +1,6 @@
-// The look: an instrument in the dark, as on the iPhone (apps/ios/BlurtRemote/App/Theme.swift). True black, keys as slabs barely lighter
-// than it, white marks. Mint means one thing, as everywhere in Blurt: it is listening (docs/design/system.md §1).
+// The look: an instrument in the dark, as on the iPhone (apps/ios/BlurtRemote/App/Theme.swift). True black, grey keys on it with white marks, and
+// one key in colour: Speak, mint (what a key looks like: keys/KeyCap.kt). Mint means one thing, as everywhere in Blurt: dictation
+// (docs/design/system.md §1).
 package dev.blurt.remote.app
 
 import android.content.Context
@@ -11,12 +12,13 @@ import androidx.core.content.res.ResourcesCompat
 object Theme {
     val mint = Color.rgb(0x61, 0xDB, 0xBD)
     val onMint = Color.rgb(0x04, 0x26, 0x1E)
+    /** the cards on the pad: a dark sheet, not a key */
     val slab = white(0.135f)
+    /** the patch behind an icon that's on, or under a finger */
     val slabPressed = white(0.27f)
-    /** the key that ends things, findable at a glance: Return */
-    val slabStrong = white(0.21f)
     val edge = Color.argb(18, 255, 255, 255)
     val glass = white(0.04f)
+    /** a card's one button */
     val slabLatched = white(0.88f)
     val hairline = white(0.17f)
     val mark = Color.argb(230, 255, 255, 255)
@@ -24,7 +26,6 @@ object Theme {
     val faint = Color.argb(107, 255, 255, 255)
     /** needs you: the mark on a connection that isn't there (docs/design/system.md `attn`, dark). Always with a shape, never colour alone */
     val attn = Color.rgb(0xF5, 0xA5, 0x24)
-    val talkRest = Color.rgb(33, 51, 47)
     /** the sheets' accent: Blurt's teal, a shade deeper than mint so it never reads as "listening" */
     val accent = Color.rgb(26, 164, 135)
     const val RADIUS = 16f

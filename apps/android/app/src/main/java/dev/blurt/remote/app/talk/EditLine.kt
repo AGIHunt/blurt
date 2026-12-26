@@ -6,9 +6,7 @@ package dev.blurt.remote.app.talk
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.res.ColorStateList
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
@@ -35,7 +33,10 @@ import dev.blurt.remote.app.Theme
 import dev.blurt.remote.app.dp
 import dev.blurt.remote.app.keys.DeckText
 import dev.blurt.remote.app.keys.Icons
+import dev.blurt.remote.app.keys.KeyCap
 import dev.blurt.remote.app.keys.KeyMarks
+import dev.blurt.remote.app.keys.KeyPress
+import dev.blurt.remote.app.keys.KeyTone
 import dev.blurt.remote.core.NewestWords
 import dev.blurt.remote.core.VoiceEdit
 import kotlin.math.ceil
@@ -109,17 +110,11 @@ class EditLine(c: Context) : ViewGroup(c) {
         sizes()
     }
 
-    private fun button(label: Int, strong: Boolean = false, act: () -> Unit): TextView = TextView(context).apply {
+    private fun button(label: Int, strong: Boolean = false, act: () -> Unit): TextView = KeyText(context, if (strong) KeyTone.PRIMARY else KeyTone.RAISED).apply {
         setText(label)
         typeface = Fonts.medium
         gravity = Gravity.CENTER
         isSingleLine = true
-        setTextColor(if (strong) Color.BLACK else Theme.mark)
-        background = GradientDrawable().apply {
-            color = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_pressed), intArrayOf()),
-                if (strong) intArrayOf(Color.WHITE, Theme.slabLatched) else intArrayOf(PRESSED, Theme.slabPressed))
-            cornerRadius = 22.dp
-        }
         isClickable = true
         isFocusable = true
         accessibilityDelegate = object : AccessibilityDelegate() {
@@ -336,7 +331,6 @@ class EditLine(c: Context) : ViewGroup(c) {
         /** the check mark's room before the words */
         private const val CHECK = 28f
         private const val BETWEEN = 12f
-        internal val PRESSED = Color.rgb(102, 102, 102)
 
         /** null: nothing landed, or a dictation has the words' place. `live`: what's being said of the change. `picture`: the computer's is on the
          *  stage, and shows what was written: the card said it again, over it (founder, 2026-12-11). */
@@ -359,6 +353,29 @@ class EditLine(c: Context) : ViewGroup(c) {
     }
 }
 
+/** A key with a word on it, a pill: the word goes down with the face. */
+@SuppressLint("ViewConstructor", "AppCompatCustomView")
+private class KeyText(c: Context, private val tone: KeyTone) : TextView(c) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val cap = KeyPress(this)
+
+    init { setTextColor(tone.ink) }
+
+    override fun drawableStateChanged() { super.drawableStateChanged(); invalidate() }
+
+    override fun onDraw(canvas: Canvas) {
+        val h = height.toFloat()
+        cap.set(isPressed, still = !isLaidOut)
+        canvas.save()
+        // a line in the middle is scrolled there: the key is drawn where the view is
+        val x = scrollX.toFloat()
+        val dy = KeyCap.draw(canvas, x, scrollY.toFloat(), x + width, scrollY + h, tone, p, h / 2, cap.at, isPressed)
+        canvas.translate(0f, dy - KeyCap.wall(h) / 2)
+        super.onDraw(canvas)
+        canvas.restore()
+    }
+}
+
 /** Edit, Done while it listens, and a ring while the edit is made: one button of one size, never bigger than the talk key, pressed as that
  *  is (TalkPress). */
 class EditButton(c: Context) : View(c) {
@@ -371,6 +388,7 @@ class EditButton(c: Context) : View(c) {
     private var level = 0f
     private var down = false
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val cap = KeyPress(this)
 
     init {
         isClickable = true
@@ -401,20 +419,27 @@ class EditButton(c: Context) : View(c) {
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
-        val h = height.toFloat()
+        val whole = height.toFloat()
+        val h = whole - KeyCap.wall(whole)
         val r = h / 2
         val on = stage == VoiceEdit.Stage.LISTENING
-        p.style = Paint.Style.FILL
-        p.color = if (on) Theme.mint else if (down) EditLine.PRESSED else if (floating) Theme.slab else Theme.slabPressed
-        if (floating && !on) p.alpha = 204 // as the iPhone's; at the talk key's 150 the word washes out over a white page
-        canvas.drawRoundRect(0f, 0f, w, h, r, r, p)
+        // the picker's Edit key: Blurt's own, and mint and down while it listens, as the talk key. Darker over the picture, which shows through:
+        // a white page would wash the word out
+        val over = floating && !on
+        val tone = if (on) KeyTone.MINT else if (floating) KeyTone.PLAIN else KeyTone.BLURT
+        val saved = if (over) canvas.saveLayerAlpha(0f, 0f, w, whole, 204) else canvas.save()
+        cap.set(on || down, still = !isLaidOut)
+        canvas.translate(0f, KeyCap.draw(canvas, 0f, 0f, w, whole, tone, p, whole / 2, cap.at, down && !on))
         if (on) {
             canvas.save()
             canvas.clipRect(r / 2, 0f, w - r / 2, h)
             TalkPress.drawLevel(canvas, w, h, level, p)
             canvas.restore()
         }
-        if (stage == VoiceEdit.Stage.WORKING) return TalkPress.drawBusy(this, canvas, w / 2, h / 2, p)
+        if (stage == VoiceEdit.Stage.WORKING) {
+            TalkPress.drawBusy(this, canvas, w / 2, h / 2, p, tone.ink)
+            return canvas.restoreToCount(saved)
+        }
         val text = label(stage)
         p.typeface = Fonts.medium
         p.textSize = textSize
@@ -424,10 +449,11 @@ class EditButton(c: Context) : View(c) {
         val icon = if (on || p.measureText(text) + (ICON + 3 + 16).dp > w) 0f else (ICON + 3).dp
         if (icon == 0f) p.textSize = textSize * min(1f, (w - 12.dp) / p.measureText(text))
         val x = (w - p.measureText(text) - icon) / 2
-        if (icon > 0f) KeyMarks.draw(canvas, "edit", x + (ICON / 2).dp, h / 2, 0.75f.dp, Theme.mark)
-        p.color = if (on) Theme.onMint else Theme.mark
+        if (icon > 0f) KeyMarks.draw(canvas, "edit", x + (ICON / 2).dp, h / 2, 0.75f.dp, tone.ink)
+        p.color = tone.ink
         val fm = p.fontMetrics
         canvas.drawText(text, x + icon, h / 2 - (fm.ascent + fm.descent) / 2, p)
+        canvas.restoreToCount(saved)
     }
 
     @SuppressLint("ClickableViewAccessibility")

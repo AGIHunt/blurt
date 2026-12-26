@@ -49,6 +49,8 @@ final class ScreenButton: UIControl {
     private let glyph = UIImageView()
     /// lit, in a row of icons: a key-shaped patch around the glyph, not the whole tall slot
     private let lit = UIView()
+    /// on a rail it's a key
+    private let cap = KeyCapView()
 
     private var start = CGPoint.zero
     private var moved = false
@@ -68,7 +70,8 @@ final class ScreenButton: UIControl {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        layer.cornerCurve = .continuous
+        cap.isHidden = true
+        addSubview(cap)
         glyph.contentMode = .center
         glyph.isUserInteractionEnabled = false
         lit.isUserInteractionEnabled = false
@@ -102,8 +105,10 @@ final class ScreenButton: UIControl {
         // lit while it's on: a crossed-out eye over a live picture reads as off. A grey lift, not a modifier's white: white made it the
         // brightest thing on the screen, over the picture it's there to show
         let ink: UIColor = showing || railed ? Theme.mark : Theme.caption
-        // on a rail it's a key and lights as one; among the top row's icons only the patch around the glyph does
-        backgroundColor = railed ? (showing ? Theme.slabPressed : Theme.slab) : .clear
+        // on a rail it's a key, and stays down, a step lighter, while the picture is on; among the top row's icons only the patch around the glyph lights
+        cap.isHidden = !railed
+        cap.show(showing ? .strong : .plain, pressed: isHighlighted, held: showing)
+        if glyph.superview !== (railed ? cap.face : self) { (railed ? cap.face : self).addSubview(glyph) }
         lit.backgroundColor = showing && !railed ? Theme.slabPressed : .clear
         if several {
             glyph.image = Self.arrangement(displays, shown: showing ? shown : nil, ink: ink)
@@ -123,9 +128,13 @@ final class ScreenButton: UIControl {
         setNeedsLayout()
     }
 
+    override var isHighlighted: Bool { didSet { if isHighlighted != oldValue, railed { paint() } } }
+
     override func layoutSubviews() {
         super.layoutSubviews()
-        glyph.frame = bounds
+        cap.frame = bounds
+        cap.layoutIfNeeded()
+        glyph.frame = railed ? cap.face.bounds : bounds
         // a little wider than a narrow slot: the neighbours' glyphs sit well inside theirs
         let w: CGFloat = several ? 44 : 40, h = min(bounds.height, 32)
         lit.frame = CGRect(x: bounds.midX - w / 2, y: bounds.midY - h / 2, width: w, height: h)

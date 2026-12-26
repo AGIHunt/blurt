@@ -270,7 +270,11 @@ Decisions made here, beyond the iPhone's:
   is asked for its new size.
 - **Modifier faces** (⌃ ⌥ ⇧ ⌘) are Material Symbols, not text: Android's fallback glyphs for ⌃ and ⇧ are thin and small beside ⌘. A PC's
   modifier words share one size. Tabs shrink to 9 dp (the iPhone's 70 %), then show the current page with dots.
-- **Mint stays "listening"**: the sheets use Blurt's teal (#1AA487), as the iPhone's do.
+- **Mint stays "dictation"**: the talk key, and what listens. The sheets use Blurt's teal (#1AA487), as the iPhone's do.
+- **Keys** are drawn by `keys/KeyCap.kt`, one drawing for every view and for the key editor's Compose tiles; the colours, the press and what stays down
+  are the iPhone's ([remote.md](remote.md) §What a key looks like, 2026-12-25). `KeyPress` runs the 60 / 110 ms and stands still when
+  `ValueAnimator.areAnimatorsEnabled()` is false. The wall is rounded to whole pixels. The screen button while the picture is on was white here; it's the
+  iPhone's grey patch now, and at the side a lighter key that stays down.
 - **A display switcher** (core's `Displays`) sits beside Find Pointer only while the picture shows and there are two or more.
 - **The screen's surface exists only while the picture shows**: a SurfaceView clears the glass under it.
 - **Hardware keyboards** send every key down and up under its own name; Ctrl stays Ctrl on every host.
@@ -356,7 +360,7 @@ The product and its words: [remote-files.md](remote-files.md); the wire: [remote
   permission prompt there. **Save to Gallery** copies into Pictures/Blurt or Movies/Blurt only when tapped, Android 10 and later (below, it
   isn't offered).
 - **The Transfer button** sits next to the screen button on every layout (portrait, the computer keyboard, landscape's rail, big screens). It
-  is drawn (two arrows), as the icon font has no such symbol. On a phone held upright the four buttons by the arrow key are 4 dp narrower
+  is drawn (`KeyMarks`: a page with an arrow up and down on it, two bare arrows until 2026-12-25), as the icon font has no such symbol. On a phone held upright the four buttons by the arrow key are 4 dp narrower
   each since it came, as on the iPhone, so the tabs lose 16–20 dp, not a whole button: at 412 dp wide they keep 146 dp and the four names
   still show in both languages (`PadLayoutTest.theTransferButtonLeavesTheTabsTheirRoom`).
 - **The sheet** (`sheets/TransferSheet.kt`): Send Photos… is Android's photo picker (`PickMultipleVisualMedia`; on phones without it, the

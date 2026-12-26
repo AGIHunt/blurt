@@ -52,20 +52,20 @@ final class PadViewController: UIViewController {
     private var boardOpen = false
     private var boardNow: Bool { boardOpen && keyboardHeight == 0 && !fullNow }
     private let chips = UIStackView()
-    private let keyboardButton = UIButton(type: .system)
-    private let settingsButton = UIButton(type: .system)
+    private let keyboardButton = KeyButton(type: .system)
+    private let settingsButton = KeyButton(type: .system)
     private let header = UILabel()
     /// the picture on and off, and with several displays, which one (DisplaySwitch.swift)
     private let screenButton = ScreenButton()
-    private let findButton = UIButton(type: .system)
+    private let findButton = KeyButton(type: .system)
     /// files and the clipboard, both ways: the Transfer sheet (Files/TransferSheet.swift)
-    private let transferButton = UIButton(type: .system)
+    private let transferButton = KeyButton(type: .system)
     private weak var transferSheet: UIViewController?
     /// what Get Copied Items came to, with the sheet away
     private let toast = TransferToast()
     /// the mobile-data question on screen, closed if what it asks about goes
     private weak var mobileAlert: UIAlertController?
-    private let drawerButton = UIButton(type: .system)
+    private let drawerButton = KeyButton(type: .system)
     /// landscape: the keys are out. Out for the trackpad, put away when there's a picture to see
     private var drawerOpen = true
     /// the pad has the Mac's shape and shows its screen
@@ -227,7 +227,6 @@ final class PadViewController: UIViewController {
         liveBack.layer.cornerCurve = .continuous
         liveBack.isUserInteractionEnabled = false
         thumbPad.addSubview(thumbEdgeMark)
-        screenButton.layer.cornerRadius = Theme.keyRadius
         screenButton.onToggle = { [weak self] in self?.toggleScreen() }
         screenButton.onPick = { [weak self] c in self?.pickDisplay(c) }
         screenButton.mapPlace = { [weak self] size in self?.placeMap(size) }
@@ -251,8 +250,7 @@ final class PadViewController: UIViewController {
         view.addSubview(exitFull)
         drawerButton.setImage(UIImage(systemName: "square.grid.3x3", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)), for: .normal)
         drawerButton.tintColor = Theme.mark
-        drawerButton.backgroundColor = Theme.slab
-        drawerButton.layer.cornerRadius = Theme.keyRadius
+        drawerButton.tone = .plain
         drawerButton.isHidden = true
         drawerButton.accessibilityLabel = String(localized: "Keys")
         drawerButton.addAction(UIAction { [weak self] _ in self?.toggleDrawer() }, for: .touchUpInside)
@@ -310,10 +308,11 @@ final class PadViewController: UIViewController {
         chip(String(localized: "Structured")) { Link.shared.send(.blurt(.dictationStructured)) }
         chip(String(localized: "Translate")) { Link.shared.send(.blurt(.dictationTranslate)) }
 
-        for (b, s) in [(keyboardButton, "keyboard"), (settingsButton, "slider.horizontal.3"), (findButton, "scope"), (transferButton, "arrow.up.arrow.down")] {
-            // the two arrows are drawn edge to edge: smaller, a touch heavier, they sit in the row like the other icons (founder, 2026-11-26)
-            let transfer = b === transferButton
-            b.setImage(UIImage(systemName: s, withConfiguration: UIImage.SymbolConfiguration(pointSize: transfer ? 13 : 17, weight: transfer ? .medium : .regular)), for: .normal)
+        transferButton.setImage(KeyMarks.image("transfer"), for: .normal)
+        for (b, s) in [(keyboardButton, "keyboard"), (settingsButton, "slider.horizontal.3"), (findButton, "scope")] {
+            b.setImage(UIImage(systemName: s, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)), for: .normal)
+        }
+        for b in [keyboardButton, settingsButton, findButton, transferButton] {
             b.tintColor = Theme.caption
             view.addSubview(b)
         }
@@ -973,7 +972,6 @@ final class PadViewController: UIViewController {
         drawerButton.isHidden = !railed || typing
         // open is how it starts: a dark key like the rest, the grid filled while the keys are out. Lit white it outshone everything
         drawerButton.tintColor = drawerOpen ? Theme.mark : Theme.caption
-        drawerButton.backgroundColor = Theme.slab
         // with the computer keyboard out, its place is the way to the other keyboard
         drawerButton.accessibilityLabel = onBoard ? String(localized: "keyboard.text", defaultValue: "Text") : String(localized: "Keys")
         drawerButton.setImage(UIImage(systemName: onBoard ? "character.cursor.ibeam" : drawerOpen ? "square.grid.3x3.fill" : "square.grid.3x3",
@@ -985,8 +983,7 @@ final class PadViewController: UIViewController {
         transferButton.frame = l.transferButton
         transferButton.isHidden = typing || l.transferButton.isEmpty
         for b in [keyboardButton, settingsButton, findButton, transferButton] {
-            b.layer.cornerRadius = Theme.keyRadius
-            b.backgroundColor = railed ? Theme.slab : .clear
+            b.tone = railed ? .plain : nil
         }
         view.bringSubviewToFront(dim)
         strip.frame = l.strip

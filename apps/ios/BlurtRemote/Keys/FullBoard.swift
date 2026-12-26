@@ -9,7 +9,7 @@ final class FullBoard: UIView {
     private var host = RemoteHost.mac
     private var tier = FullTier.ten
     private var keys: [(key: FullKey, rect: CGRect)] = []
-    private var faces: [(box: UIView, label: UILabel, second: UILabel)] = []
+    private var faces: [(box: KeyCapView, label: UILabel, second: UILabel)] = []
     private let typing = FullTyping()
     private var fingers: [ObjectIdentifier: (id: Int, index: Int)] = [:]
     private var nextID = 0
@@ -37,17 +37,16 @@ final class FullBoard: UIView {
         keys = FullKeys.place(FullKeys.rows(tier, for: host), in: bounds, tier: tier, heights: heights)
         talkSlot = keys.first { $0.key.kind == .talk }?.rect
         while faces.count < keys.count {
-            let box = UIView(), label = UILabel(), second = UILabel()
-            box.isUserInteractionEnabled = false
-            box.layer.cornerRadius = 8
-            box.layer.cornerCurve = .continuous
+            let box = KeyCapView(), label = UILabel(), second = UILabel()
+            box.radius = 8
+            box.outline = 2
             label.textAlignment = .center
             label.adjustsFontSizeToFitWidth = true
             label.minimumScaleFactor = 0.5
             label.baselineAdjustment = .alignCenters
             second.textAlignment = .center
-            box.addSubview(label)
-            box.addSubview(second)
+            box.face.addSubview(label)
+            box.face.addSubview(second)
             addSubview(box)
             faces.append((box, label, second))
         }
@@ -73,24 +72,22 @@ final class FullBoard: UIView {
         let s = Sticky.shared, fn = typing.fn, shift = s.held.contains(.shift), down = typing.pressed
         var n = 0
         for (i, k) in keys.enumerated() where k.key.kind != .talk {
-            let f = faces[i], r = CGRect(origin: .zero, size: k.rect.size)
+            let f = faces[i], r = CGRect(x: 0, y: 0, width: k.rect.width, height: k.rect.height - KeyCapView.wall(k.rect.height))
             let words = FullLabel.of(k.key, host: host, fn: fn, shift: shift, altGr: s.altGr, legends: Link.shared.legends)
             let (held, locked) = state(k.key)
-            f.box.backgroundColor = locked ? Theme.slabLatched : down.contains(k.key) ? Theme.slabPressed : isMark(k.key) ? Theme.slabStrong : Theme.slab
-            f.box.layer.borderWidth = held ? 2 : 0.5
-            f.box.layer.borderColor = held ? Theme.slabLatched.cgColor : Theme.edge.cgColor
+            let tone: KeyTone = locked ? .latched : isMark(k.key) ? .strong : .plain
+            f.box.show(tone, pressed: down.contains(k.key), held: held || locked, outlined: held)
             f.label.text = words.main
             f.second.text = words.second
-            let ink = locked ? UIColor.black : words.faint ? Theme.faint : Theme.mark
-            f.label.textColor = ink
-            f.second.textColor = locked ? UIColor(white: 0, alpha: 0.6) : Theme.caption
-            let size = Self.size(words.main, in: r.size)
+            f.label.textColor = words.faint && !locked ? Theme.faint : tone.paint.ink
+            f.second.textColor = tone.paint.small
+            let size = Self.size(words.main, in: k.rect.size)
             f.label.font = .systemFont(ofSize: size, weight: .regular)
             f.second.font = .systemFont(ofSize: max(10, min(13, size * 0.6)), weight: .regular)
-            if words.second == nil || r.height < 34 {
+            if words.second == nil || k.rect.height < 34 {
                 f.second.text = nil
                 f.label.frame = r.insetBy(dx: 2, dy: 1)
-            } else if r.width > r.height * 1.25 {
+            } else if r.width > k.rect.height * 1.25 {
                 // a wide, low key: side by side, as there's no height for two lines
                 f.label.frame = CGRect(x: r.width * 0.22, y: 0, width: r.width * 0.4, height: r.height)
                 f.second.frame = CGRect(x: r.width * 0.6, y: 0, width: r.width * 0.28, height: r.height)

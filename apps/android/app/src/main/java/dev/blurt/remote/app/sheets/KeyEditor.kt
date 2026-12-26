@@ -3,6 +3,7 @@
 // change what it shows or what it does, the minus to remove it, the plus to add one. Nothing to write on the computer.
 package dev.blurt.remote.app.sheets
 
+import android.graphics.Paint
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -48,12 +49,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -68,6 +73,9 @@ import dev.blurt.remote.app.R
 import dev.blurt.remote.app.Remote
 import dev.blurt.remote.app.isTablet
 import dev.blurt.remote.app.keys.DeckText
+import dev.blurt.remote.app.keys.KeyCap
+import dev.blurt.remote.app.keys.KeyTone
+import dev.blurt.remote.app.keys.tone
 import dev.blurt.remote.app.pad.PadScreen
 import dev.blurt.remote.core.Deck
 import dev.blurt.remote.core.KeyAction
@@ -178,8 +186,9 @@ private fun Keys(deck: Deck, host: RemoteHost, update: (Deck) -> Unit, onClose: 
                 Heading(stringResource(R.string.always_here))
                 Text(stringResource(R.string.always_here_footer), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Grid(deck.dock.map { it.id } + "mic") { id ->
-                    if (id == "mic") Box(Modifier.fillMaxWidth().height(TILE).background(Color(0xFF0F0F0F), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                        Sym("mic", 20.sp, MaterialTheme.colorScheme.onSurfaceVariant, filled = true)
+                    // the talk key: it stays where it is, so it's faint
+                    if (id == "mic") Box(Modifier.fillMaxWidth().height(TILE).alpha(0.45f).keyCap(KeyTone.MINT), contentAlignment = Alignment.Center) {
+                        Sym("mic", 20.sp, Color(KeyTone.MINT.ink), filled = true)
                     } else Tile(deck.dock.first { it.id == id }, host, removable = false, dragging == id, bounds,
                         onTap = { onFace(id) }, onRemove = {},
                         drag = { start, p -> if (start) { dragging = id; origin = p; at = p; lastTarget = null } else { at += p; over(at) } },
@@ -228,8 +237,8 @@ private fun Keys(deck: Deck, host: RemoteHost, update: (Deck) -> Unit, onClose: 
             slotOf(deck, id)?.let { s ->
                 val d = LocalDensity.current
                 Box(Modifier.offset { IntOffset((at.x - with(d) { 27.dp.toPx() }).roundToInt(), (at.y - with(d) { 46.dp.toPx() }).roundToInt()) }
-                    .size(54.dp, 48.dp).background(Color(0xFF3A3A3A), RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
-                    FaceView(s.face(host), 18.dp)
+                    .size(54.dp, 48.dp).keyCap(s.tone), contentAlignment = Alignment.Center) {
+                    FaceView(s.face(host), 18.dp, Color(s.tone.ink))
                 }
             }
         }
@@ -244,6 +253,16 @@ private fun Keys(deck: Deck, host: RemoteHost, update: (Deck) -> Unit, onClose: 
         )
     }
     origin.hashCode()
+}
+
+/** The key itself, drawn as on the main screen (keys/KeyCap.kt), and what's on it in the middle of its face. */
+private fun Modifier.keyCap(tone: KeyTone, radius: Float = 10f): Modifier = drawBehind {
+    drawIntoCanvas { KeyCap.draw(it.nativeCanvas, 0f, 0f, size.width, size.height, tone, Paint(Paint.ANTI_ALIAS_FLAG), radius.dp.toPx()) }
+}.layout { m, c ->
+    // the wall is the bottom of the room there is
+    val w = KeyCap.wall(c.maxHeight.toFloat()).roundToInt()
+    val p = m.measure(c.copy(minHeight = (c.minHeight - w).coerceAtLeast(0), maxHeight = c.maxHeight - w))
+    layout(p.width, p.height + w) { p.place(0, 0) }
 }
 
 @Composable
@@ -272,10 +291,10 @@ private fun Tile(s: KeySlot, host: RemoteHost, removable: Boolean, carried: Bool
                 onDrag = { c, amount -> c.consume(); drag(false, amount) },
                 onDragEnd = { end() }, onDragCancel = { end() })
         }) {
-        Column(Modifier.fillMaxWidth().height(TILE).background(Color(0xFF222222), RoundedCornerShape(10.dp)).clickable(onClick = onTap).padding(vertical = 4.dp),
+        Column(Modifier.fillMaxWidth().height(TILE).clickable(onClick = onTap).keyCap(s.tone).padding(vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            FaceView(s.face(host), 17.dp)
-            s.detail(host)?.let { Text(DeckText.tr(it), fontSize = 8.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Clip) }
+            FaceView(s.face(host), 17.dp, Color(s.tone.ink))
+            s.detail(host)?.let { Text(DeckText.tr(it), fontSize = 8.sp, color = Color(s.tone.small), maxLines = 1, overflow = TextOverflow.Clip) }
         }
         if (removable) Box(Modifier.align(Alignment.TopEnd).offset(4.dp, (-4).dp).size(18.dp).background(Color(0xFF4A4A4A), CircleShape).clickable(onClick = onRemove),
             contentAlignment = Alignment.Center) { Sym("remove", 13.sp, Color.White) }
@@ -295,10 +314,10 @@ private fun FaceEditor(deck: Deck, id: String, host: RemoteHost, update: (Deck) 
         SheetTop(DeckText.tr(slot.title(host)), navigation = { IconButton(onBack) { Sym("keyboard_arrow_left", 28.sp) } })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                Column(Modifier.size(72.dp, 62.dp).background(Color(0xFF292929), RoundedCornerShape(12.dp)), horizontalAlignment = Alignment.CenterHorizontally,
+                Column(Modifier.size(72.dp, 62.dp).keyCap(slot.tone, 12f), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center) {
-                    FaceView(slot.face(host), 24.dp)
-                    slot.detail(host)?.let { Text(DeckText.tr(it), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1) }
+                    FaceView(slot.face(host), 24.dp, Color(slot.tone.ink))
+                    slot.detail(host)?.let { Text(DeckText.tr(it), fontSize = 10.sp, color = Color(slot.tone.small), maxLines = 1) }
                 }
             }
             Section(stringResource(R.string.on_the_key), stringResource(R.string.longer_smaller)) {

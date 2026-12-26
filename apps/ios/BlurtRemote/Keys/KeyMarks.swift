@@ -14,6 +14,8 @@ enum KeyMarks {
         case "selectAll": selectAll
         case "win": win
         case "edit": edit
+        case "copyTerminal": copyTerminal
+        case "transfer": transfer
         default: nil
         }
     }
@@ -107,6 +109,51 @@ enum KeyMarks {
         for p in [(3.4, -2.1), (14, -2.1), (14, 2.1), (3.4, 2.1)] as [(CGFloat, CGFloat)] { c.addLine(to: CGPoint(x: p.0, y: p.1)) }
         c.closePath()
         c.move(to: CGPoint(x: 11, y: -2.1)); c.addLine(to: CGPoint(x: 11, y: 2.1))
+        c.strokePath()
+    }
+
+    /// Copy in a terminal: Copy's two pages, a prompt on the one in front.
+    private static let copyTerminal = draw(22, 20) { c in
+        c.setStrokeColor(UIColor.black.cgColor)
+        c.setLineCap(.round)
+        c.setLineJoin(.round)
+        c.setLineWidth(1.5)
+        // the page behind, as much of it as shows
+        c.move(to: CGPoint(x: 3.6, y: 14))
+        c.addArc(tangent1End: CGPoint(x: 1.5, y: 14), tangent2End: CGPoint(x: 1.5, y: 11), radius: 2)
+        c.addLine(to: CGPoint(x: 1.5, y: 3.5))
+        c.addArc(tangent1End: CGPoint(x: 1.5, y: 1.2), tangent2End: CGPoint(x: 4, y: 1.2), radius: 2.4)
+        c.addLine(to: CGPoint(x: 13, y: 1.2))
+        c.addArc(tangent1End: CGPoint(x: 15.4, y: 1.2), tangent2End: CGPoint(x: 15.4, y: 3.2), radius: 2)
+        c.addPath(UIBezierPath(roundedRect: CGRect(x: 6, y: 5.4, width: 15, height: 13.2), cornerRadius: 2.6).cgPath)
+        // ›_
+        c.move(to: CGPoint(x: 9.4, y: 9.4)); c.addLine(to: CGPoint(x: 12, y: 12)); c.addLine(to: CGPoint(x: 9.4, y: 14.6))
+        c.move(to: CGPoint(x: 14, y: 14.8)); c.addLine(to: CGPoint(x: 17.4, y: 14.8))
+        c.strokePath()
+    }
+
+    /// Files either way: a page with an arrow up and down on it. Two bare arrows said nothing about what goes (2026-12-25).
+    private static let transfer = draw(18, 20) { c in
+        c.setStrokeColor(UIColor.black.cgColor)
+        c.setLineCap(.round)
+        c.setLineJoin(.round)
+        c.setLineWidth(1.5)
+        c.move(to: CGPoint(x: 11, y: 1.2))
+        c.addLine(to: CGPoint(x: 4.4, y: 1.2))
+        c.addArc(tangent1End: CGPoint(x: 1.8, y: 1.2), tangent2End: CGPoint(x: 1.8, y: 4), radius: 2.4)
+        c.addLine(to: CGPoint(x: 1.8, y: 16.2))
+        c.addArc(tangent1End: CGPoint(x: 1.8, y: 18.8), tangent2End: CGPoint(x: 4.4, y: 18.8), radius: 2.4)
+        c.addLine(to: CGPoint(x: 13.6, y: 18.8))
+        c.addArc(tangent1End: CGPoint(x: 16.2, y: 18.8), tangent2End: CGPoint(x: 16.2, y: 16.2), radius: 2.4)
+        c.addLine(to: CGPoint(x: 16.2, y: 6.4))
+        c.addLine(to: CGPoint(x: 11, y: 1.2))
+        c.addLine(to: CGPoint(x: 11, y: 6.4))
+        c.addLine(to: CGPoint(x: 16.2, y: 6.4))
+        c.strokePath()
+        c.setLineWidth(1.4)
+        c.move(to: CGPoint(x: 9, y: 8.4)); c.addLine(to: CGPoint(x: 9, y: 15.8))
+        c.move(to: CGPoint(x: 6.9, y: 10.4)); c.addLine(to: CGPoint(x: 9, y: 8.3)); c.addLine(to: CGPoint(x: 11.1, y: 10.4))
+        c.move(to: CGPoint(x: 6.9, y: 13.8)); c.addLine(to: CGPoint(x: 9, y: 15.9)); c.addLine(to: CGPoint(x: 11.1, y: 13.8))
         c.strokePath()
     }
 
