@@ -124,9 +124,9 @@ fn open_as(app: &AppHandle, label: &str, at: Region, params: BTreeMap<&str, Stri
     Ok(())
 }
 
-/// Esc is the countdown's while it is up (hotkeys.rs `transient`; Wayland gives no app a key of its own that way).
+/// Esc is the countdown's while it is up (hotkeys.rs `transient`).
 pub fn hold_escape(app: &AppHandle) {
-    if !crate::hotkeys::is_wayland() && app.get_webview_window(COUNTDOWN).is_some() {
+    if app.get_webview_window(COUNTDOWN).is_some() {
         crate::hotkeys::transient(app, "countdownesc", Some("Escape"));
     }
 }
@@ -155,7 +155,7 @@ pub fn countdown(app: &AppHandle, region: Option<Region>, n: u64, total: u64) {
     p.insert("mode", "countdown".to_string());
     p.insert("n", n.to_string());
     p.insert("total", total.to_string());
-    p.insert("esc", if crate::hotkeys::is_wayland() { "0" } else { "1" }.to_string());
+    p.insert("esc", if crate::hotkeys::esc_name().is_some() { "1" } else { "0" }.to_string());
     if let Err(e) = open(app, COUNTDOWN, countdown_rect(work, scale), p, true) {
         eprintln!("blurt: countdown window: {e}");
     }

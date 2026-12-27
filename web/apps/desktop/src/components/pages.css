@@ -583,6 +583,9 @@
 .cd-note.none {
   color: var(--faint);
 }
+.cd-note.attn {
+  color: var(--attn-ink);
+}
 .cd-note.warn {
   display: flex;
   gap: 5px;

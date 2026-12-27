@@ -594,7 +594,16 @@ body.mw-resizing * {
   min-width: 7em;
 }
 .mw-rec .mw-hit {
-  flex: none;
+  flex: 0 1 auto;
+}
+/* a narrow list has no room for the state beside its button ("Organize" was cut to "Org"): the button says it */
+.mw-recs {
+  container-type: inline-size;
+}
+@container (max-width: 500px) {
+  .mw-rec:has(.mw-linkbtn) .mw-hit {
+    display: none;
+  }
 }
 .mw-rec .mw-hit.attn {
   color: var(--attn-ink);

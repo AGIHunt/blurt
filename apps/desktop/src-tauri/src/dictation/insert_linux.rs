@@ -139,16 +139,19 @@ async fn open(parent: Option<u64>) -> Result<Arc<Desk>, String> {
             e => e.to_string(),
         })?;
     trace(&format!("started: {:?}", started.devices()));
+    // "Allow Remote Interaction" left off: nothing to keep, the next time asks again (kept, it said "allowed" and every take
+    // went nowhere)
+    if !started.devices().contains(DeviceType::Keyboard) {
+        let _ = std::fs::remove_file(token_path());
+        let _ = session.close().await;
+        return Err("no_keyboard".into());
+    }
     if let Some(t) = started.restore_token() {
         let p = token_path();
         if let Some(d) = p.parent() {
             let _ = std::fs::create_dir_all(d);
         }
         let _ = std::fs::write(&p, t);
-    }
-    if !started.devices().contains(DeviceType::Keyboard) {
-        let _ = session.close().await;
-        return Err("no_keyboard".into());
     }
     Ok(Arc::new(Desk { rd, session }))
 }
@@ -166,7 +169,13 @@ async fn desk(hold: bool) -> Result<Arc<Desk>, String> {
 
 async fn desk_with(hold: bool, dialog: bool, parent: Option<u64>) -> Result<Arc<Desk>, String> {
     if !dialog && !has_access() {
-        return Err("no_access".into());
+        // "Remember This Selection" off: allowed for the session that is open, asked about again after it (not waited for: the
+        // lock is held while GNOME's dialog is up)
+        let open = DESK.try_lock().ok().and_then(|mut st| {
+            st.last_use = Some(Instant::now());
+            st.desk.clone()
+        });
+        return open.ok_or_else(|| "no_access".into());
     }
     let mut st = DESK.lock().await;
     st.last_use = Some(Instant::now());
@@ -402,6 +411,14 @@ async fn follow_focus() -> zbus::Result<()> {
         .member("StateChanged")?
         .build();
     let mut stream = zbus::MessageStream::for_match_rule(rule, &conn, Some(64)).await?;
+    // the app in front when Blurt starts says nothing until its focus moves
+    {
+        let conn = conn.clone();
+        tokio::spawn(async move {
+            let Ok(Some(f)) = tokio::time::timeout(Duration::from_secs(5), focus_now(&conn)).await else { return };
+            FOCUS.lock().unwrap().get_or_insert(f);
+        });
+    }
     let mut field: Option<Focus> = None; // the last one with text
     while let Some(Ok(msg)) = stream.next().await {
         let h = msg.header();
@@ -444,6 +461,29 @@ async fn follow_focus() -> zbus::Result<()> {
         }
     }
     Ok(())
+}
+
+/// What has the focus now, looked for in the window in front (an event says so later on; this is for the start).
+async fn focus_now(conn: &zbus::Connection) -> Option<Focus> {
+    let root = OwnedObjectPath::try_from("/org/a11y/atspi/accessible/root").ok()?;
+    for (bus, app) in children(conn, "org.a11y.atspi.Registry", &root).await {
+        for (b, window) in children(conn, &bus, &app).await {
+            if states_of(conn, &b, &window).await.unwrap_or(0) & (1 << STATE_ACTIVE) == 0 {
+                continue;
+            }
+            let mut todo = std::collections::VecDeque::from([(b, window)]);
+            for _ in 0..1500 {
+                let Some((b, p)) = todo.pop_front() else { break };
+                if states_of(conn, &b, &p).await.unwrap_or(0) & (1 << STATE_FOCUSED) != 0 {
+                    if let Some(f) = describe(conn, &b, p.clone()).await.filter(|f| exe_of(f.pid) != "gnome-shell") {
+                        return Some(f);
+                    }
+                }
+                todo.extend(children(conn, &b, &p).await);
+            }
+        }
+    }
+    None
 }
 
 async fn call<B: serde::Serialize + zbus::zvariant::DynamicType, R: for<'d> serde::Deserialize<'d> + zbus::zvariant::Type>(
@@ -541,7 +581,8 @@ fn app_of(pid: u32) -> u32 {
     let mut p = pid;
     for _ in 0..5 {
         match exe_of(p).as_str() {
-            "xdg-dbus-proxy" | "bwrap" => {}
+            // (without the sandbox the page's own process speaks: Blurt's window was listed as "WebKitWebProcess")
+            "xdg-dbus-proxy" | "bwrap" | "WebKitWebProcess" => {}
             "" | "systemd" | "init" | "flatpak" | "flatpak-portal" => return pid, // not its own: a Flatpak's
             _ => return p,
         }

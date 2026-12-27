@@ -9,7 +9,8 @@
 //!   down (insert_linux `mask_alt`), the hook's menu-mask trick.
 //! * **the GlobalShortcuts portal** — otherwise. hotkeys.rs binds `dictate` with the record / snap keys (one session,
 //!   one dialog) and forwards its Activated / Deactivated here; the trigger sees them as right Alt going down and up,
-//!   alone. No other keys in this mode (no double-tap ⇧ / ⌃ inside a take: the island's buttons do it).
+//!   alone. Esc comes the same way while a take is on its way, once GNOME accepted it (hotkeys/portal.rs `esc`). No other
+//!   keys in this mode (no double-tap ⇧ / ⌃ inside a take: the island's buttons do it).
 
 use std::fs::File;
 use std::io::Read;
@@ -55,6 +56,9 @@ static HELD: [AtomicU64; 12] = [const { AtomicU64::new(0) }; 12];
 static PORTAL_DOWN: AtomicBool = AtomicBool::new(false);
 
 const VK_RMENU: u32 = 0xA5;
+const VK_ESCAPE: u32 = 0x1B;
+/// Esc as the keyboard sends it
+const KEY_ESC: u16 = 1;
 
 fn base() -> Instant {
     static B: OnceLock<Instant> = OnceLock::new();
@@ -122,6 +126,21 @@ pub fn portal_key(down: bool) {
         return;
     }
     send(VK_RMENU, down);
+}
+
+/// Esc from the portal, which has it only while it cancels: the cancel key, whatever the settings say.
+pub fn portal_escape() {
+    if mode() == "portal" {
+        send(VK_ESCAPE, true);
+        send(VK_ESCAPE, false);
+    }
+}
+
+/// Esc cancels a dictation ("dictation") or a voice note ("note") now, or not any more (portal: it is Blurt's only then).
+pub fn hold_escape(app: &tauri::AppHandle, who: &'static str, on: bool) {
+    if mode() == "portal" && crate::hotkeys::is_wayland() {
+        crate::hotkeys::portal::esc::hold(app, who, on);
+    }
 }
 
 /// The key is down now (0x11 either Ctrl, 0x10 either Shift; else a sided VK). Portal mode: never known.
@@ -355,6 +374,10 @@ fn read_device(mut f: File) {
                 super::insert_linux::mask_alt();
             }
             send(to_vk(code), down);
+            // (Shift+Esc is the picker's own, Alt+Esc the desktop's)
+            if down && code == KEY_ESC && ![0x10, 0x11, 0x12].into_iter().any(held) {
+                crate::hotkeys::portal::esc::pressed(true);
+            }
         }
     }
 }

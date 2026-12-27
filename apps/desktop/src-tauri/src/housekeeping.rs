@@ -173,7 +173,10 @@ pub fn start(app: &AppHandle) {
     {
         // (its own thread: a long note takes minutes to hear)
         let app = app.clone();
-        std::thread::spawn(move || crate::capture::recover_notes(&app, launched.into()));
+        std::thread::spawn(move || {
+            crate::capture::recover_notes(&app, launched.into());
+            crate::capture::hear_left(&app);
+        });
     }
     std::thread::spawn(move || {
         crate::shell_icons::refresh_once(&app.package_info().version.to_string());
@@ -202,7 +205,8 @@ pub fn start(app: &AppHandle) {
 /// once their 7 days are up — the picture, its marked copy, its voice, its out/<NNN>/ folder — and the batch gets
 /// `{"n", "deleted": true}` (the Mac's Snapper.expireTaken). Test runs (BLURT_TEST_COMMANDS) recycle nothing.
 pub fn expire_taken() -> usize {
-    expire_taken_in(&paths::inbox_store().join("sessions"), chrono::Utc::now().timestamp_millis() as f64 / 1000.0, std::env::var("BLURT_TEST_COMMANDS").as_deref() != Ok("1"))
+    let (now, files) = (chrono::Utc::now().timestamp_millis() as f64 / 1000.0, std::env::var("BLURT_TEST_COMMANDS").as_deref() != Ok("1"));
+    crate::projects::Registry::load().stores().iter().map(|s| expire_taken_in(&s.join("sessions"), now, files)).sum()
 }
 
 const TAKEN_DAYS: f64 = 7.0;

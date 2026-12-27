@@ -876,6 +876,10 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
     case 'settings_get':
       return r({ config: JSON.parse(JSON.stringify(mockCfg)), hotkeys: hotkeyRows(), hotkey_mode: 'plugin', wayland: false, config_path: `${H}/.blurt/config.json`,
         export_targets: [{ id: 'markdown', name: 'Markdown', configured: true }, { id: 'csv', name: 'CSV', configured: true }, { id: 'github', name: 'GitHub Issues', configured: true, needs: 'gh auth login' }, { id: 'feishu', name: 'Feishu / Lark Bitable', configured: false }] });
+    case 'shortcut_swap':
+      return r({ result: 'ok' });
+    case 'shortcuts_ask':
+      return r(true);
     case 'shortcut_set': {
       if (String(args.combo).toLowerCase().includes('cmd+shift+s')) return r({ result: 'system', name: 'Snipping Tool' });
       const own = { dictation_key: 'key', dictation_cancel: 'cancel_key' }[args.action as string];

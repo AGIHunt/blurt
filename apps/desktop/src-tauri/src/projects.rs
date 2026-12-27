@@ -215,6 +215,13 @@ pub fn is_open_batch(p: &Path) -> bool {
     p.is_dir() && !["batch.json", "items.json", "items.ingested.json", "items.v2.json"].iter().any(|f| p.join(f).exists())
 }
 
+/// An agent has organized the batch, or is at it: its captures are items now, none is a card any more. Not one whose captures
+/// were only filed one by one (captures.py: `local` in batch.json): the others still hang.
+pub fn is_organized(p: &Path) -> bool {
+    ["items.json", "items.ingested.json", "items.v2.json"].iter().any(|f| p.join(f).exists())
+        || crate::settings::read_json(&p.join("batch.json")).is_some_and(|b| b["processing"] == true || !b["agent_at"].is_null())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -193,6 +193,13 @@ export const TILE_H = 100;
 export const PANEL_GAP = 14;
 export const PANEL_PAD = 16;
 export const PANEL_MIN_W = 440;
+
+/** What a spoken note's card says in place of its words, and whether it needs the user (Try Again): the Mac's CardNote.Status. */
+export function wordless(words?: string | null): { key: string; attn: boolean } | null {
+  if (words === 'failed') return { key: 'island.card.transcribe_failed', attn: true };
+  if (words === 'none') return { key: 'island.card.no_words', attn: true };
+  return words === 'waiting' ? { key: 'island.card.transcribing', attn: false } : null;
+}
 export const gridWidth = (cols: number) => PANEL_PAD * 2 + cols * TILE_W + Math.max(0, cols - 1) * PANEL_GAP;
 
 export const CardsPanelRules = {
@@ -204,6 +211,12 @@ export const CardsPanelRules = {
   toggle(isOpen: boolean, hanging: number, used: number): 'close' | 'nothing' | Segment {
     if (isOpen) return 'close';
     return CardsPanelRules.openSegment(hanging, used) ?? 'nothing';
+  },
+  /** Where the tile at `i` is once the cards changed under the open panel (their keys, before and after): the chosen tile is the
+   *  same card, or none when that one left — never the next one in its place. */
+  follow(before: string[], after: string[], i: number | null): number | null {
+    const at = i === null ? -1 : after.indexOf(before[i]);
+    return at < 0 ? null : at;
   },
   /** What `key` does with the keyboard on the panel (the one key map). `picked`: how many cards are selected. Current
    *  (the hanging cards) has the row's selection keys (drag-drop.md §2): Space picks, Shift+←/→ adds the next card,

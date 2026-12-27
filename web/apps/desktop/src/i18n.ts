@@ -17,9 +17,17 @@ export function setLang(lang: string | null | undefined) {
   return current;
 }
 
+/** The desktop the app runs on (app_status): on Linux a string's `.linux` variant wins (the system keyring, not Windows'
+ *  Credential Manager; Files, not File Explorer; the top bar, not the tray). */
+let desk = 'win';
+export function setDesk(p: string) {
+  desk = p;
+}
+export const onLinux = () => desk === 'gnome';
+
 export const i18n = () => current;
-export const t = (key: string, p?: Params) => current.t(key, p);
-export const plural = (key: string, n: number, p?: Params) => current.plural(key, n, p);
+export const t = (key: string, p?: Params) => current.t(onLinux() && current.has(`${key}.linux`) ? `${key}.linux` : key, p);
+export const plural = (key: string, n: number, p?: Params) => current.plural(onLinux() && current.has(`${key}.linux_other`) ? `${key}.linux` : key, n, p);
 /** "3 minutes ago" from epoch seconds or ISO */
 export const ago = (v: number | string | null | undefined) => (v == null || v === '' ? '' : current.formatRelative(v));
 

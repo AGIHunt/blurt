@@ -12,7 +12,7 @@
 // come in groups, one per pane, best group first (ties: the order of PANES), each by section. A query that is (the
 // start of) a pane's name finds the pane as a whole; when no row matches by its own words, a pane whose keywords hold
 // every word ("hotkey") does. Actions (Restore Defaults) are found by their own words only.
-import { CATALOGS } from '../i18n';
+import { CATALOGS, onLinux, setDesk } from '../i18n';
 import type { IconName } from '@blurt/icons';
 import { CAPS, landing, type Off } from '../capabilities';
 
@@ -317,13 +317,7 @@ let args: (key: Key) => Record<string, string> | Key | undefined = () => undefin
 export const setArguments = (f: typeof args) => (args = f);
 
 /** A key's text in a language (the settings catalog's "st." key, else the main window's own); undefined when missing. */
-/** The desktop the app runs on: on Linux a string's `.linux` variant wins (the system keyring, not Windows' Credential
- *  Manager; GNOME's settings, not Windows'). Set once from app_status (SettingsView). */
-let desk = 'win';
-export function setDesk(p: string) {
-  desk = p;
-}
-export const onLinux = () => desk === 'gnome';
+export { onLinux, setDesk };
 
 export function textIn(key: Key | undefined, lang: Lang): string | undefined {
   if (!key) return undefined;

@@ -293,6 +293,10 @@
 .attn-t {
   color: var(--attn);
 }
+/* a voice card that needs the user, on its light face */
+.attn-w {
+  color: #96600a;
+}
 .rec-dot {
   width: 8px;
   height: 8px;
@@ -1021,9 +1025,12 @@ button.row:hover::before,
 .toastrow.quoting .lead-t {
   color: var(--fg2);
 }
-.toastrow.quoting .ttext {
+.toastrow:is(.quoting, .question) .ttext {
   box-sizing: border-box;
   flex-basis: calc(100% - 42px); /* its own width would put it on a line under the mark */
+}
+.toastrow.has-art:is(.quoting, .question) .ttext {
+  flex-basis: calc(100% - 50px);
 }
 /* a question (two answers): the text on its own line, the answers under it, right-aligned */
 .toastrow.question {
@@ -1238,6 +1245,25 @@ button.row:hover::before,
   -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
   mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent);
   transition: opacity 120ms ease;
+}
+/* why a snap's spoken note has no words: whole, on two lines where the picture is narrow */
+.face.shot .band.why {
+  display: flex;
+  gap: 4px;
+  height: auto;
+  min-height: 22px;
+  padding: 4px 6px;
+  box-sizing: border-box;
+  line-height: 14px;
+  white-space: normal;
+}
+.face.shot .band.why.attn {
+  color: var(--attn);
+}
+.face.shot .band .ic {
+  flex: none;
+  margin: 1px 0 0;
+  vertical-align: -1px;
 }
 .card.lifted .band {
   opacity: 0; /* its note band steps away under the pointer (the hover title has all of it) */
@@ -2119,6 +2145,11 @@ button.row:hover::before,
   color: var(--fg2);
   font-weight: 400;
 }
+.ptile .tpic.voice .attn-w,
+.ptile .tnote.attn-w,
+.pvwords .attn-w {
+  color: var(--attn);
+}
 .ptile .tpic.voice {
   background: #323234;
   color: var(--fg);
@@ -2249,6 +2280,9 @@ button.row:hover::before,
   }
   .face.voice .vmic {
     color: var(--brand-ink);
+  }
+  .face.voice .attn-w {
+    color: var(--attn);
   }
   .face.shot.whole img {
     background: #3a3a3a;

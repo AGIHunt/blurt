@@ -287,7 +287,7 @@ impl Engine {
     /// The row under the live words; while the answer is on its way “Editing” and only Cancel.
     pub(super) fn edit_foot(&self, listening: bool) {
         let done = listening.then(|| json!({"key": self.edit_key_label()}));
-        island::send(&self.app, json!({"op": "live_foot", "foot": {"cancel": self.prefs.cancel_key.label(), "done": done}}));
+        island::send(&self.app, json!({"op": "live_foot", "foot": {"cancel": self.cancel_name(), "done": done}}));
     }
 
     fn edit_key_label(&self) -> Option<String> {
@@ -329,6 +329,8 @@ impl Engine {
     pub(super) fn edit_tick(&mut self) {
         let busy = self.edits.job.as_ref().is_some_and(|j| !j.writing.load(SeqCst)) || self.flight.iter().any(|t| t.edit.is_some());
         keys_win::ESC_DICTATION.store(self.take.is_some() || busy, SeqCst);
+        // the lines say Esc until the words are in ("Recognizing… · Esc to cancel")
+        keys_win::hold_escape(&self.app, "dictation", self.take.is_some() || busy || !self.flight.is_empty() || line().lock().unwrap().busy());
         if self.edits.offered.is_some_and(|t| t != rules::touches()) {
             self.edits.offered = None;
             // Linux can't tell a click on the button from one elsewhere: the page can

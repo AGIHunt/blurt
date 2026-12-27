@@ -6,7 +6,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, type HotkeyResult, type HotkeyRow } from '../api';
 import { CANCELS, cancelKey, dictationKey, KEYS, keyName } from '../dictkey';
 import { onLinux, shortcutTitle } from '../settings/catalog';
+import { keyTone } from '@blurt/ui';
 import { Keys } from '@blurt/ui/react';
+import { t } from '../i18n';
 import { Popup, Row, S } from '../settings/kit';
 import { comboFromEvent, comboLabel } from '../util';
 
@@ -26,7 +28,7 @@ function why(r: HotkeyResult | HotkeyRow, combo: string): string {
       return S('win.keys.system_named', combo, name === k ? r.name ?? '' : name);
     }
     case 'duplicate':
-      return S('capture.keys.duplicate', S(shortcutTitle(('action' in r && 'of' in r ? r.of : r.action) ?? '')));
+      return S('capture.keys.duplicate', S(shortcutTitle(r.of ?? r.action ?? '')));
     case 'taken':
       return S('capture.keys.failed');
     case 'invalid':
@@ -137,6 +139,56 @@ function KeyRow({ id, slot, value, choices, combos, detail, onPick, reload }: {
             else onPick(v);
           }} />
       )}
+    </Row>
+  );
+}
+
+/** GNOME holds the key that starts dictation (no keyboard can be read): click it and press others, and GNOME asks before it
+ *  changes. `value`: the keys it has ("Menu"), "" while the shortcut isn't added. */
+export function PortalKeyRow({ value }: { value: string }) {
+  const [recording, setRecording] = useState(false);
+  const [sent, setSent] = useState<string | null>(null);
+  const [ask, setAsk] = useState<{ r: HotkeyResult; combo: string } | null>(null);
+  const name = S('dictation.settings.key');
+  const record = async (combo: string | null) => {
+    setRecording(false);
+    setAsk(null);
+    if (!combo || label(combo) === value) return;
+    setSent(label(combo));
+    const r = await api.setShortcut('dictation_key', combo).finally(() => setSent(null));
+    if (r.result !== 'ok' && r.result !== 'declined') setAsk({ r, combo });
+  };
+  const other = ask?.r.result === 'duplicate' ? ask.r.action : undefined;
+  const line = other ? (
+    <span className="st-ask">
+      <span>{S('capture.keys.swap.ask_outcome', S(shortcutTitle(other)), value)}</span>
+      <button type="button" className="st-ask-ok" onClick={() => {
+        void api.swapShortcut('dictation_key', ask!.combo, other).catch(() => {});
+        setAsk(null);
+      }}>{S('capture.keys.swap.ok')}</button>
+      <button type="button" className="st-ask-no" onClick={() => setAsk(null)}>{S('capture.keys.swap.cancel')}</button>
+    </span>
+  ) : ask ? why(ask.r, label(ask.combo)) : S('dictation.key.portal.detail');
+  return (
+    <Row id="dictation.key" detail={line} warn={!!ask && !other}>
+      {recording ? (
+        <Recorder name={name} onDone={record} />
+      ) : value ? (
+        <button type="button" className={`st-key${sent ? ' pending' : ''}`} aria-label={`${name}: ${sent ?? value}`} data-testid="dictation-portal-key" onClick={() => setRecording(true)}>
+          <Keys label={sent ?? value} size={12} tone={keyTone('dictation_key')} />
+        </button>
+      ) : (
+        <button type="button" onClick={() => void api.askShortcuts().catch(() => {})}>{t('home.keys.add')}</button>
+      )}
+    </Row>
+  );
+}
+
+/** …and Esc, which GNOME asks about by itself: it is Blurt's only while it cancels something. */
+export function PortalCancelRow({ esc, bound }: { esc: string | null; bound: boolean }) {
+  return (
+    <Row id="dictation.cancel_key" detail="">
+      {esc ? <span className="st-key static"><Keys label={esc} size={12} /></span> : <button type="button" onClick={() => void api.askShortcuts(bound ? 'esc' : undefined).catch(() => {})}>{t('home.keys.add')}</button>}
     </Row>
   );
 }

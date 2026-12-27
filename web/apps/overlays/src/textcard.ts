@@ -4,7 +4,7 @@
 // only while the pointer is over it (Rust holds Esc then, never otherwise: an Esc meant for the app in front is never
 // taken). The window never takes the focus. Params: text, lang. → `blurt://action` textcard.size {h} / .pointer
 // {inside} / .copy / .close {why: esc | close_button | timeout}; ← `blurt://note` {op: 'text', text} (a new text in its
-// place), {op: 'close'}.
+// place), {op: 'close'}, {op: 'away'}.
 import { iconSvg } from '@blurt/icons/core';
 import { EV, connect, params, ready, t } from './host';
 
@@ -71,6 +71,8 @@ function pointed(on: boolean) {
 }
 card.addEventListener('pointerenter', () => pointed(true));
 card.addEventListener('pointerleave', () => pointed(false));
+// (after Linux's `away`: it came in once and was never seen to leave, so no pointerenter comes)
+card.addEventListener('pointermove', () => pointed(true));
 copy.addEventListener('click', () => {
   send('textcard.copy');
   // "Copied" with the ok check for a moment, then Copy again
@@ -96,6 +98,7 @@ void host.on<{ op: string; text?: string; x?: number; y?: number }>(EV.note, (op
     card.classList.remove('gone');
     set(op.text);
   }
+  if (op.op === 'away') pointed(false); // Linux: the pointer left, and nothing else says so
   if (op.op === 'close') close('esc');
 });
 set(params.get('text') ?? '');

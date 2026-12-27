@@ -115,5 +115,22 @@
   "dictation.edit.no_answer": "The model didn’t respond. Try again.",
   "dictation.edit.failed": "Couldn’t edit the text. Try again.",
   "dictation.edit.key": "The cloud service’s key isn’t valid.",
-  "dictation.edit.quota": "The cloud service is out of quota or busy."
+  "dictation.edit.quota": "The cloud service is out of quota or busy.",
+  "portal.record": "Start recording",
+  "portal.menu": "Open the Blurt window",
+  "portal.pause": "Pause or resume recording",
+  "portal.snap": "Take a snap",
+  "portal.stop": "Finish recording",
+  "portal.voice": "Voice note",
+  "portal.project": "Switch project",
+  "portal.cards": "Show cards",
+  "portal.text": "Copy text from screen",
+  "portal.translate": "Translate text from screen",
+  "portal.reformat": "Reformat last dictation",
+  "portal.edit": "Edit by voice",
+  "portal.dictate": "Start dictation",
+  "portal.cancel": "Cancel dictation or snap",
+  "tray.models.installing": "Installing speech model…",
+  "tray.models.status.installing": "Installing · {pct}%",
+  "agent_setup.ask.detail.linux": "For 30 minutes, it can connect services, choose models and run tests. API keys are stored in the system keyring."
 }

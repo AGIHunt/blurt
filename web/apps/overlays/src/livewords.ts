@@ -13,7 +13,8 @@ export interface LiveWords {
 
 /** A voice edit's row: Cancel and its key, and Done with its own while it listens. */
 export interface LiveFoot {
-  cancel: string;
+  /** null: no key does it here, the button does */
+  cancel: string | null;
   done: { key: string | null } | null;
 }
 
@@ -25,7 +26,8 @@ export function nextWords(cur: LiveWords | null, op: Extract<IslandOp, { op: 'li
   }
   // the end of what was typed isn't the end of a take that began since
   if (op.typed) {
-    if (!cur?.typed || cur.held) return cur;
+    // (`held` here: it is the end of words that weren't typed, a copied take's)
+    if (!cur?.typed || !!cur.held !== !!op.held) return cur;
     if (cur.offer && (op.now === undefined || (!op.now && overOffer))) return cur;
   }
   return null;

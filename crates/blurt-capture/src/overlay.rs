@@ -141,6 +141,10 @@ pub struct Card {
     /// found" and hands nothing over. Deleting the card never touches the file either way.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub missing: bool,
+    /// A spoken note without words: `waiting` (being heard now), `failed` (couldn't be), `none` (heard: no words in it). Absent:
+    /// it has its words, or nothing was said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
 }
 
 fn shot() -> String {
@@ -159,6 +163,7 @@ impl Card {
             reference: None,
             text_card: false,
             missing: false,
+            words: None,
         }
     }
 
@@ -173,6 +178,7 @@ impl Card {
             reference: None,
             text_card: false,
             missing: false,
+            words: None,
         }
     }
 }
@@ -317,11 +323,57 @@ pub fn set_focus_hook(f: fn(isize)) {
     let _ = FOCUS_HOOK.set(f);
 }
 
+/// The keyboard goes back to the app that had it. X11 can't name a Wayland window, but when a window with the keys closes, GNOME
+/// gives them to the last used one that takes them: an empty window has them for a moment. Only when the island has them: the
+/// user may have clicked another app already. (Not by unmapping the island: that drops "above", "on every workspace" and "not
+/// in the dock", and it blinks.)
+#[cfg(target_os = "linux")]
+fn give_keys_back<R: Runtime>(w: &WebviewWindow<R>) {
+    let w2 = w.clone();
+    let _ = w.run_on_main_thread(move || {
+        use gtk::{glib, prelude::*};
+        let Ok(gw) = w2.gtk_window() else { return };
+        let Some(x) = gw.window().filter(|_| gw.is_active()).and_then(|g| g.downcast::<gdkx11::X11Window>().ok()) else { return };
+        gw.set_accept_focus(false); // it isn't the last used one that takes them
+        let t = gtk::Window::new(gtk::WindowType::Toplevel);
+        t.set_title("Blurt");
+        t.set_decorated(false);
+        t.set_skip_taskbar_hint(true);
+        t.set_skip_pager_hint(true);
+        t.set_default_size(1, 1);
+        t.set_opacity(0.0);
+        t.connect_focus_in_event(|t, _| {
+            let t = t.clone();
+            glib::idle_add_local_once(move || t.close());
+            glib::Propagation::Proceed
+        });
+        t.show();
+        t.present_with_time(gdkx11::functions::x11_get_server_time(&x));
+        // (GNOME gave it nothing: gone all the same)
+        glib::timeout_add_local_once(Duration::from_millis(600), move || t.close());
+    });
+}
+
 /// The window takes the keyboard: focus, then (Windows) the host's forcing until it really is in front. A window opened
 /// without the keys (a passive note) becomes focusable first.
 pub fn take_keys<R: Runtime>(w: &WebviewWindow<R>) {
     let _ = w.set_focusable(true);
+    #[cfg(not(target_os = "linux"))]
     let _ = w.set_focus();
+    // GNOME gives the keyboard only to a window that asks later than the user's last key or click. Tauri's own set_focus
+    // names no time and is refused ("Blurt is ready"): the panel then named keys that went to the app behind it
+    #[cfg(target_os = "linux")]
+    {
+        let w2 = w.clone();
+        let _ = w.run_on_main_thread(move || {
+            use gtk::prelude::*;
+            let Ok(gw) = w2.gtk_window() else { return };
+            match gw.window().and_then(|g| g.downcast::<gdkx11::X11Window>().ok()) {
+                Some(x) => gw.present_with_time(gdkx11::functions::x11_get_server_time(&x)),
+                None => gw.present(),
+            }
+        });
+    }
     #[cfg(windows)]
     if let (Some(f), Ok(h)) = (FOCUS_HOOK.get().copied(), w.hwnd()) {
         let h = h.0 as isize;
@@ -372,6 +424,9 @@ pub struct PickerHooks {
     /// the monitor (physical px) as it is before the picker opens, as an image file — the loupe magnifies it (the Mac's
     /// LoupeStills), somewhere the host's asset protocol serves; None: no loupe
     pub still: fn(Region) -> Option<std::path::PathBuf>,
+    /// Esc reaches the picker even without the keyboard, or it has the keyboard anyway (false: a Wayland desktop where the
+    /// user hasn't allowed it — the picker doesn't name it)
+    pub esc: fn() -> bool,
 }
 
 static HOOKS: std::sync::OnceLock<PickerHooks> = std::sync::OnceLock::new();
@@ -431,6 +486,9 @@ pub fn pick_region_with<R: Runtime>(
     }
     params.insert("work", css_of(&work, (mr.x, mr.y), scale).map(|v| v.to_string()).join(","));
     if let Some(h) = HOOKS.get() {
+        if !(h.esc)() {
+            params.insert("esc", "0".into());
+        }
         if !matches!(purpose, Purpose::Text | Purpose::Translate) {
             if let Some(list) = (h.windows)() {
                 let wins: Vec<[f64; 4]> = list.iter().filter_map(|w| w.intersect(&mr)).map(|w| css_of(&w, (mr.x, mr.y), scale)).collect();
@@ -549,7 +607,18 @@ pub fn island<R: Runtime>(app: &AppHandle<R>, cfg: &OverlayConfig) -> tauri::Res
     let at = Arc::new(Mutex::new((at, scale)));
     let pinned = Arc::new(AtomicBool::new(false));
     let peek = Arc::new(AtomicBool::new(true));
-    spawn_hit_tester(app.clone(), window.clone(), rects, alive.clone(), at.clone(), Follow { idle, pinned: pinned.clone(), peek: peek.clone() });
+    spawn_hit_tester(app.clone(), window.clone(), rects, alive.clone(), at.clone(), Follow {
+        idle,
+        pinned: pinned.clone(),
+        peek: peek.clone(),
+        #[cfg(target_os = "linux")]
+        pointer: {
+            let a = app.clone();
+            Pointer::follow(&window, move |x, y| {
+                let _ = a.emit_to(Kind::Island.label(), ev::ISLAND, json!({"op": "hover", "x": x, "y": y, "out": false}));
+            })
+        },
+    });
     Ok(Arc::new(Island { app: app.clone(), window, sticky, listeners: Mutex::new(listeners), alive, at, pinned, peek }))
 }
 
@@ -570,10 +639,113 @@ fn input_shape<R: Runtime>(w: &WebviewWindow<R>, rects: &[CssRect]) {
     });
 }
 
+/// The pointer over the island. XWayland says that it came and how it moves, and nothing when it leaves for a Wayland window
+/// (the position it reports stays where it was): the page thought it was still there, and an empty pill stayed for it. So
+/// GNOME's idle clock is asked: something was moved or typed since the last movement seen here — the pointer is elsewhere, or
+/// the user is.
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+struct Pointer {
+    /// the last movement over the island; None: it isn't there
+    seen: Mutex<Option<Instant>>,
+}
+
+#[cfg(target_os = "linux")]
+impl Pointer {
+    /// Movement this much later than the last seen here isn't here (the clock's and the events' own lag).
+    const LAG: Duration = Duration::from_millis(400);
+
+    /// `back`: it moved over the window again after it was said to be gone (the page may have had it inside all along).
+    fn follow<R: Runtime>(w: &WebviewWindow<R>, back: impl Fn(f64, f64) + Clone + Send + 'static) -> Arc<Pointer> {
+        use gtk::prelude::*;
+        fn each(widget: &gtk::Widget, back: &(impl Fn(f64, f64) + Clone + Send + 'static), p: &Arc<Pointer>) {
+            widget.add_events(gtk::gdk::EventMask::POINTER_MOTION_MASK | gtk::gdk::EventMask::ENTER_NOTIFY_MASK);
+            let (b, p2) = (back.clone(), p.clone());
+            widget.connect_motion_notify_event(move |_, e| {
+                if p2.seen.lock().unwrap().replace(Instant::now()).is_none() {
+                    let (x, y) = e.position();
+                    b(x, y);
+                }
+                gtk::glib::Propagation::Proceed
+            });
+            // the island came up under a pointer at rest
+            let p2 = p.clone();
+            widget.connect_enter_notify_event(move |_, _| {
+                *p2.seen.lock().unwrap() = Some(Instant::now());
+                gtk::glib::Propagation::Proceed
+            });
+            if let Some(c) = widget.downcast_ref::<gtk::Container>() {
+                c.children().iter().for_each(|x| each(x, back, p));
+            }
+        }
+        let p = Arc::new(Pointer::default());
+        let (w2, p2) = (w.clone(), p.clone());
+        let _ = w.run_on_main_thread(move || {
+            if let Ok(gw) = w2.gtk_window() {
+                each(gw.upcast_ref(), &back, &p2);
+            }
+        });
+        p
+    }
+
+    /// It was here and isn't any more (said once).
+    fn left(&self) -> bool {
+        let Some(seen) = *self.seen.lock().unwrap() else { return false };
+        let since = seen.elapsed();
+        if since < Self::LAG {
+            return false;
+        }
+        let Some(idle) = idle_time() else { return false };
+        if idle + Self::LAG > since {
+            return false;
+        }
+        self.seen.lock().unwrap().take();
+        true
+    }
+}
+
+/// Says each time the pointer has left `w` (nothing else does on Linux, [`Pointer`]), as long as the window is there.
+#[cfg(target_os = "linux")]
+pub fn on_pointer_left<R: Runtime>(w: &WebviewWindow<R>, left: impl Fn() + Send + 'static) {
+    let p = Pointer::follow(w, |_, _| ());
+    let (app, label) = (w.app_handle().clone(), w.label().to_string());
+    thread::spawn(move || {
+        while app.get_webview_window(&label).is_some() {
+            thread::sleep(Duration::from_millis(500));
+            if p.left() {
+                left();
+            }
+        }
+    });
+}
+
+/// How long nothing was moved or typed (mutter's idle monitor; None on another desktop).
+#[cfg(target_os = "linux")]
+fn idle_time() -> Option<Duration> {
+    use gtk::gio;
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE).ok()?;
+    let r = bus
+        .call_sync(
+            Some("org.gnome.Mutter.IdleMonitor"),
+            "/org/gnome/Mutter/IdleMonitor/Core",
+            "org.gnome.Mutter.IdleMonitor",
+            "GetIdletime",
+            None,
+            None,
+            gio::DBusCallFlags::NONE,
+            500,
+            gio::Cancellable::NONE,
+        )
+        .ok()?;
+    r.child_value(0).get::<u64>().map(Duration::from_millis)
+}
+
 struct Follow {
     idle: Arc<AtomicBool>,
     pinned: Arc<AtomicBool>,
     peek: Arc<AtomicBool>,
+    #[cfg(target_os = "linux")]
+    pointer: Arc<Pointer>,
 }
 
 /// Where the island window should be now: on its screen as that screen is now (a resolution, scaling or work-area
@@ -614,6 +786,9 @@ fn spawn_hit_tester<R: Runtime>(
                 if now != shaped {
                     input_shape(&w, &now);
                     shaped = now;
+                }
+                if tick % 15 == 0 && follow.pointer.left() {
+                    let _ = app.emit_to(Kind::Island.label(), ev::ISLAND, json!({"op": "hover", "x": -1, "y": -1, "out": true}));
                 }
             }
             if tick % 30 == 0 && !follow.pinned.load(Ordering::SeqCst) {
@@ -687,6 +862,10 @@ impl<R: Runtime> Island<R> {
             #[cfg(not(target_os = "linux"))] // Linux: the input shape already takes the switcher's clicks
             let _ = self.window.set_ignore_cursor_events(false);
             take_keys(&self.window);
+        }
+        #[cfg(target_os = "linux")]
+        if !on {
+            give_keys_back(&self.window);
         }
     }
 

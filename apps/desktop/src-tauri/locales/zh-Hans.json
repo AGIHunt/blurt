@@ -115,5 +115,22 @@
   "dictation.edit.no_answer": "模型没有响应，请重试。",
   "dictation.edit.failed": "无法修改，请重试。",
   "dictation.edit.key": "云端服务的 Key 无效。",
-  "dictation.edit.quota": "云端服务额度已用完或请求过多。"
+  "dictation.edit.quota": "云端服务额度已用完或请求过多。",
+  "portal.record": "开始录屏",
+  "portal.menu": "打开 Blurt 窗口",
+  "portal.pause": "暂停 / 继续录屏",
+  "portal.snap": "截图",
+  "portal.stop": "完成录屏",
+  "portal.voice": "语音备注",
+  "portal.project": "切换项目",
+  "portal.cards": "显示卡片",
+  "portal.text": "截图取字",
+  "portal.translate": "截图翻译",
+  "portal.reformat": "改写上一条听写",
+  "portal.edit": "语音修改",
+  "portal.dictate": "开始听写",
+  "portal.cancel": "取消听写或截图",
+  "tray.models.installing": "正在安装语音模型…",
+  "tray.models.status.installing": "正在安装 · {pct}%",
+  "agent_setup.ask.detail.linux": "30 分钟内可连接服务、选择模型和运行测试。API Key 保存在系统密钥环中。"
 }

@@ -113,6 +113,14 @@ export function useDictationModels(): DictationModelsState {
  *  the bar across the content column, its label and a regular Stop at the trailing edge (the Mac's s05_download). */
 export function ModelProgress({ dl, onStop, total, wide }: { dl: ModelDownload; onStop?: () => void; total?: number; wide?: boolean }) {
   const started = dl.total_mb > 0;
+  // all here, being unpacked (over a minute for the large ones): its own count, nothing to stop any more
+  if (dl.installing != null)
+    return (
+      <span className={`mprog${wide ? ' wide' : ''}`} data-testid="model-progress">
+        <progress max={100} value={dl.installing} />
+        <span className="dim small mprog-txt">{t('dictation.model.installing', { pct: dl.installing })}</span>
+      </span>
+    );
   const all = Math.max(dl.total_mb, total ?? 0);
   return (
     <span className={`mprog${wide ? ' wide' : ''}`} data-testid="model-progress">

@@ -63,6 +63,8 @@ export interface Card {
   textCard?: boolean;
   /** a file card whose file isn't where it was (moved, deleted): "Original file not found" */
   missing?: boolean;
+  /** a spoken note without words: being heard now, couldn't be, or there are none in it; absent: it has them */
+  words?: 'waiting' | 'failed' | 'none' | null;
 }
 
 export interface ProjectRef {
@@ -97,7 +99,7 @@ export interface IslandState {
   /** process jobs under way: the hatching egg */
   hatching: number;
   jobs: JobRow[];
-  hotkeys: Partial<Record<'record' | 'snap' | 'voice' | 'project' | 'pen', string>>;
+  hotkeys: Partial<Record<'record' | 'snap' | 'voice' | 'project' | 'pen' | 'esc', string>>;
   lang?: string;
   /** Settings → General → Cards: the shutter on a snap; what a dragged card carries (paste | caption | picture) */
   cardPrefs?: { snapSound?: boolean; drag?: 'paste' | 'caption' | 'picture' };
@@ -188,7 +190,9 @@ export const params = new URLSearchParams({
 
 /** The overlays' strings (K10): this package's catalogs over @blurt/i18n's common words. */
 export let i18n: I18n = createI18n({ en: EN, 'zh-Hans': ZH }, resolveLang(params.get('lang')));
-export const t = (key: string, p?: Record<string, string | number>) => i18n.t(key, p);
+/** On Linux a string's `.linux` variant wins: Files, not File Explorer; the top bar's menu, not the tray's. */
+const own = (key: string) => (platform() === 'gnome' && i18n.has(`${key}.linux`) ? `${key}.linux` : key);
+export const t = (key: string, p?: Record<string, string | number>) => i18n.t(own(key), p);
 /** n = 1 takes the `_one` string in every language: Chinese's plural rule is always "other", so "已删除 1 张卡片" said
  *  more than "Deleted" for one card (the same fact, two different lines). */
 export const plural = (key: string, n: number, p?: Record<string, string | number>) => {
@@ -243,7 +247,7 @@ function browserHost(kind: Kind): OverlayHost {
 }
 
 export async function connect(kind: Kind): Promise<OverlayHost> {
-  document.documentElement.dataset.platform = params.get('platform') ?? guessPlatform();
+  document.documentElement.dataset.platform = platform();
   document.documentElement.dataset.kind = kind;
   document.documentElement.lang = i18n.lang;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || params.has('reduce-motion')) {
@@ -261,6 +265,9 @@ export async function ready(host: OverlayHost, kind: Kind, demo: (push: (event: 
   }
 }
 
+export function platform() {
+  return params.get('platform') ?? guessPlatform();
+}
 function guessPlatform() {
   const ua = navigator.userAgent;
   return /Windows/.test(ua) ? 'win' : /Mac OS X/.test(ua) ? 'mac' : 'gnome';

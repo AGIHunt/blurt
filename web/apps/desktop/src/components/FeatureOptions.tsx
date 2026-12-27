@@ -26,7 +26,7 @@ export function FeatureOptions({ page, status: given, onTab, onToast }: {
         // the head is there from the first frame: the tabs don't blink while the settings are read
         <div className="st-page"><div className="st-col">{head}</div></div>
       ) : page === 'dictation' ? (
-        <DictationPane cfg={cfg} save={save} goModels={() => openSettings('speech/speech.dictation')} goTranslate={() => openSettings('speech/speech.translate')} keyOf={keyOf} portalKey={portalKey} />
+        <DictationPane cfg={cfg} save={save} goModels={() => openSettings('speech/speech.dictation')} goTranslate={() => openSettings('speech/speech.translate')} keyOf={keyOf} portalKey={portalKey} escKey={status.esc} escOffered={status.esc_offered !== false} />
       ) : page === 'cards' ? (
         <CardsPane cfg={cfg} save={save} win={win} />
       ) : (

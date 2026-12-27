@@ -423,7 +423,7 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
 
   // one size for one download: what the Download button promised, never a second figure
   const modelSize = Math.max(rec?.size_mb ?? 0, dl?.total_mb ?? 0);
-  const percent = (d: { done_mb: number; total_mb: number }) => Math.min(99, Math.floor((d.done_mb / Math.max(d.total_mb, modelSize)) * 100));
+  const percent = (d: { done_mb: number; total_mb: number; installing?: number }) => d.installing ?? Math.min(99, Math.floor((d.done_mb / Math.max(d.total_mb, modelSize)) * 100));
   // the row's trailing column says where it stands: Ready, the Download button, a spinner while it comes down
   const modelTrail = () => {
     if (!rec) return null;

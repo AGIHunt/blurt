@@ -424,6 +424,59 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class AnArchiveUnpacks(unittest.TestCase):
+    """The app shows "Installing · 40%" from these lines (dictation/commands.rs `unpacked`): a 799 MB archive takes over a
+    minute, and stood at "799 of 950 MB" for it."""
+
+    def test_it_says_how_far_it_is_and_keeps_only_what_the_model_needs(self):
+        import tarfile
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+
+            def fetch(_urls, dest, _label, aux=None):
+                with tarfile.open(dest, "w:bz2") as tar:
+                    for name, data in (("m/model.onnx", os.urandom(300_000)), ("m/tok/vocab.json", b"{}"), ("m/README.md", b"x"), ("m/../../out", b"x")):
+                        info = tarfile.TarInfo(name)
+                        info.size = len(data)
+                        tar.addfile(info, io.BytesIO(data))
+                return dest
+
+            err = io.StringIO()
+            with mock.patch.object(T, "MODELS_DIR", root), mock.patch.object(T, "_download_url", side_effect=fetch), contextlib.redirect_stderr(err):
+                T._install_archive({"id": "m", "install": {"dir": "m", "archive": "https://x/m.tar.bz2", "keep": ["model.onnx", "tok/"]}})
+            self.assertEqual(sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()), ["m/model.onnx", "m/tok/vocab.json"])
+            self.assertRegex(err.getvalue(), r"(?m)^  unpacking \d+%$")
+
+    def test_an_archive_packed_in_parallel_is_read_to_its_end(self):
+        # pbzip2 writes several streams one after the other
+        import bz2
+        import tarfile
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+
+            def fetch(_urls, dest, _label, aux=None):
+                whole = io.BytesIO()
+                with tarfile.open(fileobj=whole, mode="w") as tar:
+                    info = tarfile.TarInfo("m/model.onnx")
+                    info.size = 200_000
+                    tar.addfile(info, io.BytesIO(b"y" * info.size))
+                b = whole.getvalue()
+                Path(dest).write_bytes(bz2.compress(b[:90_000]) + bz2.compress(b[90_000:]))
+                return dest
+
+            with mock.patch.object(T, "MODELS_DIR", root), mock.patch.object(T, "_download_url", side_effect=fetch), contextlib.redirect_stderr(io.StringIO()):
+                T._install_archive({"id": "m", "install": {"dir": "m", "archive": "https://x/m.tar.bz2"}})
+            self.assertEqual((root / "m/model.onnx").stat().st_size, 200_000)
+
+    def test_one_big_file_moves_too(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            f = T._Told(io.BytesIO(b"x" * 100), 100, every=0)
+            while f.read(25):
+                pass
+        self.assertEqual(err.getvalue().split(), "unpacking 0% unpacking 25% unpacking 50% unpacking 75% unpacking 100%".split())
+
+
 class AFullDiskSaysSo(unittest.TestCase):
     """A disk that fills up mid-download is `disk_full` (the app's "<size> needed, <free> free · Show Storage"), also
     when a download helper wrapped the OSError into its own "network" failure."""

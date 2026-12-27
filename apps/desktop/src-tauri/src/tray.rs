@@ -676,7 +676,13 @@ fn plan(app: &AppHandle) -> Vec<Node> {
             // a short title that keeps the menu its idle width ("Speech model · 164 / 716 MB"), both figures in the
             // total's unit so the row doesn't change width as the bytes tick; the submenu says what is going on and
             // names what Show and Stop act on
-            let title = if total > 0.0 {
+            #[cfg(dict)]
+            let installing = *crate::dictation::commands::INSTALLING.lock().unwrap();
+            #[cfg(not(dict))]
+            let installing: Option<u32> = None;
+            let title = if installing.is_some() {
+                l10n::t("tray.models.installing")
+            } else if total > 0.0 {
                 let (d, t) = size_pair(done, total);
                 l10n::tf("tray.models.row", &[("done", d), ("total", t)])
             } else {
@@ -684,10 +690,18 @@ fn plan(app: &AppHandle) -> Vec<Node> {
             };
             let pct = if total > 0.0 { ((done / total) * 100.0).floor().min(99.0) as i64 } else { 0 };
             let kids = vec![
-                Node::Item { id: "models_status".into(), text: l10n::tf("tray.models.status", &[("pct", pct.to_string())]), enabled: false, key: None },
+                Node::Item {
+                    id: "models_status".into(),
+                    text: match installing {
+                        Some(p) => l10n::tf("tray.models.status.installing", &[("pct", p.to_string())]),
+                        None => l10n::tf("tray.models.status", &[("pct", pct.to_string())]),
+                    },
+                    enabled: false,
+                    key: None,
+                },
                 Node::Sep,
-                item("models", l10n::t("tray.models.show_download"), None),
-                item("models_stop", l10n::t("tray.models.stop_download"), None),
+                item("models", l10n::t(if installing.is_some() { "tray.models.show" } else { "tray.models.show_download" }), None),
+                item("models_stop", l10n::t(if installing.is_some() { "tray.models.stop" } else { "tray.models.stop_download" }), None),
             ];
             rows.push(Node::Sub { id: "sub:download".into(), text: title, kids });
             rows.push(Node::Sep);
