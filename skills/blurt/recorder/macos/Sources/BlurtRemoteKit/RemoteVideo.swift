@@ -156,13 +156,15 @@ public struct RemoteRate: Equatable, Sendable {
         // less arriving than went it is a queue at the second (a rate left past what the network carries otherwise stayed there), but over
         // three reports: what a stall held back in one comes in the next. With everything arriving, a queue that stands still takes four, and
         // only with half the rate in use: less than that doesn't fill a network that carried the rate. With an eighth of it or less going
-        // there is nothing to judge by, and nothing a cut would relieve: a phone whose radio sleeps between two frames answers late.
+        // there is nothing to judge by, and nothing a cut would relieve: a phone whose radio sleeps between two frames answers late, and
+        // Wi-Fi that stands still for a third of a second loses whatever few frames were on their way.
         let longer = rtt.map { $0 > bestRTT * 3 + 0.1 } ?? false
         longRTTs = longer ? longRTTs + 1 : 0
         ways.append((sent, delivered))
         if ways.count > 3 { ways.removeFirst() }
         let went = ways.reduce(0) { $0 + $1.sent }, came = ways.reduce(0) { $0 + $1.delivered }
-        let short = delivered * 10 < sent * 9 && came * 10 < went * 9 && went / ways.count >= max(floor, bitrate / 8)
+        let enough = went / ways.count >= max(floor, bitrate / 8)
+        let short = delivered * 10 < sent * 9 && came * 10 < went * 9 && enough
         let queued = longRTTs >= 2 && (short || (longRTTs >= 4 && sent >= bitrate / 2))
             // a question nothing is cut for: any doubt is a no
             || probed != nil && longer && (longRTTs >= 2 || delivered * 10 < sent * 9)
@@ -177,7 +179,7 @@ public struct RemoteRate: Equatable, Sendable {
             if probed != nil {
                 // more than the rate was sent to see if it would arrive, and this is the answer: the rate stays, and nothing asks again soon
                 sinceProbe = 0
-            } else if wait == 0, delivered == 0 || bitrate * 100 > delivered * 85 {
+            } else if wait == 0, enough || busy >= 3 || backedUp, delivered == 0 || bitrate * 100 > delivered * 85 {
                 // (already under what's arriving: what's queued is draining)
                 troubleAt = bitrate
                 sinceTrouble = 0

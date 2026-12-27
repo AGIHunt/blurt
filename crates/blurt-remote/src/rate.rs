@@ -130,7 +130,7 @@ impl Rate {
         // over three reports (what a stall held back in one comes in the next). With everything arriving, a queue that stands still
         // takes four, and only with half the rate in use: less than that doesn't fill a network that carried the rate. With an eighth
         // of it or less going there is nothing to judge by, and nothing a cut would relieve: a phone whose radio sleeps between two
-        // frames answers late
+        // frames answers late, and Wi-Fi that stands still for a third of a second loses whatever few frames were on their way
         let longer = rtt.is_some_and(|r| r > self.best_rtt * 3.0 + 0.1);
         self.long_rtts = if longer { self.long_rtts + 1 } else { 0 };
         self.ways.push((sent, delivered));
@@ -165,7 +165,7 @@ impl Rate {
                 // more than the rate was sent to see if it would arrive, and this is the answer: the rate stays, and nothing asks
                 // again soon
                 self.since_probe = 0;
-            } else if self.wait == 0 && (delivered == 0 || self.bitrate * 100 > delivered * 85) {
+            } else if self.wait == 0 && (enough || busy >= 3 || backed_up) && (delivered == 0 || self.bitrate * 100 > delivered * 85) {
                 // (already under what's arriving: what's queued is draining)
                 self.trouble_at = self.bitrate;
                 self.since_trouble = 0;
@@ -287,6 +287,19 @@ mod tests {
             r.update(1, 0, 0, false, Some(if i % 9 == 0 { 0.008 } else { 0.3 }), [90_000, 17_600, 0][i % 3], [0, 60_000, 0][i % 3]);
         }
         assert_eq!((r.bitrate, r.fps), (12_000_000, 120));
+    }
+
+    #[test]
+    fn frames_lost_to_a_stall_while_little_goes_cut_nothing() {
+        // the iPad again, half an hour in: 60 frames lost at 223 kbps sent, 2.3 Mbps halved, and halved again
+        let mut r = Rate::new(12_000_000, 120, false);
+        for i in 0..200 {
+            let stall = i % 10 == 9;
+            r.update(if stall { 70 } else { 10 }, if stall { 60 } else { 0 }, 0, false, Some(0.055), 223_000, 448_000);
+        }
+        assert_eq!(r.bitrate, 12_000_000);
+        // the same with the rate in use is loss as ever
+        assert!(r.update(70, 60, 0, false, Some(0.055), 9_000_000, 5_000_000));
     }
 
     #[test]
