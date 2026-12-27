@@ -74,6 +74,18 @@ final class RemoteRateTests: XCTestCase {
         XCTAssertEqual(r.bitrate, 12_000_000)
     }
 
+    func testFramesLostToAStallWhileLittleGoesCutNothing() {
+        // the iPad again, half an hour in: 60 frames lost at 223 kbps sent, 2.3 Mbps halved, and halved again
+        var r = RemoteRate(bitrate: 12_000_000, fps: 120)
+        for i in 0..<200 {
+            let stall = i % 10 == 9
+            _ = r.update(frames: stall ? 70 : 10, lost: stall ? 60 : 0, busy: 0, rtt: 0.055, sent: 223_000, delivered: 448_000)
+        }
+        XCTAssertEqual(r.bitrate, 12_000_000)
+        // the same with the rate in use is loss as ever
+        XCTAssertTrue(r.update(frames: 70, lost: 60, busy: 0, rtt: 0.055, sent: 9_000_000, delivered: 5_000_000))
+    }
+
     func testWhatAStallHeldBackIsNoShortfall() {
         var r = RemoteRate(bitrate: 12_000_000, fps: 120)
         for i in 0..<120 {
