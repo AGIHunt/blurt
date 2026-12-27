@@ -480,7 +480,7 @@ those seconds' answers are late by about a second. One stall in seven loses 30 f
 The price: on a link that really narrows, a queue without loss is answered a second or two later (seconds a third or more over the link:
 1 % → 3 % in the last row). The iPad with the
 second build, the same night, 31 minutes of picture: 5 % of the time under 30 frames, 11 % under 60 (77 % under 30 the day before, 66
-minutes). The log's `remote_screen_rate` now carries `delivered` and `rtt`.
+minutes). With the final one, 17 minutes: two cuts, never under 120 frames allowed. The log's `remote_screen_rate` now carries `delivered` and `rtt`.
 
 Not changed: what makes the round trip swing. The log named the system's own services (rapportd, for Handoff and Universal Control) as
 what asked for the radio; Blurt's listeners allow peer-to-peer Wi-Fi too, and what that adds isn't measured.
