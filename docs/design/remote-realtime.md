@@ -439,6 +439,52 @@ in those runs, and what changed in the receiver only runs once something is. Lat
 
 Not seen: a real router or phone.
 
+### 12. A rate brought down by Wi-Fi's own swings (2026-12-28)
+
+The founder's iPad to a Mac on the same Wi-Fi: scrolling, paging and switching apps choppy. From the Mac's log (1.5.1; 23:52 to 00:58,
+direct, never the relay): the picture started at 12 Mbps and up to 120 frames each time and was cut 56 times, to 200 kbps and 10 frames for
+minutes on end, with next to no frame lost. 43 of the 56 cuts came while less than half the rate was in use. The Mac's own round trip to
+the router jumped to as much as 70 ms every half second, with AirDrop's radio (awdl0) active, and the round trips logged for the iPad were
+37 ms at the median, 219 at p90, 657 at most.
+
+Two rules did it. One long round trip with less arriving than went was a queue at once; but a stall that ends a report holds back that
+second's last pieces, and they arrive in the next. Two long ones were a queue whatever arrived, on a screen being read too, where a few
+hundred kbps can't fill anything. And the way back needs 60 % of the rate in use, three calm reports a step, a quarter a step.
+
+Now (`RemoteRate`, `rate.rs`):
+
+- A queue is two long round trips in a row **and** less arriving than went, over that report and over the last three together. Or four long
+  ones in a row with half the rate in use: a queue that stands still while everything arrives.
+- With less than an eighth of the rate going (or under 200 kbps), neither a long round trip nor lost frames cut anything. The first build of this
+  fix lacked that rule and was tried on the iPad: seven cuts in three minutes, at 90, 18 and 0 kbps sent, down to 200 kbps again. Between
+  two frames of a still screen the iPad's radio seems to sleep, so its answers come late, and a cut relieves nothing. The second build still cut for lost frames then: Wi-Fi that stood still for a
+  third of a second lost 60 frames at 223 kbps sent, and 2.3 Mbps was halved, and halved again.
+- While a round trip is long and nothing is known to be wrong, the rate neither falls nor climbs.
+- After a cut it doubles each calm report up to what really arrived in some second of the last minute, still no further than 90 % of where
+  trouble began; past that a quarter at a time, as before.
+- Loss with the rate in use, a full way out and the relay's backlog cut as before. So does a no to §8's question, which costs nothing: there any doubt counts.
+
+Both policies through the same made-up link, a report a second, 10 minutes, 50 seeds. The swings are made after that evening's: a stall of
+0.12–0.42 s, starting in 15 % of seconds and going on with even odds. In the second row nearly nothing goes between scrolls, and 70 % of
+those seconds' answers are late by about a second. One stall in seven loses 30 frames.
+
+| | Frames a second allowed, before → after | Seconds under 30 frames |
+|---|---|---|
+| Reading, 3 s of scrolling in 20, swings | 15 → 114 | 94 % → 4 % |
+| Nearly still, 3 s of scrolling in 20, swings | 12 → 111 | 98 % → 1 % |
+| Scrolling all the time, swings | 20 → 105 | 88 % → 6 % |
+| The same on a link that carries 3 Mbps | 14 → 50 | 93 % → 31 % |
+| 3 Mbps, no swings | 94 → 95 | 0 % → 0 % |
+| 60 Mbps, 2 for a minute in five, no swings | 104 → 103 | 0 % → 0 % |
+
+The price: on a link that really narrows, a queue without loss is answered a second or two later (seconds a third or more over the link:
+1 % → 3 % in the last row). The iPad with the
+second build, the same night, 31 minutes of picture: 5 % of the time under 30 frames, 11 % under 60 (77 % under 30 the day before, 66
+minutes). With the final one, 17 minutes: two cuts, never under 120 frames allowed. The log's `remote_screen_rate` now carries `delivered` and `rtt`.
+
+Not changed: what makes the round trip swing. The log named the system's own services (rapportd, for Handoff and Universal Control) as
+what asked for the radio; Blurt's listeners allow peer-to-peer Wi-Fi too, and what that adds isn't measured.
+
 ### Measured, before and after (same tests, `BLURT_SCREEN_REPAIR=0` on the phone for before)
 
 Scrolling at 60 Hz (`testwin2 scroll`), Auto at home, 12 s a stage, two stages (whole and 2×) each unless one number is given. "Longest
