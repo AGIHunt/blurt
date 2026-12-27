@@ -155,15 +155,15 @@ public struct RemoteRate: Equatable, Sendable {
         // own, and taking each swing for a queue brought the picture down to 200 kbps at 10 frames with nothing lost (2026-11-20). With
         // less arriving than went it is a queue at the second (a rate left past what the network carries otherwise stayed there), but over
         // three reports: what a stall held back in one comes in the next. With everything arriving, a queue that stands still takes four, and
-        // only with half the rate in use: less than that doesn't fill a network that carried the rate.
+        // only with half the rate in use: less than that doesn't fill a network that carried the rate. With an eighth of it or less going
+        // there is nothing to judge by, and nothing a cut would relieve: a phone whose radio sleeps between two frames answers late.
         let longer = rtt.map { $0 > bestRTT * 3 + 0.1 } ?? false
         longRTTs = longer ? longRTTs + 1 : 0
-        let known = sent > 0 && delivered > 0
-        if known { ways.append((sent, delivered)) } else { ways = [] }
+        ways.append((sent, delivered))
         if ways.count > 3 { ways.removeFirst() }
         let went = ways.reduce(0) { $0 + $1.sent }, came = ways.reduce(0) { $0 + $1.delivered }
-        let short = delivered * 10 < sent * 9 && came * 10 < went * 9
-        let queued = longRTTs >= 2 && (!known || short || (longRTTs >= 4 && sent >= bitrate / 2))
+        let short = delivered * 10 < sent * 9 && came * 10 < went * 9 && went / ways.count >= max(floor, bitrate / 8)
+        let queued = longRTTs >= 2 && (short || (longRTTs >= 4 && sent >= bitrate / 2))
             // a question nothing is cut for: any doubt is a no
             || probed != nil && longer && (longRTTs >= 2 || delivered * 10 < sent * 9)
         let lossy = missing >= 2 && missing * 20 >= seen + missing
