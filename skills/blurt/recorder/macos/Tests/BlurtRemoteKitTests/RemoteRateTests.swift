@@ -65,6 +65,15 @@ final class RemoteRateTests: XCTestCase {
         XCTAssertEqual(r.fps, 120)
     }
 
+    func testARadioAsleepBetweenTwoFramesIsNoQueue() {
+        // the first try of that fix, on the iPad itself: cut at 90, 18 and 0 kbps sent, the answers late and nothing in yet
+        var r = RemoteRate(bitrate: 12_000_000, fps: 120)
+        for i in 0..<200 {
+            _ = r.update(frames: 1, lost: 0, busy: 0, rtt: i % 9 == 0 ? 0.008 : 0.3, sent: [90_000, 17_600, 0][i % 3], delivered: [0, 60_000, 0][i % 3])
+        }
+        XCTAssertEqual(r.bitrate, 12_000_000)
+    }
+
     func testWhatAStallHeldBackIsNoShortfall() {
         var r = RemoteRate(bitrate: 12_000_000, fps: 120)
         for i in 0..<120 {
@@ -76,9 +85,9 @@ final class RemoteRateTests: XCTestCase {
 
     func testANetworkThatCantCarryEvenALittleStillBringsItDown() {
         var r = RemoteRate(bitrate: 12_000_000, fps: 120)
-        _ = r.update(frames: 5, lost: 0, busy: 0, rtt: 0.008, sent: 1_000_000, delivered: 1_000_000)
+        _ = r.update(frames: 5, lost: 0, busy: 0, rtt: 0.008, sent: 2_000_000, delivered: 2_000_000)
         for _ in 0..<30 {
-            let went = min(r.bitrate, 1_000_000)
+            let went = min(r.bitrate, 2_000_000)
             _ = r.update(frames: 5, lost: 0, busy: 0, rtt: 0.6, sent: went, delivered: min(went, 300_000))
         }
         XCTAssertLessThanOrEqual(r.bitrate, 400_000)

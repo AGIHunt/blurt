@@ -455,24 +455,29 @@ Now (`RemoteRate`, `rate.rs`):
 
 - A queue is two long round trips in a row **and** less arriving than went, over that report and over the last three together. Or four long
   ones in a row with half the rate in use: a queue that stands still while everything arrives.
+- With an eighth of the rate or less going (200 kbps at least), a long round trip says nothing and cuts nothing. The first build of this
+  fix lacked that rule and was tried on the iPad: seven cuts in three minutes, at 90, 18 and 0 kbps sent, down to 200 kbps again. Between
+  two frames of a still screen the iPad's radio seems to sleep, so its answers come late, and a cut relieves nothing.
 - While a round trip is long and nothing is known to be wrong, the rate neither falls nor climbs.
 - After a cut it doubles each calm report up to what really arrived in some second of the last minute, still no further than 90 % of where
   trouble began; past that a quarter at a time, as before.
 - Loss, a full way out and the relay's backlog cut as before. So does a no to §8's question, which costs nothing: there any doubt counts.
 
 Both policies through the same made-up link, a report a second, 10 minutes, 50 seeds. The swings are made after that evening's: a stall of
-0.12–0.42 s, starting in 15 % of seconds and going on with even odds.
+0.12–0.42 s, starting in 15 % of seconds and going on with even odds. In the second row nearly nothing goes between scrolls, and 70 % of
+those seconds' answers are late by about a second.
 
 | | Frames a second allowed, before → after | Seconds under 30 frames |
 |---|---|---|
-| Reading, 3 s of scrolling in 20, swings | 15 → 112 | 95 % → 0 % |
+| Reading, 3 s of scrolling in 20, swings | 15 → 120 | 95 % → 0 % |
+| Nearly still, 3 s of scrolling in 20, swings | 12 → 118 | 98 % → 0 % |
 | Scrolling all the time, swings | 19 → 119 | 89 % → 0 % |
 | The same on a link that carries 3 Mbps | 14 → 68 | 93 % → 8 % |
 | 3 Mbps, no swings | 94 → 95 | 0 % → 0 % |
 | 60 Mbps, 2 for a minute in five, no swings | 104 → 103 | 0 % → 0 % |
 
 The price: on a link that really narrows, a queue without loss is answered a second or two later (seconds a third or more over the link:
-1 % → 3 % in the last row). Not measured: the iPad itself after the change.
+1 % → 3 % in the last row). The log's `remote_screen_rate` now carries `delivered` and `rtt`, so the next report can be read.
 
 Not changed: what makes the round trip swing. The log named the system's own services (rapportd, for Handoff and Universal Control) as
 what asked for the radio; Blurt's listeners allow peer-to-peer Wi-Fi too, and what that adds isn't measured.

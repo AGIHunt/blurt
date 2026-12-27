@@ -583,7 +583,7 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
             self.repair.adapt(rtt: r.rtt)
             guard changed else { return }
             if let s = self.session { Self.setRate(s, self.rate.bitrate, fps: self.rate.fps); self.encoderRate = self.rate.bitrate }
-            emit(["event": "remote_screen_rate", "bitrate": self.rate.bitrate, "fps": self.rate.fps, "lost": r.lost, "sent": sent])
+            emit(["event": "remote_screen_rate", "bitrate": self.rate.bitrate, "fps": self.rate.fps, "lost": r.lost, "sent": sent, "delivered": delivered, "rtt": ((r.rtt ?? -1) * 1000).rounded() / 1000])
         }
     }
 

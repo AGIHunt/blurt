@@ -128,22 +128,20 @@ impl Rate {
         // a round trip well over the best counts only once it lasts (a hotspot or a relay swings by a few hundred ms on its own;
         // taking each swing for a queue brought the picture to the floor with nothing lost), at the second when less arrived than went
         // over three reports (what a stall held back in one comes in the next). With everything arriving, a queue that stands still
-        // takes four, and only with half the rate in use: less than that doesn't fill a network that carried the rate
+        // takes four, and only with half the rate in use: less than that doesn't fill a network that carried the rate. With an eighth
+        // of it or less going there is nothing to judge by, and nothing a cut would relieve: a phone whose radio sleeps between two
+        // frames answers late
         let longer = rtt.is_some_and(|r| r > self.best_rtt * 3.0 + 0.1);
         self.long_rtts = if longer { self.long_rtts + 1 } else { 0 };
-        let known = sent > 0 && delivered > 0;
-        if known {
-            self.ways.push((sent, delivered));
-        } else {
-            self.ways.clear();
-        }
+        self.ways.push((sent, delivered));
         if self.ways.len() > 3 {
             self.ways.remove(0);
         }
         let went: i64 = self.ways.iter().map(|w| w.0).sum();
         let came: i64 = self.ways.iter().map(|w| w.1).sum();
-        let short = delivered * 10 < sent * 9 && came * 10 < went * 9;
-        let lasting = self.long_rtts >= 2 && (!known || short || (self.long_rtts >= 4 && sent >= self.bitrate / 2));
+        let enough = went / self.ways.len() as i64 >= self.floor().max(self.bitrate / 8);
+        let short = delivered * 10 < sent * 9 && came * 10 < went * 9 && enough;
+        let lasting = self.long_rtts >= 2 && (short || (self.long_rtts >= 4 && sent >= self.bitrate / 2));
         // a question nothing is cut for: any doubt is a no
         let doubtful = probed.is_some() && longer && (self.long_rtts >= 2 || delivered * 10 < sent * 9);
         let queued = lasting || doubtful;
@@ -282,6 +280,16 @@ mod tests {
     }
 
     #[test]
+    fn a_radio_asleep_between_two_frames_is_no_queue() {
+        // the first try of that fix, on the iPad itself: cut at 90, 18 and 0 kbps sent, the answers late and nothing in yet
+        let mut r = Rate::new(12_000_000, 120, false);
+        for i in 0..200 {
+            r.update(1, 0, 0, false, Some(if i % 9 == 0 { 0.008 } else { 0.3 }), [90_000, 17_600, 0][i % 3], [0, 60_000, 0][i % 3]);
+        }
+        assert_eq!((r.bitrate, r.fps), (12_000_000, 120));
+    }
+
+    #[test]
     fn what_a_stall_held_back_is_no_shortfall() {
         let mut r = Rate::new(12_000_000, 120, false);
         for i in 0..120 {
@@ -298,9 +306,9 @@ mod tests {
     #[test]
     fn a_network_that_cant_carry_even_a_little_still_brings_it_down() {
         let mut r = Rate::new(12_000_000, 120, false);
-        r.update(5, 0, 0, false, Some(0.008), 1_000_000, 1_000_000);
+        r.update(5, 0, 0, false, Some(0.008), 2_000_000, 2_000_000);
         for _ in 0..30 {
-            let went = r.bitrate.min(1_000_000);
+            let went = r.bitrate.min(2_000_000);
             r.update(5, 0, 0, false, Some(0.6), went, went.min(300_000));
         }
         assert!(r.bitrate <= 400_000, "{}", r.bitrate);
