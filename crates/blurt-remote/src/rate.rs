@@ -5,7 +5,9 @@
 //! still picture's resends (sharpen.rs) are the one thing sent then, so they find out: while there is room above the rate they go
 //! half as fast again (`probe`, the encoder's rate with them), and if all of that arrives with no sign of trouble the rate goes to
 //! nine tenths of the rate they really went at (`Probe`). If it doesn't, nothing is cut for a question, and none is asked again
-//! for a while. Each frame gets at least 30 kbit: with little to spend there are fewer frames.
+//! for a while. Home Wi-Fi's round trip swings on its own, and what a stall holds back arrives a report later: so a queue is two long
+//! round trips in a row with less arriving than went over three reports, or four in a row with the rate in use. A rate that fell climbs fast up to what arrived in the last minute, slowly past
+//! it (remote-realtime.md §12). Each frame gets at least 30 kbit: with little to spend there are fewer frames.
 
 #[derive(Clone, Debug)]
 pub struct Rate {
@@ -21,6 +23,10 @@ pub struct Rate {
     trouble_at: i64,
     since_trouble: i64,
     recent: Vec<(i64, i64)>,
+    /// the last three reports: bits a second sent and delivered
+    ways: Vec<(i64, i64)>,
+    /// what arrived in each calm report of the last minute, bits a second: the network carried that much
+    arrived: Vec<i64>,
     /// reports since resends that went faster than the rate met trouble: none go faster again until `PATIENCE`
     since_probe: i64,
 }
@@ -49,6 +55,8 @@ impl Probe {
 
 const WINDOW: usize = 5;
 const PATIENCE: i64 = 30;
+/// reports for which what arrived says what the network carries
+const MEMORY: usize = 60;
 const BITS_PER_FRAME: i64 = 30_000;
 
 impl Rate {
@@ -66,6 +74,8 @@ impl Rate {
             trouble_at: i64::MAX,
             since_trouble: 0,
             recent: vec![],
+            ways: vec![],
+            arrived: vec![],
             since_probe: PATIENCE + 1,
         }
     }
@@ -115,12 +125,28 @@ impl Rate {
         }
         let seen: i64 = self.recent.iter().map(|r| r.0).sum();
         let missing: i64 = self.recent.iter().map(|r| r.1).sum();
-        // a round trip well over the best counts once it lasts two reports (a hotspot or a relay swings by a few hundred ms on its own;
-        // taking each swing for a queue brought the picture to the floor with nothing lost), or at once when less arrived than went
+        // a round trip well over the best counts only once it lasts (a hotspot or a relay swings by a few hundred ms on its own;
+        // taking each swing for a queue brought the picture to the floor with nothing lost), at the second when less arrived than went
+        // over three reports (what a stall held back in one comes in the next). With everything arriving, a queue that stands still
+        // takes four, and only with half the rate in use: less than that doesn't fill a network that carried the rate
         let longer = rtt.is_some_and(|r| r > self.best_rtt * 3.0 + 0.1);
         self.long_rtts = if longer { self.long_rtts + 1 } else { 0 };
-        let shortfall = sent > 0 && delivered > 0 && delivered * 10 < sent * 9;
-        let queued = self.long_rtts >= 2 || (longer && shortfall);
+        let known = sent > 0 && delivered > 0;
+        if known {
+            self.ways.push((sent, delivered));
+        } else {
+            self.ways.clear();
+        }
+        if self.ways.len() > 3 {
+            self.ways.remove(0);
+        }
+        let went: i64 = self.ways.iter().map(|w| w.0).sum();
+        let came: i64 = self.ways.iter().map(|w| w.1).sum();
+        let short = delivered * 10 < sent * 9 && came * 10 < went * 9;
+        let lasting = self.long_rtts >= 2 && (!known || short || (self.long_rtts >= 4 && sent >= self.bitrate / 2));
+        // a question nothing is cut for: any doubt is a no
+        let doubtful = probed.is_some() && longer && (self.long_rtts >= 2 || delivered * 10 < sent * 9);
+        let queued = lasting || doubtful;
         let lossy = missing >= 2 && missing * 20 >= seen + missing;
         self.since_trouble += 1;
         if self.since_trouble > PATIENCE {
@@ -152,13 +178,23 @@ impl Rate {
                 self.bitrate = self.floor().max(next);
                 self.wait = 2;
             }
-        } else {
+        } else if !longer {
+            // (a swing, or a queue not yet known for one: no cut, and no climb)
             self.calm += 1;
             let ceiling = self.ceiling();
+            self.arrived.push(sent.min(delivered));
+            if self.arrived.len() > MEMORY {
+                self.arrived.remove(0);
+            }
+            let carried = ceiling.min(self.arrived.iter().copied().max().unwrap_or(0));
             if let Some(p) = probed.filter(|p| p * 9 / 10 > self.bitrate && self.bitrate < ceiling && delivered * 10 >= sent * 9) {
                 // faster than the rate, all of it arrived, nothing queued: the network carries that much
                 self.calm = 0;
                 self.bitrate = ceiling.min(p * 9 / 10);
+            } else if self.bitrate < carried && sent * 10 >= self.bitrate * 6 {
+                // this much got through a moment ago
+                self.calm = 0;
+                self.bitrate = carried.min(self.bitrate * 2);
             } else if self.calm >= 3 && self.bitrate < ceiling && sent * 10 >= self.bitrate * 6 {
                 self.calm = 0;
                 self.bitrate = ceiling.min(self.bitrate * 5 / 4);
@@ -227,10 +263,67 @@ mod tests {
         b.update(30, 0, 0, false, Some(0.05), 3_000_000, 0);
         assert!(!b.update(30, 0, 0, false, Some(0.6), 3_000_000, 0), "one long round trip is a swing");
         assert!(b.update(30, 0, 0, false, Some(0.6), 3_000_000, 0), "two in a row are a queue");
-        // less arriving than went: a queue at once
+        // less arriving than went: a stall looks the same for one report, not for two
         let mut c = Rate::new(4_000_000, 30, false);
         c.update(30, 0, 0, false, Some(0.05), 3_000_000, 0);
+        assert!(!c.update(30, 0, 0, false, Some(0.6), 3_000_000, 2_000_000));
         assert!(c.update(30, 0, 0, false, Some(0.6), 3_000_000, 2_000_000));
+    }
+
+    #[test]
+    fn a_swing_on_a_screen_being_read_is_no_queue() {
+        // the founder's iPad on home Wi-Fi, 2026-12-28: a few hundred kbps in use, nothing lost, 12 Mbps brought to 200 kbps
+        let mut r = Rate::new(12_000_000, 120, false);
+        for i in 0..240 {
+            let swing = i % 4 >= 2;
+            r.update(5, 0, 0, false, Some(if swing { 0.22 } else { 0.008 }), 250_000, if i % 4 == 2 { 180_000 } else { 260_000 });
+        }
+        assert_eq!((r.bitrate, r.fps), (12_000_000, 120));
+    }
+
+    #[test]
+    fn what_a_stall_held_back_is_no_shortfall() {
+        let mut r = Rate::new(12_000_000, 120, false);
+        for i in 0..120 {
+            let (rtt, got) = match i % 4 {
+                2 => (0.2, 8_200_000),
+                3 => (0.008, 11_800_000),
+                _ => (0.008, 10_000_000),
+            };
+            r.update(60, 0, 0, false, Some(rtt), 10_000_000, got);
+        }
+        assert_eq!(r.bitrate, 12_000_000);
+    }
+
+    #[test]
+    fn a_network_that_cant_carry_even_a_little_still_brings_it_down() {
+        let mut r = Rate::new(12_000_000, 120, false);
+        r.update(5, 0, 0, false, Some(0.008), 1_000_000, 1_000_000);
+        for _ in 0..30 {
+            let went = r.bitrate.min(1_000_000);
+            r.update(5, 0, 0, false, Some(0.6), went, went.min(300_000));
+        }
+        assert!(r.bitrate <= 400_000, "{}", r.bitrate);
+    }
+
+    #[test]
+    fn it_climbs_fast_to_what_got_through_a_moment_ago() {
+        let mut r = Rate::new(12_000_000, 120, false);
+        for _ in 0..5 {
+            r.update(60, 0, 0, false, Some(0.008), 10_000_000, 10_000_000);
+        }
+        for _ in 0..8 {
+            let b = r.bitrate;
+            r.update(30, 5, 0, false, Some(0.008), b, b);
+        }
+        let fell = r.bitrate;
+        assert!(fell < 8_000_000, "{fell}");
+        let top = r.ceiling();
+        for _ in 0..4 {
+            let b = r.bitrate;
+            r.update(60, 0, 0, false, Some(0.008), b, b);
+        }
+        assert_eq!(r.bitrate, top.min(10_000_000), "a few seconds, not a minute; still no further than under where trouble began");
     }
 
     #[test]
@@ -287,7 +380,9 @@ mod tests {
         assert_eq!((r.bitrate, r.probe()), (4_000_000, 4_000_000), "and the next still picture goes at the rate");
         let mut plain = Rate::new(8_000_000, 30, true);
         plain.update(6, 0, 0, false, Some(0.05), 0, 0);
-        assert!(!plain.update(6, 0, 0, false, Some(0.4), 4_000_000, 4_000_000), "one long round trip is a swing");
+        for _ in 0..3 {
+            assert!(!plain.update(6, 0, 0, false, Some(0.4), 4_000_000, 4_000_000), "with all of it arriving, a swing");
+        }
         assert!(plain.update(6, 0, 0, false, Some(0.4), 4_000_000, 4_000_000), "trouble without a question is still trouble");
         for _ in 0..31 {
             r.update(0, 0, 0, false, Some(0.05), 0, 0);
@@ -336,7 +431,8 @@ mod tests {
             }
         }
         assert_eq!(lowest, fell, "asking never costs");
-        assert!(r.bitrate > carries * 7 / 10 && r.bitrate <= carries * 11 / 10, "{}", r.bitrate);
+        // (resends go at nine tenths of their pace here, so all of them arrive up to a rate a ninth over the 3 Mbps; motion brings it down)
+        assert!(r.bitrate > carries * 7 / 10 && r.bitrate <= carries * 12 / 10, "{}", r.bitrate);
         assert!(back > 0 && back < 30, "back within some minutes of reading, not never: {back}");
     }
 }

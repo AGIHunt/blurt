@@ -439,6 +439,44 @@ in those runs, and what changed in the receiver only runs once something is. Lat
 
 Not seen: a real router or phone.
 
+### 12. A rate brought down by Wi-Fi's own swings (2026-12-28)
+
+The founder's iPad to a Mac on the same Wi-Fi: scrolling, paging and switching apps choppy. From the Mac's log (1.5.1; 23:52 to 00:58,
+direct, never the relay): the picture started at 12 Mbps and up to 120 frames each time and was cut 56 times, to 200 kbps and 10 frames for
+minutes on end, with next to no frame lost. 43 of the 56 cuts came while less than half the rate was in use. The Mac's own round trip to
+the router jumped to as much as 70 ms every half second, with AirDrop's radio (awdl0) active, and the round trips logged for the iPad were
+37 ms at the median, 219 at p90, 657 at most.
+
+Two rules did it. One long round trip with less arriving than went was a queue at once; but a stall that ends a report holds back that
+second's last pieces, and they arrive in the next. Two long ones were a queue whatever arrived, on a screen being read too, where a few
+hundred kbps can't fill anything. And the way back needs 60 % of the rate in use, three calm reports a step, a quarter a step.
+
+Now (`RemoteRate`, `rate.rs`):
+
+- A queue is two long round trips in a row **and** less arriving than went, over that report and over the last three together. Or four long
+  ones in a row with half the rate in use: a queue that stands still while everything arrives.
+- While a round trip is long and nothing is known to be wrong, the rate neither falls nor climbs.
+- After a cut it doubles each calm report up to what really arrived in some second of the last minute, still no further than 90 % of where
+  trouble began; past that a quarter at a time, as before.
+- Loss, a full way out and the relay's backlog cut as before. So does a no to §8's question, which costs nothing: there any doubt counts.
+
+Both policies through the same made-up link, a report a second, 10 minutes, 50 seeds. The swings are made after that evening's: a stall of
+0.12–0.42 s, starting in 15 % of seconds and going on with even odds.
+
+| | Frames a second allowed, before → after | Seconds under 30 frames |
+|---|---|---|
+| Reading, 3 s of scrolling in 20, swings | 15 → 112 | 95 % → 0 % |
+| Scrolling all the time, swings | 19 → 119 | 89 % → 0 % |
+| The same on a link that carries 3 Mbps | 14 → 68 | 93 % → 8 % |
+| 3 Mbps, no swings | 94 → 95 | 0 % → 0 % |
+| 60 Mbps, 2 for a minute in five, no swings | 104 → 103 | 0 % → 0 % |
+
+The price: on a link that really narrows, a queue without loss is answered a second or two later (seconds a third or more over the link:
+1 % → 3 % in the last row). Not measured: the iPad itself after the change.
+
+Not changed: what makes the round trip swing. The log named the system's own services (rapportd, for Handoff and Universal Control) as
+what asked for the radio; Blurt's listeners allow peer-to-peer Wi-Fi too, and what that adds isn't measured.
+
 ### Measured, before and after (same tests, `BLURT_SCREEN_REPAIR=0` on the phone for before)
 
 Scrolling at 60 Hz (`testwin2 scroll`), Auto at home, 12 s a stage, two stages (whole and 2×) each unless one number is given. "Longest

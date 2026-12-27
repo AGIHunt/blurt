@@ -416,7 +416,7 @@ final class RemoteKitTests: XCTestCase {
         // trouble without a question is still trouble, once the long round trip lasts (one alone is a hotspot's swing)
         var plain = RemoteRate(bitrate: 8_000_000, fps: 30, away: true)
         _ = plain.update(frames: 6, lost: 0, busy: 0, rtt: 0.05, sent: 0, delivered: 0)
-        XCTAssertFalse(plain.update(frames: 6, lost: 0, busy: 0, rtt: 0.4, sent: 4_000_000, delivered: 4_000_000), "one long round trip is a swing")
+        for _ in 0..<3 { XCTAssertFalse(plain.update(frames: 6, lost: 0, busy: 0, rtt: 0.4, sent: 4_000_000, delivered: 4_000_000), "with all of it arriving, a swing") }
         XCTAssertTrue(plain.update(frames: 6, lost: 0, busy: 0, rtt: 0.4, sent: 4_000_000, delivered: 4_000_000))
         XCTAssertLessThan(plain.bitrate, 4_000_000)
         // after a while it may ask again
@@ -467,8 +467,9 @@ final class RemoteKitTests: XCTestCase {
         }
         XCTAssertEqual(lowest, fell, "asking never costs")
         XCTAssertGreaterThan(r.bitrate, carries * 7 / 10)
-        // (the old rule may still step a quarter past it on a rate that's in use; real motion at that rate brings it down, as ever)
-        XCTAssertLessThanOrEqual(r.bitrate, carries * 11 / 10)
+        // (the old rule may still step a quarter past it on a rate that's in use; real motion at that rate brings it down, as ever; and
+        // resends that go at nine tenths of their pace all arrive up to a rate a ninth over the 3 Mbps)
+        XCTAssertLessThanOrEqual(r.bitrate, carries * 12 / 10)
         XCTAssertLessThan(back, 30, "and it is back within some minutes of reading, not never")
     }
 }

@@ -715,7 +715,8 @@ choice of Balanced or Data Saver are as they were.
 
 Under the ceiling (RemoteRate): the phone reports every second what arrived, every five while nothing does. Away it starts at half and climbs while
 the picture uses what it has. A growing round trip, a full socket, too much on the way, or 5 % of frames lost over five seconds (one lost frame on
-Wi-Fi says nothing) bring it down at once, to a little under what's getting through, then it waits to see the effect. It doesn't climb back past 90 %
+Wi-Fi says nothing) bring it down at once, to a little under what's getting through, then it waits to see the effect. (A growing round trip only once it lasts and
+less arrives than went: home Wi-Fi swings on its own, 2026-12-28, [remote-realtime.md §12](remote-realtime.md).) It doesn't climb back past 90 %
 of where trouble began for 30 s. A rate that fell used to stay where it fell for as long as the screen was read, since it climbs only on a rate
 in use; now a still picture's resends go half as fast again while there is room above the rate, and if all of that arrives calmly the rate
 goes to nine tenths of how fast they went (2026-11-11, [remote-realtime.md §8](remote-realtime.md)). Each frame gets at least 30 kbit: with less to spend there are fewer frames, because text matters more than motion.
