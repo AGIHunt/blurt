@@ -147,4 +147,22 @@ final class DictationPastePolicyTests: XCTestCase {
         XCTAssertEqual(D.decide(hasFrontApp: true, frontIsBlurt: false, secureInput: false, accessibility: false), .skip(reason: "no_accessibility"))
         XCTAssertEqual(D.decide(hasFrontApp: false, frontIsBlurt: false, secureInput: false, accessibility: true), .skip(reason: "no_front_app"))
     }
+
+    /// macOS loginwindow can leave kCGSSessionSecureInputPID stuck after Touch ID unlock while the user is unlocked
+    /// in another app; ignore only a stale background loginwindow lock, and fail-safe to active for everything else.
+    func testStaleLoginwindowSecureInputIsIgnored() {
+        typealias S = SecureInputPolicy
+        XCTAssertFalse(S.isActive(enabled: false, holderPID: 412, holderBundle: "com.apple.loginwindow", holderName: "loginwindow", frontPID: 999, screenLocked: false))
+        // stale background loginwindow while unlocked in WeChat → not active
+        XCTAssertFalse(S.isActive(enabled: true, holderPID: 412, holderBundle: "com.apple.loginwindow", holderName: "loginwindow", frontPID: 999, screenLocked: false))
+        XCTAssertFalse(S.isActive(enabled: true, holderPID: 412, holderBundle: nil, holderName: "loginwindow", frontPID: 999, screenLocked: false))
+        // screen locked → active
+        XCTAssertTrue(S.isActive(enabled: true, holderPID: 412, holderBundle: "com.apple.loginwindow", holderName: "loginwindow", frontPID: 999, screenLocked: true))
+        // frontmost app itself holds SecureEventInput (password field, Terminal secure keyboard) → active
+        XCTAssertTrue(S.isActive(enabled: true, holderPID: 999, holderBundle: "com.apple.Terminal", holderName: "Terminal", frontPID: 999, screenLocked: false))
+        // another process (SecurityAgent, 1Password) → active
+        XCTAssertTrue(S.isActive(enabled: true, holderPID: 500, holderBundle: "com.apple.SecurityAgent", holderName: "SecurityAgent", frontPID: 999, screenLocked: false))
+        // unknown holder → fail-safe active
+        XCTAssertTrue(S.isActive(enabled: true, holderPID: nil, holderBundle: nil, holderName: nil, frontPID: 999, screenLocked: false))
+    }
 }

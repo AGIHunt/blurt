@@ -1139,7 +1139,7 @@ final class Snapper {
         let app = DropProbe.appName(t) ?? Loc.t("capture.voice_drop.that_app", table: "Capture")
         let plan = VoiceCardDrop.plan(cls: t.cls, kind: t.kind, accepted: accepted, words: s.copyText, enabled: SmartPaste.enabled,
                                       accessibility: SmartPaste.accessibility,
-                                      secureInput: !DictationInsert.testMode && IsSecureEventInputEnabled(),
+                                      secureInput: !DictationInsert.testMode && DictationInsert.effectiveSecureInput(),
                                       swallows: VoiceCardDrop.swallowsTextDrop(bundleID: t.bundleID), wordsWithheld: wordsWithheld)
         emit(["event": "voice_drop_plan", "n": s.n, "bundle": t.bundleID ?? NSNull(), "kind": t.kind.rawValue, "app": app,
               "accepted": accepted, "words_withheld": wordsWithheld, "plan": "\(plan)"])
