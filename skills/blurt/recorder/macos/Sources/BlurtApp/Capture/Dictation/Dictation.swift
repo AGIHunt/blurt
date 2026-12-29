@@ -1914,15 +1914,19 @@ final class Dictation {
     }
 
     /// Local secondary speech recognition (dual-ASR): asks the warm speech server's second engine without ever
-    /// starting a cold CLI or downloading a model. Returns ["ok": false, "code": ...] on failure so the caller
-    /// can fall back cleanly. Blocking: off the main thread.
+    /// starting a cold CLI or downloading a model. Forwards primary's detected `language`, `hint`, `app`, and `primary`
+    /// text so Whisper skips redundant language detection and biases the relevant vocabulary terms. Blocking: off main.
     static func transcribeSecond(_ wav: URL, model: String, vocab: [[String: Any]], language: String,
-                                 audioSeconds: Double) -> [String: Any] {
+                                 audioSeconds: Double, hint: String = "", app: String = "",
+                                 primary: String = "") -> [String: Any] {
         let until = Date().addingTimeInterval(2.0)
         while !WarmServer.running("asr-serve") && Date() < until && VoiceInput.serverStarting { usleep(50_000) }
         guard WarmServer.running("asr-serve"), !serverGivenUp else { return ["ok": false, "code": "no_server"] }
-        let req: [String: Any] = ["cmd": "second", "wav": wav.path, "model_id": model,
+        var req: [String: Any] = ["cmd": "second", "wav": wav.path, "model_id": model,
                                   "language": language, "vocab": vocab, "no_download": true]
+        if !hint.isEmpty { req["hint"] = hint }
+        if !app.isEmpty { req["app"] = app }
+        if !primary.isEmpty { req["primary"] = primary }
         let limit = max(6.0, min(20.0, audioSeconds * 0.5 + 5.0))
         return WarmServer.call("asr-serve", req, timeout: limit) ?? ["ok": false, "code": "timeout"]
     }

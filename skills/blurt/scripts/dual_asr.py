@@ -25,6 +25,10 @@ CJK_RE = re.compile(r"[\u4e00-\u9fff\u3400-\u4dbf]")
 ZH_NUM_RE = re.compile(r"[零〇一二两三四五六七八九十百千万点]+")
 
 FILLERS = frozenset({"嗯", "呃", "啊", "哦", "唉", "哎", "um", "uh", "er", "ah", "hmm"})
+# Spoken discourse markers frequently omitted by one recognizer in one-sided deletions
+DISCOURSE_FILLERS = ("就是说", "那个", "这个", "就是", "然后", "反正")
+# Structural particles that mark phrase boundaries (do not expand CJK diff context across them)
+_CJK_BOUNDARY = frozenset("的了是在和也就不都把被给跟对到比从向于着过吗呢吧啊嘛呀哇")
 
 # Known Whisper silence/outro subtitle hallucinations (lowercased for matching).
 HALLUCINATION_PHRASES = (
@@ -340,6 +344,59 @@ def _vocab_hit_in_context(
     return best
 
 
+def _is_pure_filler_span(tokens: list[str]) -> bool:
+    """True when a one-sided deleted/inserted span consists solely of spoken fillers or discourse markers."""
+    if not tokens:
+        return True
+    s = "".join(t.lower() for t in tokens)
+    # Greedily strip known fillers and discourse markers
+    i = 0
+    n = len(s)
+    pieces = sorted(list(DISCOURSE_FILLERS) + list(FILLERS), key=len, reverse=True)
+    while i < n:
+        matched = False
+        for p in pieces:
+            if s.startswith(p, i):
+                i += len(p)
+                matched = True
+                break
+        if not matched:
+            return False
+    return True
+
+
+def _strip_edge_fillers(text: str) -> str:
+    """Strip leading/trailing spoken fillers/discourse markers for sub-span compact-digit comparison."""
+    s = text.strip()
+    pieces = sorted(list(DISCOURSE_FILLERS) + list(FILLERS), key=len, reverse=True)
+    changed = True
+    while changed and s:
+        changed = False
+        for p in pieces:
+            if s.startswith(p):
+                s = s[len(p):].strip()
+                changed = True
+            if s.endswith(p):
+                s = s[:-len(p)].strip()
+                changed = True
+    return s
+
+
+def _compact_digit_preference(p_str: str, s_str: str) -> tuple[str, str] | None:
+    """Detect spoken Chinese digits vs compact Arabic digits, even with adjacent fillers ("那个三五八八" vs "3588")."""
+    for p_cand, s_cand in ((p_str, s_str), (_strip_edge_fillers(p_str), _strip_edge_fillers(s_str))):
+        if not p_cand or not s_cand:
+            continue
+        p_key = _compact_key(p_cand)
+        s_key = _compact_key(s_cand)
+        if p_key and p_key == s_key:
+            if _has_arabic_digit(s_cand) and not _has_arabic_digit(p_cand) and _has_zh_digit(p_cand):
+                return "secondary", "compact digits"
+            if _has_arabic_digit(p_cand) and not _has_arabic_digit(s_cand) and _has_zh_digit(s_cand):
+                return "primary", "compact digits"
+    return None
+
+
 def _extract_diffs(pri_tokens: list[str], sec_tokens: list[str], terms: list[str]) -> list[dict]:
     pri_norm = [t.lower() for t in pri_tokens]
     sec_norm = [t.lower() for t in sec_tokens]
@@ -350,10 +407,8 @@ def _extract_diffs(pri_tokens: list[str], sec_tokens: list[str], terms: list[str
             continue
         p_slice = pri_tokens[i1:i2]
         s_slice = sec_tokens[j1:j2]
-        # Skip pure filler insertions/deletions
-        if (not p_slice and all(t.lower() in FILLERS for t in s_slice)) or (
-            not s_slice and all(t.lower() in FILLERS for t in p_slice)
-        ):
+        # Skip one-sided pure filler / discourse-marker insertions or deletions
+        if (not p_slice and _is_pure_filler_span(s_slice)) or (not s_slice and _is_pure_filler_span(p_slice)):
             continue
 
         p_hit_info = _vocab_hit_in_context(pri_tokens, i1, i2, terms)
@@ -371,6 +426,33 @@ def _extract_diffs(pri_tokens: list[str], sec_tokens: list[str], terms: list[str
             post = max(0, s_hit_info[2] - j2)
             ej1, ej2 = j1 - pre, j2 + post
             ei1, ei2 = max(0, i1 - pre), min(len(pri_tokens), i2 + post)
+        elif (
+            tag == "replace"
+            and 1 <= len(p_slice) <= 3
+            and 1 <= len(s_slice) <= 3
+            and all(CJK_RE.match(t) for t in p_slice)
+            and all(CJK_RE.match(t) for t in s_slice)
+        ):
+            # Short CJK homophone replacement: pull 1 shared non-boundary CJK char on left/right so compound words
+            # stay visible (e.g. "无油" vs "路由" -> "软无油" vs "软路由")
+            if (
+                i1 > 0
+                and j1 > 0
+                and pri_tokens[i1 - 1] == sec_tokens[j1 - 1]
+                and CJK_RE.match(pri_tokens[i1 - 1])
+                and pri_tokens[i1 - 1] not in _CJK_BOUNDARY
+            ):
+                ei1 -= 1
+                ej1 -= 1
+            if (
+                i2 < len(pri_tokens)
+                and j2 < len(sec_tokens)
+                and pri_tokens[i2] == sec_tokens[j2]
+                and CJK_RE.match(pri_tokens[i2])
+                and pri_tokens[i2] not in _CJK_BOUNDARY
+            ):
+                ei2 += 1
+                ej2 += 1
 
         p_str = _join_tokens(pri_tokens[ei1:ei2])
         s_str = _join_tokens(sec_tokens[ej1:ej2])
@@ -387,14 +469,8 @@ def _extract_diffs(pri_tokens: list[str], sec_tokens: list[str], terms: list[str
         elif s_hit and not p_hit:
             prefer, reason = "secondary", f"matches Words: {s_hit}"
         elif p_str and s_str:
-            # Check spoken Chinese digits vs compact Arabic digits ("RK 三五八八" <-> "RK3588")
-            p_key = _compact_key(p_str)
-            s_key = _compact_key(s_str)
-            if p_key and p_key == s_key:
-                if _has_arabic_digit(s_str) and not _has_arabic_digit(p_str) and _has_zh_digit(p_str):
-                    prefer, reason = "secondary", "compact digits"
-                elif _has_arabic_digit(p_str) and not _has_arabic_digit(s_str) and _has_zh_digit(s_str):
-                    prefer, reason = "primary", "compact digits"
+            if hit := _compact_digit_preference(p_str, s_str):
+                prefer, reason = hit
 
         item: dict[str, str | None] = {"primary": p_str, "secondary": s_str}
         if prefer:

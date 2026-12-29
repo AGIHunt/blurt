@@ -534,8 +534,8 @@ final class DictationStream {
               "end": Double(end) / NoteVoice.rate, "hard": hard, "covered": covered])
         guard !covered else { return }
         let samples = audio.part(start, end)
-        // only my voice: the second transcript waits for the piece's verdict (transcribe), so it never hears what is dropped
-        if opt.second, !opt.rehear, !opt.wholeAtKeyUp, !opt.voiceGate { hearSecond(p, samples) }
+        // only my voice or local secondary ASR: waits for primary transcribe (voice verdict + detected language)
+        if opt.second, !opt.rehear, !opt.wholeAtKeyUp, !opt.voiceGate, opt.localSecond == nil { hearSecond(p, samples) }
         asrQ.async { self.transcribe(p, samples) }      // the queues keep the stream alive until its work is done
     }
 
@@ -556,31 +556,42 @@ final class DictationStream {
         let again = members.count > 1 || members.contains(where: \.covered)
         let audioW = audio.part(w.start, end)
         let samples = again ? audioW : []
-        if opt.second, !opt.voiceGate { hearSecond(w, audioW) }
+        if opt.second, !opt.voiceGate, opt.localSecond == nil { hearSecond(w, audioW) }
         let tail = members.filter(\.covered).compactMap { interims[$0.index]?.text }.joined()
-        // only my voice: the window's second transcript waits for its verdicts (rehear)
-        asrQ.async { self.rehear(w, members, samples, second: self.opt.second && self.opt.voiceGate ? audioW : nil, tail: tail) }
+        // only my voice or local secondary ASR: the window's second transcript runs right after rehear finishes so
+        // primary gets the GPU first and forwards its detected language (saves ~650 ms in Whisper detect_language)
+        let deferSecond = self.opt.second && (self.opt.voiceGate || self.opt.localSecond != nil)
+        asrQ.async { self.rehear(w, members, samples, second: deferSecond ? audioW : nil, tail: tail) }
     }
 
     /// Second recogniser (local secondary ASR if configured, else macOS AppleSpeech) on a unit's audio, on its own
     /// queue (§Second transcript): its text is the unit's `second`.
-    private func hearSecond(_ u: Piece, _ samples: [Float]) {
+    private func hearSecond(_ u: Piece, _ samples: [Float], language: String? = nil, primary: String? = nil) {
         guard !samples.isEmpty else { return }
+        let localModel = opt.localSecond
+        let audioS = Double(samples.count) / NoteVoice.rate
+        if localModel != nil {
+            // Ultra-short utterances (< 1.2 s or < 4 chars) rarely benefit from a second local pass
+            if audioS < 1.2 { return }
+            if let p = primary, p.trimmingCharacters(in: .whitespacesAndNewlines).count < 4 { return }
+        }
         u.secondAsked = true
         u.secondDone.enter()
         let url = dir.appendingPathComponent("\(id)-\(u.members == nil ? "p" : "w")\(u.index)-second.wav")
-        let localModel = opt.localSecond
+        let lang = (language?.isEmpty == false ? language : nil) ?? opt.language
+        let pri = primary ?? ""
         secondQ.async {
             defer { u.secondDone.leave() }
             guard !self.cancelled else { return }
             DictationStream.writeWav(samples, to: url)
             let t0 = CACurrentMediaTime()
+            let (hint, app) = self.lock.locked { (self.context?.hint ?? "", self.context?.app ?? "") }
             var r: [String: Any]
             var engine = AppleSpeech.modelID
             if let model = localModel {
                 engine = model
-                r = Dictation.transcribeSecond(url, model: model, vocab: self.opt.vocab, language: self.opt.language,
-                                               audioSeconds: Double(samples.count) / NoteVoice.rate)
+                r = Dictation.transcribeSecond(url, model: model, vocab: self.opt.vocab, language: lang,
+                                               audioSeconds: audioS, hint: hint, app: app, primary: pri)
                 let localText = (r["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 if (r["ok"] as? Bool != true || localText.isEmpty), AppleSpeech.ready() {
                     engine = AppleSpeech.modelID
@@ -592,9 +603,12 @@ final class DictationStream {
             try? FileManager.default.removeItem(at: url)
             let text = (r["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             self.lock.locked { u.second = r["ok"] as? Bool == true && !text.isEmpty ? text : nil }
+            let dual = r["dual"] as? [String: Any]
             emit(["event": "dictation_second", "id": self.id, "unit": u.members == nil ? "piece" : "window", "index": u.index,
-                  "engine": r["model"] ?? engine, "ok": r["ok"] as? Bool ?? false, "code": r["code"] ?? NSNull(),
-                  "chars": text.count, "ms": Int((CACurrentMediaTime() - t0) * 1000)])
+                  "engine": r["model"] ?? engine, "lang": lang, "ok": r["ok"] as? Bool ?? false,
+                  "code": r["code"] ?? NSNull(), "chars": text.count,
+                  "dual_sim": dual?["similarity"] ?? NSNull(), "dual_agree": dual?["agreement"] ?? NSNull(),
+                  "ms": Int((CACurrentMediaTime() - t0) * 1000)])
         }
     }
 
@@ -710,7 +724,12 @@ final class DictationStream {
             judged(p, sp)
             samples = masked(samples, from: p.start)
         }
-        if opt.second, opt.voiceGate, !opt.rehear, !opt.wholeAtKeyUp { hearSecond(p, samples) }
+        if opt.second, (opt.voiceGate || opt.localSecond != nil), !opt.rehear, !opt.wholeAtKeyUp {
+            let pText = (answer["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if answer["ok"] as? Bool == true, !pText.isEmpty {
+                hearSecond(p, samples, language: answer["language"] as? String, primary: pText)
+            }
+        }
         p.asrSpan = (t0, CACurrentMediaTime())
         p.loadMS += answer["load_ms"] as? Int ?? 0
         try? FileManager.default.removeItem(at: url)
@@ -770,7 +789,9 @@ final class DictationStream {
         let allOther = opt.voiceGate && members.allSatisfy { m in lock.locked { m.allOther } }
         let samples = opt.voiceGate && !samples.isEmpty ? masked(samples, from: w.start) : samples
         if samples.isEmpty || failed || allOther {
-            if let s = second { hearSecond(w, masked(s, from: w.start)) }
+            if let s = second, !failed, !allOther {
+                hearSecond(w, masked(s, from: w.start), language: members.first?.asr?["language"] as? String, primary: said)
+            }
             // nothing to hear again (one piece), or a piece the model failed on: assemble's safety path decides
             lock.locked { w.raw = said; w.asrText = saidHeard; w.asr = members.first?.asr; w.asrDone = true; wordsAt = CACurrentMediaTime() }
             if failed { w.asrFailed = true; w.asrCode = members.first(where: \.asrFailed)?.asrCode }
@@ -791,7 +812,11 @@ final class DictationStream {
                                           draft: DictationStitch.join([said, tail]))
         w.asrSpan = (t0, CACurrentMediaTime())
         if opt.voiceGate, !judgedAll, let sp = answer["speaker"] as? [String: Any] { judged(w, sp) }
-        if let s = second { hearSecond(w, masked(s, from: w.start)) }
+        if let s = second, answer["ok"] as? Bool == true {
+            let wText = (answer["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let wLang = (answer["language"] as? String) ?? (members.first?.asr?["language"] as? String)
+            hearSecond(w, masked(s, from: w.start), language: wLang, primary: wText.isEmpty ? said : wText)
+        }
         w.loadMS += answer["load_ms"] as? Int ?? 0
         try? FileManager.default.removeItem(at: url)
         let text = (answer["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1408,9 +1433,12 @@ final class DictationStream {
         let t1 = CACurrentMediaTime()
         let raw = (r["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         var resolvedSecond = second
-        if resolvedSecond == nil, opt.second, !raw.isEmpty, let model = opt.localSecond {
-            let sr = Dictation.transcribeSecond(wholeWav, model: model, vocab: opt.vocab, language: opt.language,
-                                                audioSeconds: DictationStream.seconds(of: wholeWav))
+        let wholeSecs = DictationStream.seconds(of: wholeWav)
+        if resolvedSecond == nil, opt.second, wholeSecs >= 1.2, raw.count >= 4, let model = opt.localSecond {
+            let (hint, app) = lock.locked { (context?.hint ?? "", context?.app ?? "") }
+            let lang = (r["language"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? opt.language
+            let sr = Dictation.transcribeSecond(wholeWav, model: model, vocab: opt.vocab, language: lang,
+                                                audioSeconds: wholeSecs, hint: hint, app: app, primary: raw)
             let st = (sr["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if sr["ok"] as? Bool == true, !st.isEmpty { resolvedSecond = st }
         }

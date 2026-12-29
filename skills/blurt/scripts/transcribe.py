@@ -1853,6 +1853,11 @@ class MlxWhisper(MlxBackend):
         self.args.prompt = dictation_vocab.whisper_prompt(terms) or self.base_prompt
         return bool(terms)
 
+    def set_language(self, language: str | None) -> None:
+        """Update decode language in-place without rebuilding the backend or reloading weights."""
+        self.args.language = language or None
+        self.langs = [] if self.args.language else user_languages()
+
     def decode(self, x):
         out = self.whisper(x, self.args.language)
         # Too little text for the speech (normal speech is 4–7 syllables a second in every language we measured):
@@ -3988,6 +3993,11 @@ class NoteEngine:
         built once, with them, not without them first."""
         a = argparse.Namespace(backend=None, model=None, model_id=model_id, language=language, prompt=None)
         name = resolve_backend(a, "note")
+        if self.backend is not None and a.model_id == self.model_id and (language or None) != getattr(self, "language", None) \
+                and hasattr(self.backend, "set_language"):
+            self.backend.set_language(language or None)
+            self.language = language or None
+            return self
         if self.backend is None or a.model_id != self.model_id or (language or None) != getattr(self, "language", None):
             words = None
             if getattr(BACKENDS.get(name), "sticky_vocab", False):
@@ -4104,6 +4114,14 @@ class NoteEngine:
             self.backend.last = {}
         if hasattr(self.backend, "looped"):
             self.backend.looped = False
+        # Single-pass fast path for local secondary Whisper on pre-segmented dictation windows (<= 20 s):
+        # avoids redundant VAD chunking & dropped opening clauses while keeping VAD splitting above 20 s.
+        fast_second = (purpose == "dictation_second" and self.name == "mlx-whisper"
+                       and 0 < len(x) <= 20 * SR)
+        prev_whole = getattr(self.backend, "whole_spans", False)
+        if fast_second:
+            x = level_up(x)
+            self.backend.whole_spans = True
         try:
             results, _speech, _blank = transcribe_track(x, self.backend, self.name, workers, quiet=True)
             # Qwen3-ASR now and then answers nothing for a short piece that follows a whole sentence of context (a
@@ -4117,6 +4135,8 @@ class NoteEngine:
                 results, _speech, _blank = transcribe_track(x, self.backend, self.name, workers, quiet=True)
                 retried = True
         finally:
+            if fast_second:
+                self.backend.whole_spans = prev_whole
             if stop is not None:
                 self.backend.stop_check = None
             if biased and not getattr(self.backend, "sticky_vocab", False):
@@ -4454,6 +4474,28 @@ def cmd_voiceprint(a):
         emit(Voiceprint.clear())
 
 
+_LANG_ALIAS = {
+    "chinese": "zh", "mandarin": "zh", "cmn": "zh", "zh-cn": "zh", "zh-hans": "zh", "zh-tw": "zh", "zh-hant": "zh",
+    "english": "en", "en-us": "en", "en-gb": "en",
+    "japanese": "ja", "korean": "ko", "french": "fr", "german": "de", "spanish": "es", "russian": "ru",
+}
+
+
+def normalize_second_language(lang: str | None) -> str | None:
+    """Normalize primary ASR's language label (e.g. 'Chinese', 'zh-CN') to a 2-letter code for Whisper."""
+    if not isinstance(lang, str):
+        return None
+    low = lang.strip().lower().replace("_", "-")
+    if not low or low == "auto":
+        return None
+    if low in _LANG_ALIAS:
+        return _LANG_ALIAS[low]
+    base = low.split("-", 1)[0]
+    if base in _LANG_ALIAS:
+        return _LANG_ALIAS[base]
+    return base if len(base) == 2 and base.isalpha() else None
+
+
 def second_asr_model() -> str | None:
     """Optional local secondary ASR model (record.dictation.second_asr_model) for dual-ASR comparison."""
     cfg = (global_config().get("record") or {}).get("dictation") or {}
@@ -4586,15 +4628,18 @@ def cmd_serve(a):
                                 "second_model": second_eng.model_id, "second_loaded": second_eng.backend is not None}
                     elif req.get("cmd") == "second":
                         # Local secondary ASR pass (dual-ASR): runs on a separate warm NoteEngine so it never evicts
-                        # the primary recognizer, and never downloads models.
+                        # the primary recognizer, reuses primary's detected language to skip Whisper detect_language,
+                        # and never downloads models.
                         last = time.time()
                         sec_mid = req.get("model_id") or second_asr_model()
                         if not sec_mid:
                             resp = {"ok": False, "error": "no second_asr_model configured", "code": "unconfigured"}
                         else:
+                            sec_lang = normalize_second_language(req.get("language"))
                             with no_download(True):
-                                resp = second_eng.note(Path(req["wav"]), req.get("language"), sec_mid, req.get("vocab"),
-                                                       purpose="dictation_second", voiceprint=False)
+                                resp = second_eng.note(Path(req["wav"]), sec_lang, sec_mid, req.get("vocab"),
+                                                       purpose="dictation_second", hint=req.get("hint"),
+                                                       app=req.get("app"), voiceprint=False)
                             if resp.get("ok") and (pri := req.get("primary")):
                                 import dual_asr
                                 resp["dual"] = dual_asr.compare(pri, resp.get("text") or "",
@@ -4632,10 +4677,12 @@ def cmd_serve(a):
                         woke = eng.wake()
                         eng.last = time.time()
                         sec_mid = second_asr_model() if req.get("purpose") == "dictation" else None
-                        if sec_mid and sec_mid != eng.model_id and second_eng.model_id != sec_mid:
+                        if sec_mid and sec_mid != eng.model_id:
                             try:
-                                with no_download(True):
-                                    second_eng.load(None, sec_mid)
+                                if second_eng.model_id != sec_mid:
+                                    with no_download(True):
+                                        second_eng.load(None, sec_mid)
+                                second_eng.wake()
                                 second_eng.last = time.time()
                             except Exception as e:  # noqa: BLE001 — secondary is strictly optional
                                 serve_said(f"serve: second load skipped ({e})")

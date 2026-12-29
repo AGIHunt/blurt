@@ -65,3 +65,23 @@ def test_short_utterance_with_single_name_diff_is_accepted():
 def test_filler_only_differences_are_ignored_in_diffs():
     r = D.compare("双路 呃 ASR 方案很好", "双路 ASR 方案很好")
     assert r["accepted"] and r["diffs"] == [] and r["agreement"] == "high"
+    # Discourse-filler one-sided deletions ("就是呃", "然后", "那个") should not clutter diffs
+    r2 = D.compare(
+        "然后这个东西我觉得还有一个点就是呃我们现在那个口喷机能不能做双路ASR然后做相似度比对然后保证那个更加的合适",
+        "还有一个点我们现在的口喷机能不能做双路SR相似度比对保证更加的合适",
+    )
+    assert r2["accepted"]
+    assert not any(d["primary"] in ("就是呃", "然后", "那个") and d["secondary"] == "" for d in r2["diffs"])
+
+
+def test_subspan_compact_digits_and_cjk_compound_context_expansion():
+    # Real Take 1: "那个三五八八" vs "3588" (filler glued to spoken digits) and "软无油" vs "软路由" (no vocab needed)
+    pri = "我家里那个三五八八是轻量化的三五八八S，我用来跑那个软无油的"
+    sec = "我家里3588是轻量化的3588S，我用来跑那个软路由的"
+    r = D.compare(pri, sec)
+    assert r["accepted"]
+    by_sec = {d["secondary"]: d for d in r["diffs"]}
+    assert by_sec["3588"]["prefer"] == "secondary" and by_sec["3588"]["reason"] == "compact digits"
+    assert by_sec["3588S"]["prefer"] == "secondary" and by_sec["3588S"]["reason"] == "compact digits"
+    # Even without "软路由" in vocab, CJK context expansion shows "软无油" vs "软路由" (stopping before "的")
+    assert "软路由" in by_sec and by_sec["软路由"]["primary"] == "软无油"
