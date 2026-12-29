@@ -2199,8 +2199,11 @@ def cloud_polish(text: str, terms: list | None, context: dict | str | None, vari
     else:
         allowed = vocab.allowed_units(use, context_all(ctx)) if (use or ctx) else None
         # what the second recognizer heard was said too: 实时优化 put right to its 持久化 at a take's end counted as a
-        # sign-off nobody said ("chatty"), and the whole answer was thrown away
-        if second := polish_cloud.second_of(ctx):
+        # sign-off nobody said ("chatty"), and the whole answer was thrown away — only when dual_asr accepts it
+        second, dual = polish_cloud.dual_check(raw, [t["term"] for t in use], ctx)
+        if dual:
+            res["dual"] = dual
+        if second:
             allowed = (allowed or set()) | set(units(second))
         g = guard(raw, out, allowed, [t["term"] for t in use], context_all(ctx) or None,
                   mode="structured" if structured else "light", cloud=True)

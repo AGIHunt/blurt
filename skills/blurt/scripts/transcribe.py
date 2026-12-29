@@ -4454,6 +4454,18 @@ def cmd_voiceprint(a):
         emit(Voiceprint.clear())
 
 
+def second_asr_model() -> str | None:
+    """Optional local secondary ASR model (record.dictation.second_asr_model) for dual-ASR comparison."""
+    cfg = (global_config().get("record") or {}).get("dictation") or {}
+    val = cfg.get("second_asr_model") if isinstance(cfg, dict) else None
+    if not isinstance(val, str):
+        return None
+    mid = val.strip()
+    if not mid or mid.lower() in ("off", "none", "auto"):
+        return None
+    return mid
+
+
 def cmd_serve(a):
     """One warm voice-note model per machine. Protocol: one JSON line in ({"token","cmd":"note"|"load"|"ping"|"exit",
     …}), one JSON line out. A "note" with "interim": true (dictation's live text: the piece still being said) is
@@ -4487,6 +4499,7 @@ def cmd_serve(a):
     save_json(SERVE_FILE, {"pid": os.getpid(), "port": port, "token": token, "parent": a.parent,
                            "started": datetime.now().astimezone().isoformat(timespec="seconds")})
     eng = NoteEngine()
+    second_eng = NoteEngine()
     why = None
     restart: str | None = None      # a package this server must restart with (NeedsRestart)
     SERVING = True
@@ -4507,6 +4520,14 @@ def cmd_serve(a):
                 serve_said(f"serve: preload skipped ({e})")
             except NeedsRestart as e:
                 restart, why = e.pkg, "restart"
+            # Preload optional local secondary ASR model right after primary (same MLX thread, never blocks failure)
+            sec_mid = second_asr_model() if not why and getattr(a, "purpose", None) == "dictation" else None
+            if sec_mid and sec_mid != eng.model_id:
+                try:
+                    with no_download(True):
+                        second_eng.load(None, sec_mid)
+                except Exception as e:  # noqa: BLE001 — secondary is strictly optional
+                    serve_said(f"serve: second preload skipped ({e})")
         if voiceprint_settings(None)[0] and Voiceprint.target() is not None and all(map(file_whole, VP_FILES)):
             # only my voice: its models too (~0.3 s), so the first piece doesn't wait for them
             def warm_voiceprint():
@@ -4514,7 +4535,8 @@ def cmd_serve(a):
                     Voiceprint.extractor()
                     Voiceprint.diarizer()
             threading.Thread(target=warm_voiceprint, daemon=True).start()
-        emit({"ok": True, "pid": os.getpid(), "port": port, "model": eng.model_id})
+        emit({"ok": True, "pid": os.getpid(), "port": port, "model": eng.model_id,
+              "second_model": second_eng.model_id})
         last = time.time()
         uses: list[float] = []          # dictation requests: kept warm longer while dictation is used often
         tier = probe()["tier"]
@@ -4524,9 +4546,12 @@ def cmd_serve(a):
             now = time.time()
             if streams_open():
                 last = now          # a take is streaming: never idle
-            keep = room_idle(idle, tier, a.parent, memory_level()) if now - eng.last > idle else idle
-            local_loaded = eng.backend is not None and eng.name in LOCAL and eng.name != "apple"
-            why = serve_exit_reason(local_loaded, now - eng.last, now - last, uses, tier, keep,
+            model_last = max(eng.last, second_eng.last)
+            keep = room_idle(idle, tier, a.parent, memory_level()) if now - model_last > idle else idle
+            local_loaded = (eng.backend is not None and eng.name in LOCAL and eng.name != "apple") or (
+                second_eng.backend is not None and second_eng.name in LOCAL and second_eng.name != "apple"
+            )
+            why = serve_exit_reason(local_loaded, now - model_last, now - last, uses, tier, keep,
                                     a.exit_after, a.parent)
             if why:
                 break
@@ -4557,7 +4582,23 @@ def cmd_serve(a):
                         continue
                     elif req.get("cmd") == "ping":
                         resp = {"ok": True, "pid": os.getpid(), "model": eng.model_id, "loaded": eng.backend is not None,
-                                "service_model": service_model(eng.name, eng.backend)}
+                                "service_model": service_model(eng.name, eng.backend),
+                                "second_model": second_eng.model_id, "second_loaded": second_eng.backend is not None}
+                    elif req.get("cmd") == "second":
+                        # Local secondary ASR pass (dual-ASR): runs on a separate warm NoteEngine so it never evicts
+                        # the primary recognizer, and never downloads models.
+                        last = time.time()
+                        sec_mid = req.get("model_id") or second_asr_model()
+                        if not sec_mid:
+                            resp = {"ok": False, "error": "no second_asr_model configured", "code": "unconfigured"}
+                        else:
+                            with no_download(True):
+                                resp = second_eng.note(Path(req["wav"]), req.get("language"), sec_mid, req.get("vocab"),
+                                                       purpose="dictation_second", voiceprint=False)
+                            if resp.get("ok") and (pri := req.get("primary")):
+                                import dual_asr
+                                resp["dual"] = dual_asr.compare(pri, resp.get("text") or "",
+                                                                vocab=req.get("vocab"), model=resp.get("model"))
                     elif req.get("cmd") == "note":
                         last = time.time()
                         interim = bool(req.get("interim"))
@@ -4590,9 +4631,19 @@ def cmd_serve(a):
                             eng.load(None, mid)
                         woke = eng.wake()
                         eng.last = time.time()
-                        resp = {"ok": True, "model": eng.model_id, "woke_ms": woke}
+                        sec_mid = second_asr_model() if req.get("purpose") == "dictation" else None
+                        if sec_mid and sec_mid != eng.model_id and second_eng.model_id != sec_mid:
+                            try:
+                                with no_download(True):
+                                    second_eng.load(None, sec_mid)
+                                second_eng.last = time.time()
+                            except Exception as e:  # noqa: BLE001 — secondary is strictly optional
+                                serve_said(f"serve: second load skipped ({e})")
+                        resp = {"ok": True, "model": eng.model_id, "second_model": second_eng.model_id, "woke_ms": woke}
                     elif req.get("cmd") == "exit":       # the app is quitting (or someone wants the memory back now)
-                        has_local = eng.backend is not None and eng.name in LOCAL and eng.name != "apple"
+                        has_local = (eng.backend is not None and eng.name in LOCAL and eng.name != "apple") or (
+                            second_eng.backend is not None and second_eng.name in LOCAL and second_eng.name != "apple"
+                        )
                         if req.get("reason") == "memory_pressure" and not has_local:
                             resp = {"ok": True, "pid": os.getpid(), "ended": False}
                         else:

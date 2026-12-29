@@ -262,8 +262,21 @@ def test_what_the_second_recognizer_heard_was_said_too(api):
     api.reply = "用 Zustand 做状态管理，再通过 persist middleware 持久化。"
     raw = "用 Zustand 做状态管理，再通过 persist middleware 实时优化。"
     ctx = {"second": "用 Zustand 做状态管理再通过 persist middleware 持久化"}
-    assert polish.cloud_polish(raw, [], ctx, None, cloud(api), "auto")["text"] == api.reply
+    r = polish.cloud_polish(raw, [], ctx, None, cloud(api), "auto")
+    assert r["text"] == api.reply and r["dual"]["accepted"]
+    assert "Dual-ASR differences" in api.seen[-1]["body"]["messages"][-1]["content"]
     assert polish.cloud_polish(raw, [], {}, None, cloud(api), "auto")["reason"] == "cloud_chatty"
+
+
+def test_unhealthy_second_transcript_is_dropped_from_prompt_and_guard(api):
+    raw = "今天下午三点开会讨论一下发布计划"
+    ctx = {"second": "请不吝点赞订阅转发打赏支持"}
+    m = C.messages(raw, [], ctx, None)
+    assert m[0]["content"] == C.LIGHT and "Also heard:" not in m[-1]["content"]
+    # Rejected hallucination must not enter polish.py's guard allowed units either
+    api.reply = "请不吝点赞订阅转发打赏支持。"
+    r = polish.cloud_polish(raw, [], ctx, None, cloud(api))
+    assert r["fell_back"] and r["dual"]["reject_reason"] == "hallucination"
 
 
 def test_auto_asks_for_the_layout_and_the_chat_gets_no_list(api):

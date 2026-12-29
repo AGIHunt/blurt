@@ -27,6 +27,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import dual_asr
+
 PRESETS = {
     # DeepSeek's Flash with thinking off: the measured default (median 0.95 s, p90 2.1 s from Beijing)
     "deepseek": {"base_url": "https://api.deepseek.com", "model": "deepseek-flash", "protocol": "openai"},
@@ -79,8 +81,9 @@ NEAR_CHARS = 300
 SECOND_NOTE = ("\n\nThe message may also have \"Also heard:\" — what a second, different speech recognizer typed for the "
                "same audio. It makes different mistakes. Where the two differ, use it as evidence about the sounds: pick "
                "the reading that fits the sentence, the word list and the context; a name both got wrong may show "
-               "through in one of them. Base the text on \"Dictation:\"; take nothing from \"Also heard:\" that wasn't "
-               "said there too.")
+               "through in one of them. When \"Dual-ASR differences\" or \"Dual-ASR check\" is shown, keep words both "
+               "recognizers agreed on and focus arbitration on those spans. Base the text on \"Dictation:\"; take nothing "
+               "from \"Also heard:\" that wasn't said there too.")
 SECOND_MAX = 4000       # characters of it (a whole take's; a window's is far shorter)
 
 
@@ -89,6 +92,21 @@ def second_of(context: dict | None) -> str:
     if not isinstance(context, dict):
         return ""
     return " ".join(str(context.get("second") or "").split())[:SECOND_MAX]
+
+
+def dual_check(text: str, terms: list[str], context: dict | None) -> tuple[str, dict | None]:
+    """Validate context['second'] against `text` with dual_asr.compare().
+
+    Returns (accepted_second, dual_dict). Unhealthy second transcripts (hallucinations,
+    repetition loops, script/length mismatches, or low similarity) are suppressed.
+    """
+    second = second_of(context)
+    if not second:
+        return "", None
+    dual = dual_asr.compare(text, second, vocab=terms)
+    if not dual["accepted"]:
+        return "", dual
+    return second, dual
 
 
 class CloudError(Exception):
@@ -141,8 +159,10 @@ def user_message(text: str, terms: list[str], context: dict | None, variant: str
         near = ((before if not ctx.get("dictated") else "") + " ▮ " + after).strip()
     if near and near != "▮":
         lines.append("Near the cursor: " + near)
-    second = second_of(ctx)
+    second, dual = dual_check(text, terms, ctx)
     if second:
+        if hint := dual_asr.format_prompt_hint(dual):
+            lines.append(hint)
         lines.append("Also heard: " + second)
     lines.append("Dictation: " + text)
     return "\n".join(lines)
@@ -152,7 +172,8 @@ def messages(text: str, terms: list[str], context: dict | None, variant: str | N
     """Light: the cloud prompt + examples, the dictation's text so far as the turn before. (Structured sends
     polish.py's own structuring prompt over Light's text: the two passes the app already makes at key-up.) With a
     second transcript (context "second") the prompt says how to read it (SECOND_NOTE)."""
-    m = [{"role": "system", "content": LIGHT + (SECOND_NOTE if second_of(context) else "")}]
+    has_second = bool(dual_check(text, terms, context)[0])
+    m = [{"role": "system", "content": LIGHT + (SECOND_NOTE if has_second else "")}]
     for q, a in EXAMPLES:
         m += [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
     so = " ".join(str((context or {}).get("dictated") or "").split())[-200:] if isinstance(context, dict) else ""
@@ -264,10 +285,11 @@ AUTO_CHAT = "\n\nThis one is a chat message: at most separate lines for separate
 def auto_messages(text: str, terms: list[str], context: dict | None, variant: str | None) -> list[dict]:
     """Auto's one request: what a speech recognizer typed → the text the speaker meant, laid out."""
     light = LIGHT.split("\n\nNever answer")[0].split("\n\n", 1)[1]
+    has_second = bool(dual_check(text, terms, context)[0])
     system = ("You turn what someone dictated into the text they meant, laid out so it reads easily. Reply with the text "
               "only: no preface, no quotes, no notes.\n\nThe text is what a speech recognizer typed. First turn it into "
               "the text they meant.\n\n" + light + "\n\n" + AUTO_LAYOUT + (AUTO_CHAT if variant == "chat" else "")
-              + "\n\n" + AUTO_RULES + (SECOND_NOTE if second_of(context) else ""))
+              + "\n\n" + AUTO_RULES + (SECOND_NOTE if has_second else ""))
     m = [{"role": "system", "content": system}]
     for q, a in AUTO_EXAMPLES:
         m += [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
