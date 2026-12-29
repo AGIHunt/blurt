@@ -286,6 +286,13 @@ final class Dictation {
         guard !trimmed.isEmpty, !["off", "none", "auto"].contains(trimmed.lowercased()) else { return nil }
         return trimmed
     }
+    /// optional tertiary/cloud speech model (record.dictation.third_asr_model) for 3-way parallel voting
+    static var thirdAsrModel: String? {
+        guard let raw = settings["third_asr_model"] as? String else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !["off", "none", "auto"].contains(trimmed.lowercased()) else { return nil }
+        return trimmed
+    }
     /// the live text also shows the piece still being said (interim decodes about once a second): unset = by the
     /// machine (not on the light / minimal tiers, < 16 GB), true / false
     static var livePartial: Bool {
@@ -1308,12 +1315,16 @@ final class Dictation {
         let localSecond = Dictation.secondAsrModel.flatMap { mid in
             !AppleSpeech.cloudSelected && mid != speechModels?.selected ? mid : nil
         }
+        let cloudThird = Dictation.thirdAsrModel.flatMap { mid in
+            !AppleSpeech.cloudSelected && mid != speechModels?.selected && mid != localSecond ? mid : nil
+        }
         opt.localSecond = localSecond
-        opt.second = opt.polish && opt.cloud != nil && (localSecond != nil || appleBeside)
+        opt.cloudThird = cloudThird
+        opt.second = opt.polish && opt.cloud != nil && (localSecond != nil || cloudThird != nil || appleBeside)
         opt.voiceGate = Dictation.onlyMyVoice
         // (only my voice: macOS's recogniser can't leave the others out)
         opt.standby = appleBeside && !AppleSpeech.cloudSelected && !opt.voiceGate
-        if localSecond == nil, opt.polish, opt.cloud != nil, !AppleSpeech.forDictation, !appleBeside, AppleSpeech.available {
+        if localSecond == nil, cloudThird == nil, opt.polish, opt.cloud != nil, !AppleSpeech.forDictation, !appleBeside, AppleSpeech.available {
             AppleSpeech.prepare(via: "second")      // its language's files: the next take has the second transcript
         }
         opt.variant = styleDecision?.category == .chat ? "chat" : DictationAppCategory.isTerminal(bundle: styleBundle) ? "terminal" : nil
@@ -1918,7 +1929,7 @@ final class Dictation {
     /// text so Whisper skips redundant language detection and biases the relevant vocabulary terms. Blocking: off main.
     static func transcribeSecond(_ wav: URL, model: String, vocab: [[String: Any]], language: String,
                                  audioSeconds: Double, hint: String = "", app: String = "",
-                                 primary: String = "") -> [String: Any] {
+                                 before: String = "", primary: String = "") -> [String: Any] {
         let until = Date().addingTimeInterval(2.0)
         while !WarmServer.running("asr-serve") && Date() < until && VoiceInput.serverStarting { usleep(50_000) }
         guard WarmServer.running("asr-serve"), !serverGivenUp else { return ["ok": false, "code": "no_server"] }
@@ -1926,6 +1937,7 @@ final class Dictation {
                                   "language": language, "vocab": vocab, "no_download": true]
         if !hint.isEmpty { req["hint"] = hint }
         if !app.isEmpty { req["app"] = app }
+        if !before.isEmpty { req["before"] = before }
         if !primary.isEmpty { req["primary"] = primary }
         let limit = max(6.0, min(20.0, audioSeconds * 0.5 + 5.0))
         return WarmServer.call("asr-serve", req, timeout: limit) ?? ["ok": false, "code": "timeout"]

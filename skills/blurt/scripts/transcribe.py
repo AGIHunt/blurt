@@ -4497,7 +4497,7 @@ def normalize_second_language(lang: str | None) -> str | None:
 
 
 def second_asr_model() -> str | None:
-    """Optional local secondary ASR model (record.dictation.second_asr_model) for dual-ASR comparison."""
+    """Optional secondary ASR model (record.dictation.second_asr_model) for dual-ASR comparison."""
     cfg = (global_config().get("record") or {}).get("dictation") or {}
     val = cfg.get("second_asr_model") if isinstance(cfg, dict) else None
     if not isinstance(val, str):
@@ -4506,6 +4506,59 @@ def second_asr_model() -> str | None:
     if not mid or mid.lower() in ("off", "none", "auto"):
         return None
     return mid
+
+
+def third_asr_model() -> str | None:
+    """Optional tertiary/cloud ASR model (record.dictation.third_asr_model) for 3-way parallel voting."""
+    cfg = (global_config().get("record") or {}).get("dictation") or {}
+    val = cfg.get("third_asr_model") if isinstance(cfg, dict) else None
+    if not isinstance(val, str):
+        return None
+    mid = val.strip()
+    if not mid or mid.lower() in ("off", "none", "auto"):
+        return None
+    return mid
+
+
+def _is_cloud_model(model_id: str | None) -> bool:
+    m = entry(model_id) if model_id else None
+    return bool(m and m.get("backend") in API_KEYS)
+
+
+def serve_cloud_second(conn: socket.socket, req: dict, model_id: str) -> None:
+    """Run a cloud secondary/tertiary ASR request on its own thread without blocking MLX GPU or mutating server state."""
+    t0 = time.perf_counter()
+    try:
+        with conn:
+            conn.settimeout(30)
+            wav = Path(req["wav"])
+            x = read_wav(wav)
+            sec_lang = normalize_second_language(req.get("language"))
+            a = argparse.Namespace(backend=None, model=None, model_id=model_id, language=sec_lang, prompt=None)
+            name = resolve_backend(a, "note")
+            backend = make_backend(name, a, "note")
+            biased = bias(backend, req.get("vocab"), None, req.get("hint"), req.get("app"))
+            if (before := req.get("before")) and hasattr(backend, "set_field") and (n := field_context_chars(a.model_id)):
+                backend.set_field(prior_tail(before, n))
+            results, _speech, _blank = transcribe_track(x, backend, name, CLOUD_WORKERS, quiet=True)
+            text, lang = note_text(results)
+            resp: dict = {
+                "ok": True, "text": text, "language": lang or sec_lang,
+                "ms": int((time.perf_counter() - t0) * 1000),
+                "model": a.model_id, "audio_seconds": round(len(x) / SR, 2),
+                "load_ms": 0, "cloud": True, "biased": biased,
+            }
+            if pri := req.get("primary"):
+                import dual_asr
+                resp["dual"] = dual_asr.compare(pri, text, vocab=req.get("vocab"), model=a.model_id)
+            conn.sendall((json.dumps(resp, ensure_ascii=False) + "\n").encode())
+    except Fail as e:
+        with contextlib.suppress(OSError):
+            conn.sendall((json.dumps({"ok": False, "error": str(e), "code": e.code}, ensure_ascii=False) + "\n").encode())
+    except Exception as e:  # noqa: BLE001
+        with contextlib.suppress(OSError):
+            conn.sendall((json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"[:300], "code": "error"},
+                                     ensure_ascii=False) + "\n").encode())
 
 
 def cmd_serve(a):
@@ -4564,7 +4617,7 @@ def cmd_serve(a):
                 restart, why = e.pkg, "restart"
             # Preload optional local secondary ASR model right after primary (same MLX thread, never blocks failure)
             sec_mid = second_asr_model() if not why and getattr(a, "purpose", None) == "dictation" else None
-            if sec_mid and sec_mid != eng.model_id:
+            if sec_mid and sec_mid != eng.model_id and not _is_cloud_model(sec_mid):
                 try:
                     with no_download(True):
                         second_eng.load(None, sec_mid)
@@ -4625,15 +4678,18 @@ def cmd_serve(a):
                     elif req.get("cmd") == "ping":
                         resp = {"ok": True, "pid": os.getpid(), "model": eng.model_id, "loaded": eng.backend is not None,
                                 "service_model": service_model(eng.name, eng.backend),
-                                "second_model": second_eng.model_id, "second_loaded": second_eng.backend is not None}
+                                "second_model": second_eng.model_id, "second_loaded": second_eng.backend is not None,
+                                "third_model": third_asr_model()}
                     elif req.get("cmd") == "second":
-                        # Local secondary ASR pass (dual-ASR): runs on a separate warm NoteEngine so it never evicts
-                        # the primary recognizer, reuses primary's detected language to skip Whisper detect_language,
-                        # and never downloads models.
+                        # Secondary / tertiary ASR pass: cloud models dispatch on a daemon thread so they run 100%
+                        # in parallel without blocking MLX GPU or evicting local models; local models use second_eng.
                         last = time.time()
                         sec_mid = req.get("model_id") or second_asr_model()
                         if not sec_mid:
                             resp = {"ok": False, "error": "no second_asr_model configured", "code": "unconfigured"}
+                        elif _is_cloud_model(sec_mid):
+                            threading.Thread(target=serve_cloud_second, args=(conn.dup(), req, sec_mid), daemon=True).start()
+                            continue
                         else:
                             sec_lang = normalize_second_language(req.get("language"))
                             with no_download(True):
@@ -4677,7 +4733,7 @@ def cmd_serve(a):
                         woke = eng.wake()
                         eng.last = time.time()
                         sec_mid = second_asr_model() if req.get("purpose") == "dictation" else None
-                        if sec_mid and sec_mid != eng.model_id:
+                        if sec_mid and sec_mid != eng.model_id and not _is_cloud_model(sec_mid):
                             try:
                                 if second_eng.model_id != sec_mid:
                                     with no_download(True):

@@ -482,43 +482,286 @@ def _extract_diffs(pri_tokens: list[str], sec_tokens: list[str], terms: list[str
     return diffs
 
 
+def _validate_candidate(pri: str, pri_tokens: list[str], cand: str) -> tuple[bool, str | None, float]:
+    """Run health gate + similarity floor for one secondary/tertiary candidate against primary."""
+    ok, reason = check_health(pri, cand)
+    if not ok:
+        return False, reason, 0.0
+    sim = _similarity(pri, cand)
+    floor = 0.25 if len(pri_tokens) >= 8 else 0.15
+    if sim < floor:
+        return False, "low_similarity", sim
+    return True, None, sim
+
+
+def _map_primary_span(opcodes: list[tuple[str, int, int, int, int]], a: int, b: int) -> tuple[int, int]:
+    """Project primary token span [a, b) onto the aligned target token range [j1, j2)."""
+    fallback_j = 0
+    j_start: int | None = None
+    j_end: int | None = None
+    for tag, i1, i2, j1, j2 in opcodes:
+        if i2 <= a:
+            fallback_j = j2
+            continue
+        if i1 >= b:
+            if a == b and i1 == a and tag == "insert":
+                j_start = j1 if j_start is None else min(j_start, j1)
+                j_end = j2 if j_end is None else max(j_end, j2)
+            break
+        if tag == "equal":
+            lo = j1 + max(0, a - i1)
+            hi = j1 + min(i2, b) - i1
+        else:
+            lo, hi = j1, j2
+        if j_start is None or lo < j_start:
+            j_start = lo
+        if j_end is None or hi > j_end:
+            j_end = hi
+    if j_start is None:
+        return fallback_j, fallback_j
+    if j_end is None:
+        j_end = j_start
+    return j_start, max(j_start, j_end)
+
+
+def _vote_key(text: str) -> str:
+    """Case-insensitive, separator-insensitive key for majority vote (treats 'Super Agent' == 'SuperAgent')."""
+    return re.sub(r"[\s\-._/]+", "", (text or "").lower())
+
+
+def _pick_cleaner(a: str, b: str, terms: list[str]) -> str:
+    """Between two equivalent majority-agreeing variants, pick the cleaner spelling (vocab hit, then compact)."""
+    a_hit = _vocab_hit_in_context(tokenize(a), 0, len(tokenize(a)), terms) if a else None
+    b_hit = _vocab_hit_in_context(tokenize(b), 0, len(tokenize(b)), terms) if b else None
+    if a_hit and not b_hit:
+        return a_hit[0] if _vote_key(a_hit[0]) == _vote_key(a) else a
+    if b_hit and not a_hit:
+        return b_hit[0] if _vote_key(b_hit[0]) == _vote_key(b) else b
+    # Prefer compact Arabic digits over spoken Chinese digits
+    if _has_arabic_digit(b) and not _has_arabic_digit(a):
+        return b
+    if _has_arabic_digit(a) and not _has_arabic_digit(b):
+        return a
+    # Prefer compact identifier without internal spaces ("ORCA" over "O R C A", "MEMFW" over "M E M F W")
+    if " " in a and " " not in b:
+        return b
+    if " " in b and " " not in a:
+        return a
+    return a
+
+
+def _extract_tri_diffs(
+    pri_tokens: list[str],
+    sec_tokens: list[str],
+    ter_tokens: list[str],
+    terms: list[str],
+) -> list[dict]:
+    """3-way alignment & majority vote across primary, secondary (local), and tertiary (cloud)."""
+    pri_norm = [t.lower() for t in pri_tokens]
+    sec_norm = [t.lower() for t in sec_tokens]
+    ter_norm = [t.lower() for t in ter_tokens]
+    ops_s = difflib.SequenceMatcher(None, pri_norm, sec_norm, autojunk=False).get_opcodes()
+    ops_t = difflib.SequenceMatcher(None, pri_norm, ter_norm, autojunk=False).get_opcodes()
+
+    # Collect primary intervals where either secondary or tertiary diverges
+    intervals: list[tuple[int, int]] = []
+    for ops, other in ((ops_s, sec_tokens), (ops_t, ter_tokens)):
+        for tag, i1, i2, j1, j2 in ops:
+            if tag == "equal":
+                continue
+            p_sl, o_sl = pri_tokens[i1:i2], other[j1:j2]
+            if (not p_sl and _is_pure_filler_span(o_sl)) or (not o_sl and _is_pure_filler_span(p_sl)):
+                continue
+            intervals.append((i1, i2))
+
+    if not intervals:
+        return []
+    intervals.sort()
+    merged: list[list[int]] = []
+    for a, b in intervals:
+        if merged and a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+
+    diffs: list[dict] = []
+    for a, b in merged:
+        sa, sb = _map_primary_span(ops_s, a, b)
+        ta, tb = _map_primary_span(ops_t, a, b)
+
+        # Skip if all three are identical after case/space normalization and only differ by fillers
+        p_slice = pri_tokens[a:b]
+        s_slice = sec_tokens[sa:sb]
+        t_slice = ter_tokens[ta:tb]
+
+        # Expand 1 shared non-boundary CJK char on left/right for short CJK homophone replacements
+        ea, eb, esa, esb, eta, etb = a, b, sa, sb, ta, tb
+        if (
+            1 <= len(p_slice) <= 3
+            and all(CJK_RE.match(t) for t in p_slice)
+            and s_slice and t_slice
+            and all(CJK_RE.match(t) for t in s_slice)
+            and all(CJK_RE.match(t) for t in t_slice)
+        ):
+            if (
+                ea > 0 and esa > 0 and eta > 0
+                and pri_tokens[ea - 1] == sec_tokens[esa - 1] == ter_tokens[eta - 1]
+                and CJK_RE.match(pri_tokens[ea - 1])
+                and pri_tokens[ea - 1] not in _CJK_BOUNDARY
+            ):
+                ea -= 1; esa -= 1; eta -= 1
+            if (
+                eb < len(pri_tokens) and esb < len(sec_tokens) and etb < len(ter_tokens)
+                and pri_tokens[eb] == sec_tokens[esb] == ter_tokens[etb]
+                and CJK_RE.match(pri_tokens[eb])
+                and pri_tokens[eb] not in _CJK_BOUNDARY
+            ):
+                eb += 1; esb += 1; etb += 1
+
+        p_str = _join_tokens(pri_tokens[ea:eb])
+        s_str = _join_tokens(sec_tokens[esa:esb])
+        t_str = _join_tokens(ter_tokens[eta:etb])
+
+        # Skip pure filler-only divergence across all 3
+        non_empty = [x for x in (pri_tokens[ea:eb], sec_tokens[esa:esb], ter_tokens[eta:etb]) if x]
+        if non_empty and all(_is_pure_filler_span(sl) for sl in non_empty):
+            continue
+
+        # Exact-match check (ignore trivial case-only diffs)
+        if p_str.lower() == s_str.lower() == t_str.lower():
+            continue
+
+        # Majority vote using normalized keys (and spoken-digit compact keys)
+        pk, sk, tk = _vote_key(p_str), _vote_key(s_str), _vote_key(t_str)
+        pck, sck, tck = _compact_key(_strip_edge_fillers(p_str)), _compact_key(_strip_edge_fillers(s_str)), _compact_key(_strip_edge_fillers(t_str))
+
+        prefer_text: str | None = None
+        prefer: str | None = None
+        reason: str | None = None
+
+        # Check 3-way equivalent spellings (e.g. "M E M F W" vs "MEMFW" vs "MEMFW" -> compact winner)
+        if pk and pk == sk == tk:
+            winner = _pick_cleaner(_pick_cleaner(p_str, s_str, terms), t_str, terms)
+            prefer_text = winner
+            prefer = "primary" if winner == p_str else ("secondary" if winner == s_str else "tertiary")
+            reason = "3/3 agree (compact spelling)"
+        elif pk and pk == tk and pk != sk:
+            winner = _pick_cleaner(p_str, t_str, terms)
+            prefer_text = winner
+            prefer = "primary" if winner == p_str else "tertiary"
+            reason = "2/3 recognizers agree"
+        elif pk and pk == sk and pk != tk:
+            winner = _pick_cleaner(p_str, s_str, terms)
+            prefer_text = winner
+            prefer = "primary" if winner == p_str else "secondary"
+            reason = "2/3 recognizers agree"
+        elif sk and sk == tk and sk != pk:
+            winner = _pick_cleaner(s_str, t_str, terms)
+            prefer_text = winner
+            prefer = "secondary" if winner == s_str else "tertiary"
+            reason = "2/3 recognizers agree"
+        elif sck and sck == tck and sck == pck:
+            # Spoken digits vs compact digits across 3 ways ("三五八八S" vs "3588S" vs "3588S")
+            winner = _pick_cleaner(_pick_cleaner(s_str, t_str, terms), p_str, terms)
+            prefer_text = winner
+            prefer = "secondary" if winner == s_str else ("tertiary" if winner == t_str else "primary")
+            reason = "2/3 agree + compact digits"
+        else:
+            # No 2/3 exact vote: fall back to unique vocabulary hit or compact-digit hint
+            hits = []
+            for role, span, toks, lo, hi in (
+                ("primary", p_str, pri_tokens, ea, eb),
+                ("secondary", s_str, sec_tokens, esa, esb),
+                ("tertiary", t_str, ter_tokens, eta, etb),
+            ):
+                info = _vocab_hit_in_context(toks, lo, hi, terms) if hi > lo else None
+                if info:
+                    hits.append((role, span, info[0]))
+            unique_terms = {h[2].lower() for h in hits}
+            if len(unique_terms) == 1 and len(hits) < 3:
+                prefer, prefer_text, term_name = hits[0]
+                reason = f"matches Words: {term_name}"
+            elif hit := (_compact_digit_preference(p_str, t_str) or _compact_digit_preference(p_str, s_str)):
+                if hit == _compact_digit_preference(p_str, t_str):
+                    prefer = "tertiary" if hit[0] == "secondary" else "primary"
+                    prefer_text = t_str if prefer == "tertiary" else p_str
+                else:
+                    prefer = hit[0]
+                    prefer_text = s_str if prefer == "secondary" else p_str
+                reason = hit[1]
+
+        item: dict[str, str | None] = {"primary": p_str, "secondary": s_str, "tertiary": t_str}
+        if prefer and prefer_text:
+            item["prefer"] = prefer
+            item["prefer_text"] = prefer_text
+            item["reason"] = reason
+        diffs.append(item)
+        if len(diffs) >= MAX_DIFFS:
+            break
+    return diffs
+
+
 def compare(
     primary: str,
     secondary: str,
     vocab: Iterable[str | dict] | None = None,
     model: str | None = None,
+    tertiary: str | None = None,
+    third_model: str | None = None,
 ) -> dict:
-    """Compare primary and secondary ASR transcripts and produce arbitration metadata."""
+    """Compare primary against secondary (and optional tertiary/cloud) ASR transcripts."""
     pri = " ".join((primary or "").split())
     sec = " ".join((secondary or "").split())
-    ok, reason = check_health(pri, sec)
-    if not ok:
-        return {
-            "accepted": False,
-            "reject_reason": reason,
-            "similarity": 0.0,
-            "agreement": "rejected",
-            "diffs": [],
-            "model": model,
-        }
-
-    sim = _similarity(pri, sec)
+    ter = " ".join((tertiary or "").split())
     pri_tokens = tokenize(pri)
-    sec_tokens = tokenize(sec)
-    floor = 0.25 if len(pri_tokens) >= 8 else 0.15
-    if sim < floor:
+
+    sec_ok, sec_reason, sec_sim = _validate_candidate(pri, pri_tokens, sec) if sec else (False, "empty", 0.0)
+    ter_ok, ter_reason, ter_sim = _validate_candidate(pri, pri_tokens, ter) if ter else (False, None, 0.0)
+
+    if not sec_ok and not ter_ok:
         return {
             "accepted": False,
-            "reject_reason": "low_similarity",
-            "similarity": sim,
+            "second_accepted": False,
+            "third_accepted": False,
+            "reject_reason": sec_reason if sec else (ter_reason or "empty"),
+            "third_reject_reason": ter_reason,
+            "similarity": round(max(sec_sim, ter_sim), 3),
             "agreement": "rejected",
+            "ways": 1,
             "diffs": [],
             "model": model,
+            "third_model": third_model,
         }
 
     terms = _extract_vocab_terms(vocab)
-    diffs = _extract_diffs(pri_tokens, sec_tokens, terms)
 
+    if sec_ok and ter_ok:
+        sim = round(max(sec_sim, ter_sim), 3)
+        diffs = _extract_tri_diffs(pri_tokens, tokenize(sec), tokenize(ter), terms)
+        if sim >= 0.90 and len(diffs) <= 1 and not any(d.get("prefer") in ("secondary", "tertiary") for d in diffs):
+            agreement = "high"
+        elif sim >= 0.55:
+            agreement = "partial"
+        else:
+            agreement = "low"
+        return {
+            "accepted": True,
+            "second_accepted": True,
+            "third_accepted": True,
+            "reject_reason": None,
+            "third_reject_reason": None,
+            "similarity": sim,
+            "agreement": agreement,
+            "ways": 3,
+            "diffs": diffs,
+            "model": model,
+            "third_model": third_model,
+        }
+
+    # 2-way fallback (either secondary or tertiary passed health gate)
+    active = sec if sec_ok else ter
+    sim = sec_sim if sec_ok else ter_sim
+    diffs = _extract_diffs(pri_tokens, tokenize(active), terms)
     if sim >= 0.90 and len(diffs) <= 1 and not any(d.get("prefer") == "secondary" for d in diffs):
         agreement = "high"
     elif sim >= 0.55:
@@ -528,11 +771,16 @@ def compare(
 
     return {
         "accepted": True,
-        "reject_reason": None,
+        "second_accepted": sec_ok,
+        "third_accepted": ter_ok,
+        "reject_reason": None if sec_ok else sec_reason,
+        "third_reject_reason": None if ter_ok else ter_reason,
         "similarity": sim,
         "agreement": agreement,
+        "ways": 2,
         "diffs": diffs,
-        "model": model,
+        "model": model if sec_ok else (third_model or model),
+        "third_model": third_model,
     }
 
 
@@ -543,21 +791,29 @@ def format_prompt_hint(dual: dict | None) -> str:
     diffs = dual.get("diffs") or []
     sim = dual.get("similarity")
     sim_str = f"{sim:.2f}" if isinstance(sim, (int, float)) else "?"
+    ways = dual.get("ways") or 2
+    prefix = "Tri-ASR" if ways >= 3 else "Dual-ASR"
     if dual.get("agreement") == "high" and not diffs:
-        return f"Dual-ASR check: high agreement ({sim_str}) — keep agreed words as-is."
+        return f"{prefix} check: high agreement ({sim_str}) — keep agreed words as-is."
     if not diffs:
-        return f"Dual-ASR check: similarity {sim_str}."
-    lines = [f"Dual-ASR differences (similarity {sim_str}; keep agreed words as-is, resolve these spans):"]
+        return f"{prefix} check: similarity {sim_str}."
+    lines = [f"{prefix} differences (similarity {sim_str}; keep agreed words as-is, resolve these spans):"]
     for d in diffs[:MAX_DIFFS]:
         p = d.get("primary") or "∅"
         s = d.get("secondary") or "∅"
         prefer = d.get("prefer")
         reason = d.get("reason")
-        if prefer == "primary" and d.get("primary"):
-            note = f' (prefer "{p}": {reason})' if reason else f' (prefer "{p}")'
-        elif prefer == "secondary" and d.get("secondary"):
-            note = f' (prefer "{s}": {reason})' if reason else f' (prefer "{s}")'
+        if ways >= 3 and "tertiary" in d:
+            t = d.get("tertiary") or "∅"
+            pt = d.get("prefer_text")
+            note = f' -> prefer "{pt}" ({reason})' if pt and reason else (f' -> prefer "{pt}"' if pt else "")
+            lines.append(f'- primary="{p}" | local2="{s}" | cloud="{t}"{note}')
         else:
-            note = ""
-        lines.append(f'- "{p}" vs "{s}"{note}')
+            if prefer == "primary" and d.get("primary"):
+                note = f' (prefer "{p}": {reason})' if reason else f' (prefer "{p}")'
+            elif prefer == "secondary" and d.get("secondary"):
+                note = f' (prefer "{s}": {reason})' if reason else f' (prefer "{s}")'
+            else:
+                note = ""
+            lines.append(f'- "{p}" vs "{s}"{note}')
     return "\n".join(lines)

@@ -78,12 +78,13 @@ NEAR_CHARS = 300
 # cloud polish of Qwen3-ASR 1.7B's text 2.50 → 3.16 % without it (worse than none), 2.50 → 2.20 % with it, names 79 →
 # 89 %. Without it the model deletes what the references keep and guesses names from the context; with it, it picks
 # between two readings of the same sounds.
-SECOND_NOTE = ("\n\nThe message may also have \"Also heard:\" — what a second, different speech recognizer typed for the "
-               "same audio. It makes different mistakes. Where the two differ, use it as evidence about the sounds: pick "
-               "the reading that fits the sentence, the word list and the context; a name both got wrong may show "
-               "through in one of them. When \"Dual-ASR differences\" or \"Dual-ASR check\" is shown, keep words both "
-               "recognizers agreed on and focus arbitration on those spans. Base the text on \"Dictation:\"; take nothing "
-               "from \"Also heard:\" that wasn't said there too.")
+SECOND_NOTE = ("\n\nThe message may also have \"Also heard:\" (and optionally \"Cloud heard:\") — what other speech "
+               "recognizers typed for the same audio. They make different mistakes. Where they differ, use them as "
+               "evidence about the sounds: pick the reading that fits the sentence, the word list and the context; a "
+               "name one got wrong may show through in another. When \"Dual-ASR differences\" / \"Tri-ASR differences\" "
+               "or \"Dual-ASR check\" is shown, keep words the recognizers agreed on and focus arbitration on those "
+               "spans (especially 2/3 majority matches). Base the text on \"Dictation:\"; take nothing from the extra "
+               "transcripts that wasn't said there too.")
 SECOND_MAX = 4000       # characters of it (a whole take's; a window's is far shorter)
 
 
@@ -94,19 +95,32 @@ def second_of(context: dict | None) -> str:
     return " ".join(str(context.get("second") or "").split())[:SECOND_MAX]
 
 
-def dual_check(text: str, terms: list[str], context: dict | None) -> tuple[str, dict | None]:
-    """Validate context['second'] against `text` with dual_asr.compare().
+def third_of(context: dict | None) -> str:
+    """The context's optional third (cloud) transcript, on one line ("" when there is none)."""
+    if not isinstance(context, dict):
+        return ""
+    return " ".join(str(context.get("third") or "").split())[:SECOND_MAX]
 
-    Returns (accepted_second, dual_dict). Unhealthy second transcripts (hallucinations,
-    repetition loops, script/length mismatches, or low similarity) are suppressed.
+
+def multi_check(text: str, terms: list[str], context: dict | None) -> tuple[str, str, dict | None]:
+    """Validate context['second'] and optional context['third'] against `text` with dual_asr.compare().
+
+    Returns (accepted_second, accepted_third, dual_dict). Unhealthy transcripts are suppressed.
     """
     second = second_of(context)
-    if not second:
-        return "", None
-    dual = dual_asr.compare(text, second, vocab=terms)
+    third = third_of(context)
+    if not second and not third:
+        return "", "", None
+    dual = dual_asr.compare(text, second, vocab=terms, tertiary=third or None)
     if not dual["accepted"]:
-        return "", dual
-    return second, dual
+        return "", "", dual
+    return (second if dual.get("second_accepted") else ""), (third if dual.get("third_accepted") else ""), dual
+
+
+def dual_check(text: str, terms: list[str], context: dict | None) -> tuple[str, dict | None]:
+    """Backward-compatible helper returning (any_accepted_extra, dual_dict)."""
+    sec, ter, dual = multi_check(text, terms, context)
+    return (sec or ter), dual
 
 
 class CloudError(Exception):
@@ -159,11 +173,15 @@ def user_message(text: str, terms: list[str], context: dict | None, variant: str
         near = ((before if not ctx.get("dictated") else "") + " ▮ " + after).strip()
     if near and near != "▮":
         lines.append("Near the cursor: " + near)
-    second, dual = dual_check(text, terms, ctx)
-    if second:
+    second, third, dual = multi_check(text, terms, ctx)
+    if second or third:
         if hint := dual_asr.format_prompt_hint(dual):
             lines.append(hint)
-        lines.append("Also heard: " + second)
+        if second and third:
+            lines.append("Cloud heard: " + third)
+            lines.append("Also heard: " + second)
+        else:
+            lines.append("Also heard: " + (second or third))
     lines.append("Dictation: " + text)
     return "\n".join(lines)
 

@@ -279,6 +279,20 @@ def test_unhealthy_second_transcript_is_dropped_from_prompt_and_guard(api):
     assert r["fell_back"] and r["dual"]["reject_reason"] == "hallucination"
 
 
+def test_three_way_context_sends_cloud_heard_and_allows_third_units(api):
+    raw = "我用来跑那个软无油的，计算效率比N一百高一些。"
+    ctx = {
+        "second": "我用来跑那个软无油的计算效率比N100高一些",
+        "third": "我用来跑那个软路由的，计算效率比N100高一些。",
+    }
+    api.reply = "我用来跑那个软路由的，计算效率比 N100 高一些。"
+    r = polish.cloud_polish(raw, [], ctx, None, cloud(api))
+    assert not r["fell_back"] and r["text"] == api.reply
+    assert r["dual"]["ways"] == 3 and r["dual"]["third_accepted"]
+    sent = api.seen[-1]["body"]["messages"][-1]["content"]
+    assert "Tri-ASR differences" in sent and "Cloud heard:" in sent and "Also heard:" in sent
+
+
 def test_auto_asks_for_the_layout_and_the_chat_gets_no_list(api):
     api.reply = "第一段。\n\n第二段。"
     r = polish.cloud_polish("第一段 第二段", [], {"app": "Notes"}, None, cloud(api), "auto")

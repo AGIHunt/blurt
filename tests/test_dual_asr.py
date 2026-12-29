@@ -85,3 +85,28 @@ def test_subspan_compact_digits_and_cjk_compound_context_expansion():
     assert by_sec["3588S"]["prefer"] == "secondary" and by_sec["3588S"]["reason"] == "compact digits"
     # Even without "软路由" in vocab, CJK context expansion shows "软无油" vs "软路由" (stopping before "的")
     assert "软路由" in by_sec and by_sec["软路由"]["primary"] == "软无油"
+
+
+def test_three_way_majority_vote_resolves_real_mixed_recording():
+    # Real Take 4: Qwen3 + Whisper + Cloud qwen-audio-3.0-asr-flash
+    pri = "我的想法是在 O R C A 切一个 Super Agent 界面，还有 M E M F W 的记忆候选"
+    sec = "我的想法是在 ORC 切一个 SuperAgent 界面，还有 MEMFW 的技艺后选"
+    ter = "我的想法是在 ORCA 切一个 修改Agent 界面，还有 MEMFW 的记忆候选"
+    r = D.compare(pri, sec, tertiary=ter)
+    assert r["accepted"] and r["ways"] == 3 and r["second_accepted"] and r["third_accepted"]
+    prefs = [d.get("prefer_text") for d in r["diffs"] if d.get("prefer_text")]
+    assert "ORCA" in prefs            # pri + ter (2/3) beats Whisper's ORC
+    assert "SuperAgent" in prefs      # pri + sec (2/3) beats Cloud's 修改Agent
+    assert "MEMFW" in prefs           # 3/3 compact spelling beats spaced M E M F W
+    assert "记忆候选" in prefs         # pri + ter (2/3) beats Whisper's 技艺后选
+    hint = D.format_prompt_hint(r)
+    assert "Tri-ASR differences" in hint and 'prefer "SuperAgent"' in hint and 'prefer "ORCA"' in hint
+
+
+def test_three_way_falls_back_gracefully_when_one_extra_is_unhealthy():
+    pri = "我家里那个三五八八是轻量化的三五八八S，我用来跑那个软无油的"
+    bad_sec = "请不吝点赞订阅转发打赏支持"
+    good_ter = "我家里那个3588是轻量化的3588S，我用来跑那个软路由的"
+    r = D.compare(pri, bad_sec, tertiary=good_ter)
+    assert r["accepted"] and r["ways"] == 2 and not r["second_accepted"] and r["third_accepted"]
+    assert any(d["secondary"] == "软路由" for d in r["diffs"])
