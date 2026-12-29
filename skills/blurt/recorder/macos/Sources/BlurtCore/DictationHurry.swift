@@ -21,11 +21,17 @@ public struct DictationHurry: Equatable, Sendable {
     /// Structured by hand — the layout is what they wait for. `cloud`: polish is a request to a service, over the whole
     /// take at once, and grows with it (DeepSeek: ~4 ms a character). `polish`: the Polish time limit set in Settings (nil:
     /// not set) — someone on a slow service who raised it waits that long; this limit never cuts it short (#181).
-    public init(limit: Double? = nil, listAsked: Bool, cloud: Bool, seconds: Double, polish: Double? = nil) {
+    /// `extraASR`: extra seconds for local secondary and/or parallel tertiary ASR before polish starts, so polish is never
+    /// aborted mid-flight at the default 3 s.
+    public init(limit: Double? = nil, listAsked: Bool, cloud: Bool, seconds: Double, polish: Double? = nil, extraASR: Double = 0) {
         if let l = limit { type = l }
         if listAsked { type += 1.5 }
+        if extraASR > 0 { type += extraASR }
         // ~4 characters a second of speech
-        if cloud { type += min(1.5, max(0, seconds - 50) * 4 * 0.004) }
+        if cloud {
+            type += min(1.5, max(0, seconds - 50) * 4 * 0.004)
+            grace = max(grace, 1.5)
+        }
         hold = min(grace, type)
         // counted from the words, as the request's own limit is: with a local model beside a slow service, its answer
         // comes at that limit, and this one a moment before it would type the words as heard

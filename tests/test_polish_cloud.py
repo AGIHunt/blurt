@@ -293,6 +293,14 @@ def test_three_way_context_sends_cloud_heard_and_allows_third_units(api):
     assert "Tri-ASR differences" in sent and "Cloud heard:" in sent and "Also heard:" in sent
 
 
+def test_shared_homophone_fix_passes_cloud_guard(api):
+    raw = "这一招应该发邮件算非常高明吧？你既然怀疑脑子用 AI，我明确告诉你，我就是用了 AI。"
+    api.reply = "这一招应该发邮件算非常高明吧？你既然怀疑老子用 AI，我明确告诉你，我就是用了 AI。"
+    ctx = {"second": raw, "third": raw}
+    r = polish.cloud_polish(raw, [], ctx, None, cloud(api), "auto")
+    assert not r["fell_back"] and "怀疑老子用 AI" in r["text"]
+
+
 def test_auto_asks_for_the_layout_and_the_chat_gets_no_list(api):
     api.reply = "第一段。\n\n第二段。"
     r = polish.cloud_polish("第一段 第二段", [], {"app": "Notes"}, None, cloud(api), "auto")

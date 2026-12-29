@@ -1341,7 +1341,7 @@ final class DictationStream {
                 takeSecond = DictationStitch.joinPieces(tail.map { secondOf($0, until: until) ?? "" }, pauses: tailGaps)
                 let thirdUntil = DispatchTime.now() + DictationStream.thirdExtraWait
                 takeThird = DictationStitch.joinPieces(tail.map { thirdOf($0, until: thirdUntil) ?? "" }, pauses: tailGaps)
-                lock.locked { lightSkipped = true }
+                lock.locked { lightSkipped = true; wordsAt = CACurrentMediaTime() }
             } else {
                 polishTake(tailRaw, into: last, units: tail, gaps: tailGaps)
             }
@@ -1408,6 +1408,7 @@ final class DictationStream {
         let thirds = us.map { thirdOf($0, until: thirdUntil) ?? "" }
         let third = DictationStitch.joinPieces(thirds, pauses: gaps)
         if !third.isEmpty { ctx["third"] = third }
+        lock.locked { wordsAt = CACurrentMediaTime() }
         last.polishInput = raw
         let t0 = CACurrentMediaTime()
         let r = Dictation.polish(raw, timeout: opt.polishTimeout, loadBudget: opt.loadBudget, vocab: opt.vocab,

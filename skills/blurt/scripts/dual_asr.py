@@ -794,10 +794,10 @@ def format_prompt_hint(dual: dict | None) -> str:
     ways = dual.get("ways") or 2
     prefix = "Tri-ASR" if ways >= 3 else "Dual-ASR"
     if dual.get("agreement") == "high" and not diffs:
-        return f"{prefix} check: high agreement ({sim_str}) — keep agreed words as-is."
+        return f"{prefix} check: high agreement ({sim_str}) — keep agreed words unless surrounding context shows a shared homophone/accent error."
     if not diffs:
         return f"{prefix} check: similarity {sim_str}."
-    lines = [f"{prefix} differences (similarity {sim_str}; keep agreed words as-is, resolve these spans):"]
+    lines = [f"{prefix} differences (similarity {sim_str}; treat agreed words as baseline unless context shows a shared homophone error, resolve these spans):"]
     for d in diffs[:MAX_DIFFS]:
         p = d.get("primary") or "∅"
         s = d.get("secondary") or "∅"

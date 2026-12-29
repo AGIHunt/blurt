@@ -26,7 +26,7 @@ def test_high_agreement_keeps_agreed_words():
     r = D.compare("我们今天下午三点开会，讨论一下发布计划。", "我们今天下午三点开会讨论一下发布计划")
     assert r["accepted"] and r["agreement"] == "high" and r["similarity"] >= 0.95 and r["diffs"] == []
     hint = D.format_prompt_hint(r)
-    assert "high agreement" in hint and "keep agreed words as-is" in hint
+    assert "high agreement" in hint and "homophone" in hint
 
 
 def test_compact_digits_prefers_alphanumeric_model_names():
