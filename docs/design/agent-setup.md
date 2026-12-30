@@ -42,7 +42,7 @@ address holds (103 bytes; deep test folders), both sides use `/tmp/blurt-<uid>/<
   argument, and never prints it.
 - **Where a key can go.** `connect` takes only the curated services (Add Service's list: DeepSeek, Alibaba Cloud Model
   Studio, Volcengine Speech where offered). No request names an address: a key only ever goes to its preset's own host.
-  `use --custom` takes a model id on an already connected service only — a new address is a Custom Model the user adds
+  `use --custom` takes a model id on an already connected service only — a new address is one the user adds
   in Settings.
 - **What a same-user process can still do.** Anything of this user can talk to the socket; the grant is a consent step,
   not a sandbox. That is the same trust boundary as the user's Keychain prompt and config.json.

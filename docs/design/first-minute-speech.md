@@ -445,6 +445,7 @@ qwen3.6-flash（看图的模型；百炼上的 DeepSeek 看图太慢），语音
   云端识别：百炼 Qwen3-ASR Flash。听写的三个选择（这台 Mac / 这台 Mac + 云端润色 / 云端识别）仍是「对比」表
   （DictationChoices，本机模型按 DictationTier）。没有「自动」这一项：没设过的那件事用第一个有 Key 的实测选项，没有就用本机，
   菜单里勾的就是它。还没 Key 的选项写「没有 API Key」，选它就弹出添加 Key，填好后直接用上。
+- **（2026-12-31 起以 system.md §3.4 为准：只有一个「添加云端模型」窗口，每件事的菜单都从它添加，不再有「高级」。）**
 - **只连两家**：「添加云服务」只有 DeepSeek 和阿里云百炼（中国大陆 / 国际），填 Key 就行，不选模型。其他几家（月之暗面、智谱、
   MiniMax、小米、火山方舟 / BytePlus、OpenAI、Anthropic、Gemini、OpenRouter、兼容 OpenAI / Anthropic 的地址）在每件事菜单
   最后的「高级 → 自定义模型…」：服务、地址、Key、模型 ID，标「未经 Blurt 测试」。「保存」先跑这件事自己的测试，不通过就不存，
