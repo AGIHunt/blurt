@@ -484,7 +484,7 @@ const jobTitle = (j: string) => S(j === 'polish' ? 'speech.purpose.polish' : j =
  *  choose, so a refused key may be one for the other region */
 const customFailure = (code?: string, regional = false) => S(({
   address: 'models.check.address', model_id: 'models.check.model_id', no_key: 'models.check.no_key', key_spaces: 'models.key.spaces',
-  key_characters: 'models.key.characters', auth: regional ? 'models.check.auth_region' : 'models.check.auth', balance: 'models.check.balance', network: 'models.check.network', timeout: 'models.check.network',
+  key_characters: 'models.key.characters', auth: regional ? 'models.check.auth_region' : 'models.check.auth', balance: 'models.check.balance', denied: 'models.check.denied', network: 'models.check.network', timeout: 'models.check.network',
   rate_limited: 'models.check.rate', model: 'models.check.model', vision: 'models.check.vision', empty: 'models.check.empty',
 } as Record<string, string>)[code ?? ''] ?? 'models.check.other');
 /** Volcengine Speech's: no address to check there (the Mac's CloudText.speechFailure) */

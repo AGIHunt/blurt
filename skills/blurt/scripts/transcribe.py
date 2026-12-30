@@ -2793,7 +2793,8 @@ def _post(url: str, body: bytes, headers: dict, retries: int = 4, timeout: float
     network, bad_response): an exception of any other kind came back from the speech server as a bare "error"."""
     for attempt in range(retries):
         try:
-            req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+            # not urllib's own name: relays' firewalls refuse it (polish_cloud._send)
+            req = urllib.request.Request(url, data=body, headers={"User-Agent": "blurt", **headers}, method="POST")
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 raw = r.read()
             try:

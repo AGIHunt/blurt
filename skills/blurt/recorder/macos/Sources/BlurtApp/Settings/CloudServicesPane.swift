@@ -92,6 +92,7 @@ enum CloudText {
         switch code {
         case "auth": return M(regional ? "models.check.auth_region" : "models.check.auth")
         case "balance": return M("models.check.balance")
+        case "denied": return M("models.check.denied")
         case "network", "timeout": return M("models.check.network")
         case "rate_limited": return M("models.check.rate")
         case "no_key": return M("models.check.no_key")

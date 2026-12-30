@@ -25,7 +25,7 @@ class Fake:
     """A chat API: answers `reply` (or `status`), remembers what it was sent."""
 
     def __init__(self):
-        self.reply, self.status, self.seen = "OK", 200, []
+        self.reply, self.status, self.said, self.seen = "OK", 200, "", []
         fake = self
 
         class H(BaseHTTPRequestHandler):
@@ -33,7 +33,7 @@ class Fake:
                 body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 fake.seen.append({"path": self.path, "headers": {k.lower(): v for k, v in self.headers.items()}, "body": body})
                 if fake.status != 200:
-                    self.send_response(fake.status); self.end_headers(); return
+                    self.send_response(fake.status); self.end_headers(); self.wfile.write(fake.said.encode()); return
                 if self.path.endswith("/messages"):
                     out = {"content": [{"type": "text", "text": fake.reply}], "usage": {"input_tokens": 9, "output_tokens": 3}}
                 else:
@@ -141,6 +141,47 @@ def test_a_model_the_service_doesnt_know_says_so(api):
     assert C.check(cloud(api), job="translate")["code"] == "model"
     api.status = 401
     assert C.check(cloud(api), job="translate")["code"] == "auth"
+
+
+def new_api(message, code=""):
+    """New API's error body (its middleware/utils.go, abortWithOpenAiMessage)."""
+    return json.dumps({"error": {"message": message, "type": "new_api_error", "code": code}}, ensure_ascii=False)
+
+
+@pytest.mark.parametrize("status,said,code", [
+    (401, new_api("无效的令牌"), "auth"),
+    (403, new_api("该令牌无权访问模型 m"), "denied"),
+    (403, new_api("无权访问 vip 分组"), "denied"),
+    (403, new_api("用户额度不足", "insufficient_user_quota"), "balance"),
+    (403, "error code: 1010", "server"),                        # Cloudflare in front of it: not the key
+    (503, new_api("当前分组 default 下对于模型 m 无可用渠道", "model_not_found"), "model"),
+    (503, new_api("system disk overloaded"), "server"),
+    (404, new_api("The model `m` does not exist", "model_not_found"), "model"),
+    (404, json.dumps({"error": "model 'm' not found"}), "model"),                   # an error that is only a sentence
+    (404, new_api("Invalid URL (POST /v1/x/chat/completions)"), "server"),
+    (404, json.dumps({"detail": "Not Found"}), "server"),
+    (404, "<html><title>404 Not Found</title></html>", "server"),
+])
+def test_a_relays_refusal_says_what_it_was(api, status, said, code):
+    # issue #148: every 403 read "Invalid key", every 404 "Model ID not found"
+    api.status, api.said = status, said
+    r = C.check(cloud(api), job="polish")
+    assert r == {"ok": False, "code": code, "error": f"HTTP {status}"}
+
+
+def test_requests_dont_carry_urllibs_name(api):
+    # Cloudflare's browser check answers Python-urllib/3.x with 403 "error code: 1010"
+    C.check(cloud(api))
+    assert api.seen[-1]["headers"]["user-agent"] == "blurt"
+
+
+@pytest.mark.parametrize("tail,protocol,path", [
+    ("/v1/chat/completions", "openai", "/v1/chat/completions"), ("/v1/chat/completions/", "openai", "/v1/chat/completions"),
+    ("/v1/", "openai", "/v1/chat/completions"), ("/v1/messages", "anthropic", "/v1/messages")])
+def test_a_whole_endpoint_pasted_as_the_address_works(api, tail, protocol, path):
+    api.reply = "OK"
+    assert C.check({**cloud(api, protocol=protocol), "base_url": api.url + tail}, job="polish")["ok"]
+    assert api.seen[-1]["path"] == path
 
 
 def test_the_curated_list_is_one_file_in_the_skill_and_on_the_site():
