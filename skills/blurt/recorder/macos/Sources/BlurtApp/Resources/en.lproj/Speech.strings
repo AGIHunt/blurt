@@ -89,7 +89,7 @@
 "speech.note.qwen3_mlx" = "Fast on the GPU, and it uses your Words.";
 "speech.note.qwen3_mlx_17" = "More accurate on names and in noisy places, a little slower.";
 "speech.note.fun_asr" = "Chinese, English and Japanese on the GPU, and it uses your Words.";
-"speech.note.cloud" = "The model and audio speed of cloud speech recognition.";
+"speech.note.cloud" = "How fast audio is sent to cloud speech recognition.";
 "speech.note.apple" = "Built into macOS 26, nothing to download; less accurate on names than Qwen3-ASR";
 
 /* Actions */
@@ -142,7 +142,6 @@
 "speech.advanced.mirror.detail" = "Downloads through hf-mirror.com when Hugging Face is slow or blocked.";
 
 /* Cloud */
-"speech.cloud.title" = "Cloud recognition";
 "speech.cloud.off" = "Turned off in Privacy";
 "speech.cloud.sheet.note" = "Recognize speech in the cloud with your own API key. The key is stored in Keychain. Audio is uploaded to this service.";
 "speech.cloud.speed.1" = "Normal (recommended)";
@@ -161,12 +160,7 @@
 "speech.cloud.add.title" = "OpenAI-compatible speech recognition";
 "speech.cloud.line.title" = "%1$@ · %2$@";
 "speech.cloud.line.only" = "Speech recognition only";
-"speech.cloud.options.detail" = "%1$@ · %2$@";
-"speech.cloud.options.speed.1" = "Audio at normal speed";
-"speech.cloud.options.speed.15" = "Audio sped up 1.5×";
-"speech.cloud.options.speed.2" = "Audio sped up 2×";
-"speech.cloud.options.button" = "Options…";
-"speech.cloud.options.note" = "The model and audio speed for cloud recognition. Set its API key under Cloud model APIs.";
+"speech.cloud.custom.note" = "Use another speech recognition model from Alibaba Cloud Model Studio. It’s tested before it’s saved.";
 "speech.section.mac" = "On this Mac";
 "speech.section.jobs" = "Models by feature";
 "speech.machine.short" = "%1$@, %2$@";

@@ -637,6 +637,7 @@ extension Dictation {
                                        context: Dictation.keepAudio && r.contextUsed ? take.context?.debugText : nil,
                                        timing: timing.filter { DictationEntry.timingKeys.contains($0.key) },
                                        repaired: r.repaired.isEmpty ? nil : r.repaired, fitted: fitted.isEmpty ? nil : fitted)
+            entry.asrServiceModel = r.asrServiceModel
             entry.style = styleRecord
             entry.fellBackParts = r.fellBackParts
             entry.translate = r.translation

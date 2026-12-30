@@ -868,7 +868,7 @@ export function DictationView({ status, search, tab, onTab, project, onShowItem,
               <>
                 <dt>{t('dictation_page.info.asr')}</dt>
                 <dd>
-                  {modelName(e.asr_model)}
+                  {e.asr_service_model ? modelNames[`dashscope:${e.asr_service_model}`] ?? e.asr_service_model : modelName(e.asr_model)}
                   {asrGone && <> <span className="dict-gone"><span className="dim">· {t('dictation_page.info.gone')} </span><button className="link" onClick={chooseModel}>{t('dictation_page.info.choose')}</button></span></>}
                 </dd>
               </>

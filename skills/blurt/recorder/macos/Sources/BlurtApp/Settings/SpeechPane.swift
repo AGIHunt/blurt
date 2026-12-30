@@ -488,7 +488,8 @@ struct SpeechPane: View {
     /// a search or a link asked for the mirror: its row shows wherever this Mac is
     @State private var mirrorAsked = false
     /// Cloud recognition's options (CloudSpeechSheet: the recogniser's model, the audio speed)
-    @State private var cloudOptions: String?
+    @State private var customSpeech: CustomSpeech?
+    @State private var speed = CloudSpeech.speed
 
     /// Settings → Speech at dictation's row, just under the recommendation and its download bar (Settings →
     /// Dictation's "Change…" / "Download…", the dictation key's "no model yet").
@@ -518,6 +519,15 @@ struct SpeechPane: View {
         .background {
             Color.clear.sheet(isPresented: $compare) {
                 DictationCompareSheet { compare = false }.buttonStyle(.automatic).closesOnOutsideClick { compare = false }
+            }
+        }
+        .background {
+            Color.clear.sheet(item: $customSpeech) { c in
+                CloudSpeechSheet(modelID: CloudSpeech.dashScopeModel, title: M("models.custom.title")) { saved in
+                    customSpeech = nil
+                    if saved { c.use() }
+                }
+                .buttonStyle(.automatic)
             }
         }
         // a search or a link landing on the library or the comparison: open it first
@@ -795,30 +805,55 @@ struct SpeechPane: View {
     func voiceGoes(_ x: ASRModel?) -> String? {
         guard let x = x else { return nil }
         if x.local { return M("models.job.local") }
-        // an OpenAI-compatible recogniser by its own title (its service and model, as the Cloud services list names it)
-        let to = x.backend == "dashscope" ? S("speech.compare.alibaba") : x.backend == "volcengine" ? S("speech.compare.volcengine")
-            : x.title
+        let to = SpeechMenu.service(x)
         return ChoiceText.tight(S("speech.voice.goes", to), to)
     }
 
-    /// The pop-ups' "Choose Automatically" check item: on, every job goes back to the models picked for this Mac; off,
-    /// each keeps the one it uses now (`pin`).
-    /// (Not a catalogue setting of its own: the same item is in each speech pop-up.)
-    func autoCheck(_ on: Bool, pin: @escaping () -> Void) -> SettingMenuToggle {
-        SettingMenuToggle(Self.autoCheckID, isOn: Binding(get: { on }, set: { $0 ? m.useAuto() : pin() }), title: S("speech.auto.check"))
+    /// One recognition menu, grouped as polish's (JobModelControl): the models on this Mac, then each cloud model of a
+    /// connected service as a row of its own with who hears it and its measured line — nothing that isn't connected; Add
+    /// Cloud Model… is where those are. Then the library, and Choose Automatically: ticked alone while it is on, the
+    /// button saying the model it took. `pick`: a model of the catalogue, once Model Studio's own model is set.
+    func recognitionMenu(_ label: String, models here: [ASRModel], current: String?, missing: String, auto: Bool,
+                         compare: Bool = false, pick: @escaping (ASRModel) -> Void) -> some View {
+        var items: [ModelMenuPopup.Item] = []
+        let now = current.map(SpeechMenu.value) ?? SpeechMenu.unset
+        if current == nil || !here.contains(where: { $0.id == current }) { items.append(.init(value: now, title: missing)) }
+        let local = here.filter(\.local), cloud = here.filter { !$0.local }
+        if !local.isEmpty { items.append(.header(M("models.job.this_mac"))); items += local.map { .init(value: $0.id, title: $0.title) } }
+        if !m.localOnly {
+            items.append(.header(M("models.section.services")))
+            items += cloud.flatMap(SpeechMenu.items)
+            if cloud.contains(where: { $0.id == CloudSpeech.dashScopeModel }) { items.append(.init(value: SpeechMenu.custom, title: M("models.job.custom"))) }
+            items.append(.init(value: SpeechMenu.add, title: M("models.services.add")))
+        }
+        items.append(.divider)
+        items.append(.init(value: SpeechMenu.more, title: S("speech.purpose.more")))
+        if compare { items.append(.init(value: SpeechMenu.compare, title: S("speech.compare.menu"))) }
+        items.append(.divider)
+        items.append(.init(value: SpeechMenu.auto, title: S("speech.auto.check")))
+        return ModelMenuPopup(label: label, items: items, current: now, ticked: auto ? SpeechMenu.auto : nil) { v in
+            switch v {
+            case SpeechMenu.unset: break
+            case SpeechMenu.auto: m.useAuto()
+            case SpeechMenu.more: library = true
+            case SpeechMenu.compare: self.compare = true
+            case SpeechMenu.add: NotificationCenter.default.post(name: CloudServicesSection.addRequest, object: nil)
+            case SpeechMenu.custom:
+                customSpeech = CustomSpeech { if let x = m.model(CloudSpeech.dashScopeModel) { pick(x) } }
+            default:
+                let (id, model) = SpeechMenu.parts(v)
+                if let model, model != CloudSpeech.dashScopeRuns { CloudSpeech.saveDashScope(model: model) }
+                if let x = m.model(id) { pick(x) }
+            }
+        }
     }
-    static let autoCheckID = "speech.choose_automatically"
 
     func purposeRow(_ p: ASRPurpose) -> some View {
         SettingRow("speech.\(p.rawValue)", detail: unused(capability(p)), icon: p.symbol) {
             if m.state == nil {
                 BrandSpinnerView(size: 12)
             } else {
-                ModelPopUp(label: p.title, current: m.selected(p)?.id, missing: purposeValue(p),
-                           choices: choices(p).map { ($0.id, $0.title) }, more: { library = true },
-                           auto: autoCheck(m.auto) { if let x = m.selected(p) { m.choose(x, for: p) } else { m.setAuto(false) } }) { id in
-                    if let x = m.model(id) { m.choose(x, for: p) }
-                }
+                recognitionMenu(p.title, models: choices(p), current: m.selected(p)?.id, missing: purposeValue(p), auto: m.auto) { m.choose($0, for: p) }
             }
         }
         .disabled(unused(capability(p)) != nil)
@@ -826,7 +861,7 @@ struct SpeechPane: View {
 
     /// Every job on one model (Chinese and English on Apple silicon, by default): one row, its pop-up the model in use
     /// and the others every job can use. Picking one there (or the library's Use) gives it every job; Choose
-    /// Automatically (a check item in it) gives them back to this Mac.
+    /// Automatically (its last item) gives them back to this Mac.
     func recognitionRow(_ one: ASRModel) -> some View {
         let dictation = Set((d.asr?.models ?? []).filter { $0.installed || $0.files == true }.map(\.id))
         let here = choices(.note).filter { dictation.contains($0.id) || $0.id == one.id }
@@ -834,11 +869,8 @@ struct SpeechPane: View {
         return SettingRow("speech.recognition", detail: off ?? voiceGoes(one),
                           help: DictationSpeedText.withMeasured(S("speech.purpose.recognition.detail"), model: d.asr?.selected),
                           icon: "waveform") {
-            ModelPopUp(label: S("speech.purpose.recognition"), current: one.id, missing: purposeValue(.note),
-                       choices: here.map { ($0.id, $0.title) }, more: { library = true }, compare: { compare = true },
-                       auto: autoCheck(m.auto && d.asrAuto) { m.useEverywhere(one) }) { id in
-                if let x = m.model(id) { m.useEverywhere(x) }
-            }
+            recognitionMenu(S("speech.purpose.recognition"), models: here, current: one.id, missing: purposeValue(.note),
+                            auto: m.auto && d.asrAuto, compare: true) { m.useEverywhere($0) }
         }
         .disabled(off != nil)
     }
@@ -869,13 +901,9 @@ struct SpeechPane: View {
                 // is "None" or "… · downloading", never named as if in use
                 let ready = a.selectedInstalled ?? d.selectedASR?.installed ?? false
                 let here = a.models.filter { $0.installed || $0.files == true || ($0.id == a.selected && ready) }
-                ModelPopUp(label: S("speech.purpose.dictation"), current: a.selected, missing: dictationValue(a),
-                           choices: here.map { ($0.id, $0.name ?? d.asrName($0.id)) },
-                           more: { library = true }, compare: { compare = true },
-                           auto: autoCheck(m.auto && d.asrAuto) {
-                               if let x = a.models.first(where: { $0.id == a.selected }) { d.chooseASR(x) }
-                           }) { id in
-                    if let x = a.models.first(where: { $0.id == id }) { d.chooseASR(x) }
+                recognitionMenu(S("speech.purpose.dictation"), models: here.compactMap { m.model($0.id) }, current: a.selected,
+                                missing: dictationValue(a), auto: m.auto && d.asrAuto, compare: true) { x in
+                    if let y = a.models.first(where: { $0.id == x.id }) { d.chooseASR(y) }
                 }
             } else {
                 BrandSpinnerView(size: 12)
@@ -956,15 +984,13 @@ struct SpeechPane: View {
     // MARK: Advanced
 
     /// Advanced: folded at the page's foot (system.md §3.4). Open, this Mac's limits in one box with the footnote that
-    /// explains them right under it; then Cloud recognition and the download mirror, each only where it applies.
+    /// explains them right under it; then the cloud's audio speed and the download mirror, each only where it applies.
     @ViewBuilder var advancedSection: some View {
         SettingsGroup("speech.advanced", footer: m.state == nil ? nil : S("speech.limits.footer"), disclosure: $advanced) {
             resourceRows
         }
         if advanced {
-            if let id = cloudRecognizer {
-                SettingsGroup { cloudOptionsRow(id) }
-            }
+            if cloudConnected { SettingsGroup { speedRow } }
             if showMirror {
                 SettingsGroup {
                     SettingToggle("speech.mirror", isOn: Binding(get: { m.mirror }, set: { m.setMirror($0) }))
@@ -1016,32 +1042,16 @@ struct SpeechPane: View {
             || ModelBundle.mirror(setting: nil, region: Locale.current.region?.identifier, timeZone: TimeZone.current.identifier)
     }
 
-    /// The cloud recogniser whose options Cloud recognition opens: Model Studio's (it has a model to pick) before the
-    /// OpenAI-compatible one, then Volcengine (the speed alone) — nil while none has a key, or Privacy keeps speech here.
-    var cloudRecognizer: String? {
-        guard !m.localOnly else { return nil }
-        let ready = Set(m.models.filter { !$0.local && $0.installed }.map(\.backend))
-        if ready.contains("dashscope") { return CloudSpeech.dashScopeModel }
-        if ready.contains("openai") { return CloudSpeech.openAIModel }
-        if ready.contains("volcengine") { return VolcengineSpeech.modelID }
-        return nil
-    }
+    /// A cloud recogniser is connected (and Privacy lets speech out): its audio speed means something.
+    var cloudConnected: Bool { !m.localOnly && m.models.contains { !$0.local && $0.installed } }
 
-    /// Cloud recognition: the model it runs and how fast its audio is sent ("Qwen3-ASR Flash · Normal speed"), and
-    /// Options… — the sheet with the model and the speed (the key stays in Cloud services).
-    func cloudOptionsRow(_ id: String) -> some View {
-        let speed = S("speech.cloud.options.speed.\(CloudSpeech.speedKey(CloudSpeech.speed))")
-        let model: String? = id == CloudSpeech.dashScopeModel ? CloudSpeech.dashScopeTitle
-            : id == CloudSpeech.openAIModel ? CloudSpeech.setup.effectiveModel : nil
-        return SettingRow("speech.cloud", detail: model.map { S("speech.cloud.options.detail", $0, speed) } ?? speed) {
-            Button(S("speech.cloud.options.button")) { cloudOptions = id }
-        }
-        .sheet(item: Binding(get: { cloudOptions.map(SheetID.init) }, set: { cloudOptions = $0?.id })) { s in
-            CloudSpeechSheet(modelID: s.id, title: S("speech.cloud.title"), options: true) { saved in
-                cloudOptions = nil
-                if saved { Task { await m.load() } }
-            }
-            .buttonStyle(.automatic)
+    /// Audio speed: how fast every cloud recogniser is sent the audio — here since it is a matter of the bill, for whoever
+    /// looks for it; the model is the recognition menu's.
+    var speedRow: some View {
+        SettingRow("speech.cloud", detail: S("speech.cloud.speed.line", S("speech.cloud.speed.\(CloudSpeech.speedKey(speed)).hint"), S("speech.cloud.speed.all"))) {
+            ChoicePopup(label: S("speech.cloud.speed"),
+                        choices: CloudSpeech.speeds.map { ($0, S("speech.cloud.speed.\(CloudSpeech.speedKey($0))")) },
+                        selection: Binding(get: { speed }, set: { speed = $0; CloudSpeech.setSpeed($0) }))
         }
     }
 }
@@ -1062,33 +1072,42 @@ private struct ModelName: View {
     }
 }
 
-/// A job's model: the page's pop-up (one width) showing the model the job runs on — automatic or picked — then the
-/// other models on this Mac, Get More Models… (the library) and, last, Choose Automatically as a check item (system.md
-/// §3.4: no "Automatic" value; the pop-up says what is in use). `missing`: what it says while the job's model isn't
-/// here ("None", "… · downloading").
-private struct ModelPopUp: View {
-    var label: String
-    var current: String?
-    var missing: String
-    var choices: [(id: String, name: String)]
-    var more: () -> Void
-    /// dictation's pop-ups: Compare Choices… after Get More Models…
-    var compare: (() -> Void)? = nil
-    var auto: SettingMenuToggle
-    var pick: (String) -> Void
-    var body: some View {
-        var items: [(value: String, title: String)] = []
-        if current == nil || !choices.contains(where: { $0.id == current }) { items.append((current ?? "", missing)) }
-        items += choices.map { ($0.id, $0.name) }
-        let split = items.count
-        items.append((moreModels, S("speech.purpose.more")))
-        if compare != nil { items.append((compareChoices, S("speech.compare.menu"))) }
-        return ChoicePopup(label: label, choices: items,
-                           selection: Binding(get: { current ?? "" }, set: { id in
-                               if id == moreModels { DispatchQueue.main.async(execute: more) }
-                               else if id == compareChoices, let c = compare { DispatchQueue.main.async(execute: c) }
-                               else if id != current && !id.isEmpty { pick(id) }
-                           }), checks: [auto], dividers: [split])
+/// The recognition menu's Custom Model…: Model Studio's sheet, and what then uses the model saved there.
+struct CustomSpeech: Identifiable {
+    let id = UUID()
+    var use: () -> Void
+}
+
+/// The recognition menu's values and rows. A value is the catalogue's id; Model Studio's has the model it runs behind a
+/// tab, since one id stands for each of its models (asr.cloud, the Windows app's "qwen3-asr-flash|<model>").
+@MainActor enum SpeechMenu {
+    static let auto = "\u{1}auto", more = "\u{1}more", compare = "\u{1}compare", add = "\u{1}add", custom = "\u{1}custom", unset = "\u{1}unset"
+
+    static func value(_ id: String) -> String { id == CloudSpeech.dashScopeModel ? id + "\t" + CloudSpeech.dashScopeRuns : id }
+    static func parts(_ v: String) -> (id: String, model: String?) {
+        let p = v.split(separator: "\t", maxSplits: 1).map(String.init)
+        return (p.first ?? v, p.count == 2 ? p[1] : nil)
+    }
+
+    /// Who hears the audio: "Alibaba Cloud", "Groq", another address's host.
+    static func service(_ x: ASRModel) -> String {
+        x.backend == "dashscope" ? S("speech.compare.alibaba") : x.backend == "volcengine" ? S("speech.compare.volcengine")
+            : x.backend == "openai" ? CloudSpeech.openAIService : x.title
+    }
+
+    static func items(_ x: ASRModel) -> [ModelMenuPopup.Item] {
+        let who = service(x)
+        func note(_ key: String?) -> String { [who, key.map { T("dictation.cloud.model.note.\($0)") } ?? M("models.untested")].joined(separator: " · ") }
+        switch x.backend {
+        case "dashscope":
+            var c = CloudModels.choices(.speech, provider: "dashscope")
+            // one typed under Custom Model… stays in the menu
+            if !c.contains(where: { $0.id == CloudSpeech.dashScopeRuns }) { c.append(.init(id: CloudSpeech.dashScopeRuns, note: nil)) }
+            return c.map { .init(value: x.id + "\t" + $0.id, title: $0.title, note: note($0.note)) }
+        case "volcengine": return [.init(value: x.id, title: x.title, note: note("speech.seedasr"))]
+        case "openai": return [.init(value: x.id, title: CloudSpeech.openAIRuns, note: who)]
+        default: return [.init(value: x.id, title: x.title, note: who)]
+        }
     }
 }
 

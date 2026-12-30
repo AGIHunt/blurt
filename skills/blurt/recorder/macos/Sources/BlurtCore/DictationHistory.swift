@@ -47,6 +47,8 @@ public struct DictationEntry: Identifiable, Hashable {
     public var insert: String
     public var audio: String?
     public var asrModel: String?
+    /// the model a cloud recogniser ran, by the service's own id (`asrModel` is the catalogue's, one for all of them)
+    public var asrServiceModel: String?
     public var language: String?
     /// set once it was turned into an item: its id ("BA-12") and uid
     public var item: String?
@@ -149,6 +151,7 @@ public struct DictationEntry: Identifiable, Hashable {
         o["reason"] = reason ?? NSNull()
         o["audio"] = audio ?? NSNull()
         if let a = asrModel { o["asr_model"] = a }
+        if let a = asrServiceModel { o["asr_service_model"] = a }
         if let l = language { o["language"] = l }
         if let t = termsApplied { o["terms_applied"] = t }
         if let c = contextUsed { o["context_used"] = c }
@@ -185,6 +188,7 @@ public struct DictationEntry: Identifiable, Hashable {
         insert = o["insert"] as? String ?? "none"
         audio = o["audio"] as? String
         asrModel = o["asr_model"] as? String
+        asrServiceModel = o["asr_service_model"] as? String
         language = o["language"] as? String
         termsApplied = o["terms_applied"] as? [String]
         contextUsed = o["context_used"] as? Bool

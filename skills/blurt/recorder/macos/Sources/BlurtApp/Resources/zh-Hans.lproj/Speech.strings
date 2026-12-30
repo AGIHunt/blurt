@@ -89,7 +89,7 @@
 "speech.note.qwen3_mlx" = "用 GPU 运行，速度快，支持词库。";
 "speech.note.qwen3_mlx_17" = "专有名词和嘈杂环境下更准确，速度稍慢。";
 "speech.note.fun_asr" = "中文、英文、日文，用 GPU 运行，支持词库。";
-"speech.note.cloud" = "云端语音识别的模型和音频速度。";
+"speech.note.cloud" = "发送给云端语音识别的音频速度。";
 "speech.note.apple" = "macOS 26 自带，无需下载；专有名词不如 Qwen3-ASR 准";
 
 /* Actions */
@@ -142,7 +142,6 @@
 "speech.advanced.mirror.detail" = "Hugging Face 速度慢或无法访问时，改从 hf-mirror.com 下载。";
 
 /* Cloud */
-"speech.cloud.title" = "云端识别";
 "speech.cloud.off" = "已在“隐私”里关闭";
 "speech.cloud.sheet.note" = "使用你的 API Key 在云端识别。Key 保存在钥匙串中，录音会上传到该服务。";
 "speech.cloud.speed" = "音频速度";
@@ -161,12 +160,7 @@
 "speech.cloud.add.title" = "OpenAI 兼容的语音识别";
 "speech.cloud.line.title" = "%1$@ · %2$@";
 "speech.cloud.line.only" = "仅用于语音识别";
-"speech.cloud.options.detail" = "%1$@ · %2$@";
-"speech.cloud.options.speed.1" = "音频按原速发送";
-"speech.cloud.options.speed.15" = "音频按 1.5 倍速发送";
-"speech.cloud.options.speed.2" = "音频按 2 倍速发送";
-"speech.cloud.options.button" = "选项…";
-"speech.cloud.options.note" = "云端识别的模型和音频速度。API Key 在“云端模型 API”中设置。";
+"speech.cloud.custom.note" = "使用阿里云百炼的其他语音识别模型，保存前会先测试。";
 "speech.section.mac" = "本机";
 "speech.section.jobs" = "各功能使用的模型";
 "speech.machine.short" = "%1$@，%2$@";

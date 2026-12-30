@@ -1259,6 +1259,8 @@ struct ModelMenuPopup: NSViewRepresentable {
     var label: String
     var items: [Item]
     var current: String
+    /// the item with the tick, when it isn't the one the button names (Choose Automatically: the button says the model it took)
+    var ticked: String? = nil
     var width: CGFloat = SettingsMetrics.controlWidth
     var pick: (String) -> Void
 
@@ -1307,7 +1309,7 @@ struct ModelMenuPopup: NSViewRepresentable {
                     .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold),
                     .foregroundColor: NSColor.secondaryLabelColor])
             } else {
-                m.state = it.value == current ? .on : .off
+                m.state = it.value == (ticked ?? current) ? .on : .off
                 m.indentationLevel = 0
                 if let n = it.note {
                     let a = NSMutableAttributedString(string: it.title, attributes: [.font: NSFont.menuFont(ofSize: 0)])
@@ -1327,7 +1329,7 @@ struct ModelMenuPopup: NSViewRepresentable {
     final class Coordinator: NSObject {
         var parent: ModelMenuPopup?
         @MainActor @objc func picked(_ m: NSMenuItem) {
-            guard let p = parent, p.items.indices.contains(m.tag), let v = p.items[m.tag].value, v != p.current else { return }
+            guard let p = parent, p.items.indices.contains(m.tag), let v = p.items[m.tag].value, v != p.ticked ?? p.current else { return }
             DispatchQueue.main.async { p.pick(v) }
         }
     }

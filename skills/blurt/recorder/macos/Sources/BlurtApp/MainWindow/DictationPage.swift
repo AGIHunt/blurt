@@ -2155,7 +2155,7 @@ struct DictationDetailView: View {
             Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 7) {
                 if e.insert == "none" { row(T("main.dictation.info.result"), T("main.dictation.info.not_typed")) }
                 speedRow(e)
-                if let a = e.asrModel { row(T("main.dictation.info.asr"), asrName(a)) }
+                if let a = e.asrModel { row(T("main.dictation.info.asr"), e.asrServiceModel.map(CloudSpeech.dashScopeName) ?? asrName(a)) }
                 polishRow(e)
                 if let s = e.style, let ran = DictationEntryReport.styleRan(e) {
                     // the style the text is in (what ran, not only what was asked for), and how often reformat-last

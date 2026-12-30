@@ -3975,6 +3975,8 @@ class NoteEngine:
                "model": self.model_id, "audio_seconds": round(len(x) / SR, 2), "load_ms": load_ms}
         if SERVING and purpose == "dictation" and stop is None and not load_ms and not retried and not self.name in API_KEYS:
             note_speed(self.model_id, len(x) / SR, (time.perf_counter() - t_load) * 1000)
+        if service := service_model(self.name, self.backend):
+            out["service_model"] = service
         if speaker:
             out["speaker"] = speaker
         if retried:
@@ -4397,7 +4399,8 @@ def cmd_serve(a):
                         threading.Thread(target=serve_stream, args=(conn.dup(), req, extra), daemon=True).start()
                         continue
                     elif req.get("cmd") == "ping":
-                        resp = {"ok": True, "pid": os.getpid(), "model": eng.model_id, "loaded": eng.backend is not None}
+                        resp = {"ok": True, "pid": os.getpid(), "model": eng.model_id, "loaded": eng.backend is not None,
+                                "service_model": service_model(eng.name, eng.backend)}
                     elif req.get("cmd") == "note":
                         last = time.time()
                         interim = bool(req.get("interim"))
@@ -4830,6 +4833,12 @@ def cmd_setup(a):
 # --- check-cloud: Settings' Test for a cloud speech service (CloudSpeech.check in the app)
 CHECK_PHRASE = "Testing, one, two, three."
 # the variables each cloud backend reads, for a key / address / model typed in Settings but not saved yet
+def service_model(name: str | None, backend) -> str | None:
+    """The model a cloud service ran, by its own id: one catalogue id stands for each of Model Studio's models and for
+    every OpenAI-compatible service, so the history couldn't say which one heard a take. None for a model here."""
+    return getattr(backend, "model", None) if name in ("dashscope", "openai") else None
+
+
 CLOUD_ENV = {"dashscope": {"key": "DASHSCOPE_API_KEY", "base_url": "DASHSCOPE_BASE_URL", "model": "DASHSCOPE_ASR_MODEL"},
              "volcengine": {"app_id": "VOLC_APP_ID", "token": "VOLC_ACCESS_TOKEN"},
              "openai": {"key": "BLURT_ASR_API_KEY", "base_url": "BLURT_ASR_BASE_URL", "model": "BLURT_ASR_MODEL"}}
