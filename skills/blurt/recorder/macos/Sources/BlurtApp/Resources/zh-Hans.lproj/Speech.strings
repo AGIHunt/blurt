@@ -213,7 +213,7 @@
 "speech.cloud.check.privacy" = "云端识别已在“隐私”中关闭";
 "speech.cloud.check.model" = "此模型无法用于识别。请检查模型名，或从列表中选择";
 "speech.cloud.check.other" = "服务返回错误，请检查接口地址和模型名称";
-"speech.cloud.check.keychain" = "无法将 Key 保存到钥匙串，请重试";
+"speech.cloud.check.keychain" = "无法更新钥匙串中的 Key，请重试";
 
 /* 听写方案对比（设置 → 模型：页首一行和“对比…”；DictationCompare.swift）。数字来自 BlurtCore DictationChoices
    （docs/design/dictation-eval-2026-10-31.md §7），不写在这些文案里。 */

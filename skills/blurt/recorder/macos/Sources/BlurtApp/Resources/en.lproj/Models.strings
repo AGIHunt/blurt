@@ -148,11 +148,12 @@
 "models.service.unused" = "Not in use";
 "models.service.use_dictation" = "Use for Dictation";
 "models.speech.ask.title" = "Use %@ for dictation?";
-"models.speech.ask.message" = "Recordings are sent to %@. You can change this in Models & API.";
+"models.speech.ask.message" = "Audio is sent to %@. You can change this in Models & API.";
 "models.speech.ask.use" = "Use It";
 "models.speech.ask.later" = "Not Now";
 "models.speech.none.title" = "Use %@ for speech recognition?";
-"models.speech.none.message" = "There’s no speech model on this Mac. Recordings will be sent to %@. You can change this in Models & API.";
+"models.speech.rest.title" = "Use %@ for voice notes and recordings?";
+"models.speech.none.message" = "There’s no speech model on this Mac. Audio will be sent to %@. You can also download a model in Models & API.";
 "models.speech.none.use" = "Use It";
 "models.sheet.use_for" = "Use for";
 "models.check.job_failed" = "%1$@: %2$@";

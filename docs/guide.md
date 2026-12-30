@@ -528,8 +528,8 @@ It is separate from the voice note: `⌥V` keeps what you say in Blurt, and dict
   A model running on your own computer works the same way: choose *Custom API (OpenAI-compatible)*, enter its *Base URL*
   (Ollama `http://localhost:11434/v1`, LM Studio `http://localhost:1234/v1`) and the model ID, and leave the key empty. A
   model you set up before stays as it was; its row suggests the measured one with *Switch*. Blurt checks
-  blurt.work for an updated list once a day. A Model Studio key also recognizes speech, once you choose it: recordings are
-  sent to a cloud service only when you pick its model.
+  blurt.work for an updated list once a day. Model Studio can also recognize speech; audio is
+  sent to a cloud service only if you choose its speech model.
   A coding-plan subscription works here too. A MiniMax Token Plan key (it starts `sk-cp-`) goes in the MiniMax
   service as it is. Any other service that gives you an OpenAI- or Anthropic-compatible address and a key goes in
   *Custom API (OpenAI-compatible)* or *Custom API (Anthropic-compatible)* — for OpenCode Go, the base URL

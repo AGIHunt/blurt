@@ -33,7 +33,7 @@ export function CloudSpeechAsk({ onToast }: { onToast: (m: string) => void }) {
   };
   const name = presetName(ask.preset);
   return (
-    <Confirm danger={false} title={S('models.speech.none.title', name)} detail={S('models.speech.none.message', name)}
+    <Confirm danger={false} title={S(ask.jobs.includes('dictation') ? 'models.speech.none.title' : 'models.speech.rest.title', name)} detail={S('models.speech.none.message', name)}
       cancel={S('models.speech.ask.later')} ok={S('models.speech.none.use')} onClose={() => answer(false)} onOk={() => answer(true)} />
   );
 }

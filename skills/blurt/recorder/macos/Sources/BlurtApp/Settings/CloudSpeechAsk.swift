@@ -48,7 +48,7 @@ final class CloudSpeechAsk {
         let a = NSAlert()
         // OpenAI in another service's place: there may be models here, so not "no speech model on this Mac"
         let some = moved && jobs.isEmpty
-        a.messageText = M(some ? "models.speech.ask.title" : "models.speech.none.title", who)
+        a.messageText = M(some ? "models.speech.ask.title" : moved || jobs.contains("dictation") ? "models.speech.none.title" : "models.speech.rest.title", who)
         a.informativeText = M(some ? "models.speech.ask.message" : "models.speech.none.message", who)
         // it may come up while the user types: Return doesn't answer it
         a.addButton(withTitle: M("models.speech.none.use")).keyEquivalent = ""
