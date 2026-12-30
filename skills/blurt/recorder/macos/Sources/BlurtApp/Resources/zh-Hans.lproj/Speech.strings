@@ -110,6 +110,10 @@
 "speech.remove.message" = "%1$@ · %2$@。之后可随时重新下载。";
 "speech.remove.confirm" = "移到废纸篓";
 "speech.remove.menu" = "移到废纸篓…";
+"speech.copy.found" = "%@ 中已有";
+"speech.copy.use" = "使用已有";
+"speech.copy.one" = "使用 %2$@ 中的 %1$@";
+"speech.copy.stop" = "停止使用";
 "speech.model.other" = "其他模型";
 "speech.model.picked_not_in" = "下载后用于%@";
 

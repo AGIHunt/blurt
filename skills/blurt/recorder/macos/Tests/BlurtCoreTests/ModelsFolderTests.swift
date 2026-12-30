@@ -69,6 +69,13 @@ final class ModelsFolderTests: XCTestCase {
         XCTAssertNil(ModelsFolder.missingDisk(URL(fileURLWithPath: "/Users/me/AI/Blurt Models"), exists: { _ in false }))
     }
 
+    /// The app looks where the scripts look: the login shell's HF_HOME, which an app opened from Finder doesn't have itself.
+    func testTheCacheIsTheScripts() {
+        XCTAssertEqual(ModelsFolder.hub(env: ["HF_HOME": "/Volumes/AI/hf"]).path, "/Volumes/AI/hf/hub")
+        XCTAssertEqual(ModelsFolder.hub(env: ["HF_HOME": "/Volumes/AI/hf", "HF_HUB_CACHE": "/hub"]).path, "/hub")
+        XCTAssertEqual(ModelsFolder.hub(env: ["HF_HOME": ""]).path, NSHomeDirectory() + "/.cache/huggingface/hub")
+    }
+
     func testThereAndBack() throws {
         try there(disk)
         if let v = ProcessInfo.processInfo.environment["BLURT_TEST_VOLUME"] {

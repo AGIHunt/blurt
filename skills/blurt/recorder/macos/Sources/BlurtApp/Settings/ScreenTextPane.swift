@@ -45,7 +45,7 @@ final class ScreenTextModel: ObservableObject {
 
     func download() {
         ModelDownloads.shared.download([.init(id: ScreenTextRefine.modelID, kind: .screenText, name: "PaddleOCR-VL",
-                                              sizeMB: ScreenTextRefine.modelSizeMB)], via: "settings")
+                                              sizeMB: ScreenTextRefine.modelSizeMB, found: ScreenTextRefine.found)], via: "settings")
     }
 }
 
@@ -78,7 +78,8 @@ struct ScreenTextPane: View {
                     detail = T("settings.general.screen_text.detail.downloading",
                                p.map { "\(modelSize($0.done)) / \(modelSize($0.total))" } ?? modelSize(ScreenTextRefine.modelSizeMB))
                 } else if m.installed == false {
-                    detail = T("settings.general.screen_text.detail.download", modelSize(ScreenTextRefine.modelSizeMB))
+                    detail = ScreenTextRefine.found.map(foundLine)
+                        ?? T("settings.general.screen_text.detail.download", modelSize(ScreenTextRefine.modelSizeMB))
                     download = true
                 } else if gb < 16 {
                     detail += Loc.isChinese ? "。" : ". "
@@ -89,7 +90,7 @@ struct ScreenTextPane: View {
         return SettingRow("screentext.refine", detail: detail) {
             HStack(spacing: 8) {
                 if download {
-                    Button(T("settings.general.screen_text.download")) { m.download() }.buttonStyle(SettingsOutlinedButtonStyle()).fixedSize()
+                    Button(ScreenTextRefine.found.map { T("app.models.use_copy", $0) } ?? T("settings.general.screen_text.download")) { m.download() }.buttonStyle(SettingsOutlinedButtonStyle()).fixedSize()
                 }
                 if m.on { JobChangeButton(job: .vision).buttonStyle(SettingsOutlinedButtonStyle()).fixedSize() }
                 Toggle(T("settings.general.screen_text"), isOn: Binding(get: { m.on }, set: { m.setOn($0) }))

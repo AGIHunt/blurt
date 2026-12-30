@@ -112,7 +112,8 @@ enum Housekeeping {
         guard !Onboarding.needed, (try? ScriptRunner.shared.scriptURL("transcribe.py")) != nil else { return }
         guard let r = try? await ScriptRunner.shared.json("transcribe.py", ["auto", "--apply"], timeout: 120),
               r["ok"] as? Bool == true else { return }
-        let need = r["needs_download"] as? [[String: Any]] ?? []
+        // (another tool's copy is offered in Settings, not suggested as a download)
+        let need = (r["needs_download"] as? [[String: Any]] ?? []).filter { !($0["found"] is [String: Any]) }
         let pending = Config.shared["app.model_suggest_pending"] != nil
         guard !need.isEmpty else {
             if pending { Config.shared.set("app.model_suggest_pending", nil) }      // it came down meanwhile

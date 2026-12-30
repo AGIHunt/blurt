@@ -63,9 +63,18 @@ public enum ModelsFolder {
         return u.lastPathComponent == name ? u : u.appendingPathComponent(name, isDirectory: false)
     }
 
+    /// The Hugging Face cache, as the scripts find it (model_copies.py hf_cache). `env`: what the scripts run with — the
+    /// login shell's HF_HOME too: an app opened from Finder doesn't have it, and offered to download a model that is there.
+    public static func hub(env: [String: String]) -> URL {
+        if let c = env["HF_HUB_CACHE"], !c.isEmpty { return URL(fileURLWithPath: c) }
+        let home = env["HF_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/huggingface")
+        return home.appendingPathComponent("hub")
+    }
+
     // MARK: the plan (reads the disk, changes nothing)
 
-    public enum Refusal: String, Equatable { case same, inside, notWritable = "not_writable" }
+    public enum Refusal: String, Equatable { case same, inside }
 
     public struct File: Equatable {
         public let from: URL
@@ -146,19 +155,27 @@ public enum ModelsFolder {
 
     /// What isn't at the new place yet, and the room it takes there (bytes): nothing for files the disk can clone.
     public static func room(_ p: Plan, to: URL) -> (needed: Int64, free: Int64?) {
-        var d = to
-        while !exists(d), d.pathComponents.count > 1 { d.deleteLastPathComponent() }
-        let v = try? d.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey,
-                                                .volumeIdentifierKey, .volumeSupportsFileCloningKey])
-        // 0 for "important usage" is what a disk that isn't APFS answers
-        let free = v?.volumeAvailableCapacityForImportantUsage.flatMap { $0 > 0 ? $0 : nil } ?? v?.volumeAvailableCapacity.map(Int64.init)
+        let v = try? existing(to).resourceValues(forKeys: [.volumeIdentifierKey, .volumeSupportsFileCloningKey])
         func clones(_ u: URL) -> Bool {
             guard v?.volumeSupportsFileCloning == true, let a = v?.volumeIdentifier,
                   let b = (try? u.resourceValues(forKeys: [.volumeIdentifierKey]))?.volumeIdentifier else { return false }
             return a.isEqual(b)
         }
         let n = p.files.filter { !there($0, to) && !clones($0.from) }.reduce(Int64(0)) { $0 + $1.size }
-        return (n == 0 ? 0 : n + margin, free)
+        return (n == 0 ? 0 : n + margin, free(to))
+    }
+
+    /// Free space for a folder (or where it would be), in bytes. nil: it couldn't be read.
+    public static func free(_ u: URL) -> Int64? {
+        let v = try? existing(u).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
+        // 0 for "important usage" is what a disk that isn't APFS answers
+        return v?.volumeAvailableCapacityForImportantUsage.flatMap { $0 > 0 ? $0 : nil } ?? v?.volumeAvailableCapacity.map(Int64.init)
+    }
+
+    private static func existing(_ u: URL) -> URL {
+        var d = u
+        while !exists(d), d.pathComponents.count > 1 { d.deleteLastPathComponent() }
+        return d
     }
 
     // MARK: the move
@@ -217,8 +234,8 @@ public enum ModelsFolder {
                 try JSONSerialization.data(withJSONObject: list).write(to: target.appendingPathComponent(m + "/.blurt-manifest.json"))
             }
             for f in p.files where !there(f, target) { throw Failure.copy(f.to) }
-            if cancelled() { throw Failure.cancelled }
             beforeSwitch()
+            if cancelled() { throw Failure.cancelled }
             if to != nil { try fm.createSymbolicLink(at: side, withDestinationURL: target) }
             save(["to": to?.path ?? "", "made": made && to != nil, "old": ([old].compactMap { $0 } + p.repos).map(\.path)], journal(home))
             if !linkExists(link(home)) { try fm.createDirectory(at: link(home), withIntermediateDirectories: true) }
@@ -303,7 +320,7 @@ public enum ModelsFolder {
     private static func size(_ u: URL) -> Int64 { var s = stat(); return stat(u.path, &s) == 0 ? Int64(s.st_size) : 0 }
     private static func real(_ u: URL) -> URL { u.resolvingSymlinksInPath().standardizedFileURL }
     /// `u` is `d` or in it.
-    static func inside(_ u: URL, _ d: URL) -> Bool { u.path == d.path || u.path.hasPrefix(d.path + "/") }
+    public static func inside(_ u: URL, _ d: URL) -> Bool { u.path == d.path || u.path.hasPrefix(d.path + "/") }
     private static func json(_ u: URL) -> Any? { (try? Data(contentsOf: u)).flatMap { try? JSONSerialization.jsonObject(with: $0) } }
     private static func save(_ o: [String: Any], _ u: URL) {
         if let d = try? JSONSerialization.data(withJSONObject: o) { FilePrivacy.writePrivate(d, to: u) }

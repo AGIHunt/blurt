@@ -79,12 +79,14 @@ struct ASRModel: Decodable, Identifiable, Hashable {
     var errorRef: [String: Double]?
     var bench: ASRBench?
     var isDefault: Bool?
+    var found: ModelCopy?
+    var reused: ModelCopy?
 
     var multilingual: Bool { languages == ["multi"] }
     var title: String { name ?? id }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, backend, role, local, languages, installed, path, approx, package, purposes, keys, bench
+        case id, name, backend, role, local, languages, installed, path, approx, package, purposes, keys, bench, found, reused
         case sizeMB = "size_mb", ramMB = "ram_mb", runsHere = "runs_here", fits, qualityNoteKey = "quality_note_key"
         case rtfRef = "rtf_ref", errorRef = "error_ref", isDefault = "default"
     }
@@ -113,6 +115,8 @@ struct ASRModel: Decodable, Identifiable, Hashable {
         errorRef = try? c.decode([String: Double].self, forKey: .errorRef)
         bench = try? c.decode(ASRBench.self, forKey: .bench)
         isDefault = try? c.decode(Bool.self, forKey: .isDefault)
+        found = try? c.decode(ModelCopy.self, forKey: .found)
+        reused = try? c.decode(ModelCopy.self, forKey: .reused)
     }
 
     func speaks(_ lang: String) -> Bool { multilingual || languages.contains(lang) }
@@ -363,7 +367,7 @@ final class SpeechModel: ObservableObject {
     /// `transcribe.py setup --model-id ID` through the download manager (the voice-note / recording models; reapplied
     /// for this Mac once it is in).
     func startDownload(_ m: ASRModel) {
-        ModelDownloads.shared.download([.init(id: m.id, kind: .note, name: m.title, sizeMB: m.sizeMB)], via: "settings")
+        ModelDownloads.shared.download([.init(id: m.id, kind: .note, name: m.title, sizeMB: m.sizeMB, found: m.found?.source)], via: "settings")
     }
 
     /// Stop: the running download ends, a queued one leaves the queue (never "failed").
@@ -391,6 +395,15 @@ final class SpeechModel: ObservableObject {
     func remove(_ m: ASRModel) {
         guard canRemove(m), let p = m.path else { return }
         NSWorkspace.shared.recycle([URL(fileURLWithPath: p)]) { _, _ in Task { @MainActor in await self.reapply() } }
+    }
+
+    /// Stops using another tool's copy (transcribe.py / polish.py release): its files stay where they are.
+    func stopUsing(_ id: String, polish: Bool) async {
+        _ = try? await SkillCLI.shared.run(polish ? "polish.py" : "transcribe.py", ["release", "--model-id", id], timeout: 60)
+        emit(["event": "model_copy_released", "model": id])
+        await reapply()
+        await DictationModels.shared.load()
+        Dictation.shared.refreshPolishModel()
     }
 
     // MARK: numbers for the comparison
@@ -647,19 +660,19 @@ struct SpeechPane: View {
         if m.auto && m.state != nil {
             for p in ASRPurpose.allCases where unused(capability(p)) == nil {
                 guard let r = m.recommended(p), !r.installed, r.local, r.runsHere ?? true else { continue }
-                add(.init(id: r.id, kind: .note, name: r.title, sizeMB: r.sizeMB), p.title)
+                add(.init(id: r.id, kind: .note, name: r.title, sizeMB: r.sizeMB, found: r.found?.source), p.title)
             }
         }
         // dictation turned off: its pair isn't asked for
         guard unused(.dictation) == nil else { return out }
         let dictation = S("speech.purpose.dictation")
         if let a = d.recommendedASR, !a.installed, a.files != true {
-            add(.init(id: a.id, kind: .dictation, name: a.name ?? d.asrName(a.id), sizeMB: a.sizeMB), dictation)
+            add(.init(id: a.id, kind: .dictation, name: a.name ?? d.asrName(a.id), sizeMB: a.sizeMB, found: a.found?.source), dictation)
         } else if d.dictationReady == false, let j = d.dictationJob {
             add(j, dictation)              // only the VAD (or the configured model) is missing: what the key needs
         }
         if let p = d.recommendedPolish, !p.installed {
-            add(.init(id: p.id, kind: .polish, name: p.name, sizeMB: p.sizeMB), S("speech.purpose.polish"))
+            add(.init(id: p.id, kind: .polish, name: p.name, sizeMB: p.sizeMB, found: p.found?.source), S("speech.purpose.polish"))
         }
         return out
     }
@@ -693,8 +706,15 @@ struct SpeechPane: View {
             uses = [S("speech.purpose.recognition")] + uses.filter { !speech.contains($0) }
         }
         let list = Loc.list(uses.map { $0.lowercased(with: Loc.locale) })
-        let size = modelSize(ps.reduce(0) { $0 + $1.job.sizeMB }).replacingOccurrences(of: " ", with: "\u{00A0}")
+        let size = copySource(ps).map { S("speech.copy.found", $0) }
+            ?? modelSize(ps.reduce(0) { $0 + $1.job.sizeMB }).replacingOccurrences(of: " ", with: "\u{00A0}")
         return S("speech.rec.for", size, list)
+    }
+
+    /// The one tool that already has every one of these models: nothing to download, its copies are used.
+    func copySource(_ ps: [Pick]) -> String? {
+        guard let s = ps.first?.job.found, ps.allSatisfy({ $0.job.found == s }) else { return nil }
+        return s
     }
 
     @ViewBuilder var recommendation: some View {
@@ -764,7 +784,7 @@ struct SpeechPane: View {
                                 RowMenu(label: S("speech.rec.choose"), visible: hoveringDownload) { pickItems(ps) }
                             }
                             // the page's one primary (system.md §9), and the app's one place to get these models
-                            Button(failed ? S("speech.rec.retry") : S("speech.download.button")) { get(ps) }
+                            Button(failed ? S("speech.rec.retry") : copySource(ps).map { T("app.models.use_copy", $0) } ?? S("speech.download.button")) { get(ps) }
                                 .buttonStyle(.brand)
                         }
                         .gridProbe(.trailing, "recommended")
@@ -780,7 +800,7 @@ struct SpeechPane: View {
     /// One model at a time ("Download Gemma 4 E2B · 1.6 GB"): the download row's ⋯ and context menu.
     @ViewBuilder func pickItems(_ ps: [Pick]) -> some View {
         ForEach(ps, id: \.job.id) { p in
-            Button(S("speech.rec.one", p.job.name, modelSize(p.job.sizeMB))) { get([p]) }
+            Button(p.job.found.map { S("speech.copy.one", p.job.name, $0) } ?? S("speech.rec.one", p.job.name, modelSize(p.job.sizeMB))) { get([p]) }
         }
     }
 
@@ -1299,6 +1319,7 @@ private struct ModelLibrary: View {
         else if m.benching.contains(x.id) { used.text = S("speech.bench.running") }
         else if m.bench[x.id]?.error != nil { used = Used(text: S("speech.bench.failed"), err: true) }
         else if !uses.isEmpty { used.jobs = uses }
+        else if !x.installed, let c = x.found { used.text = S("speech.copy.found", c.source) }
         else if !x.installed, !picked.isEmpty {
             used.text = S("speech.model.picked_not_in", Loc.list(picked.map { $0.title.lowercased(with: Loc.locale) }))
         } else if !m.missing(x).isEmpty { used.text = S("speech.lib.missing", Loc.list(m.missing(x).map(languageName))) }
@@ -1318,7 +1339,7 @@ private struct ModelLibrary: View {
                 BrandSpinnerView(size: 12)
             } else if !x.installed {
                 // a model not on this Mac shows its Download at rest: the one way to tell it from one that is
-                Button(S("speech.download.button")) { m.startDownload(x) }.controlSize(.small)
+                getButton(x.found) { m.startDownload(x) }
             } else if hover == x.id {
                 HStack(spacing: 6) {
                     if uses.count < everyJob { useButton { m.useEverywhere(x) } }
@@ -1330,7 +1351,7 @@ private struct ModelLibrary: View {
         } menu: {
             if x.installed && uses.count < everyJob { Button(S("speech.lib.use")) { m.useEverywhere(x) }; Divider() }
             if x.installed { asrActions(x, inUse: !uses.isEmpty) }
-            else if m.download(x.id) == nil { Button(S("speech.download.button")) { m.startDownload(x) } }
+            else if m.download(x.id) == nil { Button(getTitle(x.found)) { m.startDownload(x) } }
         }
     }
 
@@ -1342,7 +1363,17 @@ private struct ModelLibrary: View {
         if m.canRemove(x) && !inUse {
             Divider()
             Button(S("speech.remove.menu"), role: .destructive) { confirmRemove = x }
+        } else if x.reused != nil && !inUse {
+            Divider()
+            Button(S("speech.copy.stop")) { Task { await m.stopUsing(x.id, polish: false) } }
         }
+    }
+
+    /// Download, or — another tool has this model already — the button that uses its copy (the row says whose).
+    func getTitle(_ c: ModelCopy?) -> String { c.map { T("app.models.use_copy", $0.source) } ?? S("speech.download.button") }
+    func getButton(_ c: ModelCopy?, _ action: @escaping () -> Void) -> some View {
+        Button(S(c == nil ? "speech.download.button" : "speech.copy.use"), action: action).controlSize(.small)
+            .help(c == nil ? "" : getTitle(c))
     }
 
     /// The row's tooltip: what the model is good at, and the languages it doesn't understand.
@@ -1360,6 +1391,7 @@ private struct ModelLibrary: View {
         if let p = m.download(x.id) { used.text = p.text }
         else if m.failed(x.id) != nil { used = Used(text: S(ModelDownloads.shared.failed[x.id] == "disk_full" ? "speech.download.no_space" : "speech.download.failed.short"), err: true) }
         else if inUse { used.jobs = [Job.polish] }
+        else if !x.installed, let c = x.found { used.text = S("speech.copy.found", c.source) }
         else { used.text = tag(id: x.id, recommended: d.polish?.recommended == x.id); used.tag = true }
         return row(id: x.id, installed: x.installed, name: x.name, help: "", used: used, inUse: inUse) {
             MetricCell(text: x.ramMB.map(modelSize), measured: false, width: Col.memory, dash: S("speech.lib.dash"), seal: false)
@@ -1368,13 +1400,15 @@ private struct ModelLibrary: View {
             if m.download(x.id) != nil {
                 stopButton(x.id)
             } else if !x.installed {
-                Button(S("speech.download.button")) { d.download(x) }.controlSize(.small)
+                getButton(x.found) { d.download(x) }
             } else if hover == x.id && !inUse {
                 useButton { d.choose(x) }
             }
         } menu: {
-            if x.installed && !inUse { Button(S("speech.lib.use_polish")) { d.choose(x) } }
-            else if !x.installed && m.download(x.id) == nil { Button(S("speech.download.button")) { d.download(x) } }
+            if x.installed && !inUse {
+                Button(S("speech.lib.use_polish")) { d.choose(x) }
+                if x.reused != nil { Button(S("speech.copy.stop")) { Task { await m.stopUsing(x.id, polish: true) } } }
+            } else if !x.installed && m.download(x.id) == nil { Button(getTitle(x.found)) { d.download(x) } }
         }
     }
 
