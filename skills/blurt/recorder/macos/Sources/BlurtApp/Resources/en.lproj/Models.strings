@@ -166,7 +166,7 @@
 "models.sheet.model.speech" = "Speech model";
 "models.sheet.model.custom" = "Custom…";
 "models.sheet.add" = "Add";
-"models.check.not_heard" = "This model didn’t recognize the test audio. Check the model ID or choose another model.";
+"models.check.not_heard" = "This model didn’t recognize the test audio. Choose another model.";
 "models.services.add.hint.speech" = "Doubao, OpenAI and more";
 "models.services.add.hint.text" = "DeepSeek, OpenAI and more";
 "models.services.add.hint.speech.global" = "OpenAI, Groq and more";
@@ -177,4 +177,4 @@
 "models.sheet.sends.text" = "Text is sent to this service.";
 "models.sheet.sends.images" = "Screenshots are sent to this service.";
 "models.sheet.sends.text_images" = "Text and screenshots are sent to this service.";
-"models.key.not_speech" = "This key is for %@, which can’t be used for speech recognition.";
+"models.key.not_speech" = "This key is for %@, which doesn’t support speech recognition. Use a key from another service.";

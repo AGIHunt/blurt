@@ -879,7 +879,7 @@ pub fn summary() -> Value {
             )
         })
         .collect();
-    json!({"services": services, "routes": jobs, "jobs": s["jobs"]})
+    json!({"services": services, "routes": jobs, "jobs": s["jobs"], "pinned": s["pinned"]})
 }
 
 // ------------------------------------------------------------------ the key store

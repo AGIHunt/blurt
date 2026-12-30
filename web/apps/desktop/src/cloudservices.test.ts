@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { api } from './api';
 import { mockInvoke } from './mock';
-import { addSheetServices, cloudAskFor, editStart, hearing, listIn, markAsked, offersDictation, readsInCloud, regionAddress, serviceModel, sheetJobs, speechModels, systemRegion, textPreset, usesOf, withReading } from './settings/cloudPresets';
+import { addSheetServices, cloudAskFor, editStart, hearing, listIn, markAsked, offersDictation, readsInCloud, regionAddress, serviceModel, sheetJobs, speechModels, systemRegion, takesUp, textPreset, usesOf, withReading } from './settings/cloudPresets';
 
 describe('Add Cloud Model lists every service', () => {
   it('the curated ones not added yet, then every other preset, the user’s own last and always', () => {
@@ -218,4 +218,12 @@ describe('A recording goes to the cloud only after a yes', () => {
     expect(cloudAskFor({ cloud_ask: 'qwen3-asr-flash' }, d)).toBeNull();
     expect(cloudAskFor({ cloud_ask: 'volcengine-seedasr' }, d)?.preset).toBe('volcengine-speech');
   });
+});
+
+it('what a service added for everything takes up', () => {
+  const services = [{ id: 'dashscope' }];
+  expect(takesUp(null, undefined, ['polish', 'translate'])).toEqual(['polish', 'translate']);
+  expect(takesUp({ services, routes: { polish: { service: 'dashscope' } }, jobs: {} }, undefined, ['polish'])).toEqual([]);
+  expect(takesUp({ services, routes: {}, jobs: { polish: 'local' }, pinned: ['polish'] }, undefined, ['polish'])).toEqual(['polish']);
+  expect(takesUp({ services, routes: {}, jobs: { polish: 'local' } }, undefined, ['polish'])).toEqual([]);
 });

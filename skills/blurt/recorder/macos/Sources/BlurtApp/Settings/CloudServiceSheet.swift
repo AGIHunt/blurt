@@ -502,8 +502,10 @@ struct CloudServiceSheet: View {
         guard m.editing == nil, !m.keyOptional else { return key }
         let speech = m.asksSpeech || m.info.speechOnly
         var jobs = m.askedJobs
-        // added for everything: the jobs on Automatic it has a measured model for
-        if jobs.isEmpty, !m.asksUses, !speech { jobs = CloudJob.allCases.filter { CuratedModels.list.options($0).contains { $0.runs(on: m.service) } } }
+        // added for everything: the jobs that then run on it; no screenshot is sent while "More accurate recognition" is off
+        if jobs.isEmpty, !m.asksUses, !speech {
+            jobs = CuratedPin.taken(CloudStore.setup, by: m.service, connected: CloudStore.connected, list: CuratedModels.list).filter { $0 != .vision || ScreenTextRefine.on }
+        }
         let images = jobs.contains(.vision), text = jobs.contains { $0 != .vision }
         guard speech || text || images else { return key }
         let what = speech ? (text ? images ? "all" : "audio_text" : images ? "audio_images" : "audio") : text ? images ? "text_images" : "text" : "images"

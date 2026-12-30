@@ -387,6 +387,9 @@ export interface CloudSummary {
   /** record.cloud.services: `region` for a preset with two addresses, `base_url` / `name` for the user's own */
   services: { id: string; preset: string; has_key: boolean; region?: string; base_url?: string; name?: string; /** the models added on it by their ids, per job, the newest last */ models?: Record<string, string[]>; /** its Test has a model to ask */ can_test?: boolean }[];
   routes: Record<string, { service: string; model: string } | null>;
+  /** record.cloud.jobs: the jobs with a choice of their own, and which of those Blurt kept off itself (cloud.rs `pin`) */
+  jobs?: Record<string, unknown> | null;
+  pinned?: string[] | null;
 }
 
 /** onboarding_get: the first-run Welcome (onboarding.rs) */

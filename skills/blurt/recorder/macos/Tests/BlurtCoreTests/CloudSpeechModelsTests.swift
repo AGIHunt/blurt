@@ -71,6 +71,9 @@ final class CloudSpeechModelsTests: XCTestCase {
         kept = CloudSetup(json: kept.json)
         XCTAssertTrue(kept.pinned.contains(.polish))
         XCTAssertEqual(CuratedPin.lift(kept, adding: deepseek, list: list).jobs[.polish], .cloud(service: "deepseek", model: ""))
+        XCTAssertEqual(CuratedPin.taken(kept, by: deepseek, connected: [studio], list: list), [.polish])
+        // on Model Studio by Automatic already: DeepSeek beside it gets nothing
+        XCTAssertEqual(CuratedPin.taken(CloudSetup(services: [studio]), by: deepseek, connected: [studio], list: list), [])
         // the user's own "on this Mac" stays
         let mine = CloudSetup(jobs: [.polish: .local])
         XCTAssertEqual(CuratedPin.lift(mine, adding: deepseek, list: list), mine)

@@ -166,7 +166,7 @@
 "models.sheet.model.speech" = "语音模型";
 "models.sheet.model.custom" = "自定义…";
 "models.sheet.add" = "添加";
-"models.check.not_heard" = "此模型未能识别测试音频，请检查模型 ID 或选择其他模型。";
+"models.check.not_heard" = "此模型未能识别测试音频，请选择其他模型。";
 "models.services.add.hint.speech" = "豆包、OpenAI 等";
 "models.services.add.hint.text" = "DeepSeek、OpenAI 等";
 "models.services.add.hint.speech.global" = "OpenAI、Groq 等";
@@ -177,4 +177,4 @@
 "models.sheet.sends.text" = "文字会发送给此服务。";
 "models.sheet.sends.images" = "截图会发送给此服务。";
 "models.sheet.sends.text_images" = "文字和截图会发送给此服务。";
-"models.key.not_speech" = "这是 %@ 的 Key，不能用于语音识别。";
+"models.key.not_speech" = "这是 %@ 的 Key，该服务不支持语音识别，请使用其他服务的 Key。";

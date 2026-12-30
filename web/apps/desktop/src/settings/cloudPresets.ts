@@ -212,6 +212,17 @@ export function offersDictation(preset: string, hasKey: boolean, dictationBuilt:
 
 /** Copy Text from Screen asks its model only while the second reading is on (record.screen_text.refine, as
  *  screen_text/flow.rs reads it): off, every picture is read on this computer, whatever model the job has. */
+/** The text jobs a service added from the services' own row takes up (cloud.rs `auto_in`, `lift`): those Blurt kept off, and those
+ *  on Automatic that run on nothing yet or on a service listed after it. */
+export function takesUp(sum: { services: { id: string }[]; routes: Record<string, { service: string } | null>; jobs?: Record<string, unknown> | null; pinned?: string[] | null } | null, id: string | undefined, measured: TextJob[]): TextJob[] {
+  const at = (x: string | undefined) => { const i = (sum?.services ?? []).findIndex((s) => s.id === x); return i < 0 ? Infinity : i; };
+  return measured.filter((j) => {
+    if (sum?.pinned?.includes(j)) return true;
+    const r = sum?.routes?.[j];
+    return sum?.jobs?.[j] == null && (!r || at(id) < at(r.service));
+  });
+}
+
 export const readsInCloud = (cfg: { record?: { screen_text?: { refine?: unknown } } } | null | undefined): boolean => {
   const v = cfg?.record?.screen_text?.refine;
   return v === true || v === 'on';

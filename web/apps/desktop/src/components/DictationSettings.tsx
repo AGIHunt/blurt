@@ -28,7 +28,7 @@ import { CancelKeyRow, DictationKeyRow, PortalCancelRow, PortalKeyRow } from './
 import { SavedInfo } from './SavedInfo';
 import { askAboutCloud, rememberAsked } from './CloudSpeechAsk';
 import { addSheetServices, cloudRecogniser, CURATED, detectKey, editStart, endpointOf, hearing, hears, hostOf, isCustom, isRegional, isSpeechRow, knownSpeech, listIn, offersDictation, onThisComputer, readsInCloud, RECOGNISER,
-  regionAddress, serviceModel, sheetJobs, SPEECH_PRESETS, speechModels, systemRegion, textPreset, usesOf, withReading, type Endpoint, type JobRow, type Region, type TextJob, type TextPreset } from '../settings/cloudPresets';
+  regionAddress, serviceModel, sheetJobs, SPEECH_PRESETS, speechModels, systemRegion, takesUp, textPreset, usesOf, withReading, type Endpoint, type JobRow, type Region, type TextJob, type TextPreset } from '../settings/cloudPresets';
 
 type Save = (patch: Record<string, unknown>) => Promise<void>;
 
@@ -539,11 +539,13 @@ export type Added = { summary: CloudSummary; service: string; preset: string; re
 export function AddCloudModel({ connected, row = null, onClose, onDone }: { connected: CloudSummary | null; row?: JobRow | null; onClose: () => void; onDone: (a: Added) => void }) {
   const models = useCurated();
   const [jobs, setJobs] = useState<SheetJobs | null>(null);
+  const [reads, setReads] = useState(false);
   useEffect(() => {
+    api.settings().then((x) => setReads(readsInCloud(x.config)), () => {});
     api.status().then((st) => setJobs(sheetJobs(builds(st))), () => setJobs([]));
   }, []);
   if (!jobs || !Object.keys(models).length) return null;
-  return <AddCloudSheet row={row} sum={connected} jobs={jobs} models={models} onClose={onClose} onDone={onDone} />;
+  return <AddCloudSheet row={row} sum={connected} jobs={jobs} models={models} reads={reads} onClose={onClose} onDone={onDone} />;
 }
 
 /** Stop, beside a download's progress (dictation/commands.rs model_download_cancel: the child ends, partial files go). */
@@ -824,7 +826,7 @@ export function ModelsPane({ status, onToast }: { status: AppStatus; onToast: (m
           })}
         </Group>
       )}
-      {adding && <AddCloudSheet row={adding.row} sum={sum} jobs={jobsHere} models={curated} onClose={() => setAdding(null)} onDone={(a) => added(a, adding.row)} />}
+      {adding && <AddCloudSheet row={adding.row} sum={sum} jobs={jobsHere} models={curated} reads={seesInCloud} onClose={() => setAdding(null)} onDone={(a) => added(a, adding.row)} />}
       {editing && <EditCloudSheet service={editing} onClose={() => setEditing(null)}
         onDone={(s) => {
           setSum(s);
@@ -918,12 +920,14 @@ function ModelRow({ id, title, choices, known = [], pick, onPick, onEnter, autoF
  *  its region, address and key —, then the model for the row it was opened from. Opened from the services' own row, a service
  *  Blurt never measured says what it is for. Connect runs each job once first and saves nothing unless all pass (cloud_add). A
  *  pasted key whose start names a service in the list picks it. */
-function AddCloudSheet({ row, sum, jobs, models, onClose, onDone }: {
+function AddCloudSheet({ row, sum, jobs, models, reads, onClose, onDone }: {
   row: JobRow | null;
   sum: CloudSummary | null;
   /** the text jobs this build has, and whether 用于 starts with each */
   jobs: SheetJobs;
   models: Record<string, CuratedOption[]>;
+  /** "More accurate recognition" is on: only then is a screenshot sent */
+  reads: boolean;
   onClose: () => void;
   onDone: (a: Added) => void;
 }) {
@@ -1033,8 +1037,9 @@ function AddCloudSheet({ row, sum, jobs, models, onClose, onDone }: {
   const both = textJobs.length > 0 && asksSpeech;
   const speech = asksSpeech || pair;
   // what goes to the service, by what it is for, and where the key is kept (the Mac's CloudServiceSheet.note)
-  // added for everything: the jobs Automatic gives it (cloud.rs measured_default: DeepSeek gets no screenshots by itself)
-  const sent = textJobs.length || asksUses || speech ? textJobs : jobs.map((j) => j.job).filter((j) => (models[j] ?? []).some((o) => o.service === preset) && !(j === 'vision' && preset === 'deepseek'));
+  // added for everything: the jobs that then run on it (DeepSeek gets no screenshots by itself: cloud.rs measured_default)
+  const measuredHere = jobs.map((j) => j.job).filter((j) => (models[j] ?? []).some((o) => o.service === preset) && (j !== 'vision' || (reads && preset !== 'deepseek')));
+  const sent = textJobs.length || asksUses || speech ? textJobs : takesUp(sum, existing?.id, measuredHere);
   const images = sent.includes('vision'), text = sent.some((j) => j !== 'vision');
   const what = speech ? (text ? (images ? 'all' : 'audio_text') : images ? 'audio_images' : 'audio') : text ? (images ? 'text_images' : 'text') : images ? 'images' : '';
   const keyNote = S(pair ? 'models.sheet.note.pair' : 'models.sheet.note');

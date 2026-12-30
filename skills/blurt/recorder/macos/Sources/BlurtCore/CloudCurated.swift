@@ -219,6 +219,16 @@ public enum CuratedPin {
         return s
     }
 
+    /// The jobs that run on a service once it is `added` for everything (`lift`, and Automatic).
+    public static func taken(_ setup: CloudSetup, by added: CloudService, connected: [CloudService], list: CuratedList) -> [CloudJob] {
+        let after = lift(setup, adding: added, list: list)
+        let there = connected.contains { $0.id == added.id } ? connected.map { $0.id == added.id ? added : $0 } : connected + [added]
+        return CloudJob.allCases.filter {
+            if case .cloud(let id, _) = CuratedRouting.resolve($0, choice: after.choice($0), connected: there, list: list) { return id == added.id }
+            return false
+        }
+    }
+
     /// A service is `added` for everything (the services' own row): the jobs `others` kept on this Mac go on it where it has a
     /// measured model, as they would have on Automatic — and on no service added before for something else.
     public static func lift(_ setup: CloudSetup, adding added: CloudService, list: CuratedList) -> CloudSetup {
