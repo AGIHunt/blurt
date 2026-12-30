@@ -1133,8 +1133,7 @@ def model_path(m: dict) -> Path | None:
 
 
 def _record(repo: str) -> Path:
-    """What a finished Hugging Face download of `repo` left (as transcribe.py's _hf_record): Blurt's own, so it moves with
-    the models folder."""
+    """What a finished Hugging Face download of `repo` left (as transcribe.py's _hf_record)."""
     return POLISH_DIR / ".hf" / (repo.replace("/", "--") + ".json")
 
 
@@ -2517,6 +2516,7 @@ def _modelscope(m: dict) -> Path:
     with urllib.request.urlopen(urllib.request.Request(api, headers={"User-Agent": "blurt"}), timeout=30) as r:
         files = json.load(r)["Data"]["Files"]
     want = [f for f in files if f.get("Type") == "blob" and not f["Path"].endswith((".md", ".gitattributes"))]
+    copies.own_place(dest)
     begin_download(dest, [{"path": f["Path"], "size": f.get("Size")} for f in want])
     total = sum(f.get("Size") or 0 for f in want) / 2**20
     done = 0.0
