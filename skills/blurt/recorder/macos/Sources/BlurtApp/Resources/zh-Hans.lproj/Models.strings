@@ -151,6 +151,9 @@
 "models.speech.ask.message" = "录音会发送给%@。之后可在“模型与 API”中更改。";
 "models.speech.ask.use" = "改用";
 "models.speech.ask.later" = "暂不";
+"models.speech.none.title" = "使用%@识别语音？";
+"models.speech.none.message" = "本机没有语音识别模型。录音会发送给%@。之后可在“模型与 API”中更改。";
+"models.speech.none.use" = "使用";
 "models.sheet.use_for" = "用于";
 "models.check.job_failed" = "%1$@：%2$@";
 "models.sheet.note.other" = "此服务未经测试，连接时会检查是否可用。API Key 保存在钥匙串中。";

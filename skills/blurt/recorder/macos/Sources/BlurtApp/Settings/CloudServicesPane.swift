@@ -234,6 +234,8 @@ struct CloudServicesSection: View {
     /// Add Cloud Model closed: a service it connected that recognises speech asks once whether dictation should use it.
     func offerAfterConnect() {
         guard let s = CloudStore.connected.first(where: { !before.contains($0.id) }), offersDictation(s) else { return }
+        // the same question: not twice
+        CloudServiceUse.recognizer(preset: s.preset).map(CloudSpeechAsk.shared.mark)
         asking = Ask(service: s, afterConnect: true)
     }
 

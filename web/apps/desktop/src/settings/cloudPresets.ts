@@ -145,6 +145,22 @@ export const SPEECH_PRESETS = ['dashscope', 'volcengine-speech', 'openai'];
  *  Flash), Volcengine Speech's Seed-ASR. Not OpenAI. */
 export const RECOGNISER: Record<string, string> = { dashscope: 'qwen3-asr-flash', 'volcengine-speech': 'volcengine-seedasr' };
 
+/** The cloud service to ask about before dictation may use it: nothing here can hear one (`cloud_ask`: transcribe.py), and it
+ *  wasn't asked about before (record.dictation.cloud_asked). */
+export function cloudAskFor(m: { cloud_ask?: string | null } | null | undefined, dictation: unknown): { id: string; preset: string } | null {
+  const id = m?.cloud_ask;
+  const asked = (dictation as { cloud_asked?: unknown } | null | undefined)?.cloud_asked;
+  if (!id || (Array.isArray(asked) && asked.includes(id))) return null;
+  const preset = id === 'openai-compatible' ? 'openai' : Object.keys(RECOGNISER).find((p) => RECOGNISER[p] === id);
+  return preset ? { id, preset } : null;
+}
+/** record.dictation with that service asked about (the rest as it is: the merge replaces the object whole) */
+export function markAsked(dictation: unknown, id: string): Record<string, unknown> {
+  const d = (dictation && typeof dictation === 'object' ? dictation : {}) as Record<string, unknown>;
+  const asked = Array.isArray(d.cloud_asked) ? (d.cloud_asked as string[]) : [];
+  return asked.includes(id) ? d : { ...d, cloud_asked: [...asked, id] };
+}
+
 type Route = { service: string; model: string } | null | undefined;
 type Dict = { selected?: string; selected_cloud?: boolean; cloud_allowed?: boolean } | null | undefined;
 /** dictation recognises on this preset's service now */

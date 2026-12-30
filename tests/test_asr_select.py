@@ -20,6 +20,7 @@ import textwrap
 import threading
 import time
 import unittest
+from unittest import mock
 import wave
 from argparse import Namespace
 from pathlib import Path
@@ -1170,29 +1171,133 @@ class OneKey(unittest.TestCase):
                 else:
                     os.environ[k] = v
 
-    def test_cloud_speech_before_a_download_without_apple(self):
+    def test_automatic_never_goes_to_the_cloud(self):
+        """No recogniser of any kind here, and a key for each cloud service — Model Studio's, OpenAI's added for polish or
+        exported in the shell: nothing is sent until the user chose it (until 1.5.2 it was)."""
         real = fake_installed()
-        old = {k: os.environ.get(k) for k in ("DASHSCOPE_API_KEY", "BLURT_NO_APPLE_SPEECH")}
+        keys = {"DASHSCOPE_API_KEY": "qwen3-asr-flash", "OPENAI_API_KEY": "openai-compatible", "BLURT_ASR_API_KEY": "openai-compatible"}
         try:
-            os.environ["BLURT_NO_APPLE_SPEECH"] = "1"
-            os.environ["DASHSCOPE_API_KEY"] = "test"
-            with config({"asr": {"languages": ["zh"]}}):
-                self.assertEqual(T.select("note")["id"], "qwen3-asr-flash")
-                d = T.dictation_models(hw())
-                self.assertEqual(d["selected"], "qwen3-asr-flash")
-                self.assertTrue(d["ready"] and d["selected_cloud"])
-            with config({"asr": {"languages": ["zh"]}, "privacy": {"local_asr": True}}):
-                self.assertEqual(T.select("note")["id"], "sensevoice-small")
-            os.environ.pop("DASHSCOPE_API_KEY")
-            with config({"asr": {"languages": ["zh"]}}):
-                self.assertEqual(T.select("note")["id"], "sensevoice-small")
+            for key, mid in keys.items():
+                with self.subTest(key=key), mock.patch.dict(os.environ, {"BLURT_NO_APPLE_SPEECH": "1", key: "test"}):
+                    for k in {*keys, "GROQ_API_KEY", "VOLC_APP_ID", "BLURT_ASR_ONLY"} - {key}:
+                        os.environ.pop(k, None)
+                    with config({"asr": {"languages": ["zh"]}}):
+                        for p in T.PURPOSES:
+                            self.assertTrue(T.select(p).get("local", True), p)
+                        d = T.dictation_models(hw())
+                        self.assertFalse(d["selected_cloud"] or d["ready"], d["selected"])
+                        self.assertEqual(d["cloud_ask"], mid)             # the app asks
+                    with config({"asr": {"languages": ["zh"]}, "privacy": {"local_asr": True}}):
+                        self.assertIsNone(T.dictation_models(hw())["cloud_ask"])
+                    with config({"asr": {"auto": False, "models": {p: mid for p in T.PURPOSES}, "languages": ["zh"]},
+                                 "record": {"dictation": {"asr_model": mid}}}):                # chosen: it runs
+                        self.assertEqual({T.select(p)["id"] for p in T.PURPOSES}, {mid})
+                        d = T.dictation_models(hw())
+                        self.assertTrue(d["selected_cloud"] and d["ready"])
+                        self.assertIsNone(d["cloud_ask"])
         finally:
             T.installed = real
-            for k, v in old.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
+
+    def test_the_voice_notes_cloud_is_not_dictations(self):
+        real = fake_installed()
+        try:
+            with mock.patch.dict(os.environ, {"BLURT_NO_APPLE_SPEECH": "1", "DASHSCOPE_API_KEY": "test"}), \
+                    config({"asr": {"auto": False, "models": {"note": "qwen3-asr-flash"}, "languages": ["zh"]}}):
+                self.assertEqual(T.select("note")["id"], "qwen3-asr-flash")
+                d = T.dictation_models(hw())
+                self.assertFalse(d["selected_cloud"])
+                self.assertEqual(d["cloud_ask"], "qwen3-asr-flash")
+        finally:
+            T.installed = real
+
+    def test_nothing_is_asked_where_something_hears(self):
+        real = fake_installed("apple-speech")
+        try:
+            with mock.patch.dict(os.environ, {"DASHSCOPE_API_KEY": "test"}), config({"asr": {"languages": ["zh"]}}):
+                self.assertIsNone(T.dictation_models(hw())["cloud_ask"])
+        finally:
+            T.installed = real
+
+    def test_one_companys_key_only(self):
+        """The app's own service with its key gone: another company's key in the shell doesn't take its place."""
+        m = T.entry("openai-compatible")
+        with mock.patch.dict(os.environ, {"BLURT_ASR_ONLY": "https://api.groq.com/openai/v1", "OPENAI_API_KEY": "o", "GROQ_API_KEY": "g"}):
+            os.environ.pop("BLURT_ASR_API_KEY", None)
+            self.assertEqual(T.OpenAICompat(Namespace(model=None, language=None, prompt=None)).key, "g")      # the same company's
+            os.environ["BLURT_ASR_ONLY"] = "https://speech.example/v1"
+            self.assertFalse(T.installed(m))
+            with self.assertRaises(T.Fail) as e:
+                T.OpenAICompat(Namespace(model=None, language=None, prompt=None))
+            self.assertEqual(e.exception.code, "auth")
+            os.environ["BLURT_ASR_API_KEY"] = "mine"
+            self.assertTrue(T.installed(m))
+            self.assertEqual(T.OpenAICompat(Namespace(model=None, language=None, prompt=None)).key, "mine")
+
+
+class OpenAIForms(unittest.TestCase):
+    """What each OpenAI-compatible service is sent (OpenAI's reference, read 2026-12-30), and what follows a refusal."""
+
+    def setUp(self):
+        T.OpenAICompat._refused.clear()
+        self.addCleanup(T.OpenAICompat._refused.clear)
+        self.sent, self.refuse = [], lambda fields: False
+        env = mock.patch.dict(os.environ, {"BLURT_ASR_API_KEY": "k"})
+        env.start()
+        self.addCleanup(env.stop)
+        for k in ("BLURT_ASR_BASE_URL", "BLURT_ASR_MODEL", "BLURT_ASR_ONLY"):
+            os.environ.pop(k, None)
+
+        def post(url, body, headers, retries=4, timeout=120):
+            fields: dict = {}
+            for part in body.split(b"\r\nContent-Disposition: form-data; name=")[1:]:
+                name, _, value = part.partition(b"\r\n\r\n")
+                if b"filename=" not in name:
+                    fields.setdefault(name.strip(b'"').decode(), []).append(value.split(b"\r\n--")[0].decode())
+            self.sent.append(fields)
+            if self.refuse(fields):
+                raise T.Fail("ASR API error 400: no", "bad_response")
+            return {"text": "hi", "languages": [{"code": "en"}]}
+        p = mock.patch.object(T, "_post", post)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def run_one(self, model=None, language="zh", terms=("Blurt", "a<b")):
+        b = T.OpenAICompat(Namespace(model=model, language=language, prompt=None))
+        b.set_vocab([{"term": t} for t in terms])
+        return b, b.transcribe(np.zeros(SR, dtype=np.float32))
+
+    def test_openais_own_model(self):
+        b, segs = self.run_one()
+        self.assertEqual(self.sent, [{"model": ["gpt-transcribe"], "response_format": ["json"], "languages[]": ["zh"],
+                                      "keywords[]": ["Blurt"]}])
+        self.assertEqual((segs[0][2:], b.max_chunk), (("hi", "en"), 20))
+
+    def test_whisper_gets_timestamps(self):
+        b, _ = self.run_one("whisper-large-v3-turbo")
+        self.assertEqual(self.sent, [{"model": ["whisper-large-v3-turbo"], "response_format": ["verbose_json"], "language": ["zh"],
+                                      "prompt": ["Blurt, a<b"]}])
+        self.assertEqual(b.max_chunk, 60)
+
+    def test_a_refused_field_is_left_out_and_remembered(self):
+        self.refuse = lambda f: f.get("response_format") == ["verbose_json"]
+        b, segs = self.run_one("step-asr")
+        self.assertEqual(([f.get("response_format") for f in self.sent], segs[0][2]), ([["verbose_json"], ["json"]], "hi"))
+        self.assertEqual(b.max_chunk, 20)
+        self.run_one("step-asr")
+        self.assertEqual(len(self.sent), 3)                                           # straight to what it takes
+
+    def test_a_wrong_model_is_not_remembered(self):
+        self.refuse = lambda f: True
+        with self.assertRaises(T.Fail):
+            self.run_one("nope")
+        self.assertEqual(T.OpenAICompat._refused, {})
+
+    def test_the_retired_models(self):
+        for day, want in (("2027-02-25", "whisper-1"), ("2027-02-26", "gpt-transcribe")):
+            with self.subTest(day=day), mock.patch.object(T.time, "strftime", return_value=day):
+                self.assertEqual(self.run_one("whisper-1")[0].model, want)
+                with mock.patch.dict(os.environ, {"BLURT_ASR_BASE_URL": "https://relay.example/v1"}):
+                    self.assertEqual(self.run_one("whisper-1")[0].model, "whisper-1")        # another service's own
 
 
 # ------------------------------------------------------------------ the real thing (opt-in: BLURT_ASR_SLOW=1)

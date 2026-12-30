@@ -373,7 +373,7 @@
 "settings.kw.storage.files" = "cache, index, runs, jobs, temporary, dictation history, live audio, pcm, app data";
 "settings.perm.done.no_model.title" = "Permissions are set";
 "settings.perm.done.no_model" = "Download the speech model, then press %@ to dictate.";
-"settings.privacy.local_asr.off_keys" = "With Automatic, audio may be sent to %@.";
+"settings.privacy.local_asr.off_keys" = "Audio is sent only when you choose a cloud model.";
 "settings.privacy.local_asr.off_none" = "Recognized on this Mac. No cloud API key is set.";
 "settings.privacy.local_asr.on" = "Recordings aren’t uploaded, even if an API key is set.";
 "settings.storage.trashed" = "“%@” moved to the Trash";

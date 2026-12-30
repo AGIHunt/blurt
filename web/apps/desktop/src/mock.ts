@@ -918,6 +918,8 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
       const sel = mockDict.use ?? [rec, 'fun-asr-nano-onnx', 'sensevoice-small'].find((m) => modelsIn.has(m)) ?? rec;
       const onCloud = clouds.includes(sel);
       return r({ recommended: rec, selected: sel, selected_cloud: onCloud, weak, cloud_allowed: param('localasr') !== '1',
+        // nothing here and a cloud recogniser connected: asked about once (transcribe.py `cloud_ask`)
+        cloud_ask: modelsIn.size || onCloud || mockDict.use || param('localasr') === '1' ? null : clouds[0] ?? null,
         ready: modelsIn.has(rec) || onCloud, downloading: mdl?.id ?? null, dashscope_model: mockDict.ds,
         models: [{ id: 'fun-asr-nano-onnx', name: 'Fun-ASR-Nano (CPU)', size_mb: 950, installed: modelsIn.has('fun-asr-nano-onnx'), recommended: rec === 'fun-asr-nano-onnx' }, { id: 'sensevoice-small', name: 'SenseVoice Small', size_mb: 228, installed: modelsIn.has('sensevoice-small'), recommended: rec === 'sensevoice-small' },
           ...(ds ? [{ id: 'qwen3-asr-flash', name: 'Qwen3-ASR Flash', size_mb: 0, installed: true, recommended: false }] : []),

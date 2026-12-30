@@ -431,6 +431,7 @@ final class Dictation {
                   "missing": m.missing, "recommended": m.recommended])
         }
         if was?.ready == false, m.ready { modelArrived() }
+        if m.cloudAsk != nil { MainActor.assumeIsolated { CloudSpeechAsk.shared.soon() } }
         // dictation runs on macOS's recogniser: its language's files asked for (once; nothing when they are here)
         // (a cloud service too: macOS's recogniser gives its live text)
         if m.selected == AppleSpeech.modelID || m.selectedCloud || Dictation.selectedHasNoLiveText, was?.selected != m.selected {

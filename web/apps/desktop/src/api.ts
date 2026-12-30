@@ -337,6 +337,8 @@ export interface DictationModels {
   dashscope_model?: string | null;
   /** dictation goes to a cloud service now */
   selected_cloud?: boolean;
+  /** nothing here can hear a dictation and nothing was chosen, but this cloud model has its key: ask once */
+  cloud_ask?: string | null;
   /** a PC the CPU rules give the fast, less accurate model: cloud recognition is offered first */
   weak?: boolean;
   /** cloud recognition may be offered (Privacy: recognition not kept on this computer) */

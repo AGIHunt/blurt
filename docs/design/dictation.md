@@ -684,6 +684,25 @@ fired), keeps 呃 / 嗯 a little more often and leaves out the space between Chi
 scored). Hot words at 50 changed "Option M" to a listed "OpenAI" in one long take. Qwen3-ASR Flash stays the default
 (faster by ~0.3 s on short takes); 3.1 is listed as the most accurate.
 
+### Who may hear a recording (2026-12-30)
+
+- **Only a cloud model the user chose.** Until 1.5.2 automatic went to a cloud service by itself where nothing on the computer
+  could recognise speech (no local model; macOS 13–15, or a language macOS doesn't speak): Model Studio's key, but also an OpenAI
+  key connected for polish only, or one in the shell. Now `select` never does; `dictation-models` names the service in
+  `cloud_ask`, and the app asks once (`CloudSpeechAsk`; on Windows and Linux when the window opens): *Use* sets every speech job
+  on the Mac, dictation on Windows and Linux; *Not Now* is remembered (`record.dictation.cloud_asked`) and leaves the page's
+  Download. The setup assistant's speech row (macOS 13–15) is a choice: it sets it. A cloud model chosen for voice notes only is
+  not dictation's.
+- **One company at a time.** The OpenAI-compatible connection whose key is gone stays without one: before, OpenAI took its place
+  when it was connected for polish, or had a key in the shell (`CloudSpeechKeys.source`, `BLURT_ASR_ONLY`).
+- **A key goes only to the service it was typed for** (scheme, host and port): choosing another service or address in the sheet
+  asks for its own key. Before, Test sent the saved Groq key to OpenAI, or to the address typed last.
+- **Saved only when it hears**: a service that answers without words to a spoken clip is not saved.
+- **OpenAI**: `gpt-transcribe` is the default; `whisper-1` and the gpt-4o models stop on 2027-02-26
+  ([deprecations](https://developers.openai.com/api/docs/deprecations)), and are replaced by it from that day. It takes `json` only,
+  `languages[]` and `keywords[]`, and gives no timestamps. Any service that refuses a request (400, 422) is asked again with
+  fewer fields, and what it took is remembered (`OpenAICompat._ways`). Not run with a real OpenAI key yet.
+
 ### Cloud recognition streamed while you talk: Volcengine Seed-ASR 2.0 (2026-10-31)
 
 The afternoon of the eval (dictation-eval-2026-10-31.md §2.1, §5, §6.3 B′) found one cloud recogniser with a

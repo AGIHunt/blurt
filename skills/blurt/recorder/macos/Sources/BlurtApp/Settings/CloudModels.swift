@@ -21,14 +21,14 @@ struct CloudModelChoice: Hashable {
 
 enum CloudModels {
     /// The service's speech models, the default first: "dashscope" or CloudSpeech.Service's raw value (2026-10-31:
-    /// OpenAI's gpt-4o transcription models were retired for gpt-transcribe; whisper-1 stays the default for its
-    /// timestamps).
+    /// OpenAI's gpt-4o transcription models were retired for gpt-transcribe; whisper-1 was the default for its
+    /// timestamps until OpenAI dated its end, 2027-02-26).
     static func choices(_ job: CloudPickerJob, provider: String) -> [CloudModelChoice] {
         func c(_ id: String, _ note: String? = nil, name: String? = nil) -> CloudModelChoice { CloudModelChoice(id: id, note: note, name: name) }
         switch provider {
         case "dashscope": return [c("qwen3-asr-flash", "speech.qwen3_asr", name: "Qwen3-ASR Flash"),
                                   c("qwen-audio-3.1-asr-flash", "speech.qwen_audio_31", name: "Qwen Audio 3.1 ASR")]
-        case "openai": return [c("whisper-1"), c("gpt-transcribe")]
+        case "openai": return [c("gpt-transcribe"), c("whisper-1")]
         case "groq": return [c("whisper-large-v3-turbo"), c("whisper-large-v3")]
         default: return []          // the user's own service: Custom… only
         }

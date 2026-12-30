@@ -151,6 +151,9 @@
 "models.speech.ask.message" = "Recordings are sent to %@. You can change this in Models & API.";
 "models.speech.ask.use" = "Use It";
 "models.speech.ask.later" = "Not Now";
+"models.speech.none.title" = "Use %@ for speech recognition?";
+"models.speech.none.message" = "There’s no speech model on this Mac. Recordings will be sent to %@. You can change this in Models & API.";
+"models.speech.none.use" = "Use";
 "models.sheet.use_for" = "Use for";
 "models.check.job_failed" = "%1$@: %2$@";
 "models.sheet.note.other" = "This service isn’t tested, so it’s checked when you connect. API keys are stored in Keychain.";
