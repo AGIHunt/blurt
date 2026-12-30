@@ -6,8 +6,9 @@ import XCTest
 final class DictationPastePolicyTests: XCTestCase {
     typealias P = DictationPastePolicy
     func s(front: Bool = true, blurt: Bool = false, secure: Bool = false, ax: Bool = true, secureField: Bool = false,
-           text: Bool? = true) -> P.Situation {
-        .init(hasFrontApp: front, frontIsBlurt: blurt, secureInput: secure, accessibility: ax, focusSecure: secureField, focusIsText: text)
+           text: Bool? = true, terminal: Bool = false) -> P.Situation {
+        .init(hasFrontApp: front, frontIsBlurt: blurt, secureInput: secure, accessibility: ax, focusSecure: secureField,
+              focusIsText: text, frontIsTerminal: terminal)
     }
 
     /// The paste has landed when the field shows the text: Return may go then, and only then does the clipboard come
@@ -46,6 +47,21 @@ final class DictationPastePolicyTests: XCTestCase {
         // WeChat's input box: the focused element isn't an AX text role, or no element can be read at all
         XCTAssertEqual(P.decide(s(text: false)), .paste(confirmed: false))
         XCTAssertEqual(P.decide(s(text: nil)), .paste(confirmed: false))
+        XCTAssertTrue(P.isNoField(s(text: false)))
+        XCTAssertFalse(P.isNoField(s(text: nil)))
+        XCTAssertFalse(P.isNoField(s(text: true)))
+    }
+
+    /// Issue #184: custom-rendered terminals (Herdr, Ghostty, Alacritty, Kitty …) often report AXWindow as the focused
+    /// element while accepting paste directly — never stick the "No text field found" card, and let ⌥C / ⌥T paste too.
+    func testTerminalsAreNotTreatedAsNoField() {
+        let term = s(text: false, terminal: true)
+        XCTAssertEqual(P.decide(term), .paste(confirmed: false))
+        XCTAssertFalse(P.isNoField(term))
+        XCTAssertEqual(ScreenTextPaste.decide(term), .paste)
+        // a non-terminal app with AXWindow / non-text focus still counts as noField
+        XCTAssertTrue(P.isNoField(s(text: false, terminal: false)))
+        XCTAssertEqual(ScreenTextPaste.decide(s(text: false, terminal: false)), .copy(reason: "no_field"))
     }
 
     func testRefusals() {
@@ -146,5 +162,23 @@ final class DictationPastePolicyTests: XCTestCase {
         XCTAssertEqual(D.decide(hasFrontApp: true, frontIsBlurt: false, secureInput: true, accessibility: true), .skip(reason: "secure_input"))
         XCTAssertEqual(D.decide(hasFrontApp: true, frontIsBlurt: false, secureInput: false, accessibility: false), .skip(reason: "no_accessibility"))
         XCTAssertEqual(D.decide(hasFrontApp: false, frontIsBlurt: false, secureInput: false, accessibility: true), .skip(reason: "no_front_app"))
+    }
+
+    /// macOS loginwindow can leave kCGSSessionSecureInputPID stuck after Touch ID unlock while the user is unlocked
+    /// in another app; ignore only a stale background loginwindow lock, and fail-safe to active for everything else.
+    func testStaleLoginwindowSecureInputIsIgnored() {
+        typealias S = SecureInputPolicy
+        XCTAssertFalse(S.isActive(enabled: false, holderPID: 412, holderBundle: "com.apple.loginwindow", holderName: "loginwindow", frontPID: 999, screenLocked: false))
+        // stale background loginwindow while unlocked in WeChat → not active
+        XCTAssertFalse(S.isActive(enabled: true, holderPID: 412, holderBundle: "com.apple.loginwindow", holderName: "loginwindow", frontPID: 999, screenLocked: false))
+        XCTAssertFalse(S.isActive(enabled: true, holderPID: 412, holderBundle: nil, holderName: "loginwindow", frontPID: 999, screenLocked: false))
+        // screen locked → active
+        XCTAssertTrue(S.isActive(enabled: true, holderPID: 412, holderBundle: "com.apple.loginwindow", holderName: "loginwindow", frontPID: 999, screenLocked: true))
+        // frontmost app itself holds SecureEventInput (password field, Terminal secure keyboard) → active
+        XCTAssertTrue(S.isActive(enabled: true, holderPID: 999, holderBundle: "com.apple.Terminal", holderName: "Terminal", frontPID: 999, screenLocked: false))
+        // another process (SecurityAgent, 1Password) → active
+        XCTAssertTrue(S.isActive(enabled: true, holderPID: 500, holderBundle: "com.apple.SecurityAgent", holderName: "SecurityAgent", frontPID: 999, screenLocked: false))
+        // unknown holder → fail-safe active
+        XCTAssertTrue(S.isActive(enabled: true, holderPID: nil, holderBundle: nil, holderName: nil, frontPID: 999, screenLocked: false))
     }
 }

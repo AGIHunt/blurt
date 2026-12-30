@@ -357,7 +357,7 @@ final class SmartPaste {
     func userPasted(frontPID: pid_t?, frontBundle: String?) {
         let decision = SmartPastePolicy.decide(.init(
             enabled: SmartPaste.enabled, arm: arm, now: SmartPaste.now, changeCount: pasteboard.changeCount, frontBundle: frontBundle,
-            accessibility: SmartPaste.accessibility, secureInput: !DictationInsert.testMode && IsSecureEventInputEnabled(),
+            accessibility: SmartPaste.accessibility, secureInput: !DictationInsert.testMode && DictationInsert.effectiveSecureInput(),
             running: runner != nil, frontIsBlurt: frontPID == getpid(),
             frontAgent: frontPID.map { DropProbe.target(pid: $0).cls == .terminal } ?? false))
         emit(["event": "smart_paste_key", "bundle": frontBundle ?? NSNull(), "decision": "\(decision)"])
@@ -542,7 +542,7 @@ enum DragNoteFollowUp {
         let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
         f.frontIsBlurt = front == getpid()
         f.frontIsTarget = front == t.pid
-        f.secureInput = IsSecureEventInputEnabled()
+        f.secureInput = DictationInsert.effectiveSecureInput()
         // Qt: nothing to ask; a code editor: no paste of ours (and no focus moved toward its source code)
         guard AXIsProcessTrusted(), f.frontIsTarget, t.kind != .qt, t.kind != .editor else { return then(f) }
         // an Electron app shows its web content to Accessibility only once asked (BA-54: the composer wasn't found when
@@ -653,7 +653,7 @@ enum DragOutEnd {
     static func finish(card: CardPasteboard.Card, delivered: DropClass?, noteFile: Bool, landed: DropTarget?, at p: NSPoint?,
                        who: [String: Any], then: @escaping (Done) -> Void) {
         let plan = DragFollowUp.plan(delivered: delivered, card: card, enabled: SmartPaste.enabled, accessibility: SmartPaste.accessibility,
-                                     secureInput: !DictationInsert.testMode && IsSecureEventInputEnabled(), kind: landed?.kind)
+                                     secureInput: !DictationInsert.testMode && DictationInsert.effectiveSecureInput(), kind: landed?.kind)
         let hasNote = card.image != nil && card.note != nil
         if hasNote {
             emit(who.merging(["event": "drag_note_plan", "bundle": landed?.bundleID ?? NSNull(), "kind": landed?.kind.rawValue ?? NSNull(),
