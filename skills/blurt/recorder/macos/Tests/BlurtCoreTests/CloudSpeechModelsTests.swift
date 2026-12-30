@@ -53,6 +53,8 @@ final class CloudSpeechModelsTests: XCTestCase {
             CuratedPin.others(CloudSetup(services: connected), adding: added, except: j, connected: connected, list: list).jobs
         }
         XCTAssertEqual(jobs(studio, except: nil, connected: [deepseek]), [.polish: .local])
+        // on another service now: by name, so it doesn't move once that one is gone
+        XCTAssertEqual(jobs(CloudService(id: "deepseek-2", preset: "deepseek"), except: nil, connected: [deepseek]), [.translate: .cloud(service: "deepseek", model: "")])
         XCTAssertEqual(jobs(studio, except: .polish), [:])
         // a service no job on Automatic would take: they stay on Automatic, for the next one
         XCTAssertEqual(jobs(CloudService(id: "openai", preset: "openai"), except: nil), [:])

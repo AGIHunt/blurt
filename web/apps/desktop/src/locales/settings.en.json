@@ -1513,6 +1513,7 @@
  "st.models.sheet.model.custom": "Custom…",
  "st.models.sheet.model.speech": "Speech model",
  "st.models.sheet.model.text": "Text model",
+ "st.models.sheet.model.images": "Screenshot model",
  "st.models.sheet.sends.audio": "Audio is sent to this service.",
  "st.models.sheet.sends.audio_text": "Audio and text are sent to this service.",
  "st.models.sheet.sends.audio_images": "Audio and screenshots are sent to this service.",

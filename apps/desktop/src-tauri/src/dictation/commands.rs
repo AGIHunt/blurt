@@ -383,7 +383,7 @@ pub fn cloud_ask_use(id: String, jobs: Vec<String>) -> R<()> {
 }
 
 /// The speech server holds the cloud speech keys it started with: the next key-down starts one with the new ones.
-fn restart_asr() {
+pub(super) fn restart_asr() {
     let _ = server::call(server::ASR, &json!({"cmd": "exit"}), Duration::from_secs(2), None);
 }
 
@@ -460,6 +460,11 @@ pub fn cloud_edit(
         }
         match cloud::check_model(&setup, &new) {
             Some(m) => ask(&app, &cloud::request(&new, &m, &secret)).map(Some),
+            // it is here for speech alone
+            None if cloud::by_service(new["preset"].as_str().unwrap_or("")) => Ok(cloud::speech_models(&new).first().map(|m| {
+                let body = json!({"key": secret, "base_url": cloud::address(&new).0, "model": m});
+                check_speech(&app.state::<AppState>().runner(), "openai-compatible", &body)
+            })),
             None => Ok(None),
         }
     };

@@ -162,6 +162,7 @@
 "models.preset.groq" = "Groq";
 "models.sheet.model" = "Model";
 "models.sheet.model.text" = "Text model";
+"models.sheet.model.images" = "Screenshot model";
 "models.sheet.model.speech" = "Speech model";
 "models.sheet.model.custom" = "Custom…";
 "models.sheet.add" = "Add";

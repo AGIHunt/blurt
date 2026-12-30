@@ -1033,10 +1033,12 @@ function AddCloudSheet({ row, sum, jobs, models, onClose, onDone }: {
   const both = textJobs.length > 0 && asksSpeech;
   const speech = asksSpeech || pair;
   // what goes to the service, by what it is for, and where the key is kept (the Mac's CloudServiceSheet.note)
-  const images = textJobs.includes('vision'), text = textJobs.some((j) => j !== 'vision') || (!textJobs.length && !speech);
-  const what = speech ? (text ? (images ? 'all' : 'audio_text') : images ? 'audio_images' : 'audio') : text ? (images ? 'text_images' : 'text') : 'images';
+  // added for everything: the jobs Automatic gives it (cloud.rs measured_default: DeepSeek gets no screenshots by itself)
+  const sent = textJobs.length || asksUses || speech ? textJobs : jobs.map((j) => j.job).filter((j) => (models[j] ?? []).some((o) => o.service === preset) && !(j === 'vision' && preset === 'deepseek'));
+  const images = sent.includes('vision'), text = sent.some((j) => j !== 'vision');
+  const what = speech ? (text ? (images ? 'all' : 'audio_text') : images ? 'audio_images' : 'audio') : text ? (images ? 'text_images' : 'text') : images ? 'images' : '';
   const keyNote = S(pair ? 'models.sheet.note.pair' : 'models.sheet.note');
-  const note = noKey ? keyNote : [S(`models.sheet.sends.${what}`), keyNote].join(/^zh/i.test(lang()) ? '' : ' ');
+  const note = noKey || !what ? keyNote : [S(`models.sheet.sends.${what}`), keyNote].join(/^zh/i.test(lang()) ? '' : ' ');
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className="sheet st-sheet cloud-sheet" role="dialog" aria-label={S('models.sheet.add_title')} data-testid="cloud-sheet">
@@ -1093,7 +1095,7 @@ function AddCloudSheet({ row, sum, jobs, models, onClose, onDone }: {
                 </div>
               </>
             )}
-            {textJobs.length > 0 && <ModelRow id="cs-model" title={S(both ? 'models.sheet.model.text' : 'models.sheet.model')} choices={textChoices} known={knownModels(models, textJobs, preset, ep)}
+            {textJobs.length > 0 && <ModelRow id="cs-model" title={S(!both ? 'models.sheet.model' : text ? 'models.sheet.model.text' : 'models.sheet.model.images')} choices={textChoices} known={knownModels(models, textJobs, preset, ep)}
               pick={textPick} onPick={(p) => (setTextPick(p), setMsg(null))} onEnter={enter} autoFocus={!asks} />}
             {asksSpeech && !pair && <ModelRow id="cs-speech" title={S(both ? 'models.sheet.model.speech' : 'models.sheet.model')} choices={speechChoices}
               pick={speechPick} onPick={(p) => (setSpeechPick(p), setMsg(null))} onEnter={enter} autoFocus={!asks} />}

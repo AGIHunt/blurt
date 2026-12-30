@@ -1513,6 +1513,7 @@
  "st.models.sheet.model.custom": "自定义…",
  "st.models.sheet.model.speech": "语音模型",
  "st.models.sheet.model.text": "文字模型",
+ "st.models.sheet.model.images": "截图模型",
  "st.models.sheet.sends.audio": "录音会发送给此服务。",
  "st.models.sheet.sends.audio_text": "录音和文字会发送给此服务。",
  "st.models.sheet.sends.audio_images": "录音和截图会发送给此服务。",

@@ -203,14 +203,14 @@ public enum CuratedRouting {
 // MARK: - from the open lists (record.cloud v1)
 
 public enum CuratedPin {
-    /// A service is `added` for one job (its row's Add): the others on Automatic that would move to it stay where they run
-    /// now, so a key added for speech doesn't also send the text or the screenshots there. `except`: the job it is added for
+    /// A service is `added` for one job (its row's Add): the others on Automatic that it could take, now or once the other
+    /// service is gone, stay where they run now, by name, so a key added for speech doesn't also send the text or the screenshots there. `except`: the job it is added for
     /// (nil: speech).
     public static func others(_ setup: CloudSetup, adding added: CloudService, except job: CloudJob?, connected: [CloudService], list: CuratedList) -> CloudSetup {
         var s = setup
         for j in CloudJob.allCases where j != job && setup.choice(j) == .auto {
             let now = CuratedRouting.resolve(j, choice: .auto, connected: connected, list: list)
-            guard CuratedRouting.resolve(j, choice: .auto, connected: connected + [added], list: list) != now else { continue }
+            guard list.options(j).contains(where: { $0.runs(on: added) }) else { continue }
             switch now {
             case .local: s.jobs[j] = .local; s.pinned.insert(j)
             case .cloud(let id, _): s.jobs[j] = .cloud(service: id, model: "")

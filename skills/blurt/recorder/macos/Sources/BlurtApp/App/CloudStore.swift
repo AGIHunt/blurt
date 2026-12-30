@@ -145,7 +145,7 @@ enum CloudStore {
         if svc.preset == "openai" { CloudSpeech.nameOldOpenAI() }
         var s = setup
         s.services.removeAll { $0.id == svc.id }
-        for (job, c) in s.jobs { if case .cloud(let id, _) = c, id == svc.id { s.jobs[job] = .local } }
+        for (job, c) in s.jobs { if case .cloud(let id, _) = c, id == svc.id { s.jobs[job] = .local; s.pinned.insert(job) } }
         Key.write(svc.id, "")
         // Model Studio's older key, saved for speech alone, is this service's too (`key`)
         if svc.preset == "dashscope" { CloudSpeech.Key.write(CloudSpeech.dashScopeModel, "") }

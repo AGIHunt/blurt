@@ -116,8 +116,10 @@ enum CloudSpeech {
     /// A job is on the OpenAI-compatible recogniser.
     static var inUse: Bool {
         let models = (Config.shared["asr.models"] as? [String: Any] ?? [:]).values.compactMap { $0 as? String }
-        return (models + [Dictation.settings["asr_model"] as? String ?? ""]).contains(openAIModel)
+        return (models + [Dictation.settings["asr_model"] as? String ?? ""]).contains(openAIModel) || backendOpenAI
     }
+    /// asr.backend "openai", set by hand in config.json: every job without a model of its own is on it (transcribe.py is_auto).
+    private static var backendOpenAI: Bool { Config.shared["asr.backend"] as? String == "openai" && Config.shared["asr.auto"] as? Bool != true }
 
     /// The ids a new service can't have: the services there, and those a speech job still names after its service was
     /// removed — its recordings must not go to whoever is added next.
@@ -152,14 +154,15 @@ enum CloudSpeech {
         if let o = connectedOpenAI, CloudStore.hasKey(o) {
             id = CloudSpeechModels.id(service: o.id, model: openAISpeech(o))
             moveJobs(to: id)
-            settled()
         }
+        settled()       // also on the shell's key: a yes to that one is not taken back once OpenAI's can be read
         Dictation.shared.refreshSpeechModels()
         return id
     }
 
     /// The model speech used on the connected OpenAI: the one picked for it, else its default (whisper-1 through a relay).
     private static func openAISpeech(_ o: CloudService) -> String {
+        if backendOpenAI, let m = Config.shared["asr.model"] as? String, CloudCustom.validModelID(trimmed(m)) { return trimmed(m) }
         let s = setup
         return s.service == .openai && !trimmed(s.model).isEmpty ? s.effectiveModel : CloudSpeechModels.known(o).first ?? "whisper-1"
     }
@@ -167,17 +170,18 @@ enum CloudSpeech {
     /// The jobs on "openai-compatible" go on this model.
     private static func moveJobs(to id: String) {
         if Dictation.settings["asr_model"] as? String == openAIModel { Dictation.set("asr_model", id) }
-        let models = Config.shared["asr.models"] as? [String: Any] ?? [:]
-        if models.values.contains(where: { $0 as? String == openAIModel }) {
-            Config.shared.set("asr.models", models.mapValues { $0 as? String == openAIModel ? id : $0 })
-        }
+        var models = Config.shared["asr.models"] as? [String: Any] ?? [:]
+        guard backendOpenAI || models.values.contains(where: { $0 as? String == openAIModel }) else { return }
+        models = models.mapValues { $0 as? String == openAIModel ? id : $0 }
+        if backendOpenAI { for p in ASRPurpose.allCases where models[p.rawValue] == nil { models[p.rawValue] = id } }
+        Config.shared.set("asr.models", models)
     }
 
     /// Once: the speech-only connections of 1.5.2 and before become services of the list, with their keys, and the jobs on them
     /// follow. At launch, and again before a script runs while a key couldn't be read (a locked Keychain).
     static func moveToServices() {
         pending = false
-        guard Config.shared.readable, Config.shared["asr.backend"] as? String != "openai" else { return }
+        guard Config.shared.readable else { return }
         if let k = usable(Key.read(dashScopeModel)) {
             if let there = CloudStore.setup.services.first(where: { $0.preset == "dashscope" }) {
                 // listed already, by this key or one of its own: one item, so Remove removes it
@@ -202,7 +206,7 @@ enum CloudSpeech {
             .flatMap { CloudStore.key($0) != nil ? $0 : nil }
         guard let plan = CloudSpeechMove.plan(own: key.map { _ in (old.effectiveBaseURL, old.effectiveModel) }, sameKey: { CloudStore.key($0) == key },
                                               openAI: o, openAIModel: o.map(openAISpeech) ?? "", inUse: inUse, setup: CloudStore.setup) else {
-            pending = !configured
+            pending = true
             return
         }
         var svc = plan.service

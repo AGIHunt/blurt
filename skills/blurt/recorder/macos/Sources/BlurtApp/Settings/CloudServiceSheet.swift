@@ -356,7 +356,7 @@ final class CloudServiceSheetModel: ObservableObject {
     private func hear(_ svc: CloudService, model: String, key: String) async -> Check {
         let r: CloudSpeechCheck.Result = await withCheckedContinuation { c in CloudSpeech.check(svc, model: model, key: key) { c.resume(returning: $0) } }
         switch r {
-        case .ok(let ms, let heard): return heard ? .ok(ms) : .failed(M("models.check.not_heard"))
+        case .ok(let ms, let heard): return heard ? .ok(ms) : .failed(M(info.speechOnly ? "models.check.error" : "models.check.not_heard"))
         case .failed(let k): return .failed(info.pairCredential ? CloudText.speechFailure(k) : Loc.string(k, table: "Speech"))
         }
     }
@@ -386,7 +386,9 @@ final class CloudServiceSheetModel: ObservableObject {
                 typed = pair == saved ? "" : pair
             } else if !typed.isEmpty, let p = CloudKeyCheck.problem(typed) { check = .failed(CloudText.keyProblem(p)); return }
             let asked = form
-            if editing == nil || info.pairCredential && !typed.isEmpty {
+            // Edit… too, for a new key or address, where there is something to ask
+            let moved = editing != nil && canTest && (!typed.isEmpty || existing?.effectiveBaseURL != service.effectiveBaseURL)
+            if editing == nil || moved {
                 connecting = true
                 let ok = await test()
                 connecting = false
@@ -498,8 +500,12 @@ struct CloudServiceSheet: View {
     var note: String {
         let key = M(m.info.pairCredential ? "models.sheet.note.pair" : "models.sheet.note")
         guard m.editing == nil, !m.keyOptional else { return key }
-        let jobs = m.askedJobs, speech = m.asksSpeech || m.info.speechOnly
-        let images = jobs.contains(.vision), text = jobs.contains { $0 != .vision } || jobs.isEmpty && !speech
+        let speech = m.asksSpeech || m.info.speechOnly
+        var jobs = m.askedJobs
+        // added for everything: the jobs on Automatic it has a measured model for
+        if jobs.isEmpty, !m.asksUses, !speech { jobs = CloudJob.allCases.filter { CuratedModels.list.options($0).contains { $0.runs(on: m.service) } } }
+        let images = jobs.contains(.vision), text = jobs.contains { $0 != .vision }
+        guard speech || text || images else { return key }
         let what = speech ? (text ? images ? "all" : "audio_text" : images ? "audio_images" : "audio") : text ? images ? "text_images" : "text" : "images"
         return CloudText.sentences([M("models.sheet.sends." + what), key])
     }
@@ -546,7 +552,7 @@ struct CloudServiceSheet: View {
             // two models at once (text and speech): each row says which
             let both = !m.askedJobs.isEmpty && m.asksSpeech
             if !m.askedJobs.isEmpty {
-                modelRow(M(both ? "models.sheet.model.text" : "models.sheet.model"), m.textChoices, $m.textModel)
+                modelRow(M(!both ? "models.sheet.model" : m.askedJobs == [.vision] ? "models.sheet.model.images" : "models.sheet.model.text"), m.textChoices, $m.textModel)
             }
             if m.asksSpeech, !m.info.speechOnly {
                 modelRow(M(both ? "models.sheet.model.speech" : "models.sheet.model"), m.speechChoices, $m.speechModel)

@@ -162,6 +162,7 @@
 "models.preset.groq" = "Groq";
 "models.sheet.model" = "模型";
 "models.sheet.model.text" = "文字模型";
+"models.sheet.model.images" = "截图模型";
 "models.sheet.model.speech" = "语音模型";
 "models.sheet.model.custom" = "自定义…";
 "models.sheet.add" = "添加";

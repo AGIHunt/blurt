@@ -712,8 +712,8 @@ scored). Hot words at 50 changed "Option M" to a listed "OpenAI" in one long tak
   move is tried again before the next script runs.
   `BLURT_ASR_ONLY` names the company of a connection that couldn't be moved: no other key is used in its place. An agent, which runs
   `transcribe.py` itself, never gets a key kept in the app: a recording whose cloud model has its key there is transcribed live.
-- **A key added from one job's row moves no other** (`CuratedPin.others`, `cloud::pin_others`): the text jobs on Automatic that would go
-  to the new service are kept where they run now. On Windows and Linux translation with no service of its own follows polish, as before.
+- **A key added from one job's row moves no other** (`CuratedPin.others`, `cloud::pin_others`): the text jobs on Automatic the new
+  service could take are kept where they run now, by name, so they don't go to it later either, when the other service is removed. On Windows and Linux translation with no service of its own follows polish, as before.
 - **Kept by Blurt, not chosen** (`record.cloud.pinned`): the jobs kept off that way go on the next service added for everything, from
   the services' own row, where it has a measured model (`CuratedPin.lift`, `cloud::lift`): Model Studio for speech and then DeepSeek
   gives polish DeepSeek. A job the user sets to this computer stays there.
