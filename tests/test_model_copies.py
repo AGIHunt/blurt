@@ -253,6 +253,21 @@ class DiskNotConnected(Copies):
         folder.parent.rename(self.root / "unplugged")
         self.assertFalse(T.dictation_models()["selected_cloud"])
 
+    def test_an_install_ends_the_cloud_for_every_job(self):
+        """The cloud ran by itself, then a model was installed: no job goes back to it once the disk is gone, though only
+        dictation looked since."""
+        folder = self.choose()
+        self.cloud_mac({})
+        for p in T.PURPOSES:
+            self.assertFalse(T.select(p).get("local", True), p)
+        with mock.patch.object(T, "_install_unlocked", side_effect=lambda m: put(folder / "asr" / self.name)), \
+                mock.patch.object(T, "download", return_value=folder / "silero_vad.onnx"):
+            T.install_model(self.m)
+        T.dictation_models()
+        folder.parent.rename(self.root / "unplugged")
+        for p in T.PURPOSES:
+            self.assertTrue(T.select(p).get("local", True), p)
+
     def test_the_cloud_that_ran_before_still_runs(self):
         folder = self.choose()
         self.cloud_mac({})

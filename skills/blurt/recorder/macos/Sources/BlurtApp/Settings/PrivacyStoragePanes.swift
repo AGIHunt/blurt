@@ -560,6 +560,8 @@ final class StorageModel: ObservableObject {
             rows[i].usedBy = users[p] ?? usersResolved[r] ?? []
             rows[i].removable = k.removable
         }
+        // one linked in by hand is another tool's
+        for i in rows.indices where !ModelsFolder.mayTrash(rows[i].path) { rows[i].removable = false }
         // the shared Hugging Face cache: its repo folders (the snapshots are links into them)
         // and LM Studio's and ModelScope's copies the user asked for (model_copies.py)
         var reused: [String: (source: String, id: String, polish: Bool)] = [:]
@@ -595,7 +597,11 @@ final class StorageModel: ObservableObject {
 
     /// Move to Trash at once — like Finder, no question — with Undo: the island's button and ⌘Z (the Settings window's
     /// undo) put it back where it was.
-    func trash(_ urls: [URL], name: String, window: NSWindow?) {
+    func trash(_ all: [URL], name: String, window: NSWindow?) {
+        // never another tool's model through a link in the models folder, whatever the row said
+        let models = BlurtPaths.home.appendingPathComponent("models").standardizedFileURL
+        let urls = all.filter { !ModelsFolder.inside($0.standardizedFileURL, models) || ModelsFolder.mayTrash($0) }
+        guard !urls.isEmpty else { return }
         NSWorkspace.shared.recycle(urls) { done, _ in
             Task { @MainActor in
                 emit(["event": "storage_trash", "files": done.count])
