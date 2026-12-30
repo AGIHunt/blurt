@@ -26,8 +26,10 @@ import model_copies as M  # noqa: E402
 import polish as P  # noqa: E402
 import transcribe as T  # noqa: E402
 
+import test_asr_select as A  # noqa: E402  (it stubs blurt_downloaded for every file that runs after it)
+
+REAL_DOWNLOADED, REAL_INSTALLED = A.REAL_BLURT_DOWNLOADED, T.installed
 QWEN = "qwen3-asr-1.7b-mlx"
-REAL_DOWNLOADED, REAL_INSTALLED = T.blurt_downloaded, T.installed
 FILES = {"config.json": "{}", "model.safetensors": "weights", "tokenizer_config.json": "{}", "vocab.json": "{}", "merges.txt": "m"}
 
 
