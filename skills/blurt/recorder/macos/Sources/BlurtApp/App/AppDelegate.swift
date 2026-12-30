@@ -278,6 +278,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         AgentSetupServer.start()        // setup.py's control socket (docs/design/agent-setup.md)
         Housekeeping.atLaunch()
         MemoryPressure.shared.start()
+        // after dictation's models (8 s), which matter more
+        ScreenTextApart.prepare("launch", after: 20)
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+            ScreenTextApart.prepare("wake", after: 30)
+        }
         MainActor.assumeIsolated { ModelsFolderStore.shared.start() }
         AppEnvironment.process = { [weak self] session, captures, project in self?.process(session, captures: captures, project: project) ?? nil }
         listenForReviews()

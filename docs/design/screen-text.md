@@ -29,6 +29,17 @@
 - 测试：`testAFailingVisionIsRecoveredOrSaid`，`tests/test_screen_text_app.py::test_reads_on_when_macos_empties_the_caches`（真的抽走两次）。
 - Windows、Linux 出错时一直是如实说的。
 
+## 1a″. 第一次按 ⌥C 很慢（2026-12-31）
+
+- 现象：创始人在 1.6.0 上第一次按 ⌥C 用了 12.9 秒，之后 0.14–0.26 秒。
+- 原因：App 第一次识别时，macOS 要为神经引擎编译 Vision 的识别模型。系统日志里 `ANECompilerService` 从 27.7 秒编译到 38.2 秒。
+  独立小程序里实测：没有缓存时第一次 13.8 秒，之后 0.02–0.18 秒；换语言、换图片大小都不用再编译。
+- 不只是新安装：那台 Mac 12-29 已经编译过一份，12-31 换成了另一个模型（缓存里多出一项，两个版本的 SDK 相同，和 Blurt 升级无关；
+  macOS 为什么换，没有查到）。系统清空 Caches 后也要重来（§1a′）。
+- 现在：启动 20 秒后和唤醒 30 秒后（6 小时内最多一次），用 §1a′ 的独立进程读一行字（`ScreenTextApart.prepare`）。已编译时约 0.2 秒，
+  不占 App 的内存；低电量模式和内存紧张时跳过。编译完之前按 ⌥C，仍要等。
+- 测试：`tests/test_screen_text_app.py::test_the_first_reading_does_not_wait_for_the_model`。
+
 ## 1b. 截图翻译（⌥T）
 
 同样拖选 → 取字 → `polish.py translate`（`translate_system`：保留换行、列表、Tab、代码、路径、URL 和产品名）。
