@@ -87,7 +87,7 @@ class DictationReady(unittest.TestCase):
             b.write_bytes(b"x")
         with mock.patch.object(T, "MODELS_DIR", d), mock.patch.object(T, "BUNDLED_VAD", b), \
                 mock.patch.object(T, "global_config", lambda: cfg), \
-                mock.patch.object(T, "select", lambda _p: {"id": note}), \
+                mock.patch.object(T, "select", lambda _p, cloud=True: {"id": note}), \
                 mock.patch.object(T, "installed", lambda m: m["id"] in have), \
                 mock.patch.object(T, "runs_here", lambda m: True), mock.patch.object(T, "_fits", lambda m, h: True), \
                 mock.patch.object(T, "hw_kind", lambda h: "apple"):
@@ -114,7 +114,7 @@ class DictationReady(unittest.TestCase):
     def test_a_selected_model_outside_the_rows_is_judged_by_itself(self):
         cloud = next(m["id"] for m in T.entries() if not m.get("local", True))
         self.assertNotIn(cloud, T.DICTATION_MODELS)
-        r = self._models(vad=True, have={cloud}, note=cloud)
+        r = self._models(vad=True, have={cloud}, configured=cloud)
         self.assertEqual(r["selected"], cloud)
         self.assertTrue(r["selected_installed"])
         self.assertTrue(r["ready"])

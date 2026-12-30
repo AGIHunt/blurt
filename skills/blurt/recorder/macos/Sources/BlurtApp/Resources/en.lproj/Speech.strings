@@ -177,7 +177,7 @@
 "speech.auto.choice" = "Automatic (%@)";
 "speech.lib.use" = "Use";
 "speech.lib.use.help" = "Dictation, voice notes, live captions and recordings all switch to this model.";
-"speech.auto.footer" = "Automatic chooses models based on your Mac (%@), your languages and connected services.";
+"speech.auto.footer" = "Automatic chooses models based on your Mac (%@) and your languages.";
 
 /* Model library: what each model is for (v1.0.6) */
 "speech.lib.note2" = "Recommended models are picked for your Mac’s memory.";
