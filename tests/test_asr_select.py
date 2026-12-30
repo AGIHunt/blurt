@@ -1314,6 +1314,65 @@ class OneKey(unittest.TestCase):
             T.installed = real
 
 
+class ConnectedServices(unittest.TestCase):
+    """"cloud:<service id>:<model>": each job's own service, with that service's address and key only."""
+
+    GROQ, MINE = "cloud:groq:whisper-large-v3-turbo", "cloud:custom-1:org/asr:v2"
+
+    def env(self, services, **more):
+        e = {"BLURT_ASR_SERVICES": json.dumps(services), **more}
+        clean = {k: v for k, v in os.environ.items() if not k.startswith("BLURT_ASR_") and k not in ("OPENAI_API_KEY", "GROQ_API_KEY")}
+        return mock.patch.dict(os.environ, {**clean, **e}, clear=True)
+
+    def setUp(self):
+        self.groq = {"id": "groq", "base_url": "https://api.groq.com/openai/v1", "key": "kg", "models": ["whisper-large-v3-turbo"]}
+        self.mine = {"id": "custom-1", "base_url": "http://127.0.0.1:9000/v1/", "key": "none", "models": ["org/asr:v2"]}
+
+    def backend(self, mid):
+        return T.OpenAICompat(Namespace(model=None, model_id=mid, language=None, prompt=None))
+
+    def test_each_model_goes_to_its_own_service(self):
+        with self.env([self.groq, self.mine], BLURT_ASR_API_KEY="other", BLURT_ASR_BASE_URL="https://api.openai.com/v1", BLURT_ASR_MODEL="x"):
+            g, m = self.backend(self.GROQ), self.backend(self.MINE)
+        self.assertEqual((g.key, g.base, g.model), ("kg", "https://api.groq.com/openai/v1", "whisper-large-v3-turbo"))
+        self.assertEqual((m.key, m.base, m.model), ("none", "http://127.0.0.1:9000/v1", "org/asr:v2"))
+
+    def test_without_its_service_it_goes_nowhere(self):
+        # the service was removed, or an agent runs the script: no key in the shell takes its place
+        with self.env([self.mine], BLURT_ASR_API_KEY="other", GROQ_API_KEY="shell"):
+            self.assertFalse(T.installed(T.entry(self.GROQ)))
+            self.assertIsNotNone(T.backend_ready("openai", self.GROQ))
+            with self.assertRaises(T.Fail) as e:
+                self.backend(self.GROQ)
+        self.assertEqual(e.exception.code, "auth")
+
+    def test_two_jobs_on_two_services(self):
+        asr = {"auto": False, "languages": ["en"], "models": {"batch": self.MINE, "note": self.GROQ}}
+        with self.env([self.groq, self.mine]), config({"asr": asr, "record": {"dictation": {"asr_model": self.MINE}}}):
+            self.assertEqual((T.select("batch")["id"], T.select("note")["id"]), (self.MINE, self.GROQ))
+            d = T.dictation_models(hw())
+        self.assertEqual((d["selected"], d["selected_cloud"], d["ready"]), (self.MINE, True, True))
+        self.assertEqual([m["id"] for m in d["models"] if m["id"].startswith("cloud:")], [self.GROQ, self.MINE])
+
+    def test_a_broken_list_or_id_is_nothing(self):
+        for raw in ("", "{", "{}", "[1]", '[{"id": "groq"}]'):
+            with self.subTest(raw=raw), mock.patch.dict(os.environ, {"BLURT_ASR_SERVICES": raw}):
+                self.assertEqual(T.speech_services(), {})
+        for mid in ("cloud:", "cloud:groq", "cloud:groq:", "cloud::m", None):
+            with self.subTest(mid=mid):
+                self.assertIsNone(T.entry(mid))
+
+    def test_on_this_mac_only_none_is_offered(self):
+        with self.env([self.groq]), config({"asr": {"languages": ["en"]}, "privacy": {"local_asr": True}}):
+            self.assertFalse([m for m in T.dictation_models(hw())["models"] if m["id"].startswith("cloud:")])
+
+    def test_the_check_has_words_to_hear_without_say(self):
+        with mock.patch.object(T.shutil, "which", return_value=None):
+            x, said = T.check_clip()
+        self.assertTrue(said)
+        self.assertGreater(float(np.abs(x).max()), 0.05)
+
+
 class OpenAIForms(unittest.TestCase):
     """What each OpenAI-compatible service is sent (OpenAI's reference, read 2026-12-30), and what follows a refusal."""
 
