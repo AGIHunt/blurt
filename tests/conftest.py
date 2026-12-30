@@ -21,6 +21,9 @@ os.makedirs(os.environ["BLURT_WORKSPACE"], exist_ok=True)
 # (BLURT_ASR_SLOW, BLURT_E2E) keep the real cache.
 if not (os.environ.get("BLURT_ASR_SLOW") or os.environ.get("BLURT_E2E")):
     os.environ["HF_HUB_CACHE"] = os.path.join(_root, "hf")
+# nor LM Studio's or ModelScope's (model_copies.py)
+os.environ["BLURT_LMSTUDIO_MODELS"] = os.path.join(_root, "lmstudio")
+os.environ["MODELSCOPE_CACHE"] = os.path.join(_root, "modelscope")
 
 
 def pytest_configure(config):

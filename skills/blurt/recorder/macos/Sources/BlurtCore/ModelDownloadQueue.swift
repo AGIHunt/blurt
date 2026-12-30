@@ -26,9 +26,13 @@ public struct ModelDownloadQueue: Codable, Equatable {
         /// the request it came with (one per `add`: the assistant's "Download Recommended", one Settings row…): an
         /// error ends that request, not the others (nil: a file from before requests had one)
         public var group: String?
+        /// the tool that already has this model ("LM Studio"): its copy is used where it is, and `sizeMB` is 0
+        public var found: String?
 
-        public init(id: String, kind: ModelBundle.Kind, name: String, sizeMB: Double, select: Bool = false, group: String? = nil) {
-            self.id = id; self.kind = kind; self.name = name; self.sizeMB = sizeMB; self.select = select; self.group = group
+        public init(id: String, kind: ModelBundle.Kind, name: String, sizeMB: Double, select: Bool = false, group: String? = nil,
+                    found: String? = nil) {
+            self.id = id; self.kind = kind; self.name = name; self.sizeMB = found == nil ? sizeMB : 0
+            self.select = select; self.group = group; self.found = found
         }
         public var part: ModelBundle.Part { ModelBundle.Part(id: id, kind: kind, name: name, sizeMB: sizeMB, installed: false) }
     }

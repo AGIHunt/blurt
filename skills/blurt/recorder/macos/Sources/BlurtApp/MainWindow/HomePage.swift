@@ -350,8 +350,8 @@ final class HomeModel: ObservableObject {
             return HomeTrouble(capability: c, text: T("dictation.menu.set_up.subtitle"), fix: T("dictation.menu.set_up"), fixKind: "speech")
         case .getModel?:
             let j = dm.offerJob
-            return HomeTrouble(capability: c, text: T("main.dictation.banner.no_model"),
-                               fix: j.map { T("dictation.toast.no_model.action_size", modelSize($0.sizeMB)) } ?? T("dictation.toast.no_model.settings"),
+            return HomeTrouble(capability: c, text: ModelsFolderStore.shared.awayLine ?? T("main.dictation.banner.no_model"),
+                               fix: j.map(getLabel) ?? T("dictation.toast.no_model.settings"),
                                fixKind: j != nil ? "model" : "choose_model")
         case nil: break
         }

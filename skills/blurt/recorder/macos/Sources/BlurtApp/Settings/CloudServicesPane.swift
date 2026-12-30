@@ -935,7 +935,8 @@ struct JobModelControl: View {
         // this Mac: its models, or the one to download
         var local = localItems
         if let p = downloadable {
-            local = [.init(value: Self.download, title: M("models.job.download", p.name), note: modelSize(p.sizeMB))]
+            local = [.init(value: Self.download, title: p.found.map { Loc.t("speech.copy.one", table: "Speech", p.name, $0.source) } ?? M("models.job.download", p.name),
+                           note: p.found == nil ? modelSize(p.sizeMB) : "")]
         }
         if !local.isEmpty { out.append(.header(M("models.job.this_mac"))); out += local }
         // the curated models: on a connected service, or "No API key" (picking it adds the key)

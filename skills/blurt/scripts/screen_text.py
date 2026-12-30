@@ -394,7 +394,9 @@ def cmd_serve(a):
 # ------------------------------------------------------------------ commands
 def cmd_models(a):
     p = model_path()
-    emit({"ok": True, "model": MODEL, "installed": p is not None, "path": str(p) if p else None, "supported": supported()})
+    with _polish_dirs() as polish:
+        copy = polish.copy_state(MODEL)
+    emit({"ok": True, "model": MODEL, "installed": p is not None, "path": str(p) if p else None, "supported": supported(), **copy})
 
 
 def cmd_setup(a):

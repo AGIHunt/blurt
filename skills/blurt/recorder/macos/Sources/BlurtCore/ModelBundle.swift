@@ -26,8 +26,10 @@ public enum ModelBundle {
         public var name: String
         public var sizeMB: Double
         public var installed: Bool
-        public init(id: String, kind: Kind, name: String, sizeMB: Double, installed: Bool) {
-            self.id = id; self.kind = kind; self.name = name; self.sizeMB = sizeMB; self.installed = installed
+        /// the tool that already has it (ModelDownloadQueue.Job.found)
+        public var found: String?
+        public init(id: String, kind: Kind, name: String, sizeMB: Double, installed: Bool, found: String? = nil) {
+            self.id = id; self.kind = kind; self.name = name; self.sizeMB = sizeMB; self.installed = installed; self.found = found
         }
     }
 

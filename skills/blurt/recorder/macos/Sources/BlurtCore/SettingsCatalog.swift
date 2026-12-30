@@ -519,6 +519,7 @@ public enum SettingsCatalog {
             whole("storage.recordings"),
             row("storage.auto_delete", "storage.recordings", "settings.storage.videos.auto", detail: S("settings.storage.videos.footer")),
             whole("storage.models", detail: S("settings.storage.model.footer")),
+            row("storage.models_folder", "storage.models", "settings.storage.folder"),
             whole("storage.files"),
         ]
         return e

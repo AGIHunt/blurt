@@ -11,6 +11,7 @@ cursor stops mid-sentence, the same model, as a language model, decides whether 
 sentence start's (`Engine.sentence_case`).
 
   polish.py models                          the registry (polish_models.json) + installed, selected, recommended
+  polish.py release --model ID              stop using another tool's copy of a model (model_copies.py); its files stay
   polish.py setup --model ID [--parent PID] download a model (progress "  N/M MB" on stderr); ModelScope when the
                                             mirror is on (asr.hf_mirror / BLURT_HF_MIRROR) or Hugging Face fails.
                                             One at a time per model (a second one waits); a partial file is continued;
@@ -55,11 +56,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import dictation_vocab as vocab  # noqa: E402
 from _common import uv_bin  # noqa: E402
+import model_copies as copies  # noqa: E402
+from model_copies import hf_cache  # noqa: E402
 from _common import (BLURT_HOME, MODELS_DIR, SERVE_IDLE, global_config, landed_in, load_json, progress_line,  # noqa: E402
                      memory_level, room_idle, save_config_if_readable, save_json, server_exit, serve_exit_reason,
                      serve_said, disk_full)
 from _common import (begin_download, download_lock, download_path, end_download, fetch_resumable, folder_complete,  # noqa: E402
-                     safetensors_complete, watch_parent)
+                     safetensors_complete, watch_parent, write_text_atomic)
 
 HERE = Path(__file__).parent
 RUN_DIR = BLURT_HOME / "run"
@@ -1105,12 +1108,6 @@ def mirror_on() -> bool:
     return bool(os.environ.get("BLURT_HF_MIRROR")) or bool((global_config().get("asr") or {}).get("hf_mirror"))
 
 
-def hf_cache() -> Path:
-    if os.environ.get("HF_HUB_CACHE"):
-        return Path(os.environ["HF_HUB_CACHE"])
-    return Path(os.environ.get("HF_HOME") or Path.home() / ".cache" / "huggingface") / "hub"
-
-
 def _complete(d: Path) -> bool:
     """A Hugging Face snapshot (or an older Blurt's mirror download): its config, every weight shard, nothing partial."""
     return d.is_dir() and (d / "config.json").exists() and safetensors_complete(d) \
@@ -1119,16 +1116,33 @@ def _complete(d: Path) -> bool:
 
 def model_path(m: dict) -> Path | None:
     """The newest complete copy: our own download ($BLURT_HOME/models/polish/<name>: complete only once every file of
-    its manifest is in — folder_complete) or the Hugging Face cache."""
+    its manifest is in — folder_complete), another tool's copy the user asked for (model_copies) or the Hugging Face
+    cache."""
     own = POLISH_DIR / m["repo"].split("/")[-1]
     if folder_complete(own, legacy=_complete):
         return own
+    copy = copies.adopted(m["repo"])
+    if copy:
+        return copy
     root = hf_cache() / ("models--" + m["repo"].replace("/", "--"))
     if root.is_dir() and not any((root / "blobs").glob("*.incomplete")):
         for s in sorted((root / "snapshots").glob("*"), key=lambda p: p.stat().st_mtime, reverse=True):
             if _complete(s):
                 return s
     return None
+
+
+def _record(repo: str) -> Path:
+    """What a finished Hugging Face download of `repo` left (as transcribe.py's _hf_record): Blurt's own, so it moves with
+    the models folder."""
+    return POLISH_DIR / ".hf" / (repo.replace("/", "--") + ".json")
+
+
+def copy_state(m: dict) -> dict:
+    """`found`: a copy in LM Studio or ModelScope a Download would use; `reused`: the one this model runs from."""
+    p, c = model_path(m), None if model_path(m) else copies.find(m["repo"])
+    return {"found": copies.row(m["repo"], c[0]) if c else None,
+            "reused": copies.row(m["repo"], p) if p and copies.adopted(m["repo"]) == p else None}
 
 
 def selected() -> str | None:
@@ -2478,7 +2492,8 @@ def cmd_models(_a):
     rows = []
     for m in registry()["models"]:
         p = model_path(m)
-        rows.append({**m, "installed": p is not None, "path": str(p) if p else None, "recommended": m["id"] == rec})
+        rows.append({**m, "installed": p is not None, "path": str(p) if p else None, "recommended": m["id"] == rec,
+                     **copy_state(m)})
     emit({"ok": True, "supported": supported(), "tier": hw["tier"], "ram_gb": hw["ram_gb"], "recommended": rec,
           "configured": cfg.get("polish_model"), "selected": selected(), "polish": cfg.get("polish", "light"),
           "timeout_ms": int(timeout_s() * 1000), "mirror": mirror_on(), "models": rows})
@@ -2538,19 +2553,31 @@ def _huggingface(m: dict) -> Path:
     from huggingface_hub import snapshot_download
     print(f"downloading {m['repo']}", file=sys.stderr, flush=True)
     stop = threading.Event()
-    target = hf_cache() / ("models--" + m["repo"].replace("/", "--"))
+    own = POLISH_DIR / m["repo"].split("/")[-1] if MODELS_DIR.is_symlink() else None        # a chosen models folder
+    target = own or hf_cache() / ("models--" + m["repo"].replace("/", "--"))
     th = threading.Thread(target=_progress, args=(target, float(m["size_mb"]), stop), daemon=True)
     th.start()
+    want = ["*.json", "*.safetensors", "*.jinja", "*.txt", "*.model", "tokenizer*"]
     try:
-        return Path(snapshot_download(m["repo"], allow_patterns=["*.json", "*.safetensors", "*.jinja", "*.txt",
-                                                                 "*.model", "tokenizer*"]))
+        if own:
+            return copies.hub_download(m["repo"], own, allow_patterns=want)
+        snap = Path(snapshot_download(m["repo"], allow_patterns=want))
+        write_text_atomic(_record(m["repo"]), json.dumps(
+            {"snapshot": snap.name, "files": sorted(str(f.relative_to(snap)) for f in snap.rglob("*") if f.is_file())}))
+        return snap
     finally:
         stop.set()
 
 
 def _download(m: dict) -> None:
     """The mirror first when asked for (else Hugging Face first), the other one when that fails. Done only when a
-    source finished and left a complete model; otherwise the last source's error — never "ok" on a partial folder."""
+    source finished and left a complete model; otherwise the last source's error — never "ok" on a partial folder.
+    A copy LM Studio or ModelScope already has is used where it is instead."""
+    copy = copies.find(m["repo"])
+    if copy:
+        return copies.adopt(m["repo"], copy[0])
+    if copies.away(MODELS_DIR):
+        raise Fail("the models folder can't be reached; connect its disk", "models_away")
     sources = [_modelscope, _huggingface] if mirror_on() else [_huggingface, _modelscope]
     last: Exception | None = None
     for src in sources:
@@ -2564,6 +2591,15 @@ def _download(m: dict) -> None:
             return
         last = RuntimeError(f"{src.__name__.strip('_')} finished but {m['repo']} is not complete")
     raise Fail(f"could not download {m['repo']}: {last}", "network")
+
+
+def cmd_release(a):
+    """Stop using another tool's copy of a model (its files stay): a Download uses it again."""
+    m = entry(a.model_id)
+    if not m:
+        raise Fail(f"unknown polish model {a.model_id}", "usage")
+    copies.release(m["repo"])
+    emit({"ok": True, "model": m["id"]})
 
 
 def cmd_setup(a):
@@ -2696,6 +2732,8 @@ def main():
     s.add_argument("--model", "--model-id", dest="model_id", required=True)
     s.add_argument("--use", action="store_true", help="also select it (record.dictation.polish_model)")
     s.add_argument("--parent", type=int, help="end when this process (the app that started the download) is gone")
+    rl = sub.add_parser("release", help="stop using another tool's copy of a model (its files stay)")
+    rl.add_argument("--model", "--model-id", dest="model_id", required=True)
     sv = sub.add_parser("serve")
     sv.add_argument("--preload", action="store_true")
     sv.add_argument("--model", "--model-id", dest="model_id")
@@ -2737,7 +2775,7 @@ def main():
     e.add_argument("--style", choices=["light", "structured"], default="light")
     a = p.parse_args()
     try:
-        {"models": cmd_models, "setup": cmd_setup, "serve": cmd_serve, "run": cmd_run, "guard": cmd_guard,
+        {"models": cmd_models, "setup": cmd_setup, "release": cmd_release, "serve": cmd_serve, "run": cmd_run, "guard": cmd_guard,
          "eval": cmd_eval, "translate": cmd_translate}[a.cmd](a)
     except Fail as e:
         print(f"ERROR: {e}", file=sys.stderr)

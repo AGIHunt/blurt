@@ -104,6 +104,11 @@ final class ModelDownloads: ObservableObject {
     /// what is still to fetch, with 2 GB to spare, fits on the disk (else the line says so and nothing is queued).
     func download(_ jobs: [Job], via source: String) {
         let new = jobs.filter { !queue.contains($0.id) }
+        // the models' disk isn't connected (or they are being moved): never downloaded a second time to somewhere else
+        if new.contains(where: { $0.found == nil }), let why = ModelsFolderStore.shared.refusesDownload {
+            emit(["event": "model_download", "op": "folder_refused", "via": source, "models": new.map(\.id)])
+            return ModelsFolderStore.shared.sayAway(why)
+        }
         if !new.isEmpty, let short = ModelDownloadNotice.diskShort(remainingMB: Self.toFetchMB(queue.pending + new), freeBytes: Self.freeBytes()) {
             for j in new { failed[j.id] = "disk_full" }
             emit(["event": "model_download", "op": "no_space", "via": source, "models": new.map(\.id),
@@ -138,18 +143,13 @@ final class ModelDownloads: ObservableObject {
         }
     }
 
-    /// Free space for the models (bytes): the smaller of the models folder's volume and the Hugging Face cache's (a
-    /// model comes down into one or the other). nil: it couldn't be read. Test builds: BLURT_TEST_FREE_MB.
+    /// Free space for the models (bytes): a chosen models folder's volume (every download lands in it), else the smaller
+    /// of the models folder's and the Hugging Face cache's (a model comes down into one or the other). nil: it couldn't be read. Test builds: BLURT_TEST_FREE_MB.
     nonisolated static func freeBytes() -> Int64? {
         let env = ProcessInfo.processInfo.environment
         if env["BLURT_TEST_COMMANDS"] == "1", let mb = env["BLURT_TEST_FREE_MB"].flatMap(Double.init) { return Int64(mb * 1_048_576) }
-        func free(_ u: URL) -> Int64? {
-            var d = u
-            while !FileManager.default.fileExists(atPath: d.path), d.pathComponents.count > 1 { d.deleteLastPathComponent() }
-            let v = try? d.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey])
-            return v?.volumeAvailableCapacityForImportantUsage ?? v?.volumeAvailableCapacity.map(Int64.init)
-        }
-        let all = [free(BlurtPaths.home.appendingPathComponent("models")), free(ModelSetup.hfCache)].compactMap { $0 }
+        if let chosen = ModelsFolder.state().folder { return ModelsFolder.free(chosen) }
+        let all = [BlurtPaths.home.appendingPathComponent("models"), ModelSetup.hfCache].compactMap(ModelsFolder.free)
         return all.min()
     }
 
@@ -209,6 +209,8 @@ final class ModelDownloads: ObservableObject {
     /// At launch: what a quit, a relaunch or a crash left carries on, quietly, with one launch line.
     func resumeAtLaunch() {
         guard proc == nil, let q = ModelDownloadQueue.load() else { return }
+        // the models' disk isn't connected: the file stays for a launch with it
+        guard ModelsFolderStore.shared.refusesDownload == nil else { return }
         // no room for what is left: it waits (the file stays for a launch with room, or the user's own Download)
         if let short = ModelDownloadNotice.diskShort(remainingMB: Self.toFetchMB(q.pending), freeBytes: Self.freeBytes()) {
             emit(["event": "model_download", "op": "no_space", "via": "launch", "models": q.pending.map(\.id),

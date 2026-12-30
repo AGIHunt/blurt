@@ -110,6 +110,10 @@
 "speech.remove.message" = "%1$@ · %2$@. You can download it again any time.";
 "speech.remove.confirm" = "Move to Trash";
 "speech.remove.menu" = "Move to Trash…";
+"speech.copy.found" = "Already in %@";
+"speech.copy.use" = "Use Copy";
+"speech.copy.one" = "Use %1$@ in %2$@";
+"speech.copy.stop" = "Stop Using";
 "speech.model.other" = "Other model";
 "speech.model.picked_not_in" = "For %@ once it’s downloaded";
 

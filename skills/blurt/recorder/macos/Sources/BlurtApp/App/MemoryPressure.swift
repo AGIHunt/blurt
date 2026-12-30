@@ -42,15 +42,22 @@ final class MemoryPressure {
             emit(["event": "memory_pressure", "level": critical ? "critical" : "warning", "ended": [], "kept": "take"])
             return []
         }
-        let ended = Self.servers.filter {
-            WarmServer.running($0) && WarmServerRoom.ended(WarmServer.call($0, ["cmd": "exit", "reason": "memory_pressure"], timeout: 2))
+        let ended = Self.end(Self.servers)
+        emit(["event": "memory_pressure", "level": critical ? "critical" : "warning", "ended": ended])
+        return ended
+    }
+
+    /// Asks these servers to end (the models folder moves or its disk is ejected: ModelsFolderStore, too).
+    @discardableResult
+    static func end(_ servers: [String], timeout: Double = 2) -> [String] {
+        let ended = servers.filter {
+            WarmServer.running($0) && WarmServerRoom.ended(WarmServer.call($0, ["cmd": "exit", "reason": "memory_pressure"], timeout: timeout))
         }
         // a process that takes its time to go is not one that is starting: the next key-down starts a fresh one
         VoiceInput.onMain {
             if ended.contains("asr-serve") { VoiceInput.slot.toldToExit() }
             if ended.contains("polish-serve") { Dictation.shared.polishSlot.toldToExit() }
         }
-        emit(["event": "memory_pressure", "level": critical ? "critical" : "warning", "ended": ended])
         return ended
     }
 }

@@ -278,6 +278,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         AgentSetupServer.start()        // setup.py's control socket (docs/design/agent-setup.md)
         Housekeeping.atLaunch()
         MemoryPressure.shared.start()
+        MainActor.assumeIsolated { ModelsFolderStore.shared.start() }
         AppEnvironment.process = { [weak self] session, captures, project in self?.process(session, captures: captures, project: project) ?? nil }
         listenForReviews()
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -1054,7 +1055,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if #available(macOS 14.4, *) { d.subtitle = T("dictation.menu.set_up.subtitle") }
             menu.addItem(.separator())
         case .getModel?:
-            let size = MainActor.assumeIsolated { dm.offerJob.map { modelSize($0.sizeMB) } }
+            let size = MainActor.assumeIsolated { dm.offerJob.flatMap { $0.found == nil ? modelSize($0.sizeMB) : nil } }
             let d = add(T("dictation.menu.get_model"), #selector(mDictationGetModel))
             d.image = App.warningImage
             if #available(macOS 14.4, *) {

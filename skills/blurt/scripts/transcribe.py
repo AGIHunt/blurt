@@ -33,6 +33,8 @@ video, so any backend (even ones without timestamps) works.
                                                      stderr): one at a time per model (a second one waits), a
                                                      partial file continued (HTTP Range), a mirror folder installed
                                                      only once every file of its manifest is in; ends with --parent
+  transcribe.py release --model-id ID                stop using another tool's copy of a model (model_copies.py); its
+                                                     files stay where they are
   transcribe.py bench  [AUDIO] [--model ID] [--languages zh,en]  real-time factor, peak memory, CPU load and (on the
                                                      built-in `say` samples) the error rate per language
                                                      → $BLURT_HOME/asr-bench.json
@@ -107,6 +109,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 import dictation_vocab  # noqa: E402
 import draft_decode  # noqa: E402
 from _common import uv_bin  # noqa: E402
+import model_copies as copies  # noqa: E402
+from model_copies import hf_cache  # noqa: E402
 from _common import (BLURT_HOME, CPU_SERVE_IDLE, IS_MAC, IS_WIN, MODELS_DIR, SERVE_IDLE, die, ffmpeg_bin, fmt_ts, global_config,  # noqa: E402
                      landed_in, load_json, probe_duration, progress_line, save_config_if_readable, save_json,
                      server_exit, memory_level, room_idle, serve_exit_reason, serve_said, use_system_certs, disk_full)
@@ -140,6 +144,16 @@ def bundled_vad() -> None:
         tmp.replace(dest)
     except OSError:
         pass            # the download still works
+
+
+def vad_file() -> Path:
+    """The VAD every local model hears through; with the models' disk away, the skill's own copy (a model that is still
+    here then runs)."""
+    bundled_vad()
+    f = MODELS_DIR / "silero_vad.onnx"
+    return BUNDLED_VAD if not f.is_file() and copies.away(MODELS_DIR) and BUNDLED_VAD.is_file() else f
+
+
 BENCH_FILE = BLURT_HOME / "asr-bench.json"
 RUN_DIR = BLURT_HOME / "run"
 
@@ -853,11 +867,15 @@ def download(rel: str, aux: str | None = None) -> Path:
     model (its progress lines are named so: progress_line)."""
     dest = MODELS_DIR / rel
     if rel == "silero_vad.onnx":
-        bundled_vad()
-    if file_whole(rel):
+        dest = vad_file()
+        if dest.is_file() and dest.stat().st_size > 0:
+            return dest
+    elif file_whole(rel):
         return dest
     if os.environ.get("BLURT_NO_DOWNLOAD"):  # live.py: never start a download in the middle of a recording
         raise Fail(f"{rel} is not downloaded", "model_missing")
+    if copies.away(MODELS_DIR):
+        raise Fail(MODELS_AWAY, "models_away")
     urls = VAD_URLS if rel == "silero_vad.onnx" else VP_URLS if rel == VP_FILE else VP_SEG_URLS if rel == VP_SEG_FILE else next(
         (u for m in entries() for f, u in ((m.get("install") or {}).get("files") or {}).items() if f == rel), None)
     if not urls:
@@ -877,10 +895,8 @@ def file_whole(rel: str) -> bool:
     return have > 0 and abs(have - VP_FILES.get(rel, have)) <= VP_SLACK
 
 
-def hf_cache() -> Path:
-    if os.environ.get("HF_HUB_CACHE"):
-        return Path(os.environ["HF_HUB_CACHE"])
-    return Path(os.environ.get("HF_HOME") or Path.home() / ".cache" / "huggingface") / "hub"
+# the chosen models folder's disk isn't connected (model_copies.away): nothing is downloaded a second time
+MODELS_AWAY = "the models folder can't be reached; connect its disk"
 
 
 def _hf_record(repo: str) -> Path:
@@ -890,24 +906,11 @@ def _hf_record(repo: str) -> Path:
 
 def _snapshot_complete(s: Path, repo: str) -> bool:
     """A Hugging Face snapshot is a whole model. One `setup` saw finish: every file it listed is there. One from before
-    that record (or fetched by something else): its weights, its config, every shard its index names, and the
-    tokenizer its tokenizer_config.json asks for — a setup cut short between files leaves one of them out."""
+    that record (or fetched by something else): model_copies.whole."""
     rec = load_json(_hf_record(repo), None)
     if isinstance(rec, dict) and rec.get("snapshot") == s.name and isinstance(rec.get("files"), list):
         return all((s / f).is_file() for f in rec["files"])
-    names = {f.name for f in s.iterdir()} if s.is_dir() else set()
-    if not any(f.endswith((".safetensors", ".npz", ".bin")) and not f.startswith("training_args") for f in names):
-        return False
-    if "config.json" not in names or any(f.endswith((".part", ".incomplete")) for f in names):
-        return False
-    if any(f.endswith(".safetensors") for f in names) and not safetensors_complete(s):
-        return False
-    if "tokenizer_config.json" in names and not names & {"tokenizer.json", "vocab.json", "tokenizer.model"}:
-        return False
-    if "tokenizer_config.json" in names and "vocab.json" in names and "tokenizer.json" not in names \
-            and "merges.txt" not in names:          # a BPE tokenizer in two files: both
-        return False
-    return True
+    return copies.whole(s)
 
 
 def hf_snapshot(repo: str) -> Path | None:
@@ -938,7 +941,8 @@ def model_path(m: dict) -> Path | None:
         own = MODELS_DIR / "asr" / inst["hf"].split("/")[-1]       # a ModelScope download (the mirror)
         if folder_complete(own, legacy=_own_legacy_complete):
             return own
-        snap = hf_snapshot(inst["hf"])
+        # another tool's copy: the one the user asked for, else whatever is found (found_elsewhere: not used by itself)
+        snap = copies.adopted(inst["hf"]) or hf_snapshot(inst["hf"]) or (copies.find(inst["hf"]) or (None,))[0]
         if snap is None and m["backend"] == "faster-whisper":  # older Blurt downloaded it under models/faster-whisper
             legacy = MODELS_DIR / "faster-whisper"
             if legacy.is_dir():
@@ -974,6 +978,12 @@ def blurt_downloaded(m: dict) -> bool:
             return True
     except OSError:
         pass
+    if copies.stopped(inst["hf"]):          # Stop Using: not Blurt's until it is asked for again
+        return False
+    if p is not None and copies.adopted(inst["hf"]) == p:
+        return True
+    if p is not None and not p.is_relative_to(hf_cache()):      # LM Studio's or ModelScope's, not asked for
+        return False
     rec = load_json(_hf_record(inst["hf"]), None)
     if isinstance(rec, dict) and rec.get("snapshot"):
         return True
@@ -1020,14 +1030,28 @@ def found_elsewhere(m: dict) -> bool:
 
 
 def adopt_snapshot(m: dict, snap: Path) -> None:
-    """A Download of a model whose files are already in the shared Hugging Face cache: that snapshot is Blurt's now
-    (the record setup writes when its own download finishes)."""
+    """A Download of a model whose files another tool already brought (the Hugging Face cache, LM Studio, ModelScope):
+    that copy is used from now on, where it is."""
     repo = ((m.get("install") or {}).get("hf")) or ""
     if not repo or not snap.is_dir() or snap.resolve().is_relative_to(MODELS_DIR.resolve()):
         return
-    write_text_atomic(_hf_record(repo), json.dumps(
-        {"snapshot": snap.name, "files": sorted(str(f.relative_to(snap)) for f in snap.rglob("*") if f.is_file()),
-         "adopted": True}))
+    copies.adopt(repo, snap)
+
+
+def found_copy(m: dict) -> dict | None:
+    """Another tool's copy a Download would use ({"source", "path"}); None when there is none, or it is used already."""
+    return copies.row(m["install"]["hf"], model_path(m)) if found_elsewhere(m) else None
+
+
+def used_copy(m: dict) -> dict | None:
+    """The other tool's copy this model runs from (Settings offers Stop Using, never the Trash)."""
+    repo = (m.get("install") or {}).get("hf")
+    p = model_path(m) if repo else None
+    if p is None or copies.stopped(repo) or p.is_relative_to(MODELS_DIR):
+        return None
+    rec = load_json(_hf_record(repo), None)         # "adopted" in the download's record: before 1.5.3
+    return copies.row(repo, p) if copies.adopted(repo) == p or (
+        isinstance(rec, dict) and rec.get("adopted") and p.is_relative_to(hf_cache())) else None
 
 
 def installed(m: dict) -> bool:
@@ -1123,6 +1147,8 @@ def install_model(m: dict) -> Path:
         if found_elsewhere(m):
             adopt_snapshot(m, have)          # asked for by name: the copy found here is this model's download
         return have
+    if copies.away(MODELS_DIR):
+        raise Fail(MODELS_AWAY, "models_away")
     if os.environ.get("BLURT_NO_DOWNLOAD"):
         raise Fail(f"{m['id']} is not downloaded", "model_missing")
     if not runs_here(m):
@@ -1152,19 +1178,23 @@ def _install_unlocked(m: dict) -> Path:
         if os.environ.get("BLURT_HF_MIRROR"):
             os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
         mirrored = inst["hf"].startswith("mlx-community/")      # ModelScope mirrors mlx-community (fast from China)
+        own = MODELS_DIR / "asr" / inst["hf"].split("/")[-1] if MODELS_DIR.is_symlink() else None   # a chosen folder
         if mirrored and os.environ.get("BLURT_HF_MIRROR"):
             _modelscope(inst["hf"], float(m["size_mb"]))
         else:
             print(f"downloading {inst['hf']}", file=sys.stderr, flush=True)
             stop = threading.Event()
-            target = hf_cache() / ("models--" + inst["hf"].replace("/", "--"))
+            target = own or hf_cache() / ("models--" + inst["hf"].replace("/", "--"))
             th = threading.Thread(target=_progress_poller, args=(target, float(m["size_mb"]), stop), daemon=True)
             th.start()
             try:
-                snap = Path(snapshot_download(inst["hf"]))
-                # it finished: what it brought is the model (hf_snapshot checks against this list from now on)
-                write_text_atomic(_hf_record(inst["hf"]), json.dumps(
-                    {"snapshot": snap.name, "files": sorted(str(f.relative_to(snap)) for f in snap.rglob("*") if f.is_file())}))
+                if own:
+                    copies.hub_download(inst["hf"], own)
+                else:
+                    snap = Path(snapshot_download(inst["hf"]))
+                    # it finished: what it brought is the model (hf_snapshot checks against this list from now on)
+                    write_text_atomic(_hf_record(inst["hf"]), json.dumps(
+                        {"snapshot": snap.name, "files": sorted(str(f.relative_to(snap)) for f in snap.rglob("*") if f.is_file())}))
             except Exception as e:  # noqa: BLE001
                 if not mirrored:
                     raise Fail(f"could not download {inst['hf']}: {e}", "network")
@@ -2991,12 +3021,13 @@ def select(purpose: str, a=None) -> dict:
                                           "languages": "multi", "local": name in LOCAL}
     chosen = (cfg.get("models") or {}).get(purpose) if isinstance(cfg.get("models"), dict) else None
     if not is_auto(cfg):
-        if chosen and entry(chosen):
-            return entry(chosen)
         name = cfg.get("backend") or "sensevoice"
         model = cfg.get("model")
-        return entry_for(name, model) or {"id": f"{name}:{model or 'default'}", "backend": name, "model": model,
-                                          "languages": "multi", "local": name in LOCAL}
+        m = entry(chosen) or entry_for(name, model) or {"id": f"{name}:{model or 'default'}", "backend": name, "model": model,
+                                                        "languages": "multi", "local": name in LOCAL}
+        # the hand-picked model is on a disk that isn't connected: what is here runs until it is back
+        if not (copies.away(MODELS_DIR) and m.get("install") and not installed(m)):
+            return m
     rec = recommend(purpose=purpose, cfg=cfg)
     order = ([chosen] if chosen else []) + [rec["pick"]["model"]] + [c["id"] for c in rec["candidates"]
                                                                      if c["fits"] and len(c["speaks"]) == len(rec["languages"])]
@@ -3006,8 +3037,7 @@ def select(purpose: str, a=None) -> dict:
     # found_elsewhere) is never picked by itself — it cold-started a 1.6 GB model while setup said macOS's recogniser
     # was ready (dogfood 2026-11-21). And a local model hears through the VAD (0.6 MB, shipped with the skill:
     # bundled_vad): an install that lost it keeps macOS's recogniser, which needs nothing, until it is back.
-    bundled_vad()
-    vad = (MODELS_DIR / "silero_vad.onnx").is_file()
+    vad = vad_file().is_file()
     for mid in dict.fromkeys(order):
         m = entry(mid)
         if m and m.get("local", True) and runs_here(m) and installed(m) and (mid == chosen or blurt_downloaded(m)) \
@@ -3056,8 +3086,7 @@ def backend_ready(name: str, model_id: str | None = None) -> str | None:
         return f"unknown backend {name}"
     if name == "apple":
         return None if apple_speech_ok() else "macOS speech recognition needs macOS 26 and the Blurt app"
-    bundled_vad()
-    if not (MODELS_DIR / "silero_vad.onnx").exists():
+    if not vad_file().exists():
         return "VAD model not downloaded (transcribe.py setup)"
     if name in API_KEYS:
         have = (all if name in KEYS_ALL else any)(os.environ.get(k) for k in API_KEYS[name])
@@ -4492,15 +4521,19 @@ def auto_plan(apply: bool) -> dict:
         r = recommend(purpose=p, hw=hw, cfg=cfg)
         mid = r["pick"]["model"]
         m = entry(mid)
-        if installed(m):
+        # another tool's copy isn't picked by itself (blurt_downloaded), unless it is what runs already
+        if installed(m) and (blurt_downloaded(m) or (cfg.get("models") or {}).get(p) == mid):
             picks[p] = keep[p] = mid
+        elif copies.away(MODELS_DIR):
+            picks[p] = select(p)["id"]      # it may be on the disk that isn't connected: nothing to download
         else:
             fallback = select(p)  # what runs today
             picks[p] = fallback["id"]
-            needs.append({"purpose": p, "model": mid, "size_mb": m["size_mb"]})
+            needs.append({"purpose": p, "model": mid, "size_mb": m["size_mb"], "found": found_copy(m)})
     by_model: dict = {}
     for n in needs:
-        by_model.setdefault(n["model"], {"model": n["model"], "size_mb": n["size_mb"], "purposes": []})["purposes"].append(n["purpose"])
+        by_model.setdefault(n["model"], {"model": n["model"], "size_mb": n["size_mb"], "found": n["found"],
+                                          "purposes": []})["purposes"].append(n["purpose"])
     out = {"ok": True, "auto": is_auto(cfg), "tier": hw["tier"], "languages": user_languages(cfg), "models": picks,
            "recommended": {p: recommend(purpose=p, hw=hw, cfg=cfg)["pick"]["model"] for p in PURPOSES},
            "needs_download": list(by_model.values()),
@@ -4696,8 +4729,7 @@ def dictation_models(hw: dict | None = None) -> dict:
     # every local model hears through the VAD (silero_vad.onnx, 0.6 MB, which `setup` fetches first): without it a
     # dictation can't run ("model_missing" under BLURT_NO_DOWNLOAD), so a model counts as installed only with it;
     # `files` = the model's own files are in (then `setup` of it only fetches the VAD)
-    bundled_vad()
-    vad = (MODELS_DIR / "silero_vad.onnx").is_file()
+    vad = vad_file().is_file()
     # without the VAD, macOS's recogniser (the voice-note pick then) runs before a model whose files only are here —
     # unless the user chose that model
     pick = (configured,) if not vad and note_pick["id"] == APPLE else (configured, rec, *usable)
@@ -4716,6 +4748,7 @@ def dictation_models(hw: dict | None = None) -> dict:
         # files only in the shared Hugging Face cache: not counted as installed (a Download makes them Blurt's at once)
         have = installed(m) and (mid == configured or blurt_downloaded(m))
         rows.append({"id": mid, "name": m.get("name"), "backend": m["backend"], "size_mb": m["size_mb"],
+                     "found": None if have else found_copy(m),
                      "ram_mb": m.get("ram_mb"), "installed": have and (vad or not m.get("local", True) or bool(m.get("builtin"))),
                      "files": have,
                      "builtin": bool(m.get("builtin")),
@@ -4741,6 +4774,8 @@ def dictation_models(hw: dict | None = None) -> dict:
             "weak": not apple and rec == SV,
             # cloud recognition may be offered at all (privacy.local_asr off)
             "cloud_allowed": not local_only(),
+            # the chosen models folder's disk isn't connected: the app says that, and offers no download
+            "away": copies.away(MODELS_DIR),
             "ready": not missing, "missing": missing, "vad": vad, "models": rows, "plan": plan,
             "seen_rtf": seen}
 
@@ -4772,6 +4807,8 @@ def cmd_models(_a):
         r["role"] = "asr"
         # a copy Blurt didn't download (the shared Hugging Face cache) isn't installed, nor its size Blurt's
         r["installed"] = installed(m) and (m["id"] in sel.values() or not found_elsewhere(m))
+        r["found"] = None if r["installed"] else found_copy(m)
+        r["reused"] = used_copy(m)
         p = model_path(m) if r["local"] and r["installed"] else None
         if p:
             r["path"] = str(p)
@@ -4789,8 +4826,7 @@ def cmd_models(_a):
             if m.get(k) is not None:
                 r[k] = m[k]
         rows.append(r)
-    bundled_vad()
-    vad = MODELS_DIR / "silero_vad.onnx"  # every local model needs it; listed so hosts can show the whole download
+    vad = vad_file()  # every local model needs it; listed so hosts can show the whole download
     rows.append({"id": "silero-vad", "name": "Silero VAD", "backend": "vad", "role": "vad", "local": True,
                  "languages": ["*"], "installed": vad.exists(), "size_mb": _du_mb(vad) if vad.exists() else 0.6,
                  "approx": not vad.exists(), "path": str(vad), "purposes": [], "configured": False})
@@ -4800,6 +4836,15 @@ def cmd_models(_a):
           "languages_set": bool(cfg.get("languages")), "selected": sel,
           "recommended": {p: recommend(langs, p, hw, cfg)["pick"]["model"] for p in PURPOSES},
           "local_only": local_only(), "models": rows})
+
+
+def cmd_release(a):
+    """Stop using another tool's copy of a model (its files stay): a Download uses it again."""
+    m = entry(a.model_id)
+    if not m or not (m.get("install") or {}).get("hf"):
+        raise Fail(f"unknown model {a.model_id}; see transcribe.py models", "unknown_model")
+    copies.release(m["install"]["hf"])
+    emit({"ok": True, "model": m["id"]})
 
 
 def cmd_setup(a):
@@ -4904,12 +4949,11 @@ def cmd_check_cloud(a):
 
 
 def cmd_backends(_a):
-    bundled_vad()
     have = lambda rel: (MODELS_DIR / rel).exists()  # noqa: E731
     emit({
         "ok": True,
         "configured": global_config().get("asr"),
-        "sensevoice_ready": have("sensevoice/model.int8.onnx") and have("sensevoice/tokens.txt") and have("silero_vad.onnx"),
+        "sensevoice_ready": have("sensevoice/model.int8.onnx") and have("sensevoice/tokens.txt") and vad_file().is_file(),
         "selected": selected_models(),
         "api_keys": {k: bool(os.environ.get(k)) for k in ("BLURT_ASR_API_KEY", "OPENAI_API_KEY", "GROQ_API_KEY", "DASHSCOPE_API_KEY")},
     })
@@ -5152,6 +5196,8 @@ def main():
     s.add_argument("--language")
     s.add_argument("--use", help="also select it: all, or a comma list of batch,live,note")
     s.add_argument("--parent", type=int, help="end when this process (the app that started the download) is gone")
+    rl = sub.add_parser("release", help="stop using another tool's copy of a model (its files stay)")
+    rl.add_argument("--model-id", dest="model_id", metavar="ID", required=True)
     sub.add_parser("backends")
     cc = sub.add_parser("check-cloud", help="Settings' Test: one small request to a cloud speech service")
     cc.add_argument("--model-id", dest="model_id", metavar="ID", default="qwen3-asr-flash")
@@ -5176,7 +5222,7 @@ def main():
         a.model_id, a.model = a.model, None
     try:
         {"run": cmd_run, "note": cmd_note, "serve": cmd_serve, "probe": cmd_probe, "recommend": cmd_recommend,
-         "auto": cmd_auto, "setup": cmd_setup, "backends": cmd_backends, "models": cmd_models, "bench": cmd_bench,
+         "auto": cmd_auto, "setup": cmd_setup, "release": cmd_release, "backends": cmd_backends, "models": cmd_models, "bench": cmd_bench,
          "dictation-models": cmd_dictation_models, "check-cloud": cmd_check_cloud, "voiceprint": cmd_voiceprint}[a.cmd](a)
     except Fail as e:
         print(f"ERROR: {e}", file=sys.stderr)

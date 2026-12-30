@@ -989,7 +989,7 @@ struct OnboardingView: View {
     /// "Only 3.1 GB free on this Mac", in attention ink: only while the model is still to come and the disk has less
     /// than about twice what is left to fetch, plus the 2 GB the download manager keeps spare (ModelDownloads).
     var lowSpace: String? {
-        guard let free = models.freeMB, models.loaded, !models.ready, !models.downloading, models.leftMB > 0,
+        guard let free = models.freeMB, models.loaded, !models.ready, !models.downloading, models.leftMB > 0, models.copySource == nil,
               free < 2 * models.leftMB + 2048 else { return nil }
         return T("onboarding.local.low_space", size(free))
     }
@@ -1065,8 +1065,8 @@ struct OnboardingView: View {
                 EmptyView()
             } else {
                 Button { models.start() } label: {
-                    OnbButtonLabel(models.resumable ? T("onboarding.upgrade.resume", size(models.leftMB))
-                                                    : T("onboarding.local.download", size(models.totalMB)))
+                    OnbButtonLabel(models.copySource.map { T("app.models.use_copy", $0) } ?? (models.resumable ? T("onboarding.upgrade.resume", size(models.leftMB))
+                                                    : T("onboarding.local.download", size(models.totalMB))))
                 }
                 .buttonStyle(SettingsOutlinedButtonStyle()).disabled(m.online == false)
             }

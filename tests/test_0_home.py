@@ -37,6 +37,8 @@ if _is_the_real_one("BLURT_WORKSPACE", Path.home() / "Blurt"):
 # Blurt didn't download, and it must not decide what a test sees
 if not (os.environ.get("HF_HUB_CACHE") or os.environ.get("BLURT_ASR_SLOW") or os.environ.get("BLURT_E2E")):
     os.environ["HF_HUB_CACHE"] = os.path.join(Path(os.environ["BLURT_HOME"]).parent, "hf")
+os.environ.setdefault("BLURT_LMSTUDIO_MODELS", os.path.join(Path(os.environ["BLURT_HOME"]).parent, "lmstudio"))
+os.environ.setdefault("MODELSCOPE_CACHE", os.path.join(Path(os.environ["BLURT_HOME"]).parent, "modelscope"))
 
 
 class Isolation(unittest.TestCase):
