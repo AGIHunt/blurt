@@ -2377,7 +2377,7 @@ impl Engine {
                     };
                     // a translation has no shorter form to type: it keeps its own limits
                     let hurry = (self.prefs.type_by != Some(0.0) && !t.translate)
-                        .then(|| Hurry::new(self.prefs.type_by, t.style == Style::Structured, true, t.duration));
+                        .then(|| Hurry::new(self.prefs.type_by, t.style == Style::Structured, true, t.duration, self.prefs.polish_timeout));
                     let _ = self.paste.send(Done {
                         id: t.id.clone(),
                         wall: t.wall,

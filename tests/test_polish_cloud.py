@@ -565,3 +565,30 @@ def test_memory_pressure_exit_keeps_a_cloud_only_polish_server(tmp_path, monkeyp
     assert (ended["ok"], ended.get("ended")) == (True, True)
     server.join(5)
     assert not server.is_alive()
+
+
+def test_the_time_limit_set_in_settings_holds_for_the_cloud(monkeypatch):
+    # #181: whatever Settings said, a cloud answer had 4 s, and 2.6 s with a local model beside it
+    import polish as P
+    conf = {}
+    monkeypatch.setattr(P, "dictation_config", lambda: conf)
+    given = []
+
+    def complete(cfg, msgs, limit, max_tokens=0):
+        given.append(limit)
+        raise C.CloudError("timeout", "slow")
+    monkeypatch.setattr(C, "complete", complete)
+    text = "我们明天下午三点开会讨论一下这个方案"
+    ask = {"provider": "deepseek", "key": "k"}
+
+    def limits():
+        P.cloud_polish(text, [], None, None, ask)
+        return given[-1], P.cloud_patience(text)[1]
+    light, beside = limits()
+    assert 4 <= light < 5 and beside < 3                    # not set: as before
+    conf["polish_timeout_ms"] = 30000
+    light, beside = limits()
+    assert 30 <= light < 31 and beside == 30
+    conf["polish_timeout_ms"] = 1000                        # a short one never makes the cloud's shorter
+    light, beside = limits()
+    assert 4 <= light < 5 and beside < 3

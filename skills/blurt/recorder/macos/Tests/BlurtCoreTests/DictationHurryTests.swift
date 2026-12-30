@@ -9,7 +9,8 @@ final class DictationHurryTests: XCTestCase {
     /// tests/fixtures/dictation_hurry.json: the desktop app's too
     func testTheSharedCases() throws {
         for c in try SharedCases.rows("dictation_hurry", "limits") {
-            let h = DictationHurry(limit: c["limit"] as? Double, listAsked: c["list_asked"] as! Bool, cloud: c["cloud"] as! Bool, seconds: c["seconds"] as! Double)
+            let h = DictationHurry(limit: c["limit"] as? Double, listAsked: c["list_asked"] as! Bool, cloud: c["cloud"] as! Bool, seconds: c["seconds"] as! Double,
+                                   polish: (c["polish"] as? NSNumber)?.doubleValue)
             XCTAssertEqual(h.type, c["type"] as! Double, accuracy: 1e-9, c["case"] as! String)
         }
         for c in try SharedCases.rows("dictation_hurry", "waits") {

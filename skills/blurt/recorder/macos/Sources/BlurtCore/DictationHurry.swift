@@ -17,12 +17,14 @@ public struct DictationHurry: Equatable, Sendable {
 
     /// The limits of one take. `limit`: record.dictation.type_by_ms (nil: the default). `listAsked`: the user asked for
     /// Structured by hand — the layout is what they wait for. `cloud`: polish is a request to a service, over the whole
-    /// take at once, and grows with it (DeepSeek: ~4 ms a character).
-    public init(limit: Double? = nil, listAsked: Bool, cloud: Bool, seconds: Double) {
+    /// take at once, and grows with it (DeepSeek: ~4 ms a character). `polish`: the Polish time limit set in Settings (nil:
+    /// not set) — someone on a slow service who raised it waits that long; this limit never cuts it short (#181).
+    public init(limit: Double? = nil, listAsked: Bool, cloud: Bool, seconds: Double, polish: Double? = nil) {
         if let l = limit { type = l }
         if listAsked { type += 1.5 }
         // ~4 characters a second of speech
         if cloud { type += min(1.5, max(0, seconds - 50) * 4 * 0.004) }
+        if let p = polish { type = max(type, p) }
     }
 
     public enum Step: Equatable, Sendable { case wait, startStandby, typeStandby, type }

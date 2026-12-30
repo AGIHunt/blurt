@@ -172,6 +172,23 @@ def ffmpeg_bin(name: str = "ffmpeg") -> str:
     return path
 
 
+_QUEUE: dict[str, list[str]] = {}
+
+
+def ffmpeg_queue_args(ff: str) -> list[str]:
+    """`-thread_queue_size 1024` for a live input (a longer queue: no frames dropped while the encoder is busy), or nothing
+    when this ffmpeg only takes it for outputs: builds since autumn 2026 refuse it before `-i`, and no recording starts
+    (#185). Its own help says which one it is ("… queued packets from the demuxer"); asked once per ffmpeg."""
+    if ff not in _QUEUE:
+        try:
+            text = run([ff, "-hide_banner", "-h", "full"], check=False).stdout
+        except OSError:
+            text = ""
+        takes = any(ln.strip().startswith("-thread_queue_size") and "demuxer" in ln for ln in text.splitlines())
+        _QUEUE[ff] = ["-thread_queue_size", "1024"] if takes else []
+    return list(_QUEUE[ff])
+
+
 def run(cmd: list[str], check: bool = True, capture: bool = True, **kw) -> subprocess.CompletedProcess:
     return subprocess.run(
         cmd, check=check, capture_output=capture, text=True, encoding="utf-8", errors="replace", **kw

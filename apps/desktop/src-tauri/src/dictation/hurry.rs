@@ -16,8 +16,8 @@ pub struct Hurry {
 impl Hurry {
     /// `limit`: `record.dictation.type_by_ms` (None: the default). `list_asked`: the user asked for Structured by hand —
     /// the layout is what they wait for. `cloud`: polish is a request to a service, over the whole take at once, and
-    /// grows with it.
-    pub fn new(limit: Option<f64>, list_asked: bool, cloud: bool, seconds: f64) -> Hurry {
+    /// grows with it. `polish`: the Polish time limit set in Settings (None: not set), which this never cuts short (#181).
+    pub fn new(limit: Option<f64>, list_asked: bool, cloud: bool, seconds: f64, polish: Option<f64>) -> Hurry {
         let mut t = limit.unwrap_or(3.0);
         if list_asked {
             t += 1.5;
@@ -26,7 +26,7 @@ impl Hurry {
             // ~4 characters a second of speech, ~4 ms a character
             t += ((seconds - 50.0).max(0.0) * 4.0 * 0.004).min(1.5);
         }
-        Hurry { type_at: t, grace: 1.0 }
+        Hurry { type_at: t.max(polish.unwrap_or(0.0)), grace: 1.0 }
     }
 
     /// The text is typed now: `since_stop`, and `words_in` seconds since the last of the words came.
@@ -53,7 +53,7 @@ mod tests {
     #[test]
     fn the_limits_are_the_macs() {
         for c in fixture()["limits"].as_array().unwrap() {
-            let h = Hurry::new(c["limit"].as_f64(), c["list_asked"] == true, c["cloud"] == true, c["seconds"].as_f64().unwrap());
+            let h = Hurry::new(c["limit"].as_f64(), c["list_asked"] == true, c["cloud"] == true, c["seconds"].as_f64().unwrap(), c["polish"].as_f64());
             assert!((h.type_at - c["type"].as_f64().unwrap()).abs() < 1e-9, "{}: {}", c["case"], h.type_at);
         }
     }
@@ -61,7 +61,7 @@ mod tests {
     #[test]
     fn what_is_there_is_typed_in_time() {
         for c in fixture()["waits"].as_array().unwrap() {
-            let h = Hurry::new(c["limit"].as_f64(), false, false, 10.0);
+            let h = Hurry::new(c["limit"].as_f64(), false, false, 10.0, None);
             let Some(words) = c["words_in"].as_f64() else { continue }; // no words: the engine isn't asking yet
             let t = c["t"].as_f64().unwrap();
             assert_eq!(h.due(t, words), c["want"] == "type", "{}", c["case"]);

@@ -151,7 +151,7 @@ extension Dictation {
     private func hurry(for take: DictationTake) -> DictationHurry? {
         if let t = Dictation.typeBy, t <= 0 { return nil }
         return DictationHurry(limit: Dictation.typeBy, listAsked: take.style?.style == .structured,
-                              cloud: take.stream.opt.cloud != nil, seconds: take.duration)
+                              cloud: take.stream.opt.cloud != nil, seconds: take.duration, polish: Dictation.polishTimeoutSet)
     }
 
     /// How long after the stop a take still on its way says so (and how to cancel it).

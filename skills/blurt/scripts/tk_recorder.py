@@ -43,7 +43,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from _common import (IS_LINUX, IS_MAC, IS_WIN, ffmpeg_bin, fix_tcl_env, hotkey_label,  # noqa: E402
+from _common import (IS_LINUX, IS_MAC, IS_WIN, ffmpeg_bin, ffmpeg_queue_args, fix_tcl_env, hotkey_label,  # noqa: E402
                      hotkeys_from_config, run)
 
 ACCENT = "#ff5c3d"
@@ -511,18 +511,18 @@ class TkRecorder:
             cmd += ["-re", "-f", "lavfi", "-i", f"testsrc2=s={w}x{h}:r={self.fps}"]
             vf = "format=yuv420p"
         elif IS_WIN:
-            cmd += ["-thread_queue_size", "1024", "-f", "gdigrab", "-framerate", str(self.fps), "-draw_mouse", "1",
+            cmd += [*ffmpeg_queue_args(cmd[0]), "-f", "gdigrab", "-framerate", str(self.fps), "-draw_mouse", "1",
                     "-offset_x", str(x), "-offset_y", str(y), "-video_size", f"{w}x{h}", "-i", "desktop"]
             vf = scale
         elif IS_LINUX:  # X11 only; under Wayland x11grab sees just XWayland windows
-            cmd += ["-thread_queue_size", "1024", "-f", "x11grab", "-framerate", str(self.fps), "-draw_mouse", "1",
+            cmd += [*ffmpeg_queue_args(cmd[0]), "-f", "x11grab", "-framerate", str(self.fps), "-draw_mouse", "1",
                     "-video_size", f"{w}x{h}", "-i", f"{os.environ.get('DISPLAY', ':0')}+{x},{y}"]
             vf = scale
         else:
             from record import list_screens
             screen = list_screens()[0]["index"]
             sf = mac_backing_scale()  # avfoundation delivers physical (Retina) pixels
-            cmd += ["-thread_queue_size", "1024", "-f", "avfoundation", "-capture_cursor", "1", "-capture_mouse_clicks", "1",
+            cmd += [*ffmpeg_queue_args(cmd[0]), "-f", "avfoundation", "-capture_cursor", "1", "-capture_mouse_clicks", "1",
                     "-framerate", str(self.fps), "-i", f"{screen}:none"]
             vf = f"crop={int(w * sf)}:{int(h * sf)}:{int(x * sf)}:{int(y * sf)},{scale}"
         from record import pick_encoder

@@ -48,7 +48,7 @@ from datetime import datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from _common import (BLURT_HOME, IS_LINUX, IS_MAC, IS_WIN, STATE_FILE, die, ffmpeg_bin, fix_tcl_env, fmt_ts,  # noqa: E402
+from _common import (BLURT_HOME, IS_LINUX, IS_MAC, IS_WIN, STATE_FILE, die, ffmpeg_bin, ffmpeg_queue_args, fix_tcl_env, fmt_ts,  # noqa: E402
                      uv_bin, global_config, load_json, new_session_dir, probe_duration, run, save_config_if_readable, save_json)
 
 VIRTUAL_MIC_HINTS = ("virtual", "blackhole", "loopback", "soundflower", "zoom", "teams", "oray", "vb-audio",
@@ -501,7 +501,7 @@ class PipeWireFeed:
             pass
 
     def input_args(self) -> list[str]:
-        return ["-thread_queue_size", "1024", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-video_size",
+        return [*ffmpeg_queue_args(ffmpeg_bin()), "-f", "rawvideo", "-pix_fmt", "yuv420p", "-video_size",
                 f"{self.w}x{self.h}", "-framerate", str(self.fps), "-i", "pipe:0"]
 
     def crop(self, region: list[int] | None) -> str:
@@ -546,7 +546,7 @@ def grab_input(screen, fps: int, region: list[int] | None = None) -> tuple[list[
         if screen is None:
             screens = list_screens() or die("No capturable screen (Screen Recording permission?)")
             screen = screens[0]["index"]
-        args = ["-thread_queue_size", "1024", "-f", "avfoundation", "-capture_cursor", "1",
+        args = [*ffmpeg_queue_args(ff), "-f", "avfoundation", "-capture_cursor", "1",
                 "-capture_mouse_clicks", "1", "-framerate", str(fps), "-i", f"{screen}:none"]
         if not region:
             return args, ""
@@ -560,11 +560,11 @@ def grab_input(screen, fps: int, region: list[int] | None = None) -> tuple[list[
         disp = os.environ.get("DISPLAY", ":0")
         if region:
             x, y, w, h = region
-            return ["-thread_queue_size", "1024", "-f", "x11grab", "-framerate", str(fps), "-draw_mouse", "1",
+            return [*ffmpeg_queue_args(ff), "-f", "x11grab", "-framerate", str(fps), "-draw_mouse", "1",
                     "-video_size", f"{w}x{h}", "-i", f"{disp}+{x},{y}"], ""
-        return ["-thread_queue_size", "1024", "-f", "x11grab", "-framerate", str(fps), "-draw_mouse", "1",
+        return [*ffmpeg_queue_args(ff), "-f", "x11grab", "-framerate", str(fps), "-draw_mouse", "1",
                 "-i", disp], ""
-    gdi = ["-thread_queue_size", "1024", "-f", "gdigrab", "-framerate", str(fps), "-draw_mouse", "1"]
+    gdi = [*ffmpeg_queue_args(ff), "-f", "gdigrab", "-framerate", str(fps), "-draw_mouse", "1"]
     if region:  # gdigrab offsets are virtual-desktop coordinates (ddagrab's are per output)
         x, y, w, h = region
         return gdi + ["-offset_x", str(x), "-offset_y", str(y), "-video_size", f"{w}x{h}", "-i", "desktop"], ""

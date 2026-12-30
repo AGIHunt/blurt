@@ -776,11 +776,10 @@ struct DictationPane: View {
         SettingToggle("dictation.suggest_lists", isOn: Binding(get: { m.suggestLists }, set: { m.setSuggestLists($0) }))
         SettingToggle("dictation.learn_styles", isOn: Binding(get: { m.learnStyles }, set: { m.setLearnStyles($0) }))
         SettingRow("dictation.polish_timeout") {
-            HStack(spacing: 6) {
-                Text(T("dictation.polish.seconds", seconds(m.timeout))).foregroundStyle(.secondary).monospacedDigit()
-                Stepper(T("dictation.polish.timeout"), value: Binding(get: { m.timeout }, set: { m.setTimeout($0) }), in: 1...10, step: 0.5)
-                    .labelsHidden()
-            }
+            // up to a minute, for a slow service (#181); a value set before that isn't in the list stays in it
+            ChoicePopup(label: T("dictation.polish.timeout"),
+                        choices: Array(Set([1, 2, 3, 5, 10, 20, 30, 60, m.timeout])).sorted().map { ($0, T("dictation.polish.seconds", seconds($0))) },
+                        selection: Binding(get: { m.timeout }, set: { m.setTimeout($0) }))
         }
     }
 

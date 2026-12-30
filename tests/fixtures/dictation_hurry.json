@@ -7,7 +7,9 @@
     {"case": "a service, 100 s", "list_asked": false, "cloud": true, "seconds": 100, "type": 3.8},
     {"case": "a service, 5 minutes: at most this much more", "list_asked": false, "cloud": true, "seconds": 300, "type": 4.5},
     {"case": "both", "list_asked": true, "cloud": true, "seconds": 1800, "type": 6.0},
-    {"case": "set by hand", "limit": 1, "list_asked": false, "cloud": false, "seconds": 5, "type": 1.0}
+    {"case": "set by hand", "limit": 1, "list_asked": false, "cloud": false, "seconds": 5, "type": 1.0},
+    {"case": "the Polish time limit raised in Settings: waited for", "polish": 30, "list_asked": false, "cloud": true, "seconds": 10, "type": 30.0},
+    {"case": "one under the default changes nothing here", "polish": 1, "list_asked": false, "cloud": true, "seconds": 10, "type": 3.0}
   ],
   "waits": [
     {"case": "polish is waited for three seconds", "t": 2.9, "words_in": 2, "want": "wait"},

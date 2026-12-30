@@ -150,7 +150,7 @@ public final class SkillCLI {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: uv)
         p.arguments = ["run", "-q"] + packages.flatMap { ["--with", $0] } + [url.path] + args
-        p.environment = environment().merging(extra) { _, new in new }
+        p.environment = ScriptPython.environment(environment()).merging(extra) { _, new in new }
         return p
     }
 }

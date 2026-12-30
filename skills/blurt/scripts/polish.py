@@ -2053,10 +2053,17 @@ CLOUD_TIMEOUT = 4.0            # seconds for a Light window in the cloud (DeepSe
 CLOUD_PER_CHAR = 0.006         # … and this much more a character of input (an 800-character take: 3.5 s)
 
 
+def cloud_limit_set() -> float:
+    """The Polish time limit when the user set one (seconds, else 0): a slow service gets that long. Before, nothing in the
+    cloud's path read it: 4 s whatever Settings said (#181)."""
+    return timeout_s() if dictation_config().get("polish_timeout_ms") else 0.0
+
+
 def cloud_patience(text: str) -> tuple[float, float]:
-    """How long a cloud answer is waited for alone, and at most (s): both grow with the text, as the answer does."""
+    """How long a cloud answer is waited for alone, and at most (s): both grow with the text, as the answer does. The
+    Polish time limit, set higher, is the most: the local model's answer waits beside it."""
     n = CLOUD_HEDGE_PER_CHAR * len(text or "")
-    return CLOUD_HEDGE + n, min(CLOUD_HEDGE_MAX, CLOUD_MOST + n)
+    return CLOUD_HEDGE + n, max(min(CLOUD_HEDGE_MAX, CLOUD_MOST + n), cloud_limit_set())
 
 
 # DeepSeek Flash: median 1.1 s, 2.4 s for 1000 characters. Past the first the local model starts too; past the second
@@ -2123,7 +2130,7 @@ def cloud_polish(text: str, terms: list | None, context: dict | str | None, vari
     try:
         cfg = polish_cloud.settings(cloud)
         res["model"] = cfg["provider"] + ":" + cfg["model"]
-        limit = (structure_timeout_s() if structured else CLOUD_TIMEOUT) + CLOUD_PER_CHAR * len(raw)
+        limit = (structure_timeout_s() if structured else max(CLOUD_TIMEOUT, cloud_limit_set())) + CLOUD_PER_CHAR * len(raw)
         terminal = variant == "terminal" and mode == "light" and len(raw) <= 400
         if terminal:
             msgs = messages(raw, use, ctx, "terminal")
