@@ -291,6 +291,12 @@ enum SelfTests {
         case "storagehover":            // storagehover NAME: Settings → Storage shows that row's ⋯ as on hover (empty: none)
             MainActor.assumeIsolated { StorageHover.shared.forced = arg.isEmpty ? nil : arg }
             out(["hover": arg])
+        case "popuplook":               // popuplook LABEL: the visible pop-up of that name (VoiceOver's) opened, for a screenshot
+            func popups(_ v: NSView) -> [NSPopUpButton] { (v as? NSPopUpButton).map { [$0] } ?? v.subviews.flatMap(popups) }
+            let all = NSApp.windows.filter(\.isVisible).compactMap(\.contentView).flatMap(popups)
+            guard let b = all.first(where: { $0.accessibilityLabel() == arg }) else { out(["error": "no pop-up", "labels": all.compactMap { $0.accessibilityLabel() }]); return }
+            out(["items": b.itemArray.map { ["title": $0.attributedTitle?.string ?? $0.title, "on": $0.state == .on, "enabled": $0.isEnabled] as [String: Any] }])
+            b.performClick(nil)
         case "shortcutlook":            // shortcutlook ACTION hover|listen|rest|menu: a recorder's state, for a screenshot
                                         // (menu: dictation_key | dictation_cancel's pop-up opened; it closes by itself)
             let a = arg.split(separator: " ").map(String.init)
