@@ -170,3 +170,4 @@
 "models.check.not_heard" = "No text was recognized in the test audio. Check the model ID.";
 "models.services.add.hint.speech" = "Doubao, OpenAI and more";
 "models.services.add.hint.text" = "DeepSeek, OpenAI and more";
+"models.services.add.hint.speech.global" = "OpenAI, Groq and more";

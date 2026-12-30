@@ -847,7 +847,7 @@ struct SpeechPane: View {
         if !m.localOnly {
             items.append(.header(M("models.section.services")))
             items += cloud.flatMap(SpeechMenu.items)
-            items.append(.init(value: SpeechMenu.add, title: M("models.services.add"), note: M("models.services.add.hint.speech")))
+            items.append(.init(value: SpeechMenu.add, title: M("models.services.add"), note: M(CloudServiceSheetModel.volcengineOffered ? "models.services.add.hint.speech" : "models.services.add.hint.speech.global")))
         }
         items.append(.divider)
         items.append(.init(value: SpeechMenu.more, title: S("speech.purpose.more")))

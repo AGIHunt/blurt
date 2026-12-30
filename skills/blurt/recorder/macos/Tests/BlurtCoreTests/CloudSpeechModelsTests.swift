@@ -48,10 +48,14 @@ final class CloudSpeechModelsTests: XCTestCase {
         let list = CuratedList(updated: "2026-12-31", jobs: [
             .polish: [CuratedOption(service: "dashscope", model: "m", name: "M", measured: "2026-10-31")],
             .translate: [CuratedOption(service: "deepseek", model: "d", name: "D", measured: "2026-10-31")]])
-        let deepseek = CloudService(id: "deepseek", preset: "deepseek")
-        let s = CuratedPin.others(CloudSetup(services: [deepseek], jobs: [:]), except: nil, connected: [deepseek], list: list)
-        XCTAssertEqual(s.jobs, [.polish: .local, .translate: .cloud(service: "deepseek", model: ""), .vision: .local])
-        XCTAssertEqual(CuratedPin.others(CloudSetup(), except: .polish, connected: [], list: list).jobs, [.translate: .local, .vision: .local])
+        let deepseek = CloudService(id: "deepseek", preset: "deepseek"), studio = CloudService(id: "dashscope", preset: "dashscope")
+        func jobs(_ added: CloudService, except j: CloudJob?, connected: [CloudService] = []) -> [CloudJob: CloudJobChoice] {
+            CuratedPin.others(CloudSetup(services: connected), adding: added, except: j, connected: connected, list: list).jobs
+        }
+        XCTAssertEqual(jobs(studio, except: nil, connected: [deepseek]), [.polish: .local])
+        XCTAssertEqual(jobs(studio, except: .polish), [:])
+        // a service no job on Automatic would take: they stay on Automatic, for the next one
+        XCTAssertEqual(jobs(CloudService(id: "openai", preset: "openai"), except: nil), [:])
     }
 
     // MARK: the move of the speech-only connection

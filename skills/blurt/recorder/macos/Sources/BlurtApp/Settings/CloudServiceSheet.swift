@@ -400,7 +400,7 @@ final class CloudServiceSheetModel: ObservableObject {
         if let u = use, asksService {
             var job: CloudJob?
             if case .text(let j) = u { job = j }
-            CloudStore.save(CuratedPin.others(CloudStore.setup, except: job, connected: CloudStore.connected, list: CuratedModels.list))
+            CloudStore.save(CuratedPin.others(CloudStore.setup, adding: svc, except: job, connected: CloudStore.connected, list: CuratedModels.list))
         }
         guard CloudStore.connect(svc, key: typed.isEmpty ? nil : typed) else {
             check = .failed(Loc.string("speech.cloud.check.keychain", table: "Speech"))

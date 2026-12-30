@@ -170,3 +170,4 @@
 "models.check.not_heard" = "测试音频未识别出文字，请检查模型 ID。";
 "models.services.add.hint.speech" = "豆包、OpenAI 等";
 "models.services.add.hint.text" = "DeepSeek、OpenAI 等";
+"models.services.add.hint.speech.global" = "OpenAI、Groq 等";

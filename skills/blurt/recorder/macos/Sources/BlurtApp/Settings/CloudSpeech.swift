@@ -165,9 +165,10 @@ enum CloudSpeech {
         guard Config.shared.readable, Config.shared["asr.backend"] as? String != "openai" else { return }
         if !dashScopeConnected, let k = usable(Key.read(dashScopeModel)) {
             // it was for speech alone: no text job starts using it
-            let s = CuratedPin.others(CloudStore.setup, except: nil, connected: CloudStore.connected, list: CuratedModels.list)
+            let added = CloudService(id: "dashscope", preset: "dashscope", region: .china)
+            let s = CuratedPin.others(CloudStore.setup, adding: added, except: nil, connected: CloudStore.connected, list: CuratedModels.list)
             if CloudStore.Key.write("dashscope", k), CloudStore.Key.read("dashscope") == k {
-                CloudStore.save(CloudSetup(services: s.services + [CloudService(id: "dashscope", preset: "dashscope", region: .china)], jobs: s.jobs))
+                CloudStore.save(CloudSetup(services: s.services + [added], jobs: s.jobs))
                 Key.write(dashScopeModel, "")
                 emit(["event": "speech_cloud", "action": "moved", "service": "dashscope"])
             }
