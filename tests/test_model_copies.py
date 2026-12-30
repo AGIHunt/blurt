@@ -60,6 +60,8 @@ class Copies(unittest.TestCase):
                   mock.patch.object(T, "blurt_downloaded", REAL_DOWNLOADED), mock.patch.object(T, "installed", REAL_INSTALLED),
                   mock.patch.object(T, "apple_speech_ok", return_value=True), mock.patch.object(T, "runs_here", return_value=True),
                   mock.patch.object(T, "ensure_package"),
+                  # an ordinary Mac, whatever this one is: CI's has 7 GB, where the 1.7B is never picked by itself
+                  mock.patch.object(T, "_HW", {**A.hw(ram=16), "fingerprint": "test"}),
                   mock.patch.object(T, "global_config", return_value={"asr": {"languages": ["zh", "en"]}}),
                   mock.patch.object(urllib.request, "urlopen", side_effect=AssertionError("nothing is downloaded"))):
             p.start()
