@@ -737,17 +737,16 @@ dictation came out wrong and keep the evidence. Everything in it stays on this M
   away). It is off by default — Blurt never deletes what you made unless you ask. Only the video goes, to the Trash: items, frames and transcripts stay.
   *Move to Trash* happens at once, like in Finder, with *Undo* in the notch (and ⌘Z); only turning on automatic
   deletion asks first. If something can't come back (the Trash was emptied), the notch says so.
-- **Models folder (Mac).** *Settings → Storage → Models folder* shows where the models are. *Change…* moves them to a
-  folder you pick, on an external drive too (Blurt makes a `Blurt Models` folder in it); new downloads go there. Only
-  models move: recordings and history stay. Blurt checks that there is room, copies everything, and deletes the old copy
-  only once it uses the new one; *Cancel* leaves everything as it was. A recording, a dictation, a model download or
-  organizing has to finish first. *Move Back to Default* undoes it. While the drive isn't connected, dictation uses a
-  model that is on the Mac, or macOS Speech, and says so once; nothing is downloaded again, and the models are back when
-  the drive is.
-- **Models you already have (Mac).** If LM Studio, ModelScope or the Hugging Face cache already has a model Blurt uses —
-  the same one, complete — its download button says *Use Copy in LM Studio* and downloads nothing. Blurt only reads that
-  copy: it never moves, changes or deletes it. *Stop Using* (in the model's menu, while nothing uses it) lets it go. Files in
-  other formats, such as GGUF, can't be used.
+- **Models folder (Mac).** *Settings → Storage → Models folder* shows where the models are. To move them, choose
+  *Change…* and pick a folder, on an external drive too. Blurt makes a `Blurt Models` folder in it, and new downloads go
+  there. Recordings and dictation history stay where they are. Blurt deletes the old copy only after everything is copied
+  and checked; if you cancel, nothing changes. To undo it, choose *Move Back to Default*. If a recording, a dictation, a
+  download or organizing is running, wait for it to finish first. While the drive isn’t connected, dictation uses another
+  model on the Mac or macOS speech recognition. When you reconnect it, its models work again.
+- **Models you already have (Mac).** If LM Studio, ModelScope or the Hugging Face cache has a complete copy of a model
+  Blurt uses, the button says *Use Model on This Mac* and nothing is downloaded. Blurt only reads those files. It never
+  moves, changes or deletes them. To stop using it, choose *Remove from Blurt* in the model’s menu; the original files
+  stay. Other formats, such as GGUF, aren’t supported.
 - **Data folder (Windows and Linux).** *Settings → Storage → Data folder* shows where Blurt keeps recordings, models,
   dictation history and settings: by default `.blurt` and `Blurt` in your user folder. *Change…* moves them to a folder
   you pick, on any drive (Blurt makes a `Blurt` folder in it, so `E:\` becomes `E:\Blurt`). Blurt checks that the
@@ -1101,8 +1100,8 @@ Gemini CLI 或 Grok。装了 Blurt skill 的 Agent 也能在对话里整理，Wo
 - **Agent**：Blurt 用来整理录屏、截图和语音备注以及 AI 补全的 Agent，按顺序用：排在前面、能用的先用，没登录或额度用完时自动换下一个。用不到的取消勾选。每个 Agent 下面的“**录屏**”和“**卡片**”是各自用的模型和思考强度：录屏默认用 Agent 自己的模型、低思考强度，卡片（和 AI 补全）默认用最省的模型，都能在这里改。只有会让 Blurt 用不了的问题才标红。装好的 Agent 里有 blurt skill 和 MCP 时显示“skill + MCP”；还没装时有“连接…”，装之前先列出要改的地方。最下面的“**可以这样跟 Agent 说**”有三句可以直接用的话（点旁边的按钮拷贝）：发到群里、建到项目管理工具里、修一条：发到哪里由 Agent 用它自己的工具完成。Blurt 不在后台运行的 Agent App（WorkBuddy、Cursor、CodeBuddy……）列在“**其他 Agent 应用**”里：接入后那一行写着“在对话里整理”，下面的“**拷贝说法**”拷贝在它对话里要说的话（“处理我录的视频”）。
 - **存储**：看清空间都用在哪：每个文件夹里的录屏和截图、每个模型的名字和大小（是否在用）、听写历史和录音、Blurt 自己的文件。没被用到的模型（包括这个版本用不到的旧模型）可以移到废纸篓。视频最占地方（每分钟约 9 MB）：“删除”可以删掉 30、90、180 天前或全部已整理录屏的视频，“自动删除视频”可以替你定期删（打开时如果马上就会删掉视频，会先问你）。默认关闭——你不开口，Blurt 不删你的东西。只删视频本身（移到废纸篓），事项、画面和文字稿都会保留。“移到废纸篓”像访达一样直接移，刘海上有“撤销”（⌘Z 也行）；只有打开“自动删除视频”时才先问。如果有东西放不回去（废纸篓已经清空），刘海上会说。
 - **快捷键**也能用键盘改：Tab 到输入框，按空格开始录，按删除键去掉，任何修改都能 ⌘Z 撤销。所有 App 都在用的键会被拒绝并说明原因——⌘ 加任何字母或键（⌘C 拷贝、⌘Q、⌘W、⌘空格）、标准的 ⇧⌘ 组合（⇧⌘Z 重做、⇧⌘Q 退出登录、⇧⌘S…），以及 ⌃⌘Q、⌃⌘F、⌥⌘H、⌥⌘W、⌥⌘M；macOS 自己的快捷键（⇧⌘3 等截屏键）会说明是 macOS 在用。其他 ⇧⌘ 组合（⇧⌘1、⇧⌘2…）可以用。别的动作已经在用的键，会先问你：“互换”会把这个动作原来的键换给它。
-- **模型文件夹（Mac）**：“设置 → 存储 → 模型文件夹”显示模型放在哪。“更改…”可以移到你选的文件夹，外置硬盘也行（Blurt 会在里面建一个 `Blurt Models` 文件夹），以后下载的模型也放在那里。只移动模型，录屏和听写历史不动。Blurt 会先看空间够不够，全部拷贝完、开始用新位置之后，才删掉原来的那份；中途点“取消”，一切照旧。录屏、听写、下载模型或整理时要先等它结束。“移回默认位置”可以还原。硬盘没连接时，听写会改用 Mac 上的其他模型或 macOS 自带的识别，并提示一次；不会重新下载，连上硬盘就恢复。
-- **已有的模型（Mac）**：LM Studio、魔搭（ModelScope）或 Hugging Face 缓存里已经有 Blurt 要用的同一个模型，而且文件完整，下载按钮就会显示“使用 LM Studio 中的模型”，不用再下载。Blurt 只读取那份文件，不会移动、修改或删除它。不想用了，在模型的菜单里点“停止使用”（正在用的模型要先换掉）。GGUF 等其他格式的文件用不了。
+- **模型文件夹（Mac）**：“设置 → 存储 → 模型文件夹”显示模型的存放位置。要移动模型，点“更改…”并选择一个文件夹，也可以选外置硬盘。Blurt 会在其中新建 `Blurt Models` 文件夹，之后下载的模型也存放在那里。录屏和听写历史的位置不变。全部拷贝并检查完成后，Blurt 才会删除原来的模型；如果中途取消，则不会有任何更改。要还原，点“移回默认位置”。如果正在录屏、听写、下载模型或整理，请等待完成后再移动。硬盘未连接时，听写会改用本机的其他模型或 macOS 自带的语音识别。重新连接后，会自动恢复使用硬盘上的模型。
+- **已有的模型（Mac）**：如果 LM Studio、魔搭（ModelScope）或 Hugging Face 缓存中已有 Blurt 所用的模型，并且文件完整，按钮会显示“使用本机已有的模型”，无需下载。Blurt 只读取这些文件，不会移动、修改或删除。若不再需要，请在该模型的菜单中选择“从 Blurt 中移除”，原文件会保留。不支持 GGUF 等其他格式。
 - **数据文件夹（Windows 和 Linux）**：“设置 → 存储 → 数据文件夹”显示 Blurt 把录屏、模型、听写历史和设置放在哪：默认是用户文件夹里的 `.blurt` 和 `Blurt`。“更改…”可以移到你选的文件夹，任何盘都行（Blurt 会在里面建一个 `Blurt` 文件夹，选 `E:\` 就是 `E:\Blurt`）。Blurt 会先看那个盘空间够不够，复制时显示进度，复制完重新打开，在新位置打开后再删掉原来的数据。之后 Python 和脚本用的依赖包也放在那里，第一次用到时会重新下载。项目的事项在项目自己的文件夹里，不会移动。⋯ 菜单里的“移回用户文件夹”可以改回去。录屏、听写、模型下载或整理进行中时要先等它结束。这个选择记在 `%APPDATA%\Blurt\location.json`（Linux：`~/.config/Blurt/location.json`）；你自己设置了 `BLURT_HOME` 或 `BLURT_WORKSPACE` 时以它们为准。Windows 上 Blurt 不再跟随其他工具设置的 `HOME` 变量；以前数据放在 `HOME` 下的电脑会继续用那个文件夹，显示为数据文件夹。
 - **隐私**：完整的权限列表、Spotlight，还有“不用云端语音识别”：没设置云端 API 密钥时，语音本来就只在你的 Mac 上识别；打开它，以后设置了密钥也不会用云端。现在用不到的权限（辅助功能已经能听到 Fn 时的输入监控）显示“不需要”；你关掉的权限写着“已关闭”，旁边是“系统设置…”（macOS 不会再问一次）。Blurt 自己的数据（`~/.blurt`、`~/Blurt`）只有你的 macOS 账户能读。录屏、截图、事项都存在你的 Mac 上；整理或交给 Agent 时，需要的内容会发给你用的 Agent，按它的条款处理（开着 Agent 时，页面底部会写明）。
 - **手改 `~/.blurt/config.json`**：`}` 或 `]` 前面多一个逗号没关系。文件完全读不了时，Blurt 和它的脚本都先用默认设置（听写、语音备注和整理照常能用），把原文件另存为 `config.json.bad-<时间>`，启动时说一次，配“显示文件”；改好之前，设置的改动不会保存（第一次没存上的改动也会提示）。不管 skill 装在哪，Blurt 都还能找到它的脚本。

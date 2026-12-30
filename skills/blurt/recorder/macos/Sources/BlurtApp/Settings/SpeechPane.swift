@@ -836,8 +836,9 @@ struct SpeechPane: View {
     func recognitionMenu(_ label: String, models here: [ASRModel], current: String?, missing: String, auto: Bool,
                          compare: Bool = false, pick: @escaping (ASRModel) -> Void) -> some View {
         var items: [ModelMenuPopup.Item] = []
-        let now = current.map(SpeechMenu.value) ?? SpeechMenu.unset
-        if current == nil || !here.contains(where: { $0.id == current }) { items.append(.init(value: now, title: missing)) }
+        // a model that isn't here (none yet, still downloading): said, never a row that picks it
+        let now = here.contains { $0.id == current } ? current.map(SpeechMenu.value) ?? SpeechMenu.unset : SpeechMenu.unset
+        if now == SpeechMenu.unset { items.append(.init(value: now, title: missing)) }
         let local = here.filter(\.local), cloud = here.filter { !$0.local }
         if !local.isEmpty { items.append(.header(M("models.job.this_mac"))); items += local.map { .init(value: $0.id, title: $0.title) } }
         if !m.localOnly {

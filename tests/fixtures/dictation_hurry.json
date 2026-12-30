@@ -17,6 +17,8 @@
     {"case": "words that came late still get a second of polish", "t": 4.0, "words_in": 0.5, "want": "wait"},
     {"case": "and no more", "t": 4.6, "words_in": 1.0, "want": "type"},
     {"case": "without the words there is nothing to type", "t": 30, "words_in": null, "want": "wait"},
-    {"case": "a limit under the second: the words don't get more than it", "limit": 0.5, "t": 2.0, "words_in": 0.5, "want": "type"}
+    {"case": "a limit under the second: the words don't get more than it", "limit": 0.5, "t": 2.0, "words_in": 0.5, "want": "type"},
+    {"case": "the Polish time limit raised: counted from the words, with a moment for the answer", "polish": 10, "t": 11.0, "words_in": 10.2, "want": "wait"},
+    {"case": "and no more than that", "polish": 10, "t": 11.5, "words_in": 10.5, "want": "type"}
   ]
 }

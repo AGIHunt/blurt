@@ -128,6 +128,11 @@ class CloudCheck(unittest.TestCase):
         r = T.cloud_check("qwen3-asr-flash", {"key": "sk-other", "base_url": self.base})
         self.assertEqual((r["ok"], r["code"]), (False, "auth"))
 
+    def test_a_good_key_kept_from_the_model_is_denied(self):
+        Service.status = 403
+        r = T.cloud_check("qwen3-asr-flash", {"key": KEY, "base_url": self.base})
+        self.assertEqual((r["ok"], r["code"]), (False, "denied"))
+
     def test_rate_limit_is_quota_after_one_try(self):
         Service.status = 429
         r = T.cloud_check("qwen3-asr-flash", {"key": KEY, "base_url": self.base})

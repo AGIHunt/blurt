@@ -14,7 +14,7 @@ final class DictationHurryTests: XCTestCase {
             XCTAssertEqual(h.type, c["type"] as! Double, accuracy: 1e-9, c["case"] as! String)
         }
         for c in try SharedCases.rows("dictation_hurry", "waits") {
-            let h = DictationHurry(limit: c["limit"] as? Double, listAsked: false, cloud: false, seconds: 10)
+            let h = DictationHurry(limit: c["limit"] as? Double, listAsked: false, cloud: false, seconds: 10, polish: (c["polish"] as? NSNumber)?.doubleValue)
             XCTAssertEqual(step(h, c["t"] as! Double, words: c["words_in"] as? Double, can: false), c["want"] as? String == "type" ? .type : .wait, c["case"] as! String)
         }
     }

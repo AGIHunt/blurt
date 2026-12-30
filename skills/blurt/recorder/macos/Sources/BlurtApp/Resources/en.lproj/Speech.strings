@@ -89,7 +89,7 @@
 "speech.note.qwen3_mlx" = "Fast on the GPU, and it uses your Words.";
 "speech.note.qwen3_mlx_17" = "More accurate on names and in noisy places, a little slower.";
 "speech.note.fun_asr" = "Chinese, English and Japanese on the GPU, and it uses your Words.";
-"speech.note.cloud" = "Faster audio costs less in cloud speech recognition but is less accurate.";
+"speech.note.cloud" = "Speeding up audio makes cloud recognition cheaper but less accurate.";
 "speech.note.apple" = "Built into macOS 26, nothing to download; less accurate on names than Qwen3-ASR";
 
 /* Actions */
@@ -110,10 +110,10 @@
 "speech.remove.message" = "%1$@ · %2$@. You can download it again any time.";
 "speech.remove.confirm" = "Move to Trash";
 "speech.remove.menu" = "Move to Trash…";
-"speech.copy.found" = "Already in %@";
-"speech.copy.use" = "Use Copy";
-"speech.copy.one" = "Use %1$@ in %2$@";
-"speech.copy.stop" = "Stop Using";
+"speech.copy.found" = "Already on this Mac, from %@";
+"speech.copy.use" = "Use Existing";
+"speech.copy.one" = "Use %1$@ on This Mac";
+"speech.copy.stop" = "Remove from Blurt";
 "speech.model.other" = "Other model";
 "speech.model.picked_not_in" = "For %@ once it’s downloaded";
 
@@ -149,7 +149,7 @@
 "speech.cloud.off" = "Turned off in Privacy";
 "speech.cloud.sheet.note" = "Recognize speech in the cloud with your own API key. The key is stored in Keychain. Audio is uploaded to this service.";
 "speech.cloud.speed.1" = "Normal (recommended)";
-"speech.cloud.speed" = "Audio speed";
+"speech.cloud.speed" = "Cloud audio speed";
 "speech.cloud.speed.15" = "1.5×";
 "speech.cloud.speed.2" = "2×";
 "speech.cloud.speed.1.hint" = "Most accurate, billed at full length.";
@@ -163,7 +163,7 @@
 "speech.cloud.add.title" = "OpenAI-compatible speech recognition";
 "speech.cloud.line.title" = "%1$@ · %2$@";
 "speech.cloud.line.only" = "Speech recognition only";
-"speech.cloud.custom.note" = "Use another speech recognition model from Alibaba Cloud Model Studio. It’s tested before it’s saved.";
+"speech.cloud.custom.note" = "Use another speech recognition model from Alibaba Cloud Model Studio. It’s tested before saving.";
 "speech.section.mac" = "On this Mac";
 "speech.section.jobs" = "Models by feature";
 "speech.machine.short" = "%1$@, %2$@";
@@ -205,6 +205,7 @@
 "speech.auto.using" = "%1$@ Now: %2$@";
 "speech.cloud.check.ok_silent" = "Connected · %@ s, but no text was recognized in the test audio";
 "speech.cloud.check.auth" = "Invalid or expired key. Check the key.";
+"speech.cloud.check.denied" = "The service refused the request. Check that this key can use the model, or try another network.";
 "speech.cloud.check.bad_key" = "The key has invalid characters. Paste it again.";
 "speech.cloud.check.no_key" = "Enter an API key";
 "speech.cloud.check.network" = "Can’t connect. Check your network and the base URL.";

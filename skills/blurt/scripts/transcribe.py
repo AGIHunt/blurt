@@ -4909,7 +4909,7 @@ def check_clip() -> tuple[np.ndarray, str]:
 
 def cloud_check(model_id: str, given: dict | None = None, timeout: float = 20) -> dict:
     """One small request to a cloud speech service, as dictation sends it → {"ok", "ms", "text", "heard", "model"}
-    or {"ok": False, "code", "error"} (codes: auth, quota, network, bad_response, privacy, usage). `given`: a key /
+    or {"ok": False, "code", "error"} (codes: auth, denied, quota, network, bad_response, privacy, usage). `given`: a key /
     base_url / model typed but not saved (the app passes them on stdin, never on the command line)."""
     m = entry(model_id)
     if not m or m.get("local", True) or m.get("backend") not in CLOUD_ENV:
@@ -4932,7 +4932,9 @@ def cloud_check(model_id: str, given: dict | None = None, timeout: float = 20) -
         return {"ok": True, "ms": ms, "text": text, "heard": bool(text) or not said, "spoken": said,
                 "model": getattr(backend, "model", None)}
     except Fail as e:
-        return {"ok": False, "code": e.code, "error": str(e)}
+        # 403 is a good key kept from this model or network (polish_cloud.refusal): a take still says "auth"
+        denied = e.code == "auth" and str(e).startswith("ASR API error 403")
+        return {"ok": False, "code": "denied" if denied else e.code, "error": str(e)}
 
 
 def cmd_check_cloud(a):

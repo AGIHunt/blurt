@@ -186,13 +186,13 @@
 "settings.storage.folder.missing" = "The models folder can’t be found. The models in it can’t be used.";
 "settings.storage.folder.error.same" = "The models are already in this folder.";
 "settings.storage.folder.error.inside" = "Choose a location outside the current models folder.";
-"settings.storage.folder.error.moving" = "The models are being moved.";
+"settings.storage.folder.error.moving" = "Wait for the models to finish moving.";
 "settings.storage.folder.error.no_space" = "Not enough space: %1$@ needed, %2$@ available.";
 "settings.storage.folder.error.recording" = "Stop the recording first.";
 "settings.storage.folder.error.dictation" = "Wait for the dictation to finish.";
 "settings.storage.folder.error.download" = "Wait for the model download to finish.";
-"settings.storage.folder.error.job" = "Wait until organizing is finished.";
-"settings.storage.folder.error.copy" = "Couldn’t copy. The models are unchanged: %@";
+"settings.storage.folder.error.job" = "Wait for organizing to finish.";
+"settings.storage.folder.error.copy" = "Couldn’t move the models. Check the disk, then try again.";
 "settings.storage.videos.detail" = "From organized recordings · %@";
 "settings.storage.recordings" = "Recordings";
 "settings.storage.app_data" = "App data";

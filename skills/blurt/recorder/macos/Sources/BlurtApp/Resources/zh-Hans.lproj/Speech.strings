@@ -110,10 +110,10 @@
 "speech.remove.message" = "%1$@ · %2$@。之后可随时重新下载。";
 "speech.remove.confirm" = "移到废纸篓";
 "speech.remove.menu" = "移到废纸篓…";
-"speech.copy.found" = "%@ 中已有";
-"speech.copy.use" = "使用已有";
-"speech.copy.one" = "使用 %2$@ 中的 %1$@";
-"speech.copy.stop" = "停止使用";
+"speech.copy.found" = "本机已有，来自 %@";
+"speech.copy.use" = "使用已有模型";
+"speech.copy.one" = "使用本机已有的 %1$@";
+"speech.copy.stop" = "从 Blurt 中移除";
 "speech.model.other" = "其他模型";
 "speech.model.picked_not_in" = "下载后用于%@";
 
@@ -148,7 +148,7 @@
 /* Cloud */
 "speech.cloud.off" = "已在“隐私”里关闭";
 "speech.cloud.sheet.note" = "使用你的 API Key 在云端识别。Key 保存在钥匙串中，录音会上传到该服务。";
-"speech.cloud.speed" = "音频速度";
+"speech.cloud.speed" = "云端识别的音频速度";
 "speech.cloud.speed.1" = "原速（推荐）";
 "speech.cloud.speed.15" = "1.5 倍速";
 "speech.cloud.speed.2" = "2 倍速";
@@ -205,6 +205,7 @@
 "speech.auto.using" = "%1$@当前：%2$@";
 "speech.cloud.check.ok_silent" = "连接成功 · %@ 秒，但测试音频未识别出文字";
 "speech.cloud.check.auth" = "Key 无效或已过期，请检查 Key";
+"speech.cloud.check.denied" = "服务拒绝了请求。请检查此 Key 的模型权限，或更换网络后重试。";
 "speech.cloud.check.bad_key" = "Key 含有无效字符，请重新粘贴";
 "speech.cloud.check.no_key" = "请输入 API Key";
 "speech.cloud.check.network" = "无法连接服务，请检查网络和接口地址";
