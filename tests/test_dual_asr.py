@@ -110,3 +110,15 @@ def test_three_way_falls_back_gracefully_when_one_extra_is_unhealthy():
     r = D.compare(pri, bad_sec, tertiary=good_ter)
     assert r["accepted"] and r["ways"] == 2 and not r["second_accepted"] and r["third_accepted"]
     assert any(d["secondary"] == "软路由" for d in r["diffs"])
+
+
+def test_three_way_prefers_compact_digits_when_all_three_agree_on_number():
+    # Real Take 1 with MiniCPM-o 4.5: primary & tertiary wrote spoken "三五八八S"/"三五八八s", secondary wrote "3588S"
+    pri = "我家里那个三五八八是轻量化的三五八八S，我用来跑那个软路由的"
+    sec = "我家里3588是轻量化的3588S，我用来跑那个软路由的"
+    ter = "我家里那个三五八八是轻量化的三五八八s，我用来跑那个软路由的"
+    r = D.compare(pri, sec, tertiary=ter)
+    assert r["accepted"] and r["ways"] == 3
+    by_pref = {d.get("prefer_text"): d for d in r["diffs"] if d.get("prefer_text")}
+    assert "3588S" in by_pref and by_pref["3588S"]["reason"] == "3/3 agree + compact digits"
+    assert "3588" in by_pref and by_pref["3588"]["reason"] == "3/3 agree + compact digits"

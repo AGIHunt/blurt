@@ -645,6 +645,14 @@ def _extract_tri_diffs(
             prefer_text = winner
             prefer = "primary" if winner == p_str else ("secondary" if winner == s_str else "tertiary")
             reason = "3/3 agree (compact spelling)"
+        elif pck and pck == sck == tck and any(_has_arabic_digit(x) for x in (p_str, s_str, t_str)) and any(
+            _has_zh_digit(x) for x in (p_str, s_str, t_str)
+        ):
+            # All 3 agree on the same number (e.g. "三五八八S" vs "3588S" vs "三五八八s") -> always prefer compact digits
+            winner = _pick_cleaner(_pick_cleaner(p_str, s_str, terms), t_str, terms)
+            prefer_text = winner
+            prefer = "secondary" if winner == s_str else ("tertiary" if winner == t_str else "primary")
+            reason = "3/3 agree + compact digits"
         elif pk and pk == tk and pk != sk:
             winner = _pick_cleaner(p_str, t_str, terms)
             prefer_text = winner
