@@ -824,7 +824,7 @@ def qos_cpu_seconds() -> dict | None:
 
 
 # ------------------------------------------------------------------ downloads
-def _download_url(urls: list[str], dest: Path, label: str, aux: str | None = None, size: int | None = None) -> Path:
+def _download_url(urls: list[str], dest: Path, label: str, aux: str | None = None) -> Path:
     if os.environ.get("BLURT_HF_MIRROR"):  # the China-friendly mirrors first (GitHub releases don't load from there)
         urls = sorted(urls, key=lambda u: not ("hf-mirror" in u or "modelscope.cn" in u))
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -839,9 +839,7 @@ def _download_url(urls: list[str], dest: Path, label: str, aux: str | None = Non
                 if total and time.time() - t0[0] > 1:
                     serve_said(progress_line(done, total, aux))
                     t0[0] = time.time()
-            got = fetch(url, tmp, size, progress=progress, timeout=30)
-            if size and got != size:            # what came stays: the next source continues it
-                raise OSError(f"{got} of {size} bytes")
+            fetch(url, tmp, progress=progress, timeout=30)      # cut short: raises; what came stays, the next source continues it
             os.replace(tmp, dest)
             return dest
         except Exception as e:  # noqa: BLE001 — try the next mirror
@@ -867,15 +865,16 @@ def download(rel: str, aux: str | None = None) -> Path:
     # one at a time: the voice sheet downloads while the passage is read, and enrolling asks for the same file before that
     # is done — two processes writing one .part left a model that never loads (issue #182)
     with download_lock(rel):
-        return dest if file_whole(rel) else _download_url(urls, dest, rel, aux, VP_FILES.get(rel))
+        return dest if file_whole(rel) else _download_url(urls, dest, rel, aux)
 
 
 def file_whole(rel: str) -> bool:
     """A single model file is here — and all of it, where its size is known (VP_FILES): one cut short by an older Blurt
-    counts as missing, so it is downloaded again instead of failing for good."""
+    counts as missing, so it is downloaded again instead of failing for good. Not to the byte: the publisher uploaded
+    the voice model again with a longer version number in it (one byte more), and both copies are whole."""
     p = MODELS_DIR / rel
     have = p.stat().st_size if p.is_file() else 0
-    return have == VP_FILES.get(rel, have) and have > 0
+    return have > 0 and abs(have - VP_FILES.get(rel, have)) <= VP_SLACK
 
 
 def hf_cache() -> Path:
@@ -3508,8 +3507,9 @@ VP_SEG_URLS = [
     "https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/main/model.int8.onnx",
     "https://hf-mirror.com/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/main/model.int8.onnx",
 ]
-# their sizes, the same at every source: a file of another size is a download cut short
+# their sizes, about the same at every source: a file far from it is a download cut short (file_whole)
 VP_FILES = {VP_FILE: 28281165, VP_SEG_FILE: 1540506}
+VP_SLACK = 4096
 # under this cosine a cut is someone else (record.dictation.voiceprint_threshold overrides). The founder's own cuts:
 # 0.16 % dropped at 0.275 / 0.57 % at 0.30 with a 20 s enrollment, none once learning has a few takes; other people's
 # speech: the highest of 1,150 cuts scored 0.38

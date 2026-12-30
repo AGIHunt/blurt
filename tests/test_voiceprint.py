@@ -105,10 +105,18 @@ class ModelFile(unittest.TestCase):
 
     def test_a_damaged_file_is_downloaded_again(self):
         self.file.parent.mkdir(parents=True)
-        for bad in (self.DATA[:5000], self.DATA + b"twice"):
+        for bad in (self.DATA[:-5000], self.DATA + bytes(5000)):
             self.file.write_bytes(bad)
             self.assertFalse(T.file_whole(T.VP_FILE))
             self.assertEqual(T.download(T.VP_FILE).read_bytes(), self.DATA)
+
+    def test_the_publishers_other_build_is_whole_too(self):
+        """Its file grew by a byte with a new upload: nobody downloads it again for that."""
+        self.file.parent.mkdir(parents=True)
+        self.file.write_bytes(self.DATA[:-1])
+        self.assertTrue(T.file_whole(T.VP_FILE))
+        T.download(T.VP_FILE)
+        self.assertEqual(self.asked, [])
 
     def test_two_at_once_download_it_once(self):
         """The sheet's prepare and the enrollment, as two processes."""
