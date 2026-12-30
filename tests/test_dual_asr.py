@@ -122,3 +122,14 @@ def test_three_way_prefers_compact_digits_when_all_three_agree_on_number():
     by_pref = {d.get("prefer_text"): d for d in r["diffs"] if d.get("prefer_text")}
     assert "3588S" in by_pref and by_pref["3588S"]["reason"] == "3/3 agree + compact digits"
     assert "3588" in by_pref and by_pref["3588"]["reason"] == "3/3 agree + compact digits"
+
+
+def test_three_way_vocab_hit_beats_two_way_acoustic_slip():
+    # Real T7: Qwen3 & MiniCPM-o 5.5 both heard "LM", while Whisper matched explicit Words term "LLM"
+    pri = "这个工作流不应该只是 ASR、LM，就是 ASR 到 LM"
+    sec = "这个工作流不应该只是 ASR、LLM，就是 ASR 到 LLM"
+    ter = "这个工作流不应该只是 ASR、LM，就是 ASR 到 LM"
+    r = D.compare(pri, sec, vocab=["ASR", "LLM", "TTS"], tertiary=ter)
+    assert r["accepted"] and r["ways"] == 3
+    llm_diffs = [d for d in r["diffs"] if d.get("prefer_text") == "LLM"]
+    assert llm_diffs and all("Words: LLM" in (d.get("reason") or "") for d in llm_diffs)

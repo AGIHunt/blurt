@@ -639,6 +639,20 @@ def _extract_tri_diffs(
         prefer: str | None = None
         reason: str | None = None
 
+        # Check unique vocabulary hit before 2/3 acoustic majority vote so an explicit user term (e.g. "LLM" in Words)
+        # isn't overridden when 2 recognizers share an acoustic slip ("LM").
+        vocab_hits = []
+        if terms:
+            for role, span, toks, lo, hi in (
+                ("primary", p_str, pri_tokens, ea, eb),
+                ("secondary", s_str, sec_tokens, esa, esb),
+                ("tertiary", t_str, ter_tokens, eta, etb),
+            ):
+                info = _vocab_hit_in_context(toks, lo, hi, terms) if hi > lo else None
+                if info:
+                    vocab_hits.append((role, span, info[0]))
+        unique_vocab_terms = {h[2].lower() for h in vocab_hits}
+
         # Check 3-way equivalent spellings (e.g. "M E M F W" vs "MEMFW" vs "MEMFW" -> compact winner)
         if pk and pk == sk == tk:
             winner = _pick_cleaner(_pick_cleaner(p_str, s_str, terms), t_str, terms)
@@ -653,6 +667,9 @@ def _extract_tri_diffs(
             prefer_text = winner
             prefer = "secondary" if winner == s_str else ("tertiary" if winner == t_str else "primary")
             reason = "3/3 agree + compact digits"
+        elif len(unique_vocab_terms) == 1 and 0 < len(vocab_hits) < 3:
+            prefer, prefer_text, term_name = vocab_hits[0]
+            reason = f"matches Words: {term_name}"
         elif pk and pk == tk and pk != sk:
             winner = _pick_cleaner(p_str, t_str, terms)
             prefer_text = winner
@@ -675,21 +692,8 @@ def _extract_tri_diffs(
             prefer = "secondary" if winner == s_str else ("tertiary" if winner == t_str else "primary")
             reason = "2/3 agree + compact digits"
         else:
-            # No 2/3 exact vote: fall back to unique vocabulary hit or compact-digit hint
-            hits = []
-            for role, span, toks, lo, hi in (
-                ("primary", p_str, pri_tokens, ea, eb),
-                ("secondary", s_str, sec_tokens, esa, esb),
-                ("tertiary", t_str, ter_tokens, eta, etb),
-            ):
-                info = _vocab_hit_in_context(toks, lo, hi, terms) if hi > lo else None
-                if info:
-                    hits.append((role, span, info[0]))
-            unique_terms = {h[2].lower() for h in hits}
-            if len(unique_terms) == 1 and len(hits) < 3:
-                prefer, prefer_text, term_name = hits[0]
-                reason = f"matches Words: {term_name}"
-            elif hit := (_compact_digit_preference(p_str, t_str) or _compact_digit_preference(p_str, s_str)):
+            # No 2/3 exact vote and no unique vocab hit: fall back to compact-digit hint
+            if hit := (_compact_digit_preference(p_str, t_str) or _compact_digit_preference(p_str, s_str)):
                 if hit == _compact_digit_preference(p_str, t_str):
                     prefer = "tertiary" if hit[0] == "secondary" else "primary"
                     prefer_text = t_str if prefer == "tertiary" else p_str
