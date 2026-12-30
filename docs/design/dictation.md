@@ -684,6 +684,36 @@ fired), keeps 呃 / 嗯 a little more often and leaves out the space between Chi
 scored). Hot words at 50 changed "Option M" to a listed "OpenAI" in one long take. Qwen3-ASR Flash stays the default
 (faster by ~0.3 s on short takes); 3.1 is listed as the most accurate.
 
+### Who may hear a recording (2026-12-30)
+
+- **Only a cloud model the user chose.** Until 1.5.2 automatic went to a cloud service by itself where nothing on the computer
+  could recognise speech (no local model; macOS 13–15, or a language macOS doesn't speak): Model Studio's key, but also an OpenAI
+  key connected for polish only, or one in the shell. Now `select` never does. `dictation-models` names the service in `cloud_ask`
+  and the jobs nobody chose a model for that can't run in `cloud_ask_jobs` (dictation, voice notes, recordings, live), and the app asks
+  once (`CloudSpeechAsk`; on Windows and Linux when the window opens): *Use* sets those jobs; *Not Now* is remembered
+  (`record.dictation.cloud_asked`) and leaves the page's Download. Someone whose dictation is on a cloud model by choice is asked
+  for the rest: before, the voice notes followed by themselves. The setup assistant's speech row (macOS 13–15) is a choice when its
+  sheet is saved; Cancel changes nothing. The question names who gets the audio (`cloud_ask_at`: a key in the shell may be Groq's
+  or a relay's), waits until no dictation or recording runs, and its answer outlasts the launch's own model pick
+  (`auto --apply` keeps a chosen cloud model, and whatever was chosen while it worked; choosing Automatic clears it). A cloud model chosen for voice notes only is not dictation's; one chosen for every job is.
+- **On Windows and Linux** Settings shows one choice, dictation's: voice notes put on a cloud model by the question leave it when
+  dictation does (`follow_dictation`).
+- **One company at a time.** `BLURT_ASR_ONLY` names the OpenAI-compatible service the jobs are on, whenever there is one: no other
+  key or address, typed or in the shell, is used (`env_keys`). A connection whose key is gone stays without one; the address is
+  kept when OpenAI is removed, or added while the shell's key serves another company (`keepService`, `speech_to_keep`). Someone
+  whose recordings had already moved from Groq to OpenAI that way is asked once whether to stay there (`CloudSpeech.displaced`).
+  Live captions get the keys as every script does; an agent, which runs `transcribe.py` itself, gets only the address, never a
+  key: a recording whose cloud model has its key in the app alone is transcribed live, not by the agent.
+- **A key goes only to the service it was typed for** (scheme, host and port): choosing another service or address in the sheet
+  asks for its own key, and the saved one is deleted before the address changes. The same in a connected service's Edit… (`keyFits`,
+  `key_fits`), except between a service's own regions. Before, Test sent the saved Groq key to OpenAI, or
+  to the address typed last.
+- **Saved only when it hears**: a service that answers without words to a spoken clip is not saved.
+- **OpenAI**: `gpt-transcribe` is the default; `whisper-1` and the gpt-4o models stop on 2027-02-26
+  ([deprecations](https://developers.openai.com/api/docs/deprecations)), and are replaced by it from that day. It takes `json` only,
+  `languages[]` and `keywords[]`, and gives no timestamps. Any service that refuses a request (400, 422) is asked again with
+  fewer fields, and what it took is remembered (`OpenAICompat._ways`). Not run with a real OpenAI key yet.
+
 ### Cloud recognition streamed while you talk: Volcengine Seed-ASR 2.0 (2026-10-31)
 
 The afternoon of the eval (dictation-eval-2026-10-31.md §2.1, §5, §6.3 B′) found one cloud recogniser with a

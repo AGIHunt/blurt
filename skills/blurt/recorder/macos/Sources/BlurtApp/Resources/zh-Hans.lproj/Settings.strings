@@ -62,7 +62,7 @@
 "settings.kit.system_settings" = "系统设置…";
 
 "settings.privacy.agent_runs" = "Agent 运行记录";
-"settings.privacy.audio_never_goes_cloud" = "在本机识别，设置 Key 后也可使用云端服务。";
+"settings.privacy.audio_never_goes_cloud" = "在本机识别，也可选用云端服务。";
 "settings.privacy.benchmark_samples" = "测速样本";
 "settings.privacy.build_cache" = "缓存";
 "settings.privacy.cancel" = "取消";
@@ -371,7 +371,7 @@
 "settings.kw.storage.files" = "缓存, 索引, 运行记录, 任务, 临时文件, 听写历史, 实时音频, pcm, App 数据";
 "settings.perm.done.no_model.title" = "权限已开启";
 "settings.perm.done.no_model" = "下载语音模型后，按%@开始听写。";
-"settings.privacy.local_asr.off_keys" = "选择“自动”时，录音可能上传至 %@ 识别。";
+"settings.privacy.local_asr.off_keys" = "仅在选用云端语音模型时，录音才会上传。";
 "settings.privacy.local_asr.off_none" = "在本机识别。未设置云端服务的 API Key。";
 "settings.privacy.local_asr.on" = "即使已设置 API Key，录音也不会上传。";
 "settings.storage.trashed" = "“%@”已移到废纸篓";

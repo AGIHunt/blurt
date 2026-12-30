@@ -36,7 +36,7 @@ def recommend(info: dict) -> list[dict]:
                      "why": "Local CPU fallback for other languages (slower, ~0.5GB).",
                      "setup": "uv run --with faster-whisper transcribe.py setup --backend faster-whisper --model small"})
     recs.append({"backend": "openai", "why": "Cloud, user's own key. Groq whisper-large-v3-turbo ≈ $0.04/audio-hour; "
-                 "OpenAI whisper-1 ≈ $0.36/h; gpt-4o-mini-transcribe ≈ $0.18/h. Only speech (after VAD) is billed.",
+                 "OpenAI gpt-transcribe ≈ $0.27/h. Only speech (after VAD) is billed.",
                  "setup": "export GROQ_API_KEY=... (or BLURT_ASR_API_KEY + BLURT_ASR_BASE_URL + BLURT_ASR_MODEL)"})
     recs.append({"backend": "dashscope", "why": "Cloud, Alibaba Qwen3-ASR-Flash, strong Chinese; roughly ¥1/audio-hour "
                  "(check console pricing).", "setup": "export DASHSCOPE_API_KEY=..."})

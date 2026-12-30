@@ -145,6 +145,28 @@ export const SPEECH_PRESETS = ['dashscope', 'volcengine-speech', 'openai'];
  *  Flash), Volcengine Speech's Seed-ASR. Not OpenAI. */
 export const RECOGNISER: Record<string, string> = { dashscope: 'qwen3-asr-flash', 'volcengine-speech': 'volcengine-seedasr' };
 
+/** The cloud service to ask about before dictation may use it: nothing here can hear one (`cloud_ask`: transcribe.py), and it
+ *  wasn't asked about before (record.dictation.cloud_asked). */
+export function cloudAskFor(m: { cloud_ask?: string | null; cloud_ask_jobs?: string[]; cloud_ask_at?: string; selected_cloud?: boolean; ready?: boolean } | null | undefined, dictation: unknown): CloudAsk | null {
+  const id = m?.cloud_ask;
+  const asked = (dictation as { cloud_asked?: unknown } | null | undefined)?.cloud_asked;
+  if (!id || (Array.isArray(asked) && asked.includes(id))) return null;
+  // the OpenAI-compatible one by who gets the audio: a key in the environment may be Groq's, or a relay's
+  const host = m?.cloud_ask_at ? hostOf(m.cloud_ask_at) : '';
+  const other = id === 'openai-compatible' && host && host !== 'api.openai.com';
+  const preset = other ? undefined : id === 'openai-compatible' ? 'openai' : Object.keys(RECOGNISER).find((p) => RECOGNISER[p] === id);
+  if (!preset && !other) return null;
+  return { id, preset, name: other ? (host === 'api.groq.com' ? 'Groq' : host) : undefined, jobs: m?.cloud_ask_jobs ?? ['dictation'], local: !!m?.ready && !m?.selected_cloud };
+}
+/** `local`: dictation has a model on this computer, only the other jobs don't */
+export type CloudAsk = { id: string; preset?: string; name?: string; jobs: string[]; local: boolean };
+/** record.dictation with that service asked about (the rest as it is: the merge replaces the object whole) */
+export function markAsked(dictation: unknown, id: string): Record<string, unknown> {
+  const d = (dictation && typeof dictation === 'object' ? dictation : {}) as Record<string, unknown>;
+  const asked = Array.isArray(d.cloud_asked) ? (d.cloud_asked as string[]) : [];
+  return asked.includes(id) ? d : { ...d, cloud_asked: [...asked, id] };
+}
+
 type Route = { service: string; model: string } | null | undefined;
 type Dict = { selected?: string; selected_cloud?: boolean; cloud_allowed?: boolean } | null | undefined;
 /** dictation recognises on this preset's service now */

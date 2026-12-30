@@ -245,39 +245,21 @@ class DiskNotConnected(Copies):
                     self.assertTrue(T.select("note").get("local", True))
                 (self.root / "unplugged").rename(folder.parent)
 
-    def test_the_cloud_that_ran_before_a_local_model_was_picked(self):
+    def test_a_cloud_model_the_user_chose_still_runs(self):
         folder = self.choose()
-        self.cloud_mac({})
-        self.assertTrue(T.dictation_models()["selected_cloud"])
-        put(folder / "asr" / self.name)
-        self.cloud_mac({}, {"asr_model": QWEN})
-        self.assertEqual(T.dictation_models()["selected"], QWEN)
-        folder.parent.rename(self.root / "unplugged")
-        self.assertFalse(T.dictation_models()["selected_cloud"])
-
-    def test_an_install_ends_the_cloud_for_every_job(self):
-        """The cloud ran by itself, then a model was installed: no job goes back to it once the disk is gone, though only
-        dictation looked since."""
-        folder = self.choose()
-        self.cloud_mac({})
-        for p in T.PURPOSES:
-            self.assertFalse(T.select(p).get("local", True), p)
-        with mock.patch.object(T, "_install_unlocked", side_effect=lambda m: put(folder / "asr" / self.name)), \
-                mock.patch.object(T, "download", return_value=folder / "silero_vad.onnx"):
-            T.install_model(self.m)
-        T.dictation_models()
-        folder.parent.rename(self.root / "unplugged")
-        for p in T.PURPOSES:
-            self.assertTrue(T.select(p).get("local", True), p)
-
-    def test_the_cloud_that_ran_before_still_runs(self):
-        folder = self.choose()
-        self.cloud_mac({})
-        self.assertEqual(T.dictation_models()["selected"], "qwen3-asr-flash")       # automatic, nothing local
-        folder.parent.rename(self.root / "unplugged")
+        self.cloud_mac({}, {"asr_model": "qwen3-asr-flash"})
         self.assertEqual(T.dictation_models()["selected"], "qwen3-asr-flash")
-        self.cloud_mac({}, {"asr_model": "qwen3-asr-flash"})                          # chosen
-        self.assertEqual(T.dictation_models()["selected"], "qwen3-asr-flash")
+        folder.parent.rename(self.root / "unplugged")
+        d = T.dictation_models()
+        self.assertEqual((d["selected"], d["selected_cloud"]), ("qwen3-asr-flash", True))
+
+    def test_nothing_is_asked_while_the_disk_is_away(self):
+        folder = self.choose()
+        self.cloud_mac({})
+        self.assertEqual(T.dictation_models()["cloud_ask"], "qwen3-asr-flash")
+        folder.parent.rename(self.root / "unplugged")
+        d = T.dictation_models()
+        self.assertEqual((d["cloud_ask"], d["selected_cloud"]), (None, False))
 
     def test_dictation_runs_on_what_is_here_until_the_disk_is_back(self):
         put(self.models / "asr" / self.name)

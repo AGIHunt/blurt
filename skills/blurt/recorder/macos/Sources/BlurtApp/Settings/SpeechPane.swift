@@ -307,6 +307,7 @@ final class SpeechModel: ObservableObject {
     }
 
     func setAuto(_ on: Bool) {
+        if on { Config.shared.set("asr.models", nil) }      // a cloud model chosen before goes: `auto --apply` keeps those
         Config.shared.set("asr.auto", on)
         Task { await reapply() }
     }
@@ -568,12 +569,7 @@ struct SpeechPane: View {
 
     // MARK: the Mac
 
-    /// "Apple M5 Max, 128 GB": what Choose automatically picks for ("Checking this Mac…" while it is read); the GPU and
-    /// the battery in the row's tooltip.
-    var machineShort: String? {
-        guard let hw = m.state?.hardware else { return nil }
-        return S("speech.machine.short", hw.chip ?? S("speech.machine.unknown"), mb(hw.ramGB * 1024))
-    }
+    /// The Mac, its GPU and battery: the automatic row's tooltip ("Checking this Mac…" while it is read).
     var machineLine: String {
         guard let hw = m.state?.hardware else { return S("speech.loading") }
         var parts = [hw.chip ?? S("speech.machine.unknown"), S("speech.machine.memory", mb(hw.ramGB * 1024))]
@@ -620,7 +616,7 @@ struct SpeechPane: View {
     /// and the cloud ones whose key is set), then the text jobs (CloudServicesPane: Auto, this Mac, a connected
     /// service's models), each with a line on where its content goes.
     @ViewBuilder var jobsSection: some View {
-        SettingsGroup("speech.jobs", title: S("speech.section.jobs"), footer: machineShort.map { S("speech.auto.footer", $0) }) {
+        SettingsGroup("speech.jobs", title: S("speech.section.jobs"), footer: S("speech.auto.footer")) {
             if let one = m.everywhere {
                 recognitionRow(one)
             } else {

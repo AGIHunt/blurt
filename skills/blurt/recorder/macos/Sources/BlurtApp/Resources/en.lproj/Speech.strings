@@ -177,7 +177,7 @@
 "speech.auto.choice" = "Automatic (%@)";
 "speech.lib.use" = "Use";
 "speech.lib.use.help" = "Dictation, voice notes, live captions and recordings all switch to this model.";
-"speech.auto.footer" = "Automatic chooses models based on your Mac (%@), your languages and connected services.";
+"speech.auto.footer" = "With “Choose Automatically”, speech recognition uses only models on your Mac.";
 
 /* Model library: what each model is for (v1.0.6) */
 "speech.lib.note2" = "Recommended models are picked for your Mac’s memory.";
@@ -213,6 +213,7 @@
 "speech.cloud.check.privacy" = "Cloud recognition is turned off in Privacy";
 "speech.cloud.check.model" = "This model can’t be used for recognition. Check its name or choose one from the list";
 "speech.cloud.check.other" = "The service returned an error. Check the base URL and the model name.";
+"speech.cloud.check.keychain" = "Can’t update the key in Keychain. Try again.";
 
 /* Dictation’s choices compared (Settings → Models: the lead line and Compare…; DictationCompare.swift). Numbers come
    from BlurtCore DictationChoices (docs/design/dictation-eval-2026-10-31.md §7), never from these strings. */
@@ -239,7 +240,7 @@
 "speech.compare.cloud_polish" = "%@ + cloud polish";
 "speech.compare.cloud_asr.help" = "Uses Qwen3-ASR Flash on Alibaba Cloud Model Studio. Audio is uploaded.";
 "speech.compare.volcengine" = "Volcengine";
-"speech.compare.volcengine.help" = "Recordings are uploaded to Volcengine. Needs a Volcengine account verified in mainland China.";
+"speech.compare.volcengine.help" = "Audio is uploaded to Volcengine. Needs a Volcengine account verified in mainland China.";
 "speech.compare.cloud_polish.help" = "Speech is recognized on your Mac by %@; only the text goes to the cloud.";
 "speech.compare.in_use" = "In Use";
 "speech.compare.needs_memory" = "Needs %@ of memory";

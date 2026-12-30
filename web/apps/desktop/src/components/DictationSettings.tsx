@@ -26,6 +26,7 @@ import { cancelKeyName, dictationKeyInline } from '../dictkey';
 import { AppStyles } from './AppStyles';
 import { CancelKeyRow, DictationKeyRow, PortalCancelRow, PortalKeyRow } from './DictationKeys';
 import { SavedInfo } from './SavedInfo';
+import { askAboutCloud, rememberAsked } from './CloudSpeechAsk';
 import { addSheetServices, CURATED, detectKey, dictatesOn, editStart, endpointOf, hostOf, isCustom, isRegional, listIn, offersDictation, onThisComputer, readsInCloud, RECOGNISER, regionAddress, sheetJobs, SPEECH_PRESETS, systemRegion,
   TEXT_PRESETS, textPreset, usesOf, withReading, type Endpoint, type Region, type TextJob, type TextPreset } from '../settings/cloudPresets';
 
@@ -792,7 +793,12 @@ export function ModelsPane({ status, onToast }: { status: AppStatus; onToast: (m
           setAdding(false);
           loadJobs();
           // a service that recognises speech: asked once, never switched without the click
-          if (offersDictation(p, true, dict, models)) setAskSpeech({ preset: p, name: presetName(p), later: true });
+          const offered = offersDictation(p, true, dict, models);
+          askAboutCloud().then((asked) => {
+            if (asked || !offered) return;
+            setAskSpeech({ preset: p, name: presetName(p), later: true });
+            rememberAsked(RECOGNISER[p]).catch(() => {});
+          });
         }} />}
       {editing && <EditCloudSheet service={editing} onClose={() => setEditing(null)}
         onDone={(s) => {

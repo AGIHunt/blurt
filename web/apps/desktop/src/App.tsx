@@ -51,6 +51,7 @@ import {
 import { EmptyState } from './components/EmptyState';
 import { Tooltip } from './components/Tooltip';
 import { FilterGlyph, MissingFolderGlyph, PinGlyph, ProgressGlyph, ProjectGlyph, ScopeGlyph, SidebarGlyph, UnassignedGlyph } from './components/glyphs';
+import { CloudSpeechAsk } from './components/CloudSpeechAsk';
 import { ItemBanner, bannerTitle } from './components/ItemBanner';
 import { ItemList, stateText } from './components/ItemList';
 import { JobDetail, RecordingDetail, type RecDetail } from './components/JobDetail';
@@ -2176,6 +2177,7 @@ export default function App() {
       })()}
       {settingsFor && <ProjectSettingsSheet project={settingsFor} onClose={() => setSettingsFor(null)} onSave={(patch) => saveProject(settingsFor.id, patch)} />}
       {keysOpen && <Shortcuts onClose={() => setKeysOpen(false)} />}
+      <CloudSpeechAsk onToast={(m) => showToast(m)} />
       <AgentSetupAsk />
       <PhoneAsk />
       {palette && (

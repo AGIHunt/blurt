@@ -1101,7 +1101,7 @@ struct OnboardingView: View {
     }
 
     /// No macOS recogniser for this user (macOS 13–15, or a language it doesn't speak): the one key first — with it the
-    /// cloud recognises speech, nothing to download (transcribe.py `select`) — then the models to download.
+    /// cloud recognises speech, nothing to download (chosen as its sheet closes) — then the models to download.
     var classicModels: some View {
         VStack(alignment: .leading, spacing: 0) {
             // two groups, so "nothing is uploaded" and the cloud keys never sit under one line: the cloud first —
@@ -1120,7 +1120,15 @@ struct OnboardingView: View {
                 .padding(.top, OnbMetrics.sectionGap - 6).padding(.bottom, 4)
             .sheet(isPresented: $speechSheet) {
                 // Model Studio, connected as any service (its key recognises speech): the key first
-                CloudServiceSheet(editing: CloudStore.setup.services.first { $0.preset == "dashscope" }, preset: "dashscope", keyFirst: true) {
+                CloudServiceSheet(editing: CloudStore.setup.services.first { $0.preset == "dashscope" }, preset: "dashscope", keyFirst: true, saved: {
+                    // added on the row for speech, on a Mac with no recogniser: it is what recognises now
+                    let id = CloudSpeech.dashScopeModel
+                    if CloudStore.connected.contains(where: { $0.preset == "dashscope" }), Dictation.settings["asr_model"] == nil {
+                        CloudSpeechAsk.shared.mark(id)
+                        let chosen = Config.shared["asr.models"] as? [String: Any] ?? [:]
+                        CloudSpeechAsk.use(id, for: ["dictation"] + ASRPurpose.allCases.map(\.rawValue).filter { chosen[$0] == nil })
+                    }
+                }) {
                     speechSheet = false
                     keyConnected()
                 }

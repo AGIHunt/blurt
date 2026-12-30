@@ -57,7 +57,7 @@
 "models.cancel" = "Cancel";
 "models.remove.button" = "Remove";
 "models.remove.title" = "Remove %@?";
-"models.remove.message" = "Its key is removed from Keychain. Features using it switch to another connected service or to the model on your Mac.";
+"models.remove.message" = "Its key is removed from Keychain. You may need to choose another model for features that use it.";
 "models.remove.confirm" = "Remove";
 
 "models.check.ok" = "Connected · %@ ms";
@@ -148,9 +148,13 @@
 "models.service.unused" = "Not in use";
 "models.service.use_dictation" = "Use for Dictation";
 "models.speech.ask.title" = "Use %@ for dictation?";
-"models.speech.ask.message" = "Recordings are sent to %@. You can change this in Models & API.";
+"models.speech.ask.message" = "Audio is sent to %@. You can change this in Models & API.";
 "models.speech.ask.use" = "Use It";
 "models.speech.ask.later" = "Not Now";
+"models.speech.none.title" = "Use %@ for speech recognition?";
+"models.speech.rest.title" = "Use %@ to transcribe voice notes and recordings?";
+"models.speech.none.message" = "There’s no speech model on this Mac. Audio will be sent to %@. To recognize speech on this Mac instead, download a model in Models & API.";
+"models.speech.none.use" = "Use It";
 "models.sheet.use_for" = "Use for";
 "models.check.job_failed" = "%1$@: %2$@";
 "models.sheet.note.other" = "This service isn’t tested, so it’s checked when you connect. API keys are stored in Keychain.";

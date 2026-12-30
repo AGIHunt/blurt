@@ -114,6 +114,7 @@ enum CloudStore {
     /// Connect (or change) a service: its key (when one was typed) and its address; the jobs on Auto take it up when
     /// it runs one of their curated models.
     static func connect(_ svc: CloudService, key: String?) {
+        CloudSpeech.keepService(adding: svc)
         var s = setup
         if let i = s.services.firstIndex(where: { $0.id == svc.id }) { s.services[i] = svc } else { s.services.append(svc) }
         if let k = key?.trimmingCharacters(in: .whitespacesAndNewlines), !k.isEmpty {
@@ -129,6 +130,7 @@ enum CloudStore {
 
     /// Remove a service: its key leaves the Keychain; a job that was on it goes back to this Mac.
     static func remove(_ svc: CloudService) {
+        CloudSpeech.keepService(removing: svc)
         var s = setup
         s.services.removeAll { $0.id == svc.id }
         for (job, c) in s.jobs { if case .cloud(let id, _) = c, id == svc.id { s.jobs[job] = .local } }

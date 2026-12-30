@@ -124,11 +124,10 @@ struct PrivacyPane: View {
         .task { if speech.state == nil { await speech.load() } }      // which cloud services have a key
     }
 
-    /// On this Mac only: never the cloud. Automatic: here anyway while no cloud key is set; with one, it may go there.
+    /// On this Mac only: never the cloud. Otherwise only a cloud model the user chose sends anything.
     var localDetail: String {
         if m.localASR { return T("settings.privacy.local_asr.on") }
-        let cloud = speech.models.filter { !$0.local && $0.installed }.map(\.title)
-        return cloud.isEmpty ? T("settings.privacy.local_asr.off_none") : T("settings.privacy.local_asr.off_keys", Loc.list(cloud))
+        return T(speech.models.contains { !$0.local && $0.installed } ? "settings.privacy.local_asr.off_keys" : "settings.privacy.local_asr.off_none")
     }
 }
 

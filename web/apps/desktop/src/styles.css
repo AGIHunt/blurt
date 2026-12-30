@@ -2258,6 +2258,7 @@ tr.conflict td:first-child {
   background: rgba(0, 0, 0, 0.5);
 }
 .sheet.dict-confirm {
+  text-autospace: normal; /* a service's name in a Chinese sentence: 使用 OpenAI 识别 */
   width: 420px;
   padding: 0;
 }

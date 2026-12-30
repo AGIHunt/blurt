@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import { api } from './api';
 import { mockInvoke } from './mock';
-import { addSheetServices, editStart, listIn, offersDictation, readsInCloud, regionAddress, sheetJobs, systemRegion, textPreset, usesOf, withReading } from './settings/cloudPresets';
+import { addSheetServices, cloudAskFor, editStart, listIn, markAsked, offersDictation, readsInCloud, regionAddress, sheetJobs, systemRegion, textPreset, usesOf, withReading } from './settings/cloudPresets';
 
 describe('Add Cloud Model lists every service', () => {
   it('the curated ones not added yet, then every other preset, the user’s own last and always', () => {
@@ -152,5 +152,22 @@ describe('Copy Text from Screen asks a model only with its second reading on', (
     expect(withReading({ history_days: 7, refine: 'on' }, false)).toEqual({ history_days: 7 });
     expect(withReading({ refine: 'on' }, false)).toBeNull();
     expect(withReading(undefined, true)).toEqual({ refine: 'on' });
+  });
+});
+
+describe('A recording goes to the cloud only after a yes', () => {
+  it('asks once about the service that could hear it', () => {
+    expect(cloudAskFor({ cloud_ask: 'qwen3-asr-flash' }, {})).toEqual({ id: 'qwen3-asr-flash', preset: 'dashscope', jobs: ['dictation'], local: false });
+    expect(cloudAskFor({ cloud_ask: 'openai-compatible', cloud_ask_jobs: ['note'] }, null)).toEqual({ id: 'openai-compatible', preset: 'openai', jobs: ['note'], local: false });
+    // a key in the environment: named by who gets the audio
+    expect(cloudAskFor({ cloud_ask: 'openai-compatible', cloud_ask_at: 'https://api.groq.com/openai/v1' }, null)?.name).toBe('Groq');
+    expect(cloudAskFor({ cloud_ask: 'openai-compatible', cloud_ask_at: 'https://relay.example/v1' }, null)?.name).toBe('relay.example');
+    expect(cloudAskFor({ cloud_ask: 'openai-compatible', cloud_ask_at: 'https://api.openai.com/v1' }, null)?.preset).toBe('openai');
+    expect(cloudAskFor({ cloud_ask: null }, {})).toBeNull();
+    const d = markAsked({ key: 'right-alt' }, 'qwen3-asr-flash');
+    expect(d).toEqual({ key: 'right-alt', cloud_asked: ['qwen3-asr-flash'] });
+    expect(markAsked(d, 'qwen3-asr-flash')).toBe(d);
+    expect(cloudAskFor({ cloud_ask: 'qwen3-asr-flash' }, d)).toBeNull();
+    expect(cloudAskFor({ cloud_ask: 'volcengine-seedasr' }, d)?.preset).toBe('volcengine-speech');
   });
 });

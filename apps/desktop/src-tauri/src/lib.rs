@@ -1297,6 +1297,7 @@ pub fn run() {
             dictation::commands::model_download,
             dictation::commands::model_download_cancel,
             dictation::commands::dictation_use,
+            dictation::commands::cloud_ask_use,
             dictation::commands::dictation_dashscope_model,
             screen_text_allow,
             screen_text_allowed,

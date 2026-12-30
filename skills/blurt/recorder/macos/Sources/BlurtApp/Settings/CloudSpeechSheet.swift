@@ -12,6 +12,7 @@
 // A Model Studio or OpenAI key connected under Cloud services (CloudStore) recognises speech too, with nothing to set
 // here. Before, these keys only came from the user's shell profile (`export GROQ_API_KEY=…`), which a person who
 // doesn't live in a terminal could not set; those variables still work when nothing is set here.
+// Which company a recording and a key may go to: docs/design/dictation.md §Who may hear a recording.
 //
 // transcribe.py still reads the environment: every script the app starts (ScriptRunner) gets the keys set here as
 // BLURT_ASR_API_KEY / BLURT_ASR_BASE_URL / BLURT_ASR_MODEL (the OpenAI-compatible service) and DASHSCOPE_API_KEY —
@@ -47,7 +48,7 @@ enum CloudSpeech {
         /// transcribe.py's own defaults for these services
         var defaultModel: String {
             switch self {
-            case .openai: return "whisper-1"
+            case .openai: return "gpt-transcribe"      // whisper-1 stops on 2027-02-26
             case .groq: return "whisper-large-v3-turbo"
             case .custom: return ""
             }
@@ -72,6 +73,12 @@ enum CloudSpeech {
         var complete: Bool { !effectiveBaseURL.isEmpty && !effectiveModel.isEmpty }
     }
 
+    /// the user set one up (its key may be gone since)
+    static var configured: Bool { (Config.shared["asr.cloud"] as? [String: Any])?[openAIModel] is [String: Any] }
+
+    /// OpenAI connected under Cloud model APIs: its key recognises speech too, at its own address.
+    static var connectedOpenAI: CloudService? { CloudStore.setup.services.first { $0.preset == "openai" } }
+
     static var setup: Setup {
         let all = Config.shared["asr.cloud"] as? [String: Any] ?? [:]
         let o = all[openAIModel] as? [String: Any] ?? [:]
@@ -92,7 +99,10 @@ enum CloudSpeech {
     /// The OpenAI-compatible recogniser as the scripts get it: the service by name ("OpenAI", "Groq"), another address by
     /// its host, and the model it runs.
     static var openAIService: String {
-        let host = environment()["BLURT_ASR_BASE_URL"].flatMap { URL(string: $0)?.host } ?? ""
+        serviceName(environment()["BLURT_ASR_BASE_URL"] ?? CloudSpeechKeys.shellService(ShellEnv.agentEnvironment()) ?? "")
+    }
+    static func serviceName(_ address: String) -> String {
+        let host = URL(string: address)?.host ?? ""
         let known = Service.allCases.first { !$0.defaultBaseURL.isEmpty && URL(string: $0.defaultBaseURL)?.host == host }
         return known.map { Loc.string("speech.cloud.service.\($0.rawValue)", table: "Speech") } ?? (host.isEmpty ? Loc.string("speech.cloud.service.custom", table: "Speech") : host)
     }
@@ -141,6 +151,57 @@ enum CloudSpeech {
         let v = (Config.shared["asr.cloud"] as? [String: Any])?["speed"] as? Double ?? defaultSpeed
         return speeds.min { abs($0 - v) < abs($1 - v) } ?? defaultSpeed
     }
+    /// Its key was removed and no job is on it: the connection goes with it (a job still on it keeps it, without a key,
+    /// so its recordings don't move to another company).
+    static func forget() {
+        Key.write(openAIModel, "")
+        if !inUse { clear() }
+    }
+
+    /// A job is on the OpenAI-compatible recogniser.
+    static var inUse: Bool {
+        let models = (Config.shared["asr.models"] as? [String: Any] ?? [:]).values.compactMap { $0 as? String }
+        return (models + [Dictation.settings["asr_model"] as? String ?? ""]).contains(openAIModel)
+    }
+
+    private static func clear() {
+        var all = Config.shared["asr.cloud"] as? [String: Any] ?? [:]
+        all[openAIModel] = nil
+        Config.shared.set("asr.cloud", all)
+        invalidate()
+    }
+
+    /// The jobs stay with the company they are on when the services change: OpenAI is about to be removed (its address stays,
+    /// without a key), or added while the shell's key serves another company (that one's address is kept).
+    static func keepService(removing: CloudService) {
+        guard removing.preset == "openai", !configured, inUse else { return }
+        let own = removing.effectiveBaseURL
+        save(Setup(service: .openai, baseURL: own == Service.openai.defaultBaseURL ? "" : own))
+    }
+    static func keepService(adding: CloudService) {
+        guard adding.preset == "openai", connectedOpenAI == nil, !configured, inUse,
+              let now = CloudSpeechKeys.shellService(ShellEnv.agentEnvironment()),
+              !CloudSpeechKeys.sameService(now, adding.effectiveBaseURL) else { return }
+        save(now == Service.groq.defaultBaseURL ? Setup(service: .groq) : Setup(service: .custom, baseURL: now))
+    }
+
+    /// A job is on a connection whose key is gone, and OpenAI is connected or the shell has a key: until 1.5.2 the recordings
+    /// went there in its place. Asked once (CloudSpeechAsk); a yes makes it so (`useReplacement`).
+    static var displaced: Bool {
+        guard configured, inUse, environment()["BLURT_ASR_API_KEY"] == nil, let other = replacement else { return false }
+        let now = setup.effectiveBaseURL
+        return !CloudSpeechKeys.sameService(now, other)
+            && !(CloudSpeechKeys.shellService(ShellEnv.agentEnvironment()).map { CloudSpeechKeys.sameService($0, now) } ?? false)
+    }
+    /// Who hears the recordings once that connection is gone.
+    static var replacement: String? {
+        connectedOpenAI.flatMap { CloudStore.hasKey($0) ? $0.effectiveBaseURL : nil } ?? CloudSpeechKeys.shellService(ShellEnv.agentEnvironment())
+    }
+    static func useReplacement() {
+        clear()
+        Dictation.shared.refreshSpeechModels()
+    }
+
     static func setSpeed(_ v: Double) {
         var all = Config.shared["asr.cloud"] as? [String: Any] ?? [:]
         all["speed"] = v
@@ -150,6 +211,9 @@ enum CloudSpeech {
     static func speedKey(_ v: Double) -> String { v == 1.5 ? "15" : String(Int(v)) }
 
     // MARK: what the scripts get
+
+    /// For a process that may run transcribe.py without the keys (an agent): the one company it may use.
+    static var only: [String: String] { environment().filter { $0.key == "BLURT_ASR_ONLY" } }
 
     private static let lock = NSLock()
     private static var cached: [String: String]?
@@ -162,19 +226,25 @@ enum CloudSpeech {
         let services = CloudStore.setup.services
         // a key no request can carry (stray "ç" from ⌥C, a space) is never sent: the other key, if any, is
         func usable(_ k: String?) -> String? { k.flatMap { CloudKeyCheck.problem($0) == nil ? $0 : nil } }
-        if let k = usable(Key.read(openAIModel)) {
+        let own = usable(Key.read(openAIModel)), openAI = connectedOpenAI, openAIKey = openAI.flatMap { usable(CloudStore.key($0)) }
+        let source = CloudSpeechKeys.source(own: configured ? setup.effectiveBaseURL : nil, ownKey: own != nil,
+                                            openAI: openAIKey == nil ? nil : openAI?.effectiveBaseURL)
+        // one company at a time: no other company's key in the user's shell takes its place either (transcribe.py env_keys)
+        if let only = configured || own != nil ? setup.effectiveBaseURL : openAI?.effectiveBaseURL { env["BLURT_ASR_ONLY"] = only }
+        if source == .own, let k = own {
             let s = setup
             env["BLURT_ASR_API_KEY"] = k
             if !s.effectiveBaseURL.isEmpty { env["BLURT_ASR_BASE_URL"] = s.effectiveBaseURL }
             if !s.effectiveModel.isEmpty { env["BLURT_ASR_MODEL"] = s.effectiveModel }
-        } else if let o = services.first(where: { $0.preset == "openai" }), let k = usable(CloudStore.key(o)) {
+        } else if source == .openAI, let o = openAI, let k = openAIKey {
             // OpenAI connected under Settings → Models → Cloud services: its key recognises speech too (its own
-            // address; the model picked here for OpenAI, else whisper-1 for its timestamps)
+            // address; the model picked here for OpenAI, else its default — whisper-1 through a relay)
             let s = setup
             env["BLURT_ASR_API_KEY"] = k
             env["BLURT_ASR_BASE_URL"] = o.effectiveBaseURL
             env["BLURT_ASR_MODEL"] = s.service == .openai && !s.model.trimmingCharacters(in: .whitespaces).isEmpty
-                ? s.effectiveModel : Service.openai.defaultModel
+                ? s.effectiveModel
+                : CloudSpeechKeys.sameService(o.effectiveBaseURL, Service.openai.defaultBaseURL) ? Service.openai.defaultModel : "whisper-1"
         }
         // Volcengine Speech: its App ID and Access Token, one Keychain item (VolcengineSpeech) — only a pair that can be
         // sent; a value that isn't one is left out (the model then isn't offered: transcribe.py needs both)
@@ -223,6 +293,10 @@ enum CloudSpeech {
                       done: @escaping (CloudSpeechCheck.Result) -> Void) {
         guard let typed = CloudSpeechCheck.clean(typedKey) else { return done(.failed("speech.cloud.check.bad_key")) }
         guard typed.isEmpty else { return run(modelID, ["key": typed], setup, dsModel, done) }
+        // the saved key goes only to the service it was typed for
+        if modelID == openAIModel, !CloudSpeechKeys.sameService(self.setup.effectiveBaseURL, setup.effectiveBaseURL) {
+            return done(.failed("speech.cloud.check.no_key"))
+        }
         // the key is Cloud services' (Model Studio connected there): the scripts already have it
         if inherited { return run(modelID, [:], setup, dsModel, done) }
         // the saved key: read off the main thread (a Keychain read can wait for macOS to ask)
@@ -360,7 +434,18 @@ struct CloudSpeechSheet: View {
     private var openAI: Bool { modelID == CloudSpeech.openAIModel }
     /// Model Studio connected under Cloud services: its key is the one sent (CloudSpeech.environment)
     private var keyElsewhere: Bool { modelID == CloudSpeech.dashScopeModel && CloudSpeech.dashScopeConnected }
-    private var hasKey: Bool { stored || keyElsewhere }
+    /// The saved key is this service's: another service or address needs its own.
+    private var keyFits: Bool {
+        stored && (!openAI || CloudSpeechKeys.sameService(CloudSpeech.setup.effectiveBaseURL, setup.effectiveBaseURL))
+    }
+    /// OpenAI connected under Cloud model APIs, and OpenAI picked here: that key is used.
+    private var connected: CloudService? {
+        guard openAI, !keyFits, let s = CloudSpeech.connectedOpenAI, CloudStore.hasKey(s),
+              CloudSpeechKeys.sameService(s.effectiveBaseURL, setup.effectiveBaseURL) else { return nil }
+        return s
+    }
+    private var hasKey: Bool { keyFits || keyElsewhere || connected != nil }
+    private var typed: String { key.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var keyPage: URL? {
         openAI ? setup.service.keyPage : URL(string: "https://bailian.console.aliyun.com/")
     }
@@ -370,7 +455,7 @@ struct CloudSpeechSheet: View {
         return !openAI && !m.isEmpty && !CloudModels.choices(.speech, provider: "dashscope").contains { $0.id == m }
     }
     private var noID: Bool { byID && dsModel.trimmingCharacters(in: .whitespaces).isEmpty }
-    private var canSave: Bool { noID ? false : !openAI || setup.complete || (key.isEmpty && !stored) }
+    private var canSave: Bool { !noID && (hasKey || !typed.isEmpty) && (!openAI || setup.complete) }
     private var note: String {
         if byID { return S("speech.cloud.custom.note") }
         return S("speech.cloud.sheet.note")
@@ -386,7 +471,7 @@ struct CloudSpeechSheet: View {
             form.padding(.top, 16)
             HStack(spacing: 10) {
                 Button(T("dictation.cloud.test")) { test() }
-                    .disabled(testing || noID || (!hasKey && key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) || (openAI && !setup.complete))
+                    .disabled(testing || noID || (!hasKey && typed.isEmpty) || (openAI && !setup.complete))
                 if testing { BrandSpinnerView(size: 12) }
                 if let c = checked, !testing {
                     Group {
@@ -420,7 +505,8 @@ struct CloudSpeechSheet: View {
                     ChoicePopup(label: T("dictation.cloud.service"),
                                 choices: CloudSpeech.Service.allCases.map { ($0, S("speech.cloud.service.\($0.rawValue)")) },
                                 selection: Binding(get: { setup.service }, set: {
-                                    if $0 != setup.service { setup.model = "" }     // that service's own default
+                                    // that service's own default and address; the last answer was another's
+                                    if $0 != setup.service { setup.model = ""; setup.baseURL = ""; checked = nil }
                                     setup.service = $0
                                 }), width: Self.field)
                 }
@@ -444,7 +530,7 @@ struct CloudSpeechSheet: View {
                     }
                 }
             }
-            if !keyElsewhere { keyRow }
+            if !keyElsewhere, connected == nil { keyRow }
         }
     }
 
@@ -452,13 +538,13 @@ struct CloudSpeechSheet: View {
         GridRow {
             label("dictation.cloud.key")
             VStack(alignment: .leading, spacing: 5) {
-                SecureField(stored ? T("dictation.cloud.key.stored") : T("dictation.cloud.key.placeholder"), text: $key)
+                SecureField(keyFits ? T("dictation.cloud.key.stored") : T("dictation.cloud.key.placeholder"), text: $key)
                     .textFieldStyle(.roundedBorder)
                 HStack(spacing: 12) {
                     if let u = keyPage { TextLinkButton(S("speech.cloud.key.get")) { NSWorkspace.shared.open(u) } }
-                    if stored {
+                    if keyFits {
                         TextLinkButton(T("dictation.cloud.key.forget"), tint: .secondary) {
-                            CloudSpeech.Key.write(modelID, "")
+                            if openAI { CloudSpeech.forget() } else { CloudSpeech.Key.write(modelID, "") }
                             stored = false
                             key = ""
                             emit(["event": "speech_cloud", "action": "forget_key", "model": modelID])
@@ -476,11 +562,17 @@ struct CloudSpeechSheet: View {
     func test() {
         testing = true
         emit(["event": "speech_cloud", "action": "test", "model": modelID])
-        CloudSpeech.check(modelID: modelID, typedKey: key, setup: setup, dsModel: dsModel, inherited: keyElsewhere && !stored) { r in
+        check { r in
             testing = false
             checked = r
             emit(["event": "speech_cloud", "action": "tested", "model": modelID, "ok": { if case .ok = r { return true }; return false }()])
         }
+    }
+
+    /// With the key typed here, else the one it would run with.
+    private func check(_ done: @escaping (CloudSpeechCheck.Result) -> Void) {
+        CloudSpeech.check(modelID: modelID, typedKey: typed.isEmpty ? connected.flatMap { CloudStore.key($0) } ?? key : key, setup: setup,
+                          dsModel: dsModel, inherited: keyElsewhere && !stored, done: done)
     }
 
     func save() {
@@ -491,11 +583,12 @@ struct CloudSpeechSheet: View {
         // §10.5) — a model the service won't take this way says so here, not at the first dictation
         if (openAI || byID || customDashScope) && (!k.isEmpty || hasKey) {
             testing = true
-            CloudSpeech.check(modelID: modelID, typedKey: key, setup: setup, dsModel: dsModel, inherited: keyElsewhere && !stored) { r in
+            check { r in
                 testing = false
                 checked = r
                 emit(["event": "speech_cloud", "action": "save_tested", "model": modelID, "ok": { if case .ok = r { return true }; return false }()])
-                if case .ok = r { commit(k) }
+                // an answer with no words for a clip that has some isn't a recogniser: said, not saved
+                if case .ok(_, heard: true) = r { commit(k) }
             }
             return
         }
@@ -503,9 +596,11 @@ struct CloudSpeechSheet: View {
     }
 
     private func commit(_ k: String) {
+        // another service: the saved key goes before the address changes, so it is never sent there
+        if openAI, stored, !keyFits, !CloudSpeech.Key.write(modelID, "") { checked = .failed("speech.cloud.check.keychain"); return }
         if openAI { CloudSpeech.save(setup) }
         if !openAI, dsModel != CloudSpeech.dashScopeChoice { CloudSpeech.saveDashScope(model: dsModel) }
-        if !k.isEmpty { CloudSpeech.Key.write(modelID, k) }
+        if !k.isEmpty, !CloudSpeech.Key.write(modelID, k) { stored = CloudSpeech.Key.has(modelID); checked = .failed("speech.cloud.check.keychain"); return }
         emit(["event": "speech_cloud", "action": "save", "model": modelID, "service": openAI ? setup.service.rawValue : "dashscope",
               "key": !k.isEmpty])
         close(true)
