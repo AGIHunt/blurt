@@ -63,6 +63,7 @@
 "models.check.ok" = "连接成功 · %@ 毫秒";
 "models.check.auth" = "Key 无效，请重新粘贴。";
 "models.check.balance" = "账户余额不足。";
+"models.check.denied" = "服务拒绝了请求。请检查此 Key 的模型权限，或更换网络后重试。";
 "models.check.auth_region" = "Key 无效，请检查 Key 和地区。";
 "models.check.network" = "无法连接服务，请检查网络和接口地址。";
 "models.check.rate" = "请求过多，请稍后再试。";

@@ -100,6 +100,7 @@ public enum CloudSpeechCheck {
     public static func sentence(_ code: String?) -> String {
         switch code {
         case "auth": return "speech.cloud.check.auth"
+        case "denied": return "speech.cloud.check.denied"
         case "network", "timeout": return "speech.cloud.check.network"
         case "quota": return "speech.cloud.check.quota"
         case "privacy": return "speech.cloud.check.privacy"

@@ -9,7 +9,16 @@ speaker-embedding model needed here: Voiceprint's embed/target are faked, the ga
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -37,6 +46,87 @@ class Settings(unittest.TestCase):
         self.assertEqual(len(T.VP_URLS), 3)
         self.assertTrue(all(u.endswith(T.VP_FILE) for u in T.VP_URLS))
         self.assertTrue(any("hf-mirror.com" in u for u in T.VP_URLS))
+
+
+class ModelFile(unittest.TestCase):
+    """Issue #182: a model file cut short or written by two downloads at once was taken as installed, and every
+    enrollment after it failed ("Couldn't save your voice (error)") without downloading it again."""
+
+    DATA = bytes(range(256)) * 4096         # 1 MB
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        data, self.cut, self.asked = self.DATA, None, []
+        test = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                start = int((self.headers.get("Range") or "bytes=0-")[6:].split("-")[0])
+                test.asked.append(start)
+                self.send_response(206 if start else 200)
+                self.send_header("Content-Length", str(len(data) - start))
+                self.end_headers()
+                end = test.cut or len(data)
+                for at in range(start, end, 1 << 16):
+                    self.wfile.write(data[at:min(end, at + (1 << 16))])
+                    time.sleep(0.03)
+                self.close_connection = True
+                test.cut = None             # the connection drops once
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        self.url = f"http://127.0.0.1:{srv.server_port}/m.onnx"
+        home = Path(self.tmp.name)
+        for p in (mock.patch.object(T, "MODELS_DIR", home / "models"), mock.patch.object(T, "VP_URLS", [self.url] * 2),
+                  mock.patch.object(T, "VP_FILES", {T.VP_FILE: len(data)}),
+                  mock.patch.dict(os.environ, {"BLURT_HOME": str(home), "NO_PROXY": "127.0.0.1"})):
+            p.start()
+            self.addCleanup(p.stop)
+        self.file = home / "models" / T.VP_FILE
+
+    def test_a_dropped_download_goes_on_and_ends_whole(self):
+        self.cut = len(self.DATA) // 3
+        self.assertEqual(T.download(T.VP_FILE).read_bytes(), self.DATA)
+        self.assertEqual(self.asked, [0, len(self.DATA) // 3])      # the second source continues it
+
+    def test_a_dropped_download_of_unknown_size_is_no_file(self):
+        with mock.patch.object(T, "VP_FILES", {}):
+            self.cut = 1000
+            with mock.patch.object(T, "VP_URLS", [self.url]), self.assertRaises(T.Fail) as e:
+                T.download(T.VP_FILE)
+        self.assertEqual(e.exception.code, "network")
+        self.assertFalse(self.file.exists())
+
+    def test_a_damaged_file_is_downloaded_again(self):
+        self.file.parent.mkdir(parents=True)
+        for bad in (self.DATA[:-5000], self.DATA + bytes(5000)):
+            self.file.write_bytes(bad)
+            self.assertFalse(T.file_whole(T.VP_FILE))
+            self.assertEqual(T.download(T.VP_FILE).read_bytes(), self.DATA)
+
+    def test_the_publishers_other_build_is_whole_too(self):
+        """Its file grew by a byte with a new upload: nobody downloads it again for that."""
+        self.file.parent.mkdir(parents=True)
+        self.file.write_bytes(self.DATA[:-1])
+        self.assertTrue(T.file_whole(T.VP_FILE))
+        T.download(T.VP_FILE)
+        self.assertEqual(self.asked, [])
+
+    def test_two_at_once_download_it_once(self):
+        """The sheet's prepare and the enrollment, as two processes."""
+        code = ("import sys; sys.path.insert(0, sys.argv[1]); import transcribe as T; T.VP_URLS[:] = [sys.argv[2]]; "
+                "T.VP_FILES[T.VP_FILE] = int(sys.argv[3]); T.download(T.VP_FILE)")
+        argv = [sys.executable, "-c", code, str(Path(T.__file__).parent), self.url, str(len(self.DATA))]
+        a, b = subprocess.Popen(argv), subprocess.Popen(argv)
+        self.assertEqual((a.wait(60), b.wait(60)), (0, 0))
+        self.assertEqual(self.file.read_bytes(), self.DATA)
+        self.assertEqual(self.asked, [0])
 
 
 class GateMath(unittest.TestCase):

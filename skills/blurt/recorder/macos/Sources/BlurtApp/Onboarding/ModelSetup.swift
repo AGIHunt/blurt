@@ -75,8 +75,13 @@ final class ModelSetup: ObservableObject {
     }
     /// What Download still has to fetch.
     var leftMB: Double { max(totalMB - keptMB, 0) }
+    /// The tool that already has all of what is still to come: its copies are used, nothing is downloaded.
+    var copySource: String? {
+        guard let s = pending.first?.found, pending.allSatisfy({ $0.found == s }) else { return nil }
+        return s
+    }
     /// Some of it is on disk from before: "Resume (5.2 GB left)", "707 MB of 5.9 GB downloaded".
-    var resumable: Bool { keptMB >= 1 && leftMB >= 1 }
+    var resumable: Bool { copySource == nil && keptMB >= 1 && leftMB >= 1 }
     /// this step's models that are in the manager's batch, in order
     var running: [ModelBundle.Part] { dl.queue.jobs.filter { ids.contains($0.id) }.map(\.part) }
     var finished: Set<String> { Set(dl.queue.finished).intersection(ids) }
@@ -130,10 +135,10 @@ final class ModelSetup: ObservableObject {
         let polish = (await p)?.decode(PolishState.self)
         let speech = SpeechModel.shared
         let dictation = asr.flatMap { s in s.models.first { $0.id == s.recommended } }.map {
-            ModelBundle.Part(id: $0.id, kind: .dictation, name: $0.name ?? $0.id, sizeMB: $0.sizeMB, installed: $0.installed)
+            ModelBundle.Part(id: $0.id, kind: .dictation, name: $0.name ?? $0.id, sizeMB: $0.sizeMB, installed: $0.installed, found: $0.found?.source)
         }
         let pm = polish.flatMap { s in s.models.first { $0.id == s.recommended } }.map {
-            ModelBundle.Part(id: $0.id, kind: .polish, name: $0.name, sizeMB: $0.sizeMB, installed: $0.installed)
+            ModelBundle.Part(id: $0.id, kind: .polish, name: $0.name, sizeMB: $0.sizeMB, installed: $0.installed, found: $0.found?.source)
         }
         let note = speech.recommended(.note).map { part($0, .note) }
         // a list that couldn't be read: no set ("Couldn't read the models" + Try Again), never a set without that model
@@ -156,14 +161,8 @@ final class ModelSetup: ObservableObject {
               "total_mb": totalMB])
     }
 
-    /// Hugging Face's cache, as the scripts find it (polish.py hf_cache).
-    nonisolated static var hfCache: URL {
-        let env = ProcessInfo.processInfo.environment
-        if let c = env["HF_HUB_CACHE"], !c.isEmpty { return URL(fileURLWithPath: c) }
-        let home = env["HF_HOME"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
-            ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".cache/huggingface")
-        return home.appendingPathComponent("hub")
-    }
+    /// Hugging Face's cache, as the scripts find it.
+    nonisolated static var hfCache: URL { ModelsFolder.hub(env: agentEnvironment()) }
 
     /// Looks whether macOS's files are already here, and asks for nothing (the first run's first step): with them the
     /// keyboard page hears from the start.
@@ -228,7 +227,7 @@ final class ModelSetup: ObservableObject {
     }
 
     private func part(_ m: ASRModel, _ kind: ModelBundle.Kind) -> ModelBundle.Part {
-        ModelBundle.Part(id: m.id, kind: kind, name: m.title, sizeMB: m.sizeMB, installed: m.installed)
+        ModelBundle.Part(id: m.id, kind: kind, name: m.title, sizeMB: m.sizeMB, installed: m.installed, found: m.found?.source)
     }
 
     // MARK: download
@@ -239,7 +238,7 @@ final class ModelSetup: ObservableObject {
         guard !todo.isEmpty else { return }
         self.only = only != nil
         emit(["event": "onboarding_models", "op": "start", "models": todo.map(\.id), "total_mb": todo.reduce(0) { $0 + $1.sizeMB }])
-        dl.download(todo.map { ModelDownloadQueue.Job(id: $0.id, kind: $0.kind, name: $0.name, sizeMB: $0.sizeMB) }, via: "onboarding")
+        dl.download(todo.map { ModelDownloadQueue.Job(id: $0.id, kind: $0.kind, name: $0.name, sizeMB: $0.sizeMB, found: $0.found) }, via: "onboarding")
     }
 
     /// The progress bar's Stop: the downloads end (what came down is kept), the set stays on offer.

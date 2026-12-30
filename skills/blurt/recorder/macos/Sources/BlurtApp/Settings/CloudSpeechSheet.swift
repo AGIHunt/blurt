@@ -5,10 +5,10 @@
 //                     services existed): the cloud glyph, "Vendor · Model", one line (what uses it, its address) and
 //                     Edit…. Nothing stands there while none is set: Add Cloud Model…'s Service list ends with
 //                     "OpenAI-compatible speech recognition…", which opens this sheet (CloudSpeech.addRequest).
-//   the sheet         the service (OpenAI, Groq or another OpenAI-compatible API: base URL and model; or DashScope), the
-//                     audio speed, the API key (kept in the login Keychain, service "Blurt Cloud Speech", account = the
-//                     model's id; the field never shows it back). `options`: Advanced → Cloud recognition's Options… —
-//                     the recogniser's model and the speed; a key that comes from Cloud services is said, not asked for.
+//   the sheet         the service (OpenAI, Groq or another OpenAI-compatible API: base URL and model; or DashScope) and
+//                     the API key (kept in the login Keychain, service "Blurt Cloud Speech", account = the model's id; the
+//                     field never shows it back). The recognition menu's Custom Model… opens it for Model Studio. How fast
+//                     the audio is sent is Advanced's (SpeechPane speedRow): it is every service's.
 // A Model Studio or OpenAI key connected under Cloud services (CloudStore) recognises speech too, with nothing to set
 // here. Before, these keys only came from the user's shell profile (`export GROQ_API_KEY=…`), which a person who
 // doesn't live in a terminal could not set; those variables still work when nothing is set here.
@@ -86,9 +86,27 @@ enum CloudSpeech {
     /// Model Studio's speech model by its name ("Qwen3-ASR Flash"; a custom id as typed).
     static var dashScopeTitle: String {
         let id = dashScopeChoice.trimmingCharacters(in: .whitespaces)
-        let choices = CloudModels.choices(.speech, provider: "dashscope")
-        let pick = id.isEmpty ? CloudModels.defaultID(.speech, provider: "dashscope") : id
-        return choices.first { $0.id == pick }?.title ?? pick
+        return dashScopeName(id.isEmpty ? CloudModels.defaultID(.speech, provider: "dashscope") : id)
+    }
+
+    /// The OpenAI-compatible recogniser as the scripts get it: the service by name ("OpenAI", "Groq"), another address by
+    /// its host, and the model it runs.
+    static var openAIService: String {
+        let host = environment()["BLURT_ASR_BASE_URL"].flatMap { URL(string: $0)?.host } ?? ""
+        let known = Service.allCases.first { !$0.defaultBaseURL.isEmpty && URL(string: $0.defaultBaseURL)?.host == host }
+        return known.map { Loc.string("speech.cloud.service.\($0.rawValue)", table: "Speech") } ?? (host.isEmpty ? Loc.string("speech.cloud.service.custom", table: "Speech") : host)
+    }
+    static var openAIRuns: String { environment()["BLURT_ASR_MODEL"] ?? setup.effectiveModel }
+
+    /// The Model Studio model it runs, by its API's id (the default's when none was picked).
+    static var dashScopeRuns: String {
+        let id = trimmed(dashScopeChoice)
+        return id.isEmpty ? CloudModels.defaultID(.speech, provider: "dashscope") : id
+    }
+
+    /// A Model Studio model by its id, as people know it.
+    static func dashScopeName(_ id: String) -> String {
+        CloudModels.choices(.speech, provider: "dashscope").first { $0.id == id }?.title ?? id
     }
 
     /// Model Studio is connected under Cloud services: its key is the one speech sends (environment()).
@@ -96,7 +114,7 @@ enum CloudSpeech {
 
     static func saveDashScope(model: String) {
         var all = Config.shared["asr.cloud"] as? [String: Any] ?? [:]
-        let t = trimmed(model)
+        let t = trimmed(model) == CloudModels.defaultID(.speech, provider: "dashscope") ? "" : trimmed(model)
         all[dashScopeModel] = t.isEmpty ? nil : ["model": t]
         Config.shared.set("asr.cloud", all)
         invalidate()
@@ -309,37 +327,37 @@ private func S(_ key: String, _ args: CVarArg...) -> String {
 }
 
 /// One cloud service's sheet: the OpenAI-compatible one has a service, an address and a model; DashScope a model and a
-/// key — none when Model Studio is connected under Cloud services, whose key it uses; Volcengine (Options… only) just
-/// the speed. Nothing changes until Done; Done with a new key restarts the recognition server when a job uses this
+/// key — none when Model Studio is connected under Cloud services, whose key it uses (then it is the recognition menu's
+/// Custom Model…). Nothing changes until Done; Done with a new key restarts the recognition server when a job uses this
 /// service.
 struct CloudSpeechSheet: View {
     let modelID: String
     let title: String
-    /// Advanced → Cloud recognition's Options…: the recogniser's model and the speed (its own note)
-    var options = false
+    /// the recognition menu's Custom Model…: a Model Studio model by its ID, typed (the menu has the listed ones)
+    let byID: Bool
     var close: (_ saved: Bool) -> Void
     /// the pop-ups' width: a model with its "(default)" ("whisper-large-v3-turbo (default)") whole, in both languages
     static let field: CGFloat = 300
     @State private var setup = CloudSpeech.setup
-    @State private var speed = CloudSpeech.speed
-    @State private var dsModel = CloudSpeech.dashScopeChoice
+    @State private var dsModel: String
     @State private var key = ""
     @State private var stored: Bool
     /// Test's answer (nil: not run); `testing` while it runs
     @State private var checked: CloudSpeechCheck.Result?
     @State private var testing = false
 
-    init(modelID: String, title: String, options: Bool = false, close: @escaping (_ saved: Bool) -> Void) {
+    init(modelID: String, title: String, byID: Bool = false, close: @escaping (_ saved: Bool) -> Void) {
         self.modelID = modelID
         self.title = title
-        self.options = options
+        self.byID = byID
+        let now = CloudSpeech.dashScopeChoice
+        let listed = CloudModels.choices(.speech, provider: "dashscope").contains { $0.id == now }
+        _dsModel = State(initialValue: byID && listed ? "" : now)
         self.close = close
         _stored = State(initialValue: CloudSpeech.Key.has(modelID))
     }
 
     private var openAI: Bool { modelID == CloudSpeech.openAIModel }
-    /// Volcengine Speech: its App ID and token are Cloud services'; here only the speed
-    private var speedOnly: Bool { modelID == VolcengineSpeech.modelID }
     /// Model Studio connected under Cloud services: its key is the one sent (CloudSpeech.environment)
     private var keyElsewhere: Bool { modelID == CloudSpeech.dashScopeModel && CloudSpeech.dashScopeConnected }
     private var hasKey: Bool { stored || keyElsewhere }
@@ -349,11 +367,12 @@ struct CloudSpeechSheet: View {
     /// a Model Studio model typed under Custom… (not one of the picker's)
     private var customDashScope: Bool {
         let m = dsModel.trimmingCharacters(in: .whitespaces)
-        return !openAI && !speedOnly && !m.isEmpty && !CloudModels.choices(.speech, provider: "dashscope").contains { $0.id == m }
+        return !openAI && !m.isEmpty && !CloudModels.choices(.speech, provider: "dashscope").contains { $0.id == m }
     }
-    private var canSave: Bool { !openAI || setup.complete || (key.isEmpty && !stored) }
+    private var noID: Bool { byID && dsModel.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var canSave: Bool { noID ? false : !openAI || setup.complete || (key.isEmpty && !stored) }
     private var note: String {
-        if speedOnly || keyElsewhere { return S("speech.cloud.options.note") }
+        if byID { return S("speech.cloud.custom.note") }
         return S("speech.cloud.sheet.note")
     }
 
@@ -366,10 +385,8 @@ struct CloudSpeechSheet: View {
                 .padding(.top, 6)
             form.padding(.top, 16)
             HStack(spacing: 10) {
-                if !speedOnly {
-                    Button(T("dictation.cloud.test")) { test() }
-                        .disabled(testing || (!hasKey && key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) || (openAI && !setup.complete))
-                }
+                Button(T("dictation.cloud.test")) { test() }
+                    .disabled(testing || noID || (!hasKey && key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) || (openAI && !setup.complete))
                 if testing { BrandSpinnerView(size: 12) }
                 if let c = checked, !testing {
                     Group {
@@ -386,7 +403,7 @@ struct CloudSpeechSheet: View {
                 }
                 Spacer()
                 Button(T("dictation.cloud.cancel")) { close(false) }.keyboardShortcut(.cancelAction)
-                Button(T("dictation.cloud.done")) { save() }.keyboardShortcut(.defaultAction).disabled(!canSave || testing)
+                Button(byID ? M("models.custom.save") : T("dictation.cloud.done")) { save() }.keyboardShortcut(.defaultAction).disabled(!canSave || testing)
             }
             .padding(.top, 18)
         }
@@ -417,25 +434,17 @@ struct CloudSpeechSheet: View {
                     CloudModelPicker(label: T("dictation.cloud.model"), job: .speech, provider: setup.service.rawValue, model: $setup.model, width: Self.field)
                         .id("speech-\(setup.service.rawValue)")
                 }
-            } else if !speedOnly {
+            } else {
                 GridRow {
                     label("dictation.cloud.model")
-                    CloudModelPicker(label: T("dictation.cloud.model"), job: .speech, provider: "dashscope", model: $dsModel, width: Self.field)
+                    if byID {
+                        TextField(T("dictation.cloud.model.custom.placeholder"), text: $dsModel).textFieldStyle(.roundedBorder)
+                    } else {
+                        CloudModelPicker(label: T("dictation.cloud.model"), job: .speech, provider: "dashscope", model: $dsModel, width: Self.field)
+                    }
                 }
             }
-            GridRow {
-                Text(S("speech.cloud.speed")).foregroundStyle(.secondary).fixedSize().gridColumnAlignment(.trailing)
-                VStack(alignment: .leading, spacing: 5) {
-                    ChoicePopup(label: S("speech.cloud.speed"),
-                                choices: CloudSpeech.speeds.map { ($0, S("speech.cloud.speed.\(CloudSpeech.speedKey($0))")) },
-                                selection: $speed, width: Self.field)
-                    Text(S("speech.cloud.speed.line", S("speech.cloud.speed.\(CloudSpeech.speedKey(speed)).hint"), S("speech.cloud.speed.all")))
-                        .font(.system(size: SettingsMetrics.detailSize)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.leading, SettingsMetrics.fieldTextInset)
-                }
-            }
-            if !speedOnly && !keyElsewhere { keyRow }
+            if !keyElsewhere { keyRow }
         }
     }
 
@@ -480,7 +489,7 @@ struct CloudSpeechSheet: View {
         // a service or model Blurt didn't test (OpenAI, Groq, another address; a Model Studio id typed under Custom…):
         // saved only once its clip comes back (Settings → Models' Custom Model rule, docs/design/first-minute-speech.md
         // §10.5) — a model the service won't take this way says so here, not at the first dictation
-        if (openAI || customDashScope) && (!k.isEmpty || hasKey) {
+        if (openAI || byID || customDashScope) && (!k.isEmpty || hasKey) {
             testing = true
             CloudSpeech.check(modelID: modelID, typedKey: key, setup: setup, dsModel: dsModel, inherited: keyElsewhere && !stored) { r in
                 testing = false
@@ -495,11 +504,10 @@ struct CloudSpeechSheet: View {
 
     private func commit(_ k: String) {
         if openAI { CloudSpeech.save(setup) }
-        if speed != CloudSpeech.speed { CloudSpeech.setSpeed(speed) }
-        if !openAI && !speedOnly, dsModel != CloudSpeech.dashScopeChoice { CloudSpeech.saveDashScope(model: dsModel) }
+        if !openAI, dsModel != CloudSpeech.dashScopeChoice { CloudSpeech.saveDashScope(model: dsModel) }
         if !k.isEmpty { CloudSpeech.Key.write(modelID, k) }
-        emit(["event": "speech_cloud", "action": "save", "model": modelID, "service": openAI ? setup.service.rawValue : speedOnly ? "volcengine" : "dashscope",
-              "key": !k.isEmpty, "speed": speed])
+        emit(["event": "speech_cloud", "action": "save", "model": modelID, "service": openAI ? setup.service.rawValue : "dashscope",
+              "key": !k.isEmpty])
         close(true)
     }
 }

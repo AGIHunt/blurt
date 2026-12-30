@@ -40,7 +40,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{
-    AppHandle, Emitter, EventId, Listener, Manager, Monitor, PhysicalPosition, PhysicalSize, Runtime, WebviewUrl,
+    AppHandle, Emitter, EventId, Listener, Manager, Monitor, PhysicalPosition, Runtime, WebviewUrl,
     WebviewWindow, WebviewWindowBuilder, WindowEvent,
 };
 
@@ -275,7 +275,7 @@ pub fn open<R: Runtime>(
     let w = if kind == Kind::Island { w.disable_drag_drop_handler() } else { w };
     let w = w.build()?;
     w.set_position(PhysicalPosition::new(at.x, at.y))?;
-    w.set_size(PhysicalSize::new(at.w, at.h))?;
+    set_size(&w, at.w, at.h)?;
     if keys {
         w.show()?;
         take_keys(&w);
@@ -283,6 +283,40 @@ pub fn open<R: Runtime>(
         show_quietly(&w)?;
     }
     Ok(w)
+}
+
+/// Sizes an overlay window (physical px).
+#[cfg(not(target_os = "linux"))]
+fn set_size<R: Runtime>(w: &WebviewWindow<R>, width: u32, height: u32) -> tauri::Result<()> {
+    w.set_size(tauri::PhysicalSize::new(width, height))
+}
+
+/// Sizes an overlay window (physical px). A GTK window that can't be resized by the user never gets smaller than its default
+/// size (gtkwindow.c `gtk_window_update_fixed_size`), and tao gives it the size it was made with: an island opened too big at login
+/// (probably before GNOME's scaling was in) stayed bigger than the screen, its pill off the middle (issue 150). So the default size goes
+/// along with the size.
+#[cfg(target_os = "linux")]
+fn set_size<R: Runtime>(w: &WebviewWindow<R>, width: u32, height: u32) -> tauri::Result<()> {
+    let w2 = w.clone();
+    w.run_on_main_thread(move || {
+        use gtk::prelude::*;
+        let Ok(gw) = w2.gtk_window() else { return };
+        let (lw, lh) = gtk_size(width, height, gw.scale_factor());
+        fixed_size(&gw, lw, lh);
+    })
+}
+
+/// Physical px in GTK's own (its whole-number scale).
+#[cfg(any(target_os = "linux", test))]
+fn gtk_size(width: u32, height: u32, scale: i32) -> (i32, i32) {
+    let f = |v: u32| ((v as f64 / scale.max(1) as f64).round() as i32).max(1);
+    (f(width), f(height))
+}
+
+#[cfg(target_os = "linux")]
+fn fixed_size(w: &impl gtk::prelude::GtkWindowExt, width: i32, height: i32) {
+    w.set_default_size(width, height);
+    w.resize(width, height);
 }
 
 /// Shows a window that isn't to have the keyboard. tao shows with SW_SHOW, which activates even a WS_EX_NOACTIVATE
@@ -798,7 +832,7 @@ fn spawn_hit_tester<R: Runtime>(
                     *at.lock().unwrap() = want;
                     // position first: arriving on a screen of another scale resizes the window, then the size lands
                     let _ = w.set_position(PhysicalPosition::new(want.0.x, want.0.y));
-                    let _ = w.set_size(PhysicalSize::new(want.0.w, want.0.h));
+                    let _ = set_size(&w, want.0.w, want.0.h);
                 }
             }
             if cfg!(target_os = "linux") {
@@ -876,7 +910,7 @@ impl<R: Runtime> Island<R> {
         if *cur != (at, scale) {
             *cur = (at, scale);
             let _ = self.window.set_position(PhysicalPosition::new(at.x, at.y));
-            let _ = self.window.set_size(PhysicalSize::new(at.w, at.h));
+            let _ = set_size(&self.window, at.w, at.h);
         }
     }
 
@@ -890,7 +924,7 @@ impl<R: Runtime> Island<R> {
         self.pinned.store(y.is_some(), Ordering::SeqCst);
         *self.at.lock().unwrap() = (at, scale);
         let _ = self.window.set_position(PhysicalPosition::new(at.x, at.y));
-        let _ = self.window.set_size(PhysicalSize::new(at.w, at.h));
+        let _ = set_size(&self.window, at.w, at.h);
     }
 
     /// Whether a pointer resting at the top edge's middle brings the island out. Off when the island stays hidden at
@@ -1013,6 +1047,42 @@ mod tests {
         let u = file_src(Path::new("/home/a b/s/shots/001.png"));
         let want = "%2Fhome%2Fa%20b%2Fs%2Fshots%2F001.png";
         assert!(u.ends_with(want), "{u}");
+    }
+
+    #[test]
+    fn sizes_in_gtk_px() {
+        assert_eq!(gtk_size(2928, 1780, 2), (1464, 890));
+        assert_eq!(gtk_size(2560, 1550, 1), (2560, 1550));
+        assert_eq!(gtk_size(0, 0, 0), (1, 1));
+    }
+
+    /// Issue 150: a window made too big gets smaller again. Needs a display: `xvfb-run cargo test -- --ignored --test-threads=1`.
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "needs a display"]
+    fn a_fixed_window_shrinks() {
+        use gtk::prelude::*;
+        gtk::init().unwrap();
+        let settle = || {
+            let t0 = Instant::now();
+            while t0.elapsed() < Duration::from_millis(500) {
+                gtk::main_iteration_do(false);
+                thread::sleep(Duration::from_millis(5));
+            }
+        };
+        // as tao makes it: the default size, then not resizable once it is on screen
+        let w = gtk::Window::new(gtk::WindowType::Toplevel);
+        w.set_default_size(900, 700);
+        w.show_all();
+        settle();
+        w.set_resizable(false);
+        settle();
+        w.resize(450, 350);
+        settle();
+        assert_eq!(w.size(), (900, 700), "GTK's rule this works around");
+        fixed_size(&w, 450, 350);
+        settle();
+        assert_eq!(w.size(), (450, 350));
     }
 
     #[test]

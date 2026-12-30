@@ -477,8 +477,8 @@ public enum SettingsCatalog {
             row("speech.memory", "speech.advanced", P("speech.limits.memory"), detail: P("speech.limits.memory.detail")),
             row("speech.battery", "speech.advanced", P("speech.limits.battery"), detail: P("speech.limits.battery.detail")),
             row("speech.mirror", "speech.advanced", P("speech.advanced.mirror"), detail: P("speech.advanced.mirror.detail")),
-            // cloud recognition's model and audio speed (its keys are Cloud services' lines: CloudSpeechLines)
-            row("speech.cloud", "speech.advanced", P("speech.cloud.title"), detail: P("speech.note.cloud")),
+            // how fast every cloud recogniser is sent the audio (its model is the recognition menu's, its key Cloud services')
+            row("speech.cloud", "speech.advanced", P("speech.cloud.speed"), detail: P("speech.note.cloud")),
             whole("speech.models", detail: P("speech.models.footer")),
             whole("speech.compare", detail: P("speech.compare.note")),
         ]
@@ -519,6 +519,7 @@ public enum SettingsCatalog {
             whole("storage.recordings"),
             row("storage.auto_delete", "storage.recordings", "settings.storage.videos.auto", detail: S("settings.storage.videos.footer")),
             whole("storage.models", detail: S("settings.storage.model.footer")),
+            row("storage.models_folder", "storage.models", "settings.storage.folder"),
             whole("storage.files"),
         ]
         return e

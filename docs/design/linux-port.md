@@ -212,6 +212,11 @@ A GTK window with the island's settings (undecorated, keep-above, no focus, skip
 | Wayland | (813, 526) — centred by mutter | no |
 | XWayland | (780, 40) | yes, and no focus taken |
 
+**A size that can shrink (2026-12-30, issue 150).** GTK never makes a window the user can't resize smaller than its default
+size, and tao gives it the size it was made with. At login the island came out too big (reported: 5120x3100 on a 2928x1830
+screen; probably made before GNOME's scaling was in) and the once-a-second follow could not take it back: the pill hung off the middle until a restart. A
+move from a bigger monitor to a smaller one meets the same rule. overlay.rs `set_size` sets the default size along with the size.
+
 **The island and the keyboard (2026-12-27).** The Cards panel, the project switcher and a snap's note need the keyboard while
 another app has it. Three things GNOME does differently, all in overlay.rs and hotkeys/portal.rs:
 

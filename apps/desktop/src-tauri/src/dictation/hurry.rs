@@ -9,15 +9,15 @@
 pub struct Hurry {
     /// the words are in, polish isn't: typed this long after the stop, with what polish finished
     pub type_at: f64,
-    /// words that came late still get this long to be polished
+    /// the least the words get to be polished, however late they came (longer with the Polish time limit raised)
     pub grace: f64,
 }
 
 impl Hurry {
     /// `limit`: `record.dictation.type_by_ms` (None: the default). `list_asked`: the user asked for Structured by hand —
     /// the layout is what they wait for. `cloud`: polish is a request to a service, over the whole take at once, and
-    /// grows with it.
-    pub fn new(limit: Option<f64>, list_asked: bool, cloud: bool, seconds: f64) -> Hurry {
+    /// grows with it. `polish`: the Polish time limit set in Settings (None: not set), which this never cuts short (#181).
+    pub fn new(limit: Option<f64>, list_asked: bool, cloud: bool, seconds: f64, polish: Option<f64>) -> Hurry {
         let mut t = limit.unwrap_or(3.0);
         if list_asked {
             t += 1.5;
@@ -26,17 +26,21 @@ impl Hurry {
             // ~4 characters a second of speech, ~4 ms a character
             t += ((seconds - 50.0).max(0.0) * 4.0 * 0.004).min(1.5);
         }
-        Hurry { type_at: t, grace: 1.0 }
+        match polish {
+            // counted from the words, as the request's own limit is
+            Some(p) if p > t => Hurry { type_at: p, grace: p + 0.5 },
+            _ => Hurry { type_at: t, grace: t.min(1.0) },
+        }
     }
 
     /// The text is typed now: `since_stop`, and `words_in` seconds since the last of the words came.
     pub fn due(&self, since_stop: f64, words_in: f64) -> bool {
-        since_stop >= self.type_at && words_in >= self.grace.min(self.type_at)
+        since_stop >= self.type_at && words_in >= self.grace
     }
 
     /// How much longer polish may take, from now (0: it is time).
     pub fn left(&self, since_stop: f64, words_in: f64) -> f64 {
-        (self.type_at - since_stop).max(self.grace.min(self.type_at) - words_in).max(0.0)
+        (self.type_at - since_stop).max(self.grace - words_in).max(0.0)
     }
 }
 
@@ -53,7 +57,7 @@ mod tests {
     #[test]
     fn the_limits_are_the_macs() {
         for c in fixture()["limits"].as_array().unwrap() {
-            let h = Hurry::new(c["limit"].as_f64(), c["list_asked"] == true, c["cloud"] == true, c["seconds"].as_f64().unwrap());
+            let h = Hurry::new(c["limit"].as_f64(), c["list_asked"] == true, c["cloud"] == true, c["seconds"].as_f64().unwrap(), c["polish"].as_f64());
             assert!((h.type_at - c["type"].as_f64().unwrap()).abs() < 1e-9, "{}: {}", c["case"], h.type_at);
         }
     }
@@ -61,7 +65,7 @@ mod tests {
     #[test]
     fn what_is_there_is_typed_in_time() {
         for c in fixture()["waits"].as_array().unwrap() {
-            let h = Hurry::new(c["limit"].as_f64(), false, false, 10.0);
+            let h = Hurry::new(c["limit"].as_f64(), false, false, 10.0, c["polish"].as_f64());
             let Some(words) = c["words_in"].as_f64() else { continue }; // no words: the engine isn't asking yet
             let t = c["t"].as_f64().unwrap();
             assert_eq!(h.due(t, words), c["want"] == "type", "{}", c["case"]);

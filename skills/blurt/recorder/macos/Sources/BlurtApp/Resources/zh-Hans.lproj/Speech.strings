@@ -89,7 +89,7 @@
 "speech.note.qwen3_mlx" = "用 GPU 运行，速度快，支持词库。";
 "speech.note.qwen3_mlx_17" = "专有名词和嘈杂环境下更准确，速度稍慢。";
 "speech.note.fun_asr" = "中文、英文、日文，用 GPU 运行，支持词库。";
-"speech.note.cloud" = "云端语音识别的模型和音频速度。";
+"speech.note.cloud" = "加快音频可降低云端识别的费用，但准确度也会降低。";
 "speech.note.apple" = "macOS 26 自带，无需下载；专有名词不如 Qwen3-ASR 准";
 
 /* Actions */
@@ -110,6 +110,10 @@
 "speech.remove.message" = "%1$@ · %2$@。之后可随时重新下载。";
 "speech.remove.confirm" = "移到废纸篓";
 "speech.remove.menu" = "移到废纸篓…";
+"speech.copy.found" = "本机已有，来自 %@";
+"speech.copy.use" = "使用已有模型";
+"speech.copy.one" = "使用本机已有的 %1$@";
+"speech.copy.stop" = "从 Blurt 中移除";
 "speech.model.other" = "其他模型";
 "speech.model.picked_not_in" = "下载后用于%@";
 
@@ -142,17 +146,15 @@
 "speech.advanced.mirror.detail" = "Hugging Face 速度慢或无法访问时，改从 hf-mirror.com 下载。";
 
 /* Cloud */
-"speech.cloud.title" = "云端识别";
 "speech.cloud.off" = "已在“隐私”里关闭";
 "speech.cloud.sheet.note" = "使用你的 API Key 在云端识别。Key 保存在钥匙串中，录音会上传到该服务。";
-"speech.cloud.speed" = "音频速度";
+"speech.cloud.speed" = "云端识别的音频速度";
 "speech.cloud.speed.1" = "原速（推荐）";
 "speech.cloud.speed.15" = "1.5 倍速";
 "speech.cloud.speed.2" = "2 倍速";
-"speech.cloud.speed.1.hint" = "最准确，按原时长计费";
-"speech.cloud.speed.15.hint" = "费用约减少三分之一";
-"speech.cloud.speed.all" = "对所有云端识别服务生效";
-"speech.cloud.speed.2.hint" = "费用减半，准确度降低";
+"speech.cloud.speed.1.hint" = "最准确，按原时长计费。";
+"speech.cloud.speed.15.hint" = "费用约减少三分之一，准确度降低。";
+"speech.cloud.speed.2.hint" = "费用减半，准确度降低。";
 "speech.cloud.service.openai" = "OpenAI";
 "speech.cloud.service.groq" = "Groq";
 "speech.cloud.service.custom" = "其他兼容 OpenAI 的服务";
@@ -161,12 +163,7 @@
 "speech.cloud.add.title" = "OpenAI 兼容的语音识别";
 "speech.cloud.line.title" = "%1$@ · %2$@";
 "speech.cloud.line.only" = "仅用于语音识别";
-"speech.cloud.options.detail" = "%1$@ · %2$@";
-"speech.cloud.options.speed.1" = "音频按原速发送";
-"speech.cloud.options.speed.15" = "音频按 1.5 倍速发送";
-"speech.cloud.options.speed.2" = "音频按 2 倍速发送";
-"speech.cloud.options.button" = "选项…";
-"speech.cloud.options.note" = "云端识别的模型和音频速度。API Key 在“云端模型 API”中设置。";
+"speech.cloud.custom.note" = "使用阿里云百炼的其他语音识别模型，保存前会先测试。";
 "speech.section.mac" = "本机";
 "speech.section.jobs" = "各功能使用的模型";
 "speech.machine.short" = "%1$@，%2$@";
@@ -204,11 +201,11 @@
 "speech.tag.qwen3-0.6b" = "适合内存很小的 Mac";
 "speech.tag.qwen3-1.7b" = "适合内存小的 Mac";
 "speech.tag.gemma3-1b" = "适合内存小的 Mac";
-"speech.cloud.speed.line" = "%1$@，%2$@。";
 "speech.auto.plain" = "自动";
 "speech.auto.using" = "%1$@当前：%2$@";
 "speech.cloud.check.ok_silent" = "连接成功 · %@ 秒，但测试音频未识别出文字";
 "speech.cloud.check.auth" = "Key 无效或已过期，请检查 Key";
+"speech.cloud.check.denied" = "服务拒绝了请求。请检查此 Key 的模型权限，或更换网络后重试。";
 "speech.cloud.check.bad_key" = "Key 含有无效字符，请重新粘贴";
 "speech.cloud.check.no_key" = "请输入 API Key";
 "speech.cloud.check.network" = "无法连接服务，请检查网络和接口地址";

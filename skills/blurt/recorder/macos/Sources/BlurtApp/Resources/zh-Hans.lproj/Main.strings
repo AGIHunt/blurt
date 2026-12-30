@@ -561,6 +561,7 @@
 "app.models.stop" = "停止";
 "app.models.disk_full" = "需要 %1$@，可用 %2$@";
 "app.models.show_storage" = "查看存储";
+"app.models.use_copy" = "使用本机已有的模型";
 "app.models.started" = "正在后台下载语音模型（%@）";
 "app.toast.welcome_dictation_only" = "Blurt 在菜单栏中 · 按%@ 听写";
 "app.toast.welcome_no_model" = "Blurt 在菜单栏中 · 未下载语音模型";

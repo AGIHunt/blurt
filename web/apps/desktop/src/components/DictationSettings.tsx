@@ -152,7 +152,7 @@ export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalK
   const byKindSummary = CATEGORIES.filter((c) => styles[c]).map((c) => S('dictation.style.by_app.pair', S(`dictation.style.cat.${c}`), styleName(styles[c]))).join(' · ')
     || S('dictation.style.by_app.detail');
   // Polish time limit (record.dictation.polish_timeout_ms): Windows' base is 4 s (engine.rs), the Mac's 3 s
-  const timeout: number = typeof d.polish_timeout_ms === 'number' ? Math.min(10, Math.max(1, Math.round(d.polish_timeout_ms / 500) / 2)) : 4;
+  const timeout: number = typeof d.polish_timeout_ms === 'number' ? Math.min(60, Math.max(1, Math.round(d.polish_timeout_ms / 500) / 2)) : 4;
   // the reformat key (record.hotkeys.reformat, Alt+Shift+L by default) as the row says it
   const hk = cfg.record?.hotkeys?.reformat;
   const reformatKey = portal ? keyOf?.('reformat') ?? '' : hk === 'off' ? '' : typeof hk === 'string' && hk ? hk.split('+').map((p: string) => ({ opt: 'Alt', alt: 'Alt', shift: 'Shift', ctrl: 'Ctrl', cmd: 'Ctrl' })[p.toLowerCase()] ?? p.toUpperCase()).join('+') : 'Alt+Shift+L';
@@ -248,7 +248,7 @@ export function DictationPane({ cfg, save, goModels, goTranslate, keyOf, portalK
               <Toggle id="dictation.learn_styles" on={d.learn_styles !== false} set={(v) => set({ learn_styles: v ? undefined : false })} />
               <Row id="dictation.polish_timeout" detail={S('dictation.polish.timeout.detail')}>
                 <Popup label={S('dictation.polish.timeout')} value={timeout}
-                  choices={[...new Set([1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 8, 10, timeout])].sort((a, b) => a - b).map((x) => [x, S('dictation.polish.seconds', String(x))] as [number, string])}
+                  choices={[...new Set([1, 2, 3, 4, 5, 10, 20, 30, 60, timeout])].sort((a, b) => a - b).map((x) => [x, S('dictation.polish.seconds', String(x))] as [number, string])}
                   onChange={(v) => setTimeoutS(v)} />
               </Row>
               {/* (GNOME's shortcuts hear no Shift by itself) */}
@@ -484,7 +484,7 @@ const jobTitle = (j: string) => S(j === 'polish' ? 'speech.purpose.polish' : j =
  *  choose, so a refused key may be one for the other region */
 const customFailure = (code?: string, regional = false) => S(({
   address: 'models.check.address', model_id: 'models.check.model_id', no_key: 'models.check.no_key', key_spaces: 'models.key.spaces',
-  key_characters: 'models.key.characters', auth: regional ? 'models.check.auth_region' : 'models.check.auth', balance: 'models.check.balance', network: 'models.check.network', timeout: 'models.check.network',
+  key_characters: 'models.key.characters', auth: regional ? 'models.check.auth_region' : 'models.check.auth', balance: 'models.check.balance', denied: 'models.check.denied', network: 'models.check.network', timeout: 'models.check.network',
   rate_limited: 'models.check.rate', model: 'models.check.model', vision: 'models.check.vision', empty: 'models.check.empty',
 } as Record<string, string>)[code ?? ''] ?? 'models.check.other');
 /** Volcengine Speech's: no address to check there (the Mac's CloudText.speechFailure) */

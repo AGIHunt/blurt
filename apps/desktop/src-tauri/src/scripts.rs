@@ -168,12 +168,46 @@ pub fn wait(mut child: Child, timeout: Duration) -> Result<(Option<i32>, String,
     Ok((status.code(), drain(so), drain(se)))
 }
 
+/// argv is `uv run … --script <one of our scripts>`: that script.
+fn own_script(argv: &[String]) -> Option<&Path> {
+    if argv.get(1).map(String::as_str) != Some("run") {
+        return None;
+    }
+    let i = argv.iter().position(|a| a == "--script")?;
+    argv.get(i + 1).map(Path::new)
+}
+
+/// The Python our scripts run on (the Mac's BlurtCore ScriptPython): scripts/.python-version's, for this app's processor —
+/// not what the user set for their own work (UV_PYTHON, no downloads, PYTHONPATH, a virtual environment) and not a
+/// 32-bit or other-processor Python that comes first on PATH, which the packages have no builds for. One already here is
+/// used, else uv downloads its own copy; the user's is never changed. None: the variable is taken out.
+fn script_python(script: &Path) -> Vec<(&'static str, Option<String>)> {
+    let version = script.parent().and_then(|d| std::fs::read_to_string(d.join(".python-version")).ok()).and_then(|t| {
+        t.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#')).map(String::from)
+    });
+    let os = if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" };
+    let mut v: Vec<(&'static str, Option<String>)> =
+        ["PYTHONPATH", "PYTHONHOME", "PYTHONSTARTUP", "VIRTUAL_ENV", "UV_NO_MANAGED_PYTHON", "UV_MANAGED_PYTHON"].map(|k| (k, None)).to_vec();
+    v.push(("UV_PYTHON", version.map(|n| format!("cpython-{n}-{os}-{}", std::env::consts::ARCH))));
+    v.push(("UV_PYTHON_PREFERENCE", Some("managed".into())));
+    v.push(("UV_PYTHON_DOWNLOADS", Some("automatic".into())));
+    v
+}
+
 /// A Command for argv with the user's environment (login-shell PATH) and, on Windows, no console window.
 pub fn command(argv: &[String]) -> Command {
     let mut cmd = Command::new(&argv[0]);
     cmd.args(&argv[1..]);
     for (k, v) in agent_environment() {
         cmd.env(k, v);
+    }
+    if let Some(script) = own_script(argv) {
+        for (k, v) in script_python(script) {
+            match v {
+                Some(v) => cmd.env(k, v),
+                None => cmd.env_remove(k),
+            };
+        }
     }
     #[cfg(windows)]
     {

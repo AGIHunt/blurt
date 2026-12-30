@@ -8,6 +8,8 @@ public struct DictationHurry: Equatable, Sendable {
     public var type = 3.0
     /// words that came late still get this long to be polished
     public var grace = 1.0
+    /// the least the words get to be polished (`grace`, or the Polish time limit when that was raised)
+    var hold = 1.0
     /// recognition still isn't done: macOS's recogniser starts on what is missing…
     public var standby = 2.0
     /// …and its words are typed if the speech model hasn't answered by then
@@ -17,12 +19,17 @@ public struct DictationHurry: Equatable, Sendable {
 
     /// The limits of one take. `limit`: record.dictation.type_by_ms (nil: the default). `listAsked`: the user asked for
     /// Structured by hand — the layout is what they wait for. `cloud`: polish is a request to a service, over the whole
-    /// take at once, and grows with it (DeepSeek: ~4 ms a character).
-    public init(limit: Double? = nil, listAsked: Bool, cloud: Bool, seconds: Double) {
+    /// take at once, and grows with it (DeepSeek: ~4 ms a character). `polish`: the Polish time limit set in Settings (nil:
+    /// not set) — someone on a slow service who raised it waits that long; this limit never cuts it short (#181).
+    public init(limit: Double? = nil, listAsked: Bool, cloud: Bool, seconds: Double, polish: Double? = nil) {
         if let l = limit { type = l }
         if listAsked { type += 1.5 }
         // ~4 characters a second of speech
         if cloud { type += min(1.5, max(0, seconds - 50) * 4 * 0.004) }
+        hold = min(grace, type)
+        // counted from the words, as the request's own limit is: with a local model beside a slow service, its answer
+        // comes at that limit, and this one a moment before it would type the words as heard
+        if let p = polish, p > type { type = p; hold = p + 0.5 }
     }
 
     public enum Step: Equatable, Sendable { case wait, startStandby, typeStandby, type }
@@ -30,7 +37,7 @@ public struct DictationHurry: Equatable, Sendable {
     /// What to do now. `wordsIn`: seconds since the last of the words came (nil: not yet); `standby`: macOS's recogniser
     /// on the missing part (nil: it can't be asked, or wasn't yet when `canStandby`).
     public func step(sinceStop t: Double, wordsIn: Double?, canStandby: Bool, standbyAsked: Bool, standbyIn: Bool) -> Step {
-        if let w = wordsIn { return t >= type && w >= min(grace, type) ? .type : .wait }
+        if let w = wordsIn { return t >= type && w >= hold ? .type : .wait }
         if canStandby, !standbyAsked, t >= standby { return .startStandby }
         if standbyIn, t >= standbyType { return .typeStandby }
         return .wait

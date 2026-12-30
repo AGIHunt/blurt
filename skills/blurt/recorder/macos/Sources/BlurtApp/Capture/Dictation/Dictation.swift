@@ -259,10 +259,14 @@ final class Dictation {
     /// With Fn: an active tap keeps the Fn press from macOS's own 🌐 action (needs Accessibility)
     static var fnCapture: Bool { settings["fn_capture"] as? Bool ?? true }
     static var polishOn: Bool { (settings["polish"] as? String ?? "light") != "off" }
-    static var polishTimeout: Double { max(0.5, (settings["polish_timeout_ms"] as? Double ?? 3000) / 1000) }
+    static var polishTimeout: Double { polishTimeoutSet ?? 3 }
+    /// the Polish time limit, when it was set (Dictation > Settings): it also holds for a cloud answer and for the whole wait
+    static var polishTimeoutSet: Double? { (settings["polish_timeout_ms"] as? NSNumber).map { max(0.5, $0.doubleValue / 1000) } }
     /// how long a cold model (server start + load) may take: never counted against polish_timeout_ms
     /// Structured's one pass over the whole take (record.dictation.structure_timeout_ms; the generation alone)
-    static var structureTimeout: Double { max(1, (settings["structure_timeout_ms"] as? Double ?? 10000) / 1000) }
+    static var structureTimeout: Double {
+        (settings["structure_timeout_ms"] as? NSNumber).map { max(1, $0.doubleValue / 1000) } ?? max(10, polishTimeout)
+    }
     /// the text is typed this long after the stop, with what is there by then (DictationHurry); 0: no such limit
     static var typeBy: Double? { (settings["type_by_ms"] as? NSNumber).map { $0.doubleValue / 1000 } }
     static var loadBudget: Double { max(1, (settings["load_budget_ms"] as? Double ?? 12000) / 1000) }

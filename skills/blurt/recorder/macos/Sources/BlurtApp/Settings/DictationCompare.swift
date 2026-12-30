@@ -68,7 +68,9 @@ struct DictationNow {
             rtf: m.model(DictationChoice.qwenLarge.rawValue)?.bench?.rtf, slowChip: DictationTier.slowChip(hw?.chip),
             languages: m.languages.isEmpty ? Locale.preferredLanguages : m.languages,
             volcengineKey: connected.contains { $0.preset == VolcengineSpeech.preset }, seen: d.asr?.seenRTF)
-        let rec = d.asr.flatMap { a in (a.selectedInstalled ?? true) ? a.selected : nil }
+        var rec = d.asr.flatMap { a in (a.selectedInstalled ?? true) ? a.selected : nil }
+        // the row's numbers are Qwen3-ASR Flash's: another Model Studio model isn't that row in use
+        if rec == CloudSpeech.dashScopeModel { rec = CloudSpeech.dashScopeRuns }
         let machine = hw.map { S("speech.machine.short", $0.chip ?? S("speech.machine.unknown"), ChoiceText.memory($0.ramGB)) }
         return DictationNow(mac: mac, recognizer: rec,
                             inUse: DictationChoices.inUse(recognizer: rec, cloudPolish: CloudStore.cloudModel(.polish) != nil),
@@ -231,6 +233,7 @@ enum DictationChoiceAction {
                 recognizer(now.base.rawValue)
             }
         case .cloudRecognizer, .volcengine:
+            if c == .cloudRecognizer, CloudSpeech.dashScopeRuns != c.rawValue { CloudSpeech.saveDashScope(model: "") }
             recognizer(c.rawValue)
         }
         Dictation.shared.apply()

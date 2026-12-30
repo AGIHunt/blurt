@@ -151,7 +151,7 @@ extension Dictation {
     private func hurry(for take: DictationTake) -> DictationHurry? {
         if let t = Dictation.typeBy, t <= 0 { return nil }
         return DictationHurry(limit: Dictation.typeBy, listAsked: take.style?.style == .structured,
-                              cloud: take.stream.opt.cloud != nil, seconds: take.duration)
+                              cloud: take.stream.opt.cloud != nil, seconds: take.duration, polish: Dictation.polishTimeoutSet)
     }
 
     /// How long after the stop a take still on its way says so (and how to cancel it).
@@ -420,6 +420,8 @@ extension Dictation {
     func noSpeechModel(kept: Bool = false) {
         emit(["event": "dictation_no_model", "missing": speechModels?.missing ?? [], "kept": kept])
         MainActor.assumeIsolated {
+            // the models are on a disk that isn't connected: that, and no download
+            if let away = ModelsFolderStore.shared.awayLine { return ModelsFolderStore.shared.sayAway(away) }
             let dl = ModelDownloads.shared
             // one at a time (Dictation.modelToastKey): the newest says what is true now, and the model arriving replaces it
             guard let j = DictationModels.shared.dictationJob else {
@@ -442,7 +444,7 @@ extension Dictation {
             if !kept, let f = first {
                 emit(["event": "dictation_no_model_offer", "model": f.id, "size_mb": f.sizeMB])
                 var t = Island.Toast(text: Loc.t("dictation.toast.no_model", table: "Dictation"),
-                                     actionTitle: Loc.t("dictation.toast.no_model.action_size", table: "Dictation", modelSize(f.sizeMB)),
+                                     actionTitle: getLabel(f),
                                      action: { Dictation.getSpeechModel(from: "island", job: f) })
                 t.secondTitle = Loc.t("dictation.toast.no_model.cloud", table: "Dictation")
                 t.second = {
@@ -460,7 +462,7 @@ extension Dictation {
                 : Loc.t("dictation.toast.no_model", table: "Dictation")
             // needs you: the attention mark, as a failed take's; the button says what it brings and how big
             island.toast(text, key: Dictation.modelToastKey, icon: .warning, seconds: 8,
-                         actionTitle: Loc.t("dictation.toast.no_model.action_size", table: "Dictation", modelSize(j.sizeMB))) {
+                         actionTitle: getLabel(j)) {
                 Dictation.getSpeechModel(from: "island")
             }
         }
@@ -637,6 +639,7 @@ extension Dictation {
                                        context: Dictation.keepAudio && r.contextUsed ? take.context?.debugText : nil,
                                        timing: timing.filter { DictationEntry.timingKeys.contains($0.key) },
                                        repaired: r.repaired.isEmpty ? nil : r.repaired, fitted: fitted.isEmpty ? nil : fitted)
+            entry.asrServiceModel = r.asrServiceModel
             entry.style = styleRecord
             entry.fellBackParts = r.fellBackParts
             entry.translate = r.translation
@@ -824,8 +827,11 @@ extension Dictation {
             return notice("dictation.toast.apple_language", name, button: "dictation.toast.apple_language.change", icon: .languages,
                           action: { AppEnvironment.settings?.show(pane: "speech/speech.language") })
         }
+        // the models are on a disk that isn't connected: another model ran, or no polish (said once)
+        if MainActor.assumeIsolated({ ModelsFolderStore.shared.sayAwayOnce() }) { return }
         // the polish model isn't there: the words went in as said, and the style control isn't what ran
-        if Dictation.polishOn, polishModel == nil, take.style?.base.polishes ?? true, Dictation.onceADay("polish_missing") {
+        let away = MainActor.assumeIsolated { ModelsFolderStore.shared.state.isAway }
+        if !away, Dictation.polishOn, polishModel == nil, take.style?.base.polishes ?? true, Dictation.onceADay("polish_missing") {
             emit(["event": "dictation_notice", "notice": "polish_missing"])
             return notice("dictation.toast.no_polish", button: "dictation.toast.no_model.get", action: { Dictation.getPolishModel(from: "island") })
         }
@@ -838,7 +844,7 @@ extension Dictation {
         }
         // the recommended speech model isn't there: a weaker one ran (it may not know the user's words)
         // (not when the model that ran is the one the user chose)
-        if let m = speechModels, m.weakerModelRan(r.asrModel), let used = r.asrModel, Dictation.onceADay("asr_fallback") {
+        if !away, let m = speechModels, m.weakerModelRan(r.asrModel), let used = r.asrModel, Dictation.onceADay("asr_fallback") {
             // the 1.7B where dictation measured it too slow: not weaker, slow (DictationTier.seenLimit)
             let slow = used == DictationTier.large
             emit(["event": "dictation_notice", "notice": "asr_fallback", "model": used, "slow": slow])
@@ -912,6 +918,7 @@ extension Dictation {
                 emit(["event": "dictation_get_model", "kind": "asr", "from": source, "model": j.id, "size_mb": j.sizeMB,
                       "choose": j.select])
                 ModelDownloads.shared.download([j], via: "dictation")
+                guard j.found == nil, ModelDownloads.shared.queue.contains(j.id) else { return }     // no download to tell about
                 island.toast(Loc.t("dictation.toast.model_started", table: "Dictation", modelSize(j.sizeMB), Dictation.keyShort),
                              key: Dictation.modelToastKey, seconds: 5,
                              actionTitle: Loc.t("dictation.toast.model_downloading.action", table: "Dictation")) {

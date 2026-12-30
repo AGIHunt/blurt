@@ -194,6 +194,7 @@ final class DictationStream {
         var fellBackParts: DictationParts?
         var model: String?
         var asrModel: String?
+        var asrServiceModel: String?
         var language: String?
         var biased: Bool
         var terms: [String]
@@ -434,7 +435,7 @@ final class DictationStream {
         for p in us { for t in p.asr?["terms"] as? [String] ?? [] where !terms.contains(t) { terms.append(t) } }
         let first = us.first { $0.asr != nil }?.asr ?? [:]
         var r = Result(raw: raw, asrText: heard, text: text.isEmpty ? raw : text, polished: nil, fellBack: done.isEmpty,
-                       reason: why, model: nil, asrModel: first["model"] as? String ?? (late == nil ? nil : AppleSpeech.modelID),
+                       reason: why, model: nil, asrModel: first["model"] as? String ?? (late == nil ? nil : AppleSpeech.modelID), asrServiceModel: first["service_model"] as? String,
                        language: first["language"] as? String,
                        biased: first["biased"] as? Bool ?? false, terms: terms, contextUsed: false, repaired: [],
                        segments: ps.count, timing: timing(ps, windows: ws), pieces: ps.map { describe($0, pgaps) })
@@ -1275,7 +1276,7 @@ final class DictationStream {
         let repaired = us.flatMap { ($0.polish?["repaired"] as? [String]) ?? [] }
         var r = Result(raw: raw, asrText: heard, text: text.isEmpty ? raw : text, polished: polished, fellBack: fellBack,
                        reason: reason, model: pol.first { $0["model"] is String }?["model"] as? String,
-                       asrModel: first["model"] as? String, language: first["language"] as? String,
+                       asrModel: first["model"] as? String, asrServiceModel: first["service_model"] as? String, language: first["language"] as? String,
                        biased: first["biased"] as? Bool ?? false, terms: terms,
                        contextUsed: pol.contains { $0["context"] as? Bool == true }, repaired: repaired,
                        segments: ps.count, timing: timing(ps, windows: ws), pieces: ps.map { describe($0, pgaps) })
@@ -1393,7 +1394,7 @@ final class DictationStream {
         if opt.polish, !raw.isEmpty, !skip, opt.hurry != nil {
             // polish late (DictationHurry): what was heard
             var h = Result(raw: raw, asrText: r["asr_text"] as? String ?? raw, text: raw, polished: nil, fellBack: true, reason: "late",
-                           model: nil, asrModel: r["model"] as? String, language: r["language"] as? String,
+                           model: nil, asrModel: r["model"] as? String, asrServiceModel: r["service_model"] as? String, language: r["language"] as? String,
                            biased: r["biased"] as? Bool ?? false, terms: r["terms"] as? [String] ?? [], contextUsed: false, repaired: [],
                            segments: n, timing: ["asr_ms": Int((t1 - t0) * 1000), "load_ms": r["load_ms"] as? Int ?? 0, "segments": n])
             if let t = r["tag"] as? [String: Any] { h.tags = [t] }
@@ -1410,7 +1411,7 @@ final class DictationStream {
         var out = Result(raw: raw, asrText: r["asr_text"] as? String ?? raw, text: text, polished: pol?["polished"] as? String,
                       fellBack: pol?["fell_back"] as? Bool ?? (skip && opt.polish && !raw.isEmpty),
                       reason: pol?["reason"] as? String ?? (skip && opt.polish && !raw.isEmpty ? "skipped" : nil),
-                      model: pol?["model"] as? String, asrModel: r["model"] as? String, language: r["language"] as? String,
+                      model: pol?["model"] as? String, asrModel: r["model"] as? String, asrServiceModel: r["service_model"] as? String, language: r["language"] as? String,
                       biased: r["biased"] as? Bool ?? false, terms: (r["terms"] as? [String] ?? []) + (pol?["terms"] as? [String] ?? []),
                       contextUsed: pol?["context"] as? Bool ?? false, repaired: pol?["repaired"] as? [String] ?? [],
                       segments: n, timing: timing,

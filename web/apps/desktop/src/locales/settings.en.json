@@ -626,6 +626,7 @@
  "st.models.check.app_id": "Enter a valid App ID.",
  "st.models.check.auth": "Invalid key. Paste it again.",
  "st.models.check.balance": "The account has no balance left.",
+ "st.models.check.denied": "The service refused the request. Check that this key can use the model, or try another network.",
  "st.models.check.auth_region": "Invalid key. Check the key and region.",
  "st.models.check.empty": "The model returned nothing.",
  "st.models.check.error": "The service returned an error. Try again later.",

@@ -50,11 +50,14 @@ final class ScreenTextRefine {
 
     /// Whether the local model is on disk (nil: not asked yet — `screen_text.py models`, once, then after a download).
     static var installed: Bool?
+    /// another tool that has it (model_copies.py), when it isn't
+    static var found: String?
     static func refreshInstalled(_ done: (() -> Void)? = nil) {
         Task {
             let r = try? await ScriptRunner.shared.json("screen_text.py", ["models"], timeout: 60)
             await MainActor.run {
                 installed = r?["installed"] as? Bool ?? false
+                found = (r?["found"] as? [String: Any])?["source"] as? String
                 done?()
             }
         }

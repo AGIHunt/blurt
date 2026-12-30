@@ -1381,7 +1381,9 @@ polish 3 s a window, structuring 10 s.
    the stop the text goes in with what is there — Light's text when only structuring is missing, the polished windows
    and the rest as heard when polish hangs (reason `late`). Words that came late still get a second of polish. A list
    asked for by hand gets 4.5 s, a long take in the cloud up to 4.5 s. A translation keeps its own limits: there is
-   nothing shorter to type.
+   nothing shorter to type. The Polish time limit, once set in Settings, is never cut short by this one (#181,
+   2026-12-30): it was read by the local model only, so on a slow service 10 s in Settings still meant 3 s here, 4 s for
+   the request and 2.6 s with a local model beside it. It now goes up to 60 s and holds for all three.
 4. **A standby recogniser**: when the speech model hasn't answered 2 s after the stop, macOS's recogniser hears the part
    that is missing, and its words are typed at 3.5 s if the model still hasn't (reason `asr_late`). Only where its
    language files are on the Mac already (`AppleSpeech.look` asks, downloads nothing), never with Only My Voice.
@@ -2928,7 +2930,7 @@ never touched.
 | `fn_capture` | `true`: with Fn and Accessibility, keep the Fn press from macOS (the filter) |
 | `polish` | `light` \| `off` |
 | `polish_model` | by tier (§Defaults by Mac: Gemma 4 E2B from 16 GB, none on 8 GB) |
-| `polish_timeout_ms` | `3000` (the generation only, once the model is loaded) |
+| `polish_timeout_ms` | `3000` (the generation only, once the model is loaded); set by the user, up to `60000`: also the least a cloud answer and the whole wait get |
 | `structure_timeout_ms` | `10000`: Structured's one pass over the whole take (the generation only) |
 | `load_budget_ms` | `12000`: how long a model coming up (server start + load) may take |
 | `streaming` | `true`: transcribe and polish pieces while talking |

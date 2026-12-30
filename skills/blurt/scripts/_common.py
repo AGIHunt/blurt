@@ -172,6 +172,24 @@ def ffmpeg_bin(name: str = "ffmpeg") -> str:
     return path
 
 
+_QUEUE: dict[str, list[str]] = {}
+
+
+def ffmpeg_queue_args(ff: str) -> list[str]:
+    """`-thread_queue_size 1024` for a live input (a longer queue: no frames dropped while the encoder is busy), or nothing
+    when this ffmpeg only takes it for outputs: builds since autumn 2026 refuse it before `-i`, and no recording starts
+    (#185). Tried on one made-up frame (0.1 s, no device), once per ffmpeg and process: a version number wouldn't say."""
+    if ff not in _QUEUE:
+        flag = ["-thread_queue_size", "1024"]
+        try:
+            takes = run([ff, "-hide_banner", "-v", "error", *flag, "-f", "lavfi", "-i", "nullsrc=s=16x16:r=1",
+                         "-frames:v", "1", "-f", "null", "-"], check=False).returncode == 0
+        except OSError:
+            takes = False
+        _QUEUE[ff] = flag if takes else []
+    return list(_QUEUE[ff])
+
+
 def run(cmd: list[str], check: bool = True, capture: bool = True, **kw) -> subprocess.CompletedProcess:
     return subprocess.run(
         cmd, check=check, capture_output=capture, text=True, encoding="utf-8", errors="replace", **kw
@@ -832,6 +850,8 @@ def fetch(url: str, tmp: Path, size: int | None = None, progress=None, timeout: 
                 have += len(chunk)
                 if progress:
                     progress(have, total)
+    if not size and have < total:       # a dropped connection ends the read quietly; a caller with a size checks it
+        raise OSError(f"the download stopped at {have} of {total} bytes")
     return have
 
 

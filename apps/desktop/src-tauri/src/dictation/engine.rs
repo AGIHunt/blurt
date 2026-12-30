@@ -2377,7 +2377,7 @@ impl Engine {
                     };
                     // a translation has no shorter form to type: it keeps its own limits
                     let hurry = (self.prefs.type_by != Some(0.0) && !t.translate)
-                        .then(|| Hurry::new(self.prefs.type_by, t.style == Style::Structured, true, t.duration));
+                        .then(|| Hurry::new(self.prefs.type_by, t.style == Style::Structured, true, t.duration, self.prefs.polish_timeout));
                     let _ = self.paste.send(Done {
                         id: t.id.clone(),
                         wall: t.wall,
@@ -4539,8 +4539,8 @@ fn history(d: &Done, p: &Polished, text: &str, app: Option<&Front>, insert: &str
         &json!({"cmd": "ping"}),
         Duration::from_millis(500),
         None,
-    )
-    .and_then(|v| v.get("model").and_then(Value::as_str).map(String::from));
+    );
+    let said = |k: &str| model.as_ref().and_then(|v| v.get(k).and_then(Value::as_str).map(String::from));
     let row = json!({
         "id": d.id, "t": d.wall.to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
         "app": app.map(|f| f.exe.trim_end_matches(".exe").to_string()), "bundle": app.map(|f| f.exe.clone()),
@@ -4548,7 +4548,7 @@ fn history(d: &Done, p: &Polished, text: &str, app: Option<&Front>, insert: &str
         "duration": (d.duration * 100.0).round() / 100.0, "raw": d.raw, "polished": p.polished, "text": text,
         "model": p.model, "fell_back": p.fell_back, "reason": p.reason, "insert": insert,
         "audio": if d.keep_audio { json!(format!("audio/{}", d.wav.file_name().and_then(|n| n.to_str()).unwrap_or(""))) } else { Value::Null },
-        "asr_model": model, "asr_ms": d.asr_ms, "polish_ms": polish_ms, "total_ms": total_ms, "segments": d.pieces,
+        "asr_model": said("model"), "asr_service_model": said("service_model"), "asr_ms": d.asr_ms, "polish_ms": polish_ms, "total_ms": total_ms, "segments": d.pieces,
         "windows": d.windows, "style": d.style.as_str(), "send": d.send,
         "variant": p.variant, "context_used": p.context_used,
         "fitted": if fitted.is_empty() { Value::Null } else { json!(fitted) },

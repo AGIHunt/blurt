@@ -18,6 +18,21 @@ private func S(_ key: String, _ args: CVarArg...) -> String {
     return args.isEmpty ? fmt : String(format: fmt, locale: Loc.locale, arguments: args)
 }
 
+/// Another tool's copy of a model (model_copies.py): one a Download would use where it is (`found`), or the one the model
+/// runs from (`reused`: Stop Using, never the Trash).
+struct ModelCopy: Decodable, Hashable {
+    var source: String
+    var path: String
+}
+
+/// "Download (2.5 GB)", or "Use Copy in LM Studio": the button that gets this model.
+func getLabel(_ j: ModelDownloadQueue.Job) -> String {
+    j.found.map { T("app.models.use_copy", $0) } ?? T("dictation.toast.no_model.action_size", modelSize(j.sizeMB))
+}
+
+/// "Already in LM Studio"
+func foundLine(_ source: String) -> String { S("speech.copy.found", source) }
+
 struct PolishModel: Decodable, Identifiable, Hashable {
     var id: String
     var name: String
@@ -26,7 +41,10 @@ struct PolishModel: Decodable, Identifiable, Hashable {
     var installed: Bool
     var recommended: Bool
     var ramMB: Double?
-    enum CodingKeys: String, CodingKey { case id, name, family, installed, recommended, sizeMB = "size_mb", ramMB = "ram_mb" }
+    var path: String?
+    var found: ModelCopy?
+    var reused: ModelCopy?
+    enum CodingKeys: String, CodingKey { case id, name, family, installed, recommended, path, found, reused, sizeMB = "size_mb", ramMB = "ram_mb" }
 }
 
 /// `transcribe.py dictation-models`: what dictation can use here.
@@ -45,7 +63,8 @@ struct DictationASRModel: Decodable, Identifiable, Hashable {
     var fits: Bool?
     /// macOS's own recogniser: nothing to download
     var builtin: Bool?
-    enum CodingKeys: String, CodingKey { case id, name, installed, files, recommended, vocab, fits, builtin, sizeMB = "size_mb" }
+    var found: ModelCopy?
+    enum CodingKeys: String, CodingKey { case id, name, installed, files, recommended, vocab, fits, builtin, found, sizeMB = "size_mb" }
 }
 
 struct DictationASRState: Decodable {
@@ -141,20 +160,21 @@ final class DictationModels: ObservableObject {
     /// isn't read, or what is missing can't be downloaded from here (the models' page then).
     var dictationJob: ModelDownloadQueue.Job? {
         // the state the key went by (Dictation.speechModels, fed from `asr`), else `asr` itself
-        guard let a = asr, let sm = Dictation.shared.speechModels ?? speechModels, let get = sm.toGet else { return nil }
+        guard let a = asr, let sm = Dictation.shared.speechModels ?? speechModels, let get = sm.toGet,
+              ModelsFolderStore.shared.awayLine == nil else { return nil }
         let row = a.models.first { $0.id == get.id }
         let vadOnly = (get.id == sm.selected && sm.selectedInstalled) || (row?.files == true && row?.installed == false)
         if vadOnly { return ModelDownloadQueue.Job(id: get.id, kind: .dictation, name: row?.name ?? get.id, sizeMB: DictationModels.vadMB) }
         guard let r = row else { return nil }
-        return ModelDownloadQueue.Job(id: r.id, kind: .dictation, name: r.name ?? r.id, sizeMB: r.sizeMB)
+        return ModelDownloadQueue.Job(id: r.id, kind: .dictation, name: r.name ?? r.id, sizeMB: r.sizeMB, found: r.found?.source)
     }
     /// The island's first offer when this Mac has no speech model at all (DictationSpeechModels.firstOffer): the
     /// smallest model that fits; the recommended one stays in Settings. nil: `dictationJob` is what to get.
     var firstModelJob: ModelDownloadQueue.Job? {
-        guard let a = asr, let sm = Dictation.shared.speechModels ?? speechModels else { return nil }
+        guard let a = asr, let sm = Dictation.shared.speechModels ?? speechModels, ModelsFolderStore.shared.awayLine == nil else { return nil }
         let rows = a.models.map { (id: $0.id, sizeMB: $0.builtin == true ? 0 : $0.sizeMB, fits: $0.fits ?? true) }
         guard let o = sm.firstOffer(rows), let r = a.models.first(where: { $0.id == o.id }) else { return nil }
-        return ModelDownloadQueue.Job(id: r.id, kind: .dictation, name: r.name ?? r.id, sizeMB: r.sizeMB)
+        return ModelDownloadQueue.Job(id: r.id, kind: .dictation, name: r.name ?? r.id, sizeMB: r.sizeMB, found: r.found?.source)
     }
 
     /// What every Download for dictation's missing recogniser offers — the island, the Dictation page's empty state
@@ -170,6 +190,7 @@ final class DictationModels: ObservableObject {
 
     func load() async {
         loaded = true
+        ModelsFolderStore.shared.look()
         async let p = SkillCLI.shared.read("polish.py", ["models"], timeout: 60)
         var (state, timedOut, detail) = await readASR()
         // a failure while online (`uv run` busy or slow — several Blurts starting at once, a cold cache) is often gone
@@ -258,8 +279,8 @@ final class DictationModels: ObservableObject {
     /// The recommended pair, nothing pinned (dictation and polish stay automatic: the recommended model runs once in).
     func downloadRecommended() {
         var jobs: [ModelDownloadQueue.Job] = []
-        if let a = recommendedASR, !a.installed { jobs.append(.init(id: a.id, kind: .dictation, name: a.name ?? a.id, sizeMB: a.sizeMB)) }
-        if let p = recommendedPolish, !p.installed { jobs.append(.init(id: p.id, kind: .polish, name: p.name, sizeMB: p.sizeMB)) }
+        if let a = recommendedASR, !a.installed { jobs.append(.init(id: a.id, kind: .dictation, name: a.name ?? a.id, sizeMB: a.sizeMB, found: a.found?.source)) }
+        if let p = recommendedPolish, !p.installed { jobs.append(.init(id: p.id, kind: .polish, name: p.name, sizeMB: p.sizeMB, found: p.found?.source)) }
         if !jobs.isEmpty { dl.download(jobs, via: "settings") }
     }
 
@@ -273,7 +294,7 @@ final class DictationModels: ObservableObject {
         if dictationReady == false, let j = dictationJob { jobs.append(j) }
         if needsPolish, let p = polish, p.supported, selectedPolish?.installed != true,
            let x = selectedPolish ?? recommendedPolish {
-            jobs.append(.init(id: x.id, kind: .polish, name: x.name, sizeMB: x.sizeMB))
+            jobs.append(.init(id: x.id, kind: .polish, name: x.name, sizeMB: x.sizeMB, found: x.found?.source))
         }
         return jobs.filter { !dl.queue.contains($0.id) }
     }
@@ -291,7 +312,7 @@ final class DictationModels: ObservableObject {
 
     /// One model's Download: through the download manager, and used once it is in — only when the user asks.
     func installASR(_ m: DictationASRModel) {
-        dl.download([.init(id: m.id, kind: .dictation, name: m.name ?? m.id, sizeMB: m.sizeMB, select: true)], via: "settings")
+        dl.download([.init(id: m.id, kind: .dictation, name: m.name ?? m.id, sizeMB: m.sizeMB, select: true, found: m.found?.source)], via: "settings")
     }
 
     // MARK: polish model
@@ -304,16 +325,16 @@ final class DictationModels: ObservableObject {
 
     /// `polish.py setup --model ID --use` through the download manager — only when the user asks.
     func install(_ m: PolishModel) {
-        dl.download([.init(id: m.id, kind: .polish, name: m.name, sizeMB: m.sizeMB, select: true)], via: "settings")
+        dl.download([.init(id: m.id, kind: .polish, name: m.name, sizeMB: m.sizeMB, select: true, found: m.found?.source)], via: "settings")
     }
 
     /// The model library's Download: the model comes down; it is used once it's in only when polish has nothing to
     /// run on yet (an automatic choice stays automatic otherwise — the row's pop-up picks it).
     func download(_ m: PolishModel) {
-        dl.download([.init(id: m.id, kind: .polish, name: m.name, sizeMB: m.sizeMB, select: polish?.selected == nil)], via: "settings")
+        dl.download([.init(id: m.id, kind: .polish, name: m.name, sizeMB: m.sizeMB, select: polish?.selected == nil, found: m.found?.source)], via: "settings")
     }
     func download(_ m: DictationASRModel) {
-        dl.download([.init(id: m.id, kind: .dictation, name: m.name ?? m.id, sizeMB: m.sizeMB)], via: "settings")
+        dl.download([.init(id: m.id, kind: .dictation, name: m.name ?? m.id, sizeMB: m.sizeMB, found: m.found?.source)], via: "settings")
     }
 
     // MARK: automatic

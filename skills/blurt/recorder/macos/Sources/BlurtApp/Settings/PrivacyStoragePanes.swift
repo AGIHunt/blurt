@@ -318,6 +318,8 @@ final class StorageModel: ObservableObject {
         var usedBy: [ModelUsage.Feature] = []
         /// may go to the Trash from here
         var removable = false
+        /// another tool's copy Blurt uses where it is: whose, and the model it is (Stop Using, never the Trash)
+        var reused: (source: String, id: String, polish: Bool)?
         var items: [URL] { urls.isEmpty ? [path] : urls }
     }
     /// The places recordings and snaps are kept (a store's sessions/ folder each) and how many there are.
@@ -439,6 +441,10 @@ final class StorageModel: ObservableObject {
         let fm = FileManager.default
         let dir = BlurtPaths.home.appendingPathComponent("models")
         var out: [Row] = []
+        // by path, not by URL: the models folder can be a link, and a link listed by URL lists nothing
+        func inside(_ d: URL) -> [URL] {
+            ((try? fm.contentsOfDirectory(atPath: d.path)) ?? []).filter { !$0.hasPrefix(".") }.sorted().map(d.appendingPathComponent)
+        }
         func model(_ u: URL) -> Row {
             // a model linked in from elsewhere is named by what it links to (a Hugging Face snapshot by its repo)
             let f = linkedFolder(u) ?? u.lastPathComponent
@@ -447,16 +453,8 @@ final class StorageModel: ObservableObject {
             return Row(name: displayName(f), path: u, bytes: diskSize(link ? u.resolvingSymlinksInPath() : u), icon: icon(f),
                        family: family(f), vad: f == "silero_vad.onnx")
         }
-        for e in ((try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []).sorted(by: { $0.path < $1.path })
-            where !e.lastPathComponent.hasPrefix(".") {
-            if ["asr", "polish"].contains(e.lastPathComponent) {
-                for m in ((try? fm.contentsOfDirectory(at: e, includingPropertiesForKeys: nil)) ?? []).sorted(by: { $0.path < $1.path })
-                    where !m.lastPathComponent.hasPrefix(".") {
-                    out.append(model(m))
-                }
-            } else {
-                out.append(model(e))
-            }
+        for e in inside(dir) {
+            if ["asr", "polish", "screen_text"].contains(e.lastPathComponent) { out += inside(e).map(model) } else { out.append(model(e)) }
         }
         // nothing on disk (an empty folder, a link that leads nowhere): nothing to free, and a "0 KB" row only puzzled
         // (dogfood 2026-11-21: two nameless "Older model · 0 KB" rows that were the models in use, linked in)
@@ -482,7 +480,11 @@ final class StorageModel: ObservableObject {
     nonisolated static let voiceprintFiles: Set<String> = ["3dspeaker_speech_campplus_sv_zh_en_16k-common_advanced.onnx",
                                                            "pyannote-segmentation-3-0.int8.onnx"]
 
+    /// Copy Text from Screen's model (screen_text.py MODEL), in no catalogue either.
+    nonisolated static let screenTextFolder = "PaddleOCR-VL-1.6-4bit"
+
     nonisolated static func icon(_ folder: String) -> String {
+        if folder == screenTextFolder { return "text.viewfinder" }
         if folder == "silero_vad.onnx" || voiceprintFiles.contains(folder) { return "waveform" }
         guard let e = ModelCatalog.entry(folder: folder) else { return "cube" }
         return e.polish ? "wand.and.stars" : "waveform"
@@ -493,6 +495,7 @@ final class StorageModel: ObservableObject {
     nonisolated static func family(_ folder: String) -> String? {
         if folder == "silero_vad.onnx" { return T("settings.storage.model.vad") }
         if voiceprintFiles.contains(folder) { return T("settings.storage.model.voiceprint") }
+        if folder == screenTextFolder { return M("models.job.vision") }
         return ModelCatalog.entry(folder: folder).map { T($0.polish ? "settings.storage.model.polish" : "settings.storage.model.asr") }
     }
 
@@ -503,6 +506,7 @@ final class StorageModel: ObservableObject {
         if voiceprintFiles.contains(folder) {
             return T(folder.hasPrefix("pyannote") ? "settings.storage.model.turns_name" : "settings.storage.model.voiceprint_name")
         }
+        if folder == screenTextFolder { return "PaddleOCR-VL 1.6" }
         return ModelCatalog.entry(folder: folder)?.name ?? folder
     }
 
@@ -536,6 +540,11 @@ final class StorageModel: ObservableObject {
             guard let k = known[p] ?? knownResolved[r] else {
                 // a folder no script knows (a model an older version used): nothing uses it, it may go
                 let folder = rows[i].path.lastPathComponent
+                if folder == StorageModel.screenTextFolder {
+                    rows[i].inUse = ScreenTextRefine.mode == .local
+                    rows[i].removable = !rows[i].inUse
+                    continue
+                }
                 if folder != "silero_vad.onnx", !StorageModel.voiceprintFiles.contains(folder), ModelCatalog.entry(folder: folder) == nil {
                     rows[i].family = nil
                     rows[i].detail = T("settings.storage.model.unused")
@@ -551,12 +560,25 @@ final class StorageModel: ObservableObject {
             rows[i].usedBy = users[p] ?? usersResolved[r] ?? []
             rows[i].removable = k.removable
         }
+        // one linked in by hand is another tool's
+        for i in rows.indices where !ModelsFolder.mayTrash(rows[i].path) { rows[i].removable = false }
         // the shared Hugging Face cache: its repo folders (the snapshots are links into them)
+        // and LM Studio's and ModelScope's copies the user asked for (model_copies.py)
+        var reused: [String: (source: String, id: String, polish: Bool)] = [:]
+        for (o, polish) in [(asr, false), (polish, true)] {
+            for m in o?["models"] as? [[String: Any]] ?? [] {
+                guard let id = m["id"] as? String, let c = m["reused"] as? [String: Any], let s = c["source"] as? String,
+                      let p = c["path"] as? String else { continue }
+                reused[ModelUsage.root(p)] = (s, id, polish)
+            }
+        }
         for (p, k) in known.sorted(by: { $0.key < $1.key }) where !p.hasPrefix(own) {
+            // the skill's own voice detector, in use while the models' disk is away
+            if k.kind == .vad { continue }
             let u = URL(fileURLWithPath: p)
             let bytes = await Task.detached { diskSize(u) }.value
             rows.append(Row(name: k.name, path: u, bytes: bytes, icon: StorageModel.icon(k.kind), family: family(k.kind), vad: k.kind == .vad,
-                            inUse: k.inUse, usedBy: users[p] ?? [], removable: false))
+                            inUse: k.inUse, usedBy: users[p] ?? [], removable: false, reused: reused[p]))
         }
         models = rows.sorted { $0.bytes > $1.bytes }          // biggest first, as macOS lists what takes space
         annotated = true
@@ -565,9 +587,21 @@ final class StorageModel: ObservableObject {
     /// Models in the shared Hugging Face cache are listed, never removed here.
     var hasShared: Bool { models.contains { !$0.path.standardizedFileURL.path.hasPrefix(BlurtPaths.home.standardizedFileURL.path) } }
 
+    /// Stop Using: another tool's copy is let go; its files stay where they are.
+    func stopUsing(_ r: (source: String, id: String, polish: Bool)) {
+        Task {
+            await SpeechModel.shared.stopUsing(r.id, polish: r.polish)
+            await load()
+        }
+    }
+
     /// Move to Trash at once — like Finder, no question — with Undo: the island's button and ⌘Z (the Settings window's
     /// undo) put it back where it was.
-    func trash(_ urls: [URL], name: String, window: NSWindow?) {
+    func trash(_ all: [URL], name: String, window: NSWindow?) {
+        // never another tool's model through a link in the models folder, whatever the row said
+        let models = BlurtPaths.home.appendingPathComponent("models").standardizedFileURL
+        let urls = all.filter { !ModelsFolder.inside($0.standardizedFileURL, models) || ModelsFolder.mayTrash($0) }
+        guard !urls.isEmpty else { return }
         NSWorkspace.shared.recycle(urls) { done, _ in
             Task { @MainActor in
                 emit(["event": "storage_trash", "files": done.count])
@@ -790,6 +824,7 @@ struct StoragePane: View {
         var id: String { switch self { case .auto(let d): return "a\(d)" } }
     }
     @State var ask: Ask?
+    @ObservedObject private var folder = ModelsFolderStore.shared
 
     var body: some View {
         SettingsPage(.storage, lead: summary) {
@@ -803,8 +838,9 @@ struct StoragePane: View {
             }, accessory: { headingSize(m.recordingBytes) })
 
             SettingsGroup("storage.models", note: AnyView(modelsFootnote), content: {
+                folderRow
                 if m.loaded {
-                    if m.models.isEmpty {
+                    if m.models.isEmpty, !folder.state.isAway {
                         StorageRow(icon: "cube", title: T("settings.storage.model.none"), size: storageSize(0))
                     }
                     // the voice detector is part of local speech recognition, not a model to choose: said on the
@@ -824,7 +860,8 @@ struct StoragePane: View {
                 }, accessory: { headingSize(m.fileBytes) })
             }
         }
-        .task { await m.load() }
+        .task { folder.look(); await m.load() }
+        .onChange(of: folder.state) { _ in Task { await m.load() } }
         .task { if speech.state == nil { await speech.load() } }
         .task { dictationModels.loadIfNeeded() }
         // the one question left: a policy that deletes on its own from now on (a Move to Trash has Undo instead)
@@ -880,6 +917,29 @@ struct StoragePane: View {
 
     // MARK: rows
 
+    /// Models folder: where they are, Change… and the way back; while they move, how far, with Cancel.
+    var folderRow: some View {
+        let path = folder.state.folder.map(tilde), p = folder.moving, bad = p == nil ? folder.error ?? folder.awayLine : nil
+        let detail = p.map { $0.total == 0 ? T("settings.storage.folder.preparing")
+            : T("settings.storage.folder.copying", byteString($0.done), byteString($0.total)) }
+        return SettingRow("storage.models_folder", detail: detail ?? bad ?? path ?? T("settings.storage.folder.default"),
+                          help: path ?? tilde(BlurtPaths.home.appendingPathComponent("models")), icon: "folder",
+                          detailColor: bad == nil ? nil : .brandAttnInk) {
+            HStack(spacing: 8) {
+                if let p = p {
+                    ProgressView(value: Double(p.done), total: Double(max(p.total, 1))).frame(width: 96)
+                    Button(T("settings.privacy.cancel")) { folder.cancel() }
+                } else {
+                    if folder.state != .standard {
+                        Button(T(folder.state.isAway ? "settings.storage.folder.use_default" : "settings.storage.folder.move_back")) { folder.useDefault() }
+                    }
+                    Button(T("settings.storage.folder.change")) { folder.pick(NSApp.keyWindow) }
+                }
+            }
+            .buttonStyle(SettingsOutlinedButtonStyle())
+        }
+    }
+
     /// All recordings and snaps as one row (its folders behind Show in Finder); inside it, the videos of organized
     /// recordings and any kept live-caption audio — the parts that can go.
     @ViewBuilder var recordings: some View {
@@ -934,6 +994,10 @@ struct StoragePane: View {
         }
         var actions = [reveal([r])]
         if r.removable { actions.append(trashAction(r.items, name: r.name)) }
+        if let c = r.reused {
+            line = [T("settings.storage.model.from", c.source), line].filter { !$0.isEmpty }.joined(separator: " · ")
+            if !r.inUse, m.annotated { actions.append(StorageAction(title: Loc.string("speech.copy.stop", table: "Speech"), dividerBefore: true) { m.stopUsing(c) }) }
+        }
         return StorageRow(icon: r.icon, title: r.name, detail: AttributedString(line), size: storageSize(r.bytes),
                           tip: [r.family, tilde(r.path)].compactMap { $0 }.joined(separator: "\n"), actions: actions)
     }

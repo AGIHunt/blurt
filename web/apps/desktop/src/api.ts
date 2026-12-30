@@ -434,6 +434,8 @@ export interface DictationEntry {
   /** the recording on disk, when it is still there (for playback and Retry) */
   audio_path?: string;
   asr_model?: string | null;
+  /** the model a cloud recogniser ran, by the service's own id (asr_model is one for all of a service's) */
+  asr_service_model?: string | null;
   language?: string;
   style?: string;
   terms_applied?: string[];

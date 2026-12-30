@@ -94,9 +94,10 @@ def second_of(context: dict | None) -> str:
 class CloudError(Exception):
     """code: auth | rate_limited | timeout | network | server | config | empty"""
 
-    def __init__(self, message: str, code: str):
+    def __init__(self, message: str, code: str, status: int = 0, said: str = ""):
         super().__init__(message)
         self.code = code
+        self.status, self.said = status, said       # the HTTP status and the service's own answer to it, for check()
 
 
 def settings(cloud: dict | None) -> dict:
@@ -316,10 +317,23 @@ _bare: set = set()      # (base URL, model) that refused an optional field: sent
 _no_json: set = set()   # … that refused JSON mode alone: the prompt asks for JSON anyway, and the rest stays as it was
 
 
+ENDPOINTS = ("/chat/completions", "/messages")
+
+
+def api_root(base_url: str) -> str:
+    """The address requests are built on: a relay's page often gives the whole endpoint
+    (https://relay.example.com/v1/chat/completions), and that is what gets pasted (issue #148)."""
+    base = base_url.strip().rstrip("/")
+    for e in ENDPOINTS:
+        if base.endswith(e):
+            return base[: -len(e)].rstrip("/")
+    return base
+
+
 def request(cfg: dict, msgs: list[dict], max_tokens: int, json_object: bool = False) -> tuple[str, dict, dict]:
     """(url, body, headers) for one request. The key goes in a header only. `json_object`: JSON mode where the service
     has one (the OpenAI-compatible ones)."""
-    base = cfg["base_url"].rstrip("/")
+    base = api_root(cfg["base_url"])
     bare = (base, cfg["model"]) in _bare
     if cfg["protocol"] == "anthropic":
         url = base + ("/messages" if base.endswith("/v1") else "/v1/messages")
@@ -368,13 +382,13 @@ def complete(cfg: dict, msgs: list[dict], timeout: float, max_tokens: int, allow
             # JSON mode refused: that field alone is dropped first (the others may be fine), and remembered
             del body["response_format"]
             j = _send(url, body, headers, timeout)
-            _no_json.add((cfg["base_url"].rstrip("/"), cfg["model"]))
+            _no_json.add((api_root(cfg["base_url"]), cfg["model"]))
     except urllib.error.HTTPError as e:
         if e.code in REFUSED and any(k in body for k in OPTIONAL):
             # a field this model doesn't take: once more without the optional ones, and remembered when that was it
             try:
                 j = _send(url, {k: v for k, v in body.items() if k not in OPTIONAL}, headers, timeout)
-                _bare.add((cfg["base_url"].rstrip("/"), cfg["model"]))
+                _bare.add((api_root(cfg["base_url"]), cfg["model"]))
             except urllib.error.HTTPError as e2:
                 raise _http_error(e2) from None
             except Exception as e2:  # noqa: BLE001 — the same mapping as the first try
@@ -394,14 +408,47 @@ def complete(cfg: dict, msgs: list[dict], timeout: float, max_tokens: int, allow
 
 
 def _send(url: str, body: dict, headers: dict, timeout: float) -> dict:
-    req = urllib.request.Request(url, json.dumps(body).encode(), headers)
+    # urllib's own name (Python-urllib/3.x) is refused by the firewall in front of many relays: a 403 that read as a
+    # bad key (issue #148)
+    req = urllib.request.Request(url, json.dumps(body).encode(), {"User-Agent": "blurt", **headers})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.load(r)
 
 
 def _http_error(e: urllib.error.HTTPError) -> CloudError:
     code = {401: "auth", 403: "auth", 402: "auth", 429: "rate_limited"}.get(e.code, "server")
-    return CloudError(f"HTTP {e.code}", code)
+    try:
+        said = e.read(4000).decode("utf-8", "replace").strip()
+    except Exception:  # noqa: BLE001 — the status alone says enough
+        said = ""
+    return CloudError(f"HTTP {e.code}", code, e.code, said)
+
+
+def refusal(e: CloudError, job: str | None) -> str:
+    """The Test's code for a refused request, from what the service said and not the status alone. To the jobs 402 and
+    403 are "auth"; the one testing a good key is told what is wrong. New API (the relay most people run) answers 401
+    for a bad key, 403 for a key kept from the model, its group or this IP, and for an empty account
+    (insufficient_user_quota), 503 model_not_found when nothing serves the model, 404 "Invalid URL" for a wrong path."""
+    try:
+        err = json.loads(e.said) if e.said else {}
+        is_json = True
+    except ValueError:
+        err, is_json = {}, False
+    err = err.get("error") if isinstance(err, dict) else None
+    machine = str((err.get("code") if isinstance(err, dict) else "") or "")
+    if e.status == 402 or (e.status == 403 and "quota" in machine):
+        return "balance"
+    if machine == "model_not_found":
+        return "model"
+    if e.status == 403:
+        return "denied" if is_json else "server"        # a firewall's page: the request never reached the service
+    if job and e.status == 404:
+        # no such model — unless the answer is about the address: a web server's page, "Invalid URL", "Not Found"
+        about_model = "model" in e.said.lower() or "模型" in e.said
+        return "model" if not e.said or (is_json and about_model) else "server"
+    if job and e.status == 400:
+        return "vision" if job == "vision" else "model"  # a model that can't take this request
+    return e.code
 
 
 def _error(e: Exception) -> CloudError:
@@ -457,29 +504,19 @@ def check_messages(job: str, protocol: str) -> tuple[list[dict], int]:
 def check(cloud: dict, timeout: float = 15, job: str | None = None) -> dict:
     """Settings' Test → {"ok", "ms"} or {"ok": False, "code", "error"}. No job: one tiny request (the key, the address).
     A job (polish | translate | vision): the job on a short sentence or a small picture with text, and its answer must
-    be there — a picture's must say what the picture says (code "vision" when it doesn't); a model id the service
-    refuses is code "model"."""
+    be there — a picture's must say what the picture says (code "vision" when it doesn't). A refused request: refusal()."""
     try:
         cfg = settings(cloud)
         if job not in ("polish", "translate", "vision"):
             r = complete(cfg, [{"role": "user", "content": "Reply with: OK"}], timeout, 16, allow_empty=True)
             return {"ok": True, "ms": r["ms"], "model": cfg["model"]}
         msgs, budget = check_messages(job, cfg["protocol"])
-        try:
-            r = complete(cfg, msgs, max(timeout, 30), budget)
-        except CloudError as e:
-            # 404: no such model; 400: a model that can't take this request (a picture, for a model that can't see)
-            if str(e) == "HTTP 404" or (str(e) == "HTTP 400" and job != "vision"):
-                raise CloudError(str(e), "model") from None
-            if str(e) == "HTTP 400":
-                raise CloudError(str(e), "vision") from None
-            raise
+        r = complete(cfg, msgs, max(timeout, 30), budget)
         if job == "vision" and CHECK_IMAGE_TEXT not in r["text"]:
             return {"ok": False, "code": "vision", "error": "the answer doesn't say what the picture says"}
         return {"ok": True, "ms": r["ms"], "model": cfg["model"]}
     except CloudError as e:
-        # 402 (DeepSeek: no balance left) is "auth" to the jobs; the one testing a good key is told what is wrong
-        return {"ok": False, "code": "balance" if str(e) == "HTTP 402" else e.code, "error": str(e)}
+        return {"ok": False, "code": refusal(e, job), "error": str(e)}
 
 
 def main() -> None:
