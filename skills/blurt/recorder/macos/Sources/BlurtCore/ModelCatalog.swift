@@ -64,6 +64,7 @@ public enum ModelCatalog {
     /// longer listed" in words, never the id.
     public static func name(_ id: String, live: String?, catalog: [String: String]? = nil) -> String? {
         if let l = live, !l.isEmpty { return l }
+        if let m = CloudSpeechModels.parts(id)?.model { return m }
         if let c = catalog { return c[id] }
         return name(id)
     }

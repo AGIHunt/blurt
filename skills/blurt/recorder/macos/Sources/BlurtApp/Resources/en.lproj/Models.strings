@@ -99,13 +99,8 @@
 "models.job.recommend" = "Recommended: %@.";
 "models.job.switch" = "Switch";
 "models.job.this_mac" = "On this Mac";
-"models.job.advanced" = "Advanced";
-"models.job.custom" = "Custom Model…";
 "models.job.more" = "Get More Models…";
 "models.other.placeholder" = "Model ID";
-"models.custom.title" = "Custom Model";
-"models.custom.note" = "It’s tested before saving.";
-"models.custom.save" = "Save";
 
 "models.uses.translate" = "Translation model";
 "models.uses.cloud" = "%@ · cloud";
@@ -165,3 +160,13 @@
 "models.services.menu" = "More Ways to Add";
 "models.job.unset" = "Not Set";
 "models.job.download" = "Download %@";
+"models.preset.groq" = "Groq";
+"models.sheet.model" = "Model";
+"models.sheet.model.text" = "Text model";
+"models.sheet.model.speech" = "Speech model";
+"models.sheet.model.custom" = "Custom…";
+"models.sheet.add" = "Add";
+"models.sheet.note.speech" = "Audio is sent to this service. Your API key is stored in Keychain.";
+"models.check.not_heard" = "No text was recognized in the test audio. Check the model ID.";
+"models.services.add.hint.speech" = "Doubao, OpenAI and more";
+"models.services.add.hint.text" = "DeepSeek, OpenAI and more";

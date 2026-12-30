@@ -337,11 +337,13 @@ struct DictationCompareSheet: View {
         // screenshots of a test build in the background: drawn as the key sheet people see, Done filled
         .modifier(TestKeyLook(on: SettingsTestKeyLook.on))
         .sheet(item: $adding) { a in
-            // Model Studio for Qwen3-ASR Flash (its key recognises speech), Volcengine Speech for its row; any service
-            // for polish
-            CloudServiceSheet(editing: nil, preset: a.choice == .cloudRecognizer ? "dashscope"
-                              : a.choice == .volcengine ? VolcengineSpeech.preset : nil) {
+            // Model Studio for Qwen3-ASR Flash, Volcengine Speech for its row, and dictation uses what is added there; any
+            // service for polish
+            let hears = a.choice == .cloudRecognizer || a.choice == .volcengine
+            CloudServiceSheet(editing: nil, preset: a.choice == .cloudRecognizer ? "dashscope" : a.choice == .volcengine ? VolcengineSpeech.preset : nil,
+                              use: hears ? .speech(.dictation) : nil) {
                 adding = nil
+                guard !hears else { return }
                 Task { @MainActor in
                     await d.load()
                     let after = DictationNow.read()

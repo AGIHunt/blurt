@@ -4840,7 +4840,7 @@ def _cloud_ask(configured: str | None, here: bool) -> dict:
     models = cfg.get("models") if isinstance(cfg.get("models"), dict) else {}
     jobs = ([] if here else ["dictation"]) + [p for p in PURPOSES if is_auto(cfg) and not models.get(p) and not installed(select(p))]
     # the service dictation is on already, the one the voice notes were given, else the first with a key
-    mid = next((i for i in (configured, models.get("note"), *DICTATION_CLOUD)
+    mid = next((i for i in (configured, models.get("note"), *DICTATION_CLOUD[:-1], *service_models(), OPENAI_COMPATIBLE)
                 if i and i not in asked and entry(i) and not entry(i).get("local", True) and installed(entry(i))), None)
     if not mid or not jobs:
         return none

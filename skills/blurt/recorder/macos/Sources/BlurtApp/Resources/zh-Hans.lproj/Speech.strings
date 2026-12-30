@@ -146,8 +146,6 @@
 "speech.advanced.mirror.detail" = "Hugging Face 速度慢或无法访问时，改从 hf-mirror.com 下载。";
 
 /* Cloud */
-"speech.cloud.off" = "已在“隐私”里关闭";
-"speech.cloud.sheet.note" = "使用你的 API Key 在云端识别。Key 保存在钥匙串中，录音会上传到该服务。";
 "speech.cloud.speed" = "云端识别的音频速度";
 "speech.cloud.speed.1" = "原速（推荐）";
 "speech.cloud.speed.15" = "1.5 倍速";
@@ -158,12 +156,6 @@
 "speech.cloud.service.openai" = "OpenAI";
 "speech.cloud.service.groq" = "Groq";
 "speech.cloud.service.custom" = "其他兼容 OpenAI 的服务";
-"speech.cloud.key.get" = "获取 API Key";
-"speech.cloud.add.choice" = "OpenAI 兼容的语音识别…";
-"speech.cloud.add.title" = "OpenAI 兼容的语音识别";
-"speech.cloud.line.title" = "%1$@ · %2$@";
-"speech.cloud.line.only" = "仅用于语音识别";
-"speech.cloud.custom.note" = "使用阿里云百炼的其他语音识别模型，保存前会先测试。";
 "speech.section.mac" = "本机";
 "speech.section.jobs" = "各功能使用的模型";
 "speech.machine.short" = "%1$@，%2$@";
@@ -177,7 +169,7 @@
 "speech.auto.choice" = "自动（%@）";
 "speech.lib.use" = "使用";
 "speech.lib.use.help" = "听写、语音备注、实时字幕和录屏都改用这个模型。";
-"speech.auto.footer" = "设为“自动选择”时，语音识别只使用本机模型。";
+"speech.auto.footer" = "设为“自动选择”时，语音识别只使用本机模型，其他功能优先使用已添加的推荐模型。";
 
 /* Model library: what each model is for (v1.0.6) */
 "speech.lib.note2" = "推荐模型根据本机内存选择。";
@@ -203,7 +195,6 @@
 "speech.tag.gemma3-1b" = "适合内存小的 Mac";
 "speech.auto.plain" = "自动";
 "speech.auto.using" = "%1$@当前：%2$@";
-"speech.cloud.check.ok_silent" = "连接成功 · %@ 秒，但测试音频未识别出文字";
 "speech.cloud.check.auth" = "Key 无效或已过期，请检查 Key";
 "speech.cloud.check.denied" = "服务拒绝了请求。请检查此 Key 的模型权限，或更换网络后重试。";
 "speech.cloud.check.bad_key" = "Key 含有无效字符，请重新粘贴";

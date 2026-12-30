@@ -75,7 +75,7 @@ final class CloudSpeechAsk {
         switch id {
         case CloudSpeech.dashScopeModel: return CloudStore.presetName("dashscope")
         case VolcengineSpeech.modelID: return CloudStore.presetName(VolcengineSpeech.preset)
-        default: return CloudSpeech.openAIService
+        default: return CloudSpeech.service(of: id) ?? CloudSpeech.openAIService
         }
     }
 

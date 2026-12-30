@@ -28,7 +28,7 @@ final class CloudServicesTests: XCTestCase {
         for id in ["dashscope", "volcengine", "moonshot", "zhipu", "minimax"] { XCTAssertTrue(CloudPreset.preset(id)!.regional, id) }
         // speech: Model Studio, Volcengine Speech and OpenAI only (transcribe.py speaks those); Volcengine Speech does
         // nothing else and takes an App ID + Access Token pair
-        XCTAssertEqual(CloudPreset.all.filter(\.speech).map(\.id), ["dashscope", "volcengine-speech", "openai"])
+        XCTAssertEqual(CloudPreset.all.filter(\.speech).map(\.id), ["dashscope", "volcengine-speech", "openai", "groq"])
         XCTAssertEqual(CloudPreset.all.filter(\.speechOnly).map(\.id), ["volcengine-speech"])
         XCTAssertEqual(CloudPreset.all.filter(\.pairCredential).map(\.id), ["volcengine-speech"])
         XCTAssertFalse(CloudPreset.preset("volcengine-speech")!.regional)

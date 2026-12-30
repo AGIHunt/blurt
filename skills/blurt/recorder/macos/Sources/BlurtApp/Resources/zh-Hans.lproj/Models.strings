@@ -99,13 +99,8 @@
 "models.job.recommend" = "推荐：%@。";
 "models.job.switch" = "切换";
 "models.job.this_mac" = "本机";
-"models.job.advanced" = "高级";
-"models.job.custom" = "自定义模型…";
 "models.job.more" = "获取更多模型…";
 "models.other.placeholder" = "模型 ID";
-"models.custom.title" = "自定义模型";
-"models.custom.note" = "保存前会先测试。";
-"models.custom.save" = "保存";
 
 "models.uses.translate" = "翻译模型";
 "models.uses.cloud" = "%@ · 云端";
@@ -165,3 +160,13 @@
 "models.services.menu" = "更多添加方式";
 "models.job.unset" = "未设置";
 "models.job.download" = "下载 %@";
+"models.preset.groq" = "Groq";
+"models.sheet.model" = "模型";
+"models.sheet.model.text" = "文字模型";
+"models.sheet.model.speech" = "语音模型";
+"models.sheet.model.custom" = "自定义…";
+"models.sheet.add" = "添加";
+"models.sheet.note.speech" = "录音会发送给此服务。API Key 保存在钥匙串中。";
+"models.check.not_heard" = "测试音频未识别出文字，请检查模型 ID。";
+"models.services.add.hint.speech" = "豆包、OpenAI 等";
+"models.services.add.hint.text" = "DeepSeek、OpenAI 等";

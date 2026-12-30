@@ -42,6 +42,14 @@ enum CloudStore {
         didChange()
     }
 
+    /// A service in the list as given: in its place, else last. Its key and the jobs stay.
+    static func put(_ svc: CloudService) {
+        var s = setup
+        if let i = s.services.firstIndex(where: { $0.id == svc.id }) { s.services[i] = svc } else { s.services.append(svc) }
+        save(s)
+        CloudSpeech.invalidate()
+    }
+
     static func setChoice(_ c: CloudJobChoice, for job: CloudJob) {
         var s = setup
         s.jobs[job] = c == .auto ? nil : c
@@ -112,13 +120,13 @@ enum CloudStore {
     }
 
     /// Connect (or change) a service: its key (when one was typed) and its address; the jobs on Auto take it up when
-    /// it runs one of their curated models.
-    static func connect(_ svc: CloudService, key: String?) {
-        CloudSpeech.keepService(adding: svc)
+    /// it runs one of their curated models. false: the Keychain didn't take the key, and nothing changed.
+    @discardableResult
+    static func connect(_ svc: CloudService, key: String?) -> Bool {
         var s = setup
         if let i = s.services.firstIndex(where: { $0.id == svc.id }) { s.services[i] = svc } else { s.services.append(svc) }
         if let k = key?.trimmingCharacters(in: .whitespacesAndNewlines), !k.isEmpty {
-            Key.write(svc.id, k)
+            guard Key.write(svc.id, k) else { return false }
             // Model Studio's key is cloud speech's too: an older key set for speech alone goes, so one key is in use
             if svc.preset == "dashscope" { CloudSpeech.Key.write(CloudSpeech.dashScopeModel, "") }
         }
@@ -126,11 +134,11 @@ enum CloudStore {
         save(s)
         CloudSpeech.invalidate()        // a Model Studio or OpenAI key recognises speech too
         emit(["event": "cloud_service", "action": "connect", "service": svc.id, "preset": svc.preset, "key": key?.isEmpty == false])
+        return true
     }
 
     /// Remove a service: its key leaves the Keychain; a job that was on it goes back to this Mac.
     static func remove(_ svc: CloudService) {
-        CloudSpeech.keepService(removing: svc)
         var s = setup
         s.services.removeAll { $0.id == svc.id }
         for (job, c) in s.jobs { if case .cloud(let id, _) = c, id == svc.id { s.jobs[job] = .local } }
@@ -164,6 +172,7 @@ enum CloudStore {
         case "minimax": return M("models.preset.minimax")
         case "xiaomi": return M("models.preset.xiaomi")
         case "openai": return M("models.preset.openai")
+        case "groq": return M("models.preset.groq")
         case "anthropic": return M("models.preset.anthropic")
         case "gemini": return M("models.preset.gemini")
         case "openrouter": return M("models.preset.openrouter")
