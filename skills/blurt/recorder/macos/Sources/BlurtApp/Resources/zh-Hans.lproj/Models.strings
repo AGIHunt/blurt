@@ -95,7 +95,7 @@
 "models.job.goes.text" = "文字会发送到 %@。";
 "models.job.goes.images" = "截图发往 %@。";
 "models.job.local" = "只在本机处理。";
-"models.job.none" = "可下载模型或添加 API Key。";
+"models.job.none" = "可下载模型或添加云端模型。";
 "models.job.recommend" = "推荐：%@。";
 "models.job.switch" = "切换";
 "models.job.this_mac" = "本机";

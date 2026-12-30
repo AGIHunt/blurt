@@ -95,7 +95,7 @@
 "models.job.goes.text" = "Text is sent to %@.";
 "models.job.goes.images" = "Screenshots go to %@.";
 "models.job.local" = "Stays on this Mac.";
-"models.job.none" = "Download a model or add an API key.";
+"models.job.none" = "Download a model or add a cloud model.";
 "models.job.recommend" = "Recommended: %@.";
 "models.job.switch" = "Switch";
 "models.job.this_mac" = "On this Mac";
