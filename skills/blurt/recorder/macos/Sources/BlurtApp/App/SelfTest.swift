@@ -71,6 +71,13 @@ func runSelfTest(_ args: [String]) -> Never {
           && FnUsage.from(NSNumber(value: 3)) == .startDictation && FnUsage.clashes(nil) && !FnUsage.clashes(.doNothing)
           && dock.side == .right && dock.origin.x == 1112)
     // custom words: learning a fix, the second sighting accepts it
+    check("dictation_secure_input_policy",
+          !SecureInputPolicy.isActive(enabled: false, holderPID: 412, holderBundle: "com.apple.loginwindow", holderName: "loginwindow", frontPID: 999, screenLocked: false)
+          && !SecureInputPolicy.isActive(enabled: true, holderPID: 412, holderBundle: "com.apple.loginwindow", holderName: "loginwindow", frontPID: 999, screenLocked: false)
+          && SecureInputPolicy.isActive(enabled: true, holderPID: 412, holderBundle: "com.apple.loginwindow", holderName: "loginwindow", frontPID: 999, screenLocked: true)
+          && SecureInputPolicy.isActive(enabled: true, holderPID: 999, holderBundle: "com.tencent.xinWeChat", holderName: "WeChat", frontPID: 999, screenLocked: false)
+          && SecureInputPolicy.isActive(enabled: true, holderPID: 500, holderBundle: "com.apple.SecurityAgent", holderName: "SecurityAgent", frontPID: 999, screenLocked: false)
+          && SecureInputPolicy.isActive(enabled: true, holderPID: nil, holderBundle: nil, holderName: nil, frontPID: 999, screenLocked: false))
     let vocab = DictationVocabulary(url: FileManager.default.temporaryDirectory.appendingPathComponent("blurt-selftest-\(getpid())/vocabulary.json"))
     let fx = DictationLearn.fixes(typed: "open cloud code now", edited: "open Claude Code now")
     check("dictation_vocab", fx.first?.fixed == "Claude Code" && vocab.learn(heard: "cloud code", fixed: "Claude Code") == .suggested("Claude Code")

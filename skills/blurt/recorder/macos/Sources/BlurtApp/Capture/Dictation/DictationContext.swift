@@ -47,7 +47,7 @@ final class DictationField {
         // one of our own windows (Settings' Saved Info, the pages' search fields): its first responder, read on the main
         // thread — Accessibility asked of this process from itself only waits for its own main thread
         if NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier { return own() }
-        guard AXIsProcessTrusted(), !IsSecureEventInputEnabled() else { return nil }
+        guard AXIsProcessTrusted(), !DictationInsert.effectiveSecureInput() else { return nil }
         let sys = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(sys, 0.25)
         var ref: CFTypeRef?
@@ -384,7 +384,7 @@ struct DictationContext {
     /// name and its focused window's title (often the chat or document name — still a spelling hint). Never Blurt,
     /// never with secure input on; test builds never read another app.
     static func titleOnly() -> DictationContext? {
-        guard !DictationInsert.testMode, AXIsProcessTrusted(), !IsSecureEventInputEnabled(),
+        guard !DictationInsert.testMode, AXIsProcessTrusted(), !DictationInsert.effectiveSecureInput(),
               let front = NSWorkspace.shared.frontmostApplication,
               front.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
         let app = AXUIElementCreateApplication(front.processIdentifier)
