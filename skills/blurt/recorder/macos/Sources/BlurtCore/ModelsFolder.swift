@@ -1,4 +1,4 @@
-// Settings → Storage → Models folder (docs/design/desktop-app.md §2.2 "The models folder"): where the models are, and
+// Settings → Storage → Models folder (docs/design/desktop-app.md §2.3 "模型文件夹"): where the models are, and
 // moving them. Only the models: recordings, history and settings stay in $BLURT_HOME.
 //
 //   the folder   $BLURT_HOME/models, or a link there to `<chosen>/Blurt Models`: every script and the app keep reading

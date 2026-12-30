@@ -737,6 +737,17 @@ dictation came out wrong and keep the evidence. Everything in it stays on this M
   away). It is off by default — Blurt never deletes what you made unless you ask. Only the video goes, to the Trash: items, frames and transcripts stay.
   *Move to Trash* happens at once, like in Finder, with *Undo* in the notch (and ⌘Z); only turning on automatic
   deletion asks first. If something can't come back (the Trash was emptied), the notch says so.
+- **Models folder (Mac).** *Settings → Storage → Models folder* shows where the models are. *Change…* moves them to a
+  folder you pick, on an external drive too (Blurt makes a `Blurt Models` folder in it); new downloads go there. Only
+  models move: recordings and history stay. Blurt checks that there is room, copies everything, and deletes the old copy
+  only once it uses the new one; *Cancel* leaves everything as it was. A recording, a dictation, a model download or
+  organizing has to finish first. *Move Back to Default* undoes it. While the drive isn't connected, dictation uses a
+  model that is on the Mac, or macOS Speech, and says so once; nothing is downloaded again, and the models are back when
+  the drive is.
+- **Models you already have (Mac).** If LM Studio, ModelScope or the Hugging Face cache already has a model Blurt uses —
+  the same one, complete — its download button says *Use Copy in LM Studio* and downloads nothing. Blurt only reads that
+  copy: it never moves, changes or deletes it. *Stop Using* (in the model's menu, while nothing uses it) lets it go. Files in
+  other formats, such as GGUF, can't be used.
 - **Data folder (Windows and Linux).** *Settings → Storage → Data folder* shows where Blurt keeps recordings, models,
   dictation history and settings: by default `.blurt` and `Blurt` in your user folder. *Change…* moves them to a folder
   you pick, on any drive (Blurt makes a `Blurt` folder in it, so `E:\` becomes `E:\Blurt`). Blurt checks that the

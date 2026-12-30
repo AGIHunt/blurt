@@ -1,4 +1,4 @@
-"""Where a model's files can be besides Blurt's own models folder (docs/design/desktop-app.md §2.2 "The models folder").
+"""Where a model's files can be besides Blurt's own models folder (docs/design/desktop-app.md §2.3 "模型文件夹").
 
   Blurt's folder    $BLURT_HOME/models. On the Mac, Settings → Storage → Models folder can make it a link to
                     `<chosen folder>/Blurt Models` (BlurtCore/ModelsFolder.swift moves it). With a chosen folder every
