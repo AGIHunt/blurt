@@ -85,7 +85,7 @@
 "models.token.invalid" = "The Access Token has invalid characters. Paste it again.";
 "models.key.spaces" = "API keys can’t contain spaces.";
 "models.key.characters" = "The API key has invalid characters. Paste it again.";
-"models.key.custom" = "This key is for %@. To change the key for %@, click Edit….";
+"models.key.custom" = "This key is for %@, which is already added. To change its key, edit the service in Models & API.";
 
 "models.job.translate" = "Translate";
 "models.job.translate.detail" = "Dictation translation (⌘) and screen translation (⌥T).";
@@ -166,8 +166,11 @@
 "models.sheet.model.speech" = "Speech model";
 "models.sheet.model.custom" = "Custom…";
 "models.sheet.add" = "Add";
-"models.sheet.note.speech" = "Audio is sent to this service. Your API key is stored in Keychain.";
-"models.check.not_heard" = "No text was recognized in the test audio. Check the model ID.";
+"models.check.not_heard" = "This model didn’t recognize the test audio. Check the model ID or choose another model.";
 "models.services.add.hint.speech" = "Doubao, OpenAI and more";
 "models.services.add.hint.text" = "DeepSeek, OpenAI and more";
 "models.services.add.hint.speech.global" = "OpenAI, Groq and more";
+"models.sheet.sends.audio" = "Audio is sent to this service.";
+"models.sheet.sends.audio_text" = "Audio and text are sent to this service.";
+"models.sheet.sends.audio_images" = "Audio and screenshots are sent to this service.";
+"models.sheet.sends.all" = "Audio, text and screenshots are sent to this service.";

@@ -475,11 +475,13 @@ struct CloudServiceSheet: View {
         } message: { Text(M("models.remove.message")) }
     }
 
-    /// Where the key is kept — and, when it is for speech, that the audio goes there.
+    /// Where the key is kept — and, when it is for speech, what goes there.
     var note: String {
-        if m.info.pairCredential { return M("models.sheet.note.pair") }
-        if m.asksSpeech && !m.keyOptional { return M("models.sheet.note.speech") }
-        return M(m.asksUses ? "models.sheet.note.other" : "models.sheet.note")
+        let speech = m.asksSpeech || m.info.speechOnly
+        let key = M(m.info.pairCredential ? "models.sheet.note.pair" : m.asksUses && !speech ? "models.sheet.note.other" : "models.sheet.note")
+        guard speech, !m.keyOptional, m.editing == nil else { return key }
+        let text = m.askedJobs.contains { $0 != .vision }, images = m.askedJobs.contains(.vision)
+        return CloudText.sentences([M("models.sheet.sends." + (text ? images ? "all" : "audio_text" : images ? "audio_images" : "audio")), key])
     }
 
     var form: some View {
@@ -599,7 +601,7 @@ struct CloudServiceSheet: View {
                             text: Binding(get: { m.key }, set: { m.keyChanged($0) }))
                     .textFieldStyle(.roundedBorder)
                 if let other = m.otherService {
-                    detail(M("models.key.custom", other, other))
+                    detail(M("models.key.custom", other))
                 }
                 keyPage(m.info.endpoint(m.region)?.keyPage)
             }

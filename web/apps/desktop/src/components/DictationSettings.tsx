@@ -989,7 +989,7 @@ function AddCloudSheet({ row, sum, jobs, models, onClose, onDone }: {
     const d = existing ? null : detectKey(k);
     if (d && d !== preset && !(tp && isCustom(tp) && baseUrl.trim())) {
       if (offered.includes(d)) pick(`new:${d}`);
-      else if (sum?.services.some((s) => s.preset === d)) setMsg(S('models.key.custom', presetName(d), presetName(d)));
+      else if (sum?.services.some((s) => s.preset === d)) setMsg(S('models.key.custom', presetName(d)));
     }
     setKey(k);
   };
@@ -1025,13 +1025,17 @@ function AddCloudSheet({ row, sum, jobs, models, onClose, onDone }: {
   const own = others.findIndex((id) => id.startsWith('custom-'));
   const dividers = [...new Set([there.length, there.length + curated.length, ...(own >= 0 ? [there.length + curated.length + own] : [])])].filter((i) => i > 0 && i < choices.length);
   const both = textJobs.length > 0 && asksSpeech;
+  const speech = asksSpeech || pair;
+  const [text, images] = [textJobs.some((j) => j !== 'vision'), textJobs.includes('vision')];
+  const keyNote = S(pair ? 'models.sheet.note.pair' : asksUses && !speech ? 'models.sheet.note.other' : 'models.sheet.note');
+  const note = speech && !noKey ? [S(`models.sheet.sends.${text ? (images ? 'all' : 'audio_text') : images ? 'audio_images' : 'audio'}`), keyNote].join(/^zh/i.test(lang()) ? '' : ' ') : keyNote;
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className="sheet st-sheet cloud-sheet" role="dialog" aria-label={S('models.sheet.add_title')} data-testid="cloud-sheet">
         <div className="st-col" style={{ padding: '20px 24px' }}>
           <h1 className="st-title">{S('models.sheet.add_title')}</h1>
-          {/* where the key is kept — and, when it is for speech, that the audio goes there */}
-          <p className="st-foot cs-lead">{S(pair ? 'models.sheet.note.pair' : asksSpeech && !noKey ? 'models.sheet.note.speech' : asksUses ? 'models.sheet.note.other' : 'models.sheet.note')}</p>
+          {/* where the key is kept — and, when it is for speech, what goes there */}
+          <p className="st-foot cs-lead">{note}</p>
           {/* one form grid: the labels right-aligned in one column, every control the same width beside them, the
               link to get a key under the field it fills (the Mac's sheet) */}
           <div className="cs-form">

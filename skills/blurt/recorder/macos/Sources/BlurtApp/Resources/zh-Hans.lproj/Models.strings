@@ -85,7 +85,7 @@
 "models.token.invalid" = "Access Token 含有无效字符，请重新粘贴。";
 "models.key.spaces" = "API Key 不能包含空格。";
 "models.key.characters" = "API Key 含有无效字符，请重新粘贴。";
-"models.key.custom" = "此 Key 属于已添加的 %@。若要更换 %@ 的 Key，请点“编辑…”。";
+"models.key.custom" = "这是 %@ 的 Key，该服务已添加。若要更换 Key，请在“模型与 API”中编辑此服务。";
 
 "models.job.translate" = "翻译";
 "models.job.translate.detail" = "听写翻译（⌘）和截图翻译（⌥T）。";
@@ -166,8 +166,11 @@
 "models.sheet.model.speech" = "语音模型";
 "models.sheet.model.custom" = "自定义…";
 "models.sheet.add" = "添加";
-"models.sheet.note.speech" = "录音会发送给此服务。API Key 保存在钥匙串中。";
-"models.check.not_heard" = "测试音频未识别出文字，请检查模型 ID。";
+"models.check.not_heard" = "此模型未能识别测试音频，请检查模型 ID 或选择其他模型。";
 "models.services.add.hint.speech" = "豆包、OpenAI 等";
 "models.services.add.hint.text" = "DeepSeek、OpenAI 等";
 "models.services.add.hint.speech.global" = "OpenAI、Groq 等";
+"models.sheet.sends.audio" = "录音会发送给此服务。";
+"models.sheet.sends.audio_text" = "录音和文字会发送给此服务。";
+"models.sheet.sends.audio_images" = "录音和截图会发送给此服务。";
+"models.sheet.sends.all" = "录音、文字和截图会发送给此服务。";

@@ -169,7 +169,7 @@
 "speech.auto.choice" = "自动（%@）";
 "speech.lib.use" = "使用";
 "speech.lib.use.help" = "听写、语音备注、实时字幕和录屏都改用这个模型。";
-"speech.auto.footer" = "设为“自动选择”时，语音识别只使用本机模型，其他功能优先使用已添加的推荐模型。";
+"speech.auto.footer" = "设为“自动选择”时，语音识别只使用本机模型。其他功能可使用已添加的云端模型。";
 
 /* Model library: what each model is for (v1.0.6) */
 "speech.lib.note2" = "推荐模型根据本机内存选择。";
