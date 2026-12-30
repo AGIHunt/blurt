@@ -30,12 +30,13 @@ final class ModelsFolderStore: ObservableObject {
 
     /// At launch: what a move cut short left is deleted, and disks are watched.
     func start() {
-        Self.queue.async { ModelsFolder.tidy() }
+        tidy()
         let nc = NSWorkspace.shared.notificationCenter
         for n in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification, NSWorkspace.didRenameVolumeNotification] {
             nc.addObserver(forName: n, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { if ModelsFolderStore.shared.look() { ModelsFolderStore.shared.reload() } }
-                Self.queue.async { ModelsFolder.tidy() }        // an old copy on a disk that wasn't connected
+                // an old copy on a disk that wasn't connected, or the models' disk under another name
+                MainActor.assumeIsolated { ModelsFolderStore.shared.tidy() }
             }
         }
         // ejecting the disk: the servers let go of its files, or macOS says the disk is in use
@@ -45,6 +46,13 @@ final class ModelsFolderStore: ObservableObject {
                       ModelsFolder.inside(f, v), Self.dictating == false else { return }
                 Self.endServers(timeout: 0.5)
             }
+        }
+    }
+
+    private func tidy() {
+        Self.queue.async {
+            ModelsFolder.tidy()
+            DispatchQueue.main.async { MainActor.assumeIsolated { if self.look() { self.reload() } } }
         }
     }
 
@@ -135,7 +143,7 @@ final class ModelsFolderStore: ObservableObject {
     private func move(to: URL?) {
         guard moving == nil else { return }
         look()
-        error = Self.busy ?? ModelsFolder.refusal(home: BlurtPaths.home, to: to).map { T("settings.storage.folder.error.\($0.rawValue)") }
+        error = Self.busy ?? ModelsFolder.refusal(home: BlurtPaths.home, to: to, others: ModelsFolder.others(env: agentEnvironment())).map { T("settings.storage.folder.error.\($0.rawValue)") }
         guard error == nil else { return }
         let flag = Flag(), t0 = Date()
         stop = flag
@@ -165,6 +173,7 @@ final class ModelsFolderStore: ObservableObject {
         switch f {
         case nil, .cancelled?: error = nil
         case .noSpace(let needed, let free)?: error = T("settings.storage.folder.error.no_space", byteString(needed), byteString(free))
+        case .busy?: error = T("settings.storage.folder.error.moving")
         case .copy(let why)?: error = T("settings.storage.folder.error.copy", why)
         }
         look()

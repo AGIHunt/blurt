@@ -14,6 +14,9 @@
 //   deleting     one file at a time, only what the journal lists: of the old side what was copied and hasn't changed since,
 //                of an undone move what it wrote. Then folders that are empty. Anything else stays. A folder this Mac didn't
 //                fill (linked, not copied into) is never emptied: models-folder.json knows the one it did, by the id in it.
+//                Nor is one a second Mac linked to (`.blurt-shared` in it).
+//   one at a time  run/models-folder.lock is held for a whole move and for each `tidy`.
+//   another name   a disk back as "SSD 1": the link follows the folder's id (`relink`: at launch, when a disk connects).
 //   cut short    $BLURT_HOME/models-move.json lists each file before it gets its name. `tidy` (at launch) finishes or
 //                undoes the move, once the side that stays has every file on the list.
 import CryptoKit
@@ -26,10 +29,17 @@ public enum ModelsFolder {
     static let margin: Int64 = 200_000_000
     /// In a folder a move filled: {"id"}. Another disk with the same name has another id.
     static let marker = ".blurt-models.json"
+    /// In a folder a second Mac uses: no Mac empties it any more.
+    static let shared = ".blurt-shared"
 
     static func link(_ home: URL) -> URL { home.appendingPathComponent("models") }
     static func journal(_ home: URL) -> URL { home.appendingPathComponent("models-move.json") }
-    static func memory(_ home: URL) -> URL { home.appendingPathComponent("models-folder.json") }
+    static func remembered(_ home: URL) -> URL { home.appendingPathComponent("models-folder.json") }
+    /// Ids: "filled", the folder this Mac's last move filled; "uses", the one it moved to last, at "path".
+    static func memory(_ home: URL) -> [String: String] {
+        (try? Data(contentsOf: remembered(home))).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
+    }
+    static func lock(_ home: URL) -> URL { home.appendingPathComponent("run/models-folder.lock") }
 
     // MARK: where they are
 
@@ -71,10 +81,28 @@ public enum ModelsFolder {
         return home.appendingPathComponent("hub")
     }
 
+    /// The folders other tools keep models in, where a download of Blurt's is refused (model_copies.py own_place).
+    public static func others(env: [String: String]) -> [URL] {
+        func at(_ key: String, _ rel: String) -> URL {
+            env[key].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) } ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(rel)
+        }
+        return [at("BLURT_LMSTUDIO_MODELS", ".lmstudio/models"), at("MODELSCOPE_CACHE", ".cache/modelscope"), hub(env: env)]
+    }
+
+    /// Whether something in the models folder is Blurt's to put in the Trash: not through a link (a model or a kind of
+    /// models linked in by hand), nor when the models folder itself is linked to one that isn't Blurt's.
+    public static func mayTrash(_ u: URL, home: URL = BlurtPaths.home) -> Bool {
+        let root = link(home).standardizedFileURL.path, path = u.standardizedFileURL.path
+        guard path.hasPrefix(root + "/") else { return false }
+        if let f = state(home: home).folder, !isOurName(f), id(f) == nil { return false }
+        var c = link(home)
+        return path.dropFirst(root.count + 1).split(separator: "/").allSatisfy { c.appendPathComponent(String($0), isDirectory: false); return leads(c) == nil }
+    }
+
     // MARK: the plan (reads the disk, changes nothing)
 
-    public enum Refusal: String, Equatable { case same, inside }
-    public enum Failure: Error, Equatable { case cancelled, noSpace(needed: Int64, free: Int64), copy(String) }
+    public enum Refusal: String, Equatable { case same, inside, others }
+    public enum Failure: Error, Equatable { case cancelled, busy, noSpace(needed: Int64, free: Int64), copy(String) }
 
     /// A file as it was when it was read: written to since, it has another size or time.
     struct Stamp: Codable, Equatable { var size: Int64; var ns: Int64 }
@@ -104,13 +132,14 @@ public enum ModelsFolder {
     }
 
     /// Why the models can't go to the folder the user picked (nil: they can). `picked` nil: the default folder.
-    public static func refusal(home: URL, to picked: URL?) -> Refusal? {
+    public static func refusal(home: URL, to picked: URL?, others: [URL] = []) -> Refusal? {
         let s = state(home: home)
         guard let picked = picked else { return s == .standard ? .same : nil }
         if s.isAway { return nil }
         let now = s.folder ?? link(home)
         if same(picked, now) { return .same }
         if within(picked, now) { return .inside }
+        if others.contains(where: { within(picked, $0) }) { return .others }
         return s.folder != nil && isOurName(now) && !isOurName(picked) && same(picked, now.deletingLastPathComponent()) ? .same : nil
     }
 
@@ -124,10 +153,15 @@ public enum ModelsFolder {
 
     /// The folder the models go to for a picked one: the first of `Blurt Models`, `Blurt Models 2`… that isn't there or is
     /// empty; or the models folder that is there, for a Mac without models.
-    static func place(_ picked: URL, hasModels: Bool) throws -> Place {
+    /// `mine`: the ids of folders this Mac used; one of those is taken before plain `Blurt Models`.
+    static func place(_ picked: URL, hasModels: Bool, mine: Set<String> = []) throws -> Place {
         let u = URL(fileURLWithPath: picked.standardizedFileURL.path, isDirectory: false), ours = isOurName(u)
         let dir = ours ? u.deletingLastPathComponent() : u
         let first = ours ? u : dir.appendingPathComponent(name, isDirectory: false)
+        if !hasModels, !ours, let f = ((try? names(dir)) ?? []).map({ dir.appendingPathComponent($0, isDirectory: false) })
+            .first(where: { isOurName($0) && isRealDirectory($0) && id($0).map(mine.contains) == true }) {
+            return Place(folder: f, linked: true, new: false)
+        }
         if !hasModels, isRealDirectory(first), try isModelsFolder(first) { return Place(folder: first, linked: true, new: false) }
         for n in 1...999 {
             let c = n == 1 ? first : dir.appendingPathComponent("\(name) \(n)", isDirectory: false)
@@ -221,7 +255,11 @@ public enum ModelsFolder {
     /// `step`: called after each step with its name (tests end the move there).
     static func move(home: URL, to picked: URL?, progress: @escaping (Int64, Int64) -> Void = { _, _ in },
                      cancelled: @escaping () -> Bool = { false }, beforeSwitch: () -> Void = {}, step: @escaping (String) throws -> Void) throws {
-        tidy(home: home)
+        guard let held = try hold(home) else { throw Failure.busy }
+        defer { close(held) }
+        try? settleAll(home)
+        // the old side of a move that never got cleaned up, and its new side is gone: the old one is whole, and back
+        if picked == nil, try putBack(home) { return }
         // a folder that can't be reached: nothing to copy, only the link to change — and its models stay on their disk
         let was = state(home: home), pending = moves(home), from = was.folder ?? link(home)
         var m = Move(id: UUID().uuidString.lowercased(), from: was.folder?.path, to: nil)
@@ -238,11 +276,11 @@ public enum ModelsFolder {
         }
         do {
             let first = was.isAway ? Plan() : try plan(home: home)
-            let place = try picked.map { try Self.place($0, hasModels: first.hasModels) }
+            let place = try picked.map { try Self.place($0, hasModels: first.hasModels, mine: Set([memory(home)["uses"], memory(home)["filled"]].compactMap { $0 })) }
             m.to = place?.folder.path
             m.made = place?.new ?? true
             m.linked = place?.linked ?? false
-            m.empties = !was.isAway && (was == .standard || (id(from) != nil && id(from) == filled(home)))
+            m.empties = !was.isAway && (was == .standard || (id(from) != nil && id(from) == memory(home)["filled"]))
             let target = place?.folder ?? m.side(home)
             if !m.linked { try fits(first, from: from, target) }
             try save(pending + [m], home)
@@ -255,6 +293,10 @@ public enum ModelsFolder {
                 for (rel, s) in first.files where stamp(target.appendingPathComponent(rel)) != nil {
                     let a = from.appendingPathComponent(rel), b = target.appendingPathComponent(rel)
                     if let t = stamp(b), try hash(a) == hash(b), stamp(a) == s, stamp(b) == t { m.files[rel] = Copied(from: s, to: t) }
+                }
+                // the Mac that filled it leaves it full from now on
+                if id(target) == nil || id(target) != memory(home)["filled"], !lexists(target.appendingPathComponent(shared)) {
+                    try Data().write(to: target.appendingPathComponent(shared), options: .withoutOverwriting)
                 }
             } else {
                 if m.made { guard mkdir(target.path, 0o755) == 0 else { throw posix(target) } }     // never the disk's own folder
@@ -299,7 +341,7 @@ public enum ModelsFolder {
         m.phase = .switched
         try? save(pending + [m], home)          // not written: `settle` sees it by where the link leads
         try step("saved")
-        do { try tidy(home: home, step: step) } catch { if error is Quit { throw error } }       // the next launch does it
+        do { try settleAll(home, step: step) } catch { if error is Quit { throw error } }       // the next launch does it
     }
 
     /// Room, and names the disk can tell apart: two that differ only in case are one file on most disks.
@@ -462,9 +504,55 @@ public enum ModelsFolder {
 
     /// Finishes or undoes what a move left: after the switch the old copy is deleted, before it what was copied. Run at
     /// launch, when a disk is connected and by `move`. What can't be done yet (a disk that isn't there) stays on the list.
-    public static func tidy(home: URL = BlurtPaths.home) { try? tidy(home: home) { _ in } }
+    public static func tidy(home: URL = BlurtPaths.home, volumes: [URL]? = nil, in base: String = "/Volumes") {
+        guard let held = try? hold(home) else { return }
+        defer { close(held) }
+        relink(home, volumes ?? FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: .skipHiddenVolumes) ?? [], in: base)
+        try? settleAll(home)
+    }
 
-    static func tidy(home: URL, step: (String) throws -> Void) throws {
+    /// One Blurt at a time: another one's clean-up would undo a move under way. nil: it is taken.
+    private static func hold(_ home: URL) throws -> Int32? {
+        try? FileManager.default.createDirectory(at: lock(home).deletingLastPathComponent(), withIntermediateDirectories: true)
+        let fd = open(lock(home).path, O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw Failure.copy(lock(home).path) }
+        if flock(fd, LOCK_EX | LOCK_NB) == 0 { return fd }
+        close(fd)
+        return nil
+    }
+
+    /// The disk is back under another name: the link follows the folder's id, at the same place on the disk that has it.
+    /// Only when one disk does.
+    private static func relink(_ home: URL, _ volumes: [URL], in base: String) {
+        guard let was = state(home: home).folder, let mine = memory(home)["uses"], memory(home)["path"] == was.path, was.path.hasPrefix(base + "/"), id(was) != mine else { return }
+        let place = was.path.dropFirst(base.count + 1).split(separator: "/").dropFirst().joined(separator: "/")
+        let here = volumes.map { URL(fileURLWithPath: $0.standardizedFileURL.path).appendingPathComponent(place, isDirectory: false) }
+            .filter { isRealDirectory($0) && id($0) == mine }
+        guard here.count == 1, let now = here.first else { return }
+        let new = home.appendingPathComponent(".models-" + UUID().uuidString.lowercased())
+        guard symlink(now.path, new.path) == 0 else { return }
+        guard rename(new.path, link(home).path) == 0 else { unlink(new.path); return }
+        var known = memory(home)
+        known["path"] = now.path
+        if let d = try? JSONEncoder().encode(known) { FilePrivacy.writePrivate(d, to: remembered(home)) }
+        // what was still to do for that folder
+        try? save(moves(home).map { var m = $0; if m.to == was.path { m.to = now.path }; if m.from == was.path { m.from = now.path }; return m }, home)
+    }
+
+    /// Use Default after a quit right after the switch, with the new disk gone: the default folder as it was, when it is
+    /// all still there. False: there is none.
+    private static func putBack(_ home: URL) throws -> Bool {
+        let was = state(home: home), all = moves(home)
+        guard was.isAway, let m = all.last(where: { $0.from == nil && $0.to == was.folder?.path && $0.phase != .copying && !$0.linked }) else { return false }
+        let side = m.side(home)
+        guard isRealDirectory(side), m.files.allSatisfy({ stamp(side.appendingPathComponent($0.key)) == $0.value.from }) else { return false }
+        guard renamex_np(side.path, link(home).path, UInt32(RENAME_SWAP)) == 0 else { throw posix(link(home)) }
+        unlink(side.path)           // the link now
+        try? save(all.filter { $0.id != m.id }, home)
+        return true
+    }
+
+    private static func settleAll(_ home: URL, step: (String) throws -> Void = { _ in }) throws {
         let all = moves(home)
         guard !all.isEmpty else { return }
         var left: [Move] = []
@@ -480,21 +568,20 @@ public enum ModelsFolder {
         if switched {
             // which folder this Mac filled (never one it only linked to)
             if now.folder?.path == m.to {
-                if m.to != nil, !m.linked { FilePrivacy.writePrivate(try JSONEncoder().encode(["id": m.id]), to: memory(home)) }
-                else { unlink(memory(home).path) }
+                var known = memory(home)
+                if let n = new, isDirectory(n) { known["uses"] = id(n); known["path"] = n.path }
+                if m.to != nil, !m.linked { known["filled"] = m.id }
+                if known != memory(home) { FilePrivacy.writePrivate(try JSONEncoder().encode(known), to: remembered(home)) }
             }
             if leads(side) != nil { unlink(side.path) }                  // the link the default folder took the place of
-            guard m.empties else { return true }
+            guard m.empties, !lexists((old ?? side).appendingPathComponent(shared)) else { return true }
             let gone = old ?? side
             guard lexists(gone) else { return lexists(gone.deletingLastPathComponent()) }     // gone, or its disk is
             guard isRealDirectory(gone), !same(gone, link(home)) else { return true }
             guard m.linked || m.to == nil || new.flatMap(id) == m.id, m.files.allSatisfy({ kept($0.value.to, at: (new ?? link(home)).appendingPathComponent($0.key)) }) else { return false }
             try empty(gone, files: m.files.mapValues(\.from), links: m.links.mapValues(\.from), id: id(gone), step: step)
             // what wasn't on the list stays, where it can be found
-            if old == nil, lexists(side) {
-                let kept = (1...999).lazy.map { home.appendingPathComponent($0 == 1 ? "models-old" : "models-old \($0)") }.first { !lexists($0) }
-                if let k = kept { rename(side.path, k.path) }
-            }
+            if old == nil { keep(side, home) }
             return true
         }
         let target = new ?? side
@@ -505,10 +592,20 @@ public enum ModelsFolder {
         // not the folder this move made (only an empty one is, before it got its id)
         if m.to != nil, id(target) != m.id { if m.made { rmdir(target.path) }; return true }
         let source = old ?? link(home)
-        guard m.files.allSatisfy({ kept($0.value.from, at: source.appendingPathComponent($0.key)) }) else { return false }
+        guard isDirectory(source) || lexists(source.deletingLastPathComponent()) else { return false }        // its disk isn't here
+        // a copy whose source is gone or changed is the only one of its kind: it stays
+        let twice = m.files.filter { stamp(source.appendingPathComponent($0.key)) == $0.value.from }
         if stamp(m.part(target)) != nil { unlink(m.part(target).path) }
-        try empty(target, files: m.files.mapValues(\.to), links: m.links.mapValues(\.to), id: m.id, itself: m.made, step: step)
+        try empty(target, files: twice.mapValues(\.to), links: m.links.mapValues(\.to), id: m.id, itself: m.made, step: step)
+        if new == nil { keep(side, home) }
         return true
+    }
+
+    /// What a clean-up left of the default folder's other side, under a name that is seen.
+    private static func keep(_ side: URL, _ home: URL) {
+        guard lexists(side), let k = (1...999).lazy.map({ home.appendingPathComponent($0 == 1 ? "models-old" : "models-old \($0)") }).first(where: { !lexists($0) })
+        else { return }
+        rename(side.path, k.path)
     }
 
     /// Deletes these files, each only while it is what was copied, and then folders that are empty.
@@ -529,10 +626,10 @@ public enum ModelsFolder {
     /// The file is there: as it was, or written again since.
     private static func kept(_ s: Stamp, at u: URL) -> Bool { stamp(u).map { $0 == s || $0.ns > s.ns } ?? false }
 
-    /// The id of the folder a move filled, and the one this Mac's last move did.
-    private static func id(_ d: URL) -> String? { read(d.appendingPathComponent(marker)) }
-    private static func filled(_ home: URL) -> String? { read(memory(home)) }
-    private static func read(_ u: URL) -> String? { (try? Data(contentsOf: u)).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }?["id"] }
+    /// The id of the folder a move filled.
+    private static func id(_ d: URL) -> String? {
+        (try? Data(contentsOf: d.appendingPathComponent(marker))).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) }?["id"]
+    }
 
     private static func posix(_ u: URL) -> Error {
         NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "\(u.lastPathComponent): \(String(cString: strerror(errno)))"])
@@ -555,7 +652,7 @@ public enum ModelsFolder {
         var p = Plan()
         func list(_ rel: String) throws {
             let all = try names(rel.isEmpty ? d : d.appendingPathComponent(rel)), here = Set(all)
-            for n in all where !(rel.isEmpty && n == marker) && !(n.hasPrefix("._") && here.contains(String(n.dropFirst(2)))) {
+            for n in all where !(rel.isEmpty && [marker, shared].contains(n)) && !(n.hasPrefix("._") && here.contains(String(n.dropFirst(2)))) {
                 // ("._x" next to "x" is x's own metadata on a disk that isn't APFS)
                 let path = rel.isEmpty ? n : rel + "/" + n, u = d.appendingPathComponent(path)
                 var s = stat()

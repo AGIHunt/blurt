@@ -1139,6 +1139,15 @@ def _progress_poller(target: Path, total_mb: float, stop: threading.Event) -> No
 def install_model(m: dict) -> Path:
     """Download a registry model (and the VAD every local backend needs). Progress on stderr. One download of a
     model at a time (download_lock): a second caller waits, then finds it installed."""
+    path = _install(m)
+    if MODELS_DIR.is_symlink():         # what automatic runs now, for every job (_auto_cloud)
+        for p in PURPOSES:
+            with contextlib.suppress(Fail, OSError):
+                select(p)
+    return path
+
+
+def _install(m: dict) -> Path:
     download("silero_vad.onnx", aux="vad")      # its own named progress: not the model's (progress_line)
     if not m.get("local", True):
         return MODELS_DIR

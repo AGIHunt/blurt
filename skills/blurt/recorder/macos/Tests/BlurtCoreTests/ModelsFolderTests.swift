@@ -46,7 +46,7 @@ final class ModelsFolderTests: XCTestCase {
     var blurt2: URL { disk.appendingPathComponent("Blurt Models 2", isDirectory: false) }
     /// What a home holds once nothing is left of a move.
     func tidyHome(_ also: [String] = []) -> Bool {
-        Set(((try? fm.contentsOfDirectory(atPath: home.path)) ?? []).filter { $0 != "models-folder.json" }) == Set(["models"] + also)
+        Set(((try? fm.contentsOfDirectory(atPath: home.path)) ?? []).filter { !["models-folder.json", "run"].contains($0) }) == Set(["models"] + also)
     }
 
     func testThePlanAndTheFolder() throws {
@@ -317,7 +317,9 @@ final class ModelsFolderTests: XCTestCase {
         XCTAssertEqual(ModelsFolder.state(home: home), .chosen(blurt))
         XCTAssertEqual(read("asr/sensevoice/model.onnx"), "sense")
         // the old copy on a disk that was pulled right after the switch is deleted once it is back
-        try go(nil); try fm.removeItem(at: blurt); try go(disk)
+        try go(nil)
+        XCTAssertFalse(fm.fileExists(atPath: blurt.path))
+        try go(disk)
         XCTAssertThrowsError(try ModelsFolder.move(home: home, to: nil) { if $0 == "saved" { throw ModelsFolder.Quit() } })
         try fm.moveItem(at: disk, to: unplugged)
         ModelsFolder.tidy(home: home)
@@ -326,6 +328,164 @@ final class ModelsFolderTests: XCTestCase {
         XCTAssertFalse(fm.fileExists(atPath: blurt.path))
         XCTAssertEqual(read("asr/sensevoice/model.onnx"), "sense")
         XCTAssertTrue(tidyHome())
+    }
+
+    // MARK: the second review's cases
+
+    func testB1OnlyBlurtsOwnFilesGoToTheTrash() throws {
+        let lm = root.appendingPathComponent("lmstudio")
+        try put("mlx-community/Qwen/config.json", "{}", in: lm)
+        func may(_ rel: String) -> Bool { ModelsFolder.mayTrash(models.appendingPathComponent(rel), home: home) }
+        XCTAssertTrue(may("asr/sensevoice"))
+        XCTAssertFalse(may("../recordings"))
+        XCTAssertFalse(may(""))
+        try fm.createSymbolicLink(at: models.appendingPathComponent("asr/Qwen"), withDestinationURL: lm.appendingPathComponent("mlx-community/Qwen"))
+        XCTAssertFalse(may("asr/Qwen"), "a model linked in")
+        try fm.createSymbolicLink(at: models.appendingPathComponent("polish"), withDestinationURL: lm.appendingPathComponent("mlx-community"))
+        XCTAssertFalse(may("polish/Qwen"), "a kind linked in")
+        // a folder chosen in Settings is Blurt's; one linked by hand to another tool's isn't
+        try fm.removeItem(at: models.appendingPathComponent("polish"))
+        try go(disk)
+        XCTAssertTrue(may("asr/sensevoice"))
+        XCTAssertFalse(may("asr/Qwen"))
+        try fm.removeItem(at: models)
+        try fm.createSymbolicLink(at: models, withDestinationURL: lm)
+        XCTAssertFalse(may("mlx-community/Qwen"))
+        XCTAssertFalse(may("mlx-community"))
+    }
+
+    /// Another Blurt starts while the models move, at every step: its clean-up leaves the move alone.
+    func testB2ASecondBlurtAtEveryStep() throws {
+        for back in [false, true] {
+            if back { try go(disk) }
+            var refused = 0
+            try ModelsFolder.move(home: home, to: back ? nil : disk) { _ in
+                ModelsFolder.tidy(home: self.home)
+                XCTAssertEqual(self.read("asr/sensevoice/model.onnx"), "sense")
+                XCTAssertThrowsError(try self.go(self.root.appendingPathComponent("hub"))) {
+                    if $0 as? ModelsFolder.Failure == .busy { refused += 1 }
+                }
+            }
+            XCTAssertGreaterThan(refused, 10)
+            XCTAssertEqual(ModelsFolder.state(home: home), back ? .standard : .chosen(blurt))
+            XCTAssertEqual([read("asr/sensevoice/model.onnx"), read("silero_vad.onnx")], ["sense", "vad"])
+            XCTAssertTrue(tidyHome())
+            if back { try fm.removeItem(at: root); try setUpWithError() }
+        }
+    }
+
+    func testB3AFolderTwoMacsUseIsNeverEmptied() throws {
+        let a = home!, b = root.appendingPathComponent("macB")
+        try go(disk)                                                        // Mac A fills it
+        try put("models/silero_vad.onnx", "vad", in: b)
+        home = b
+        try go(disk)                                                        // Mac B links to it
+        XCTAssertEqual(ModelsFolder.state(home: b), .chosen(blurt))
+        home = a
+        try go(nil)                                                         // A moves back
+        XCTAssertEqual(read("asr/sensevoice/model.onnx"), "sense")
+        home = b
+        XCTAssertEqual(read("asr/sensevoice/model.onnx"), "sense", "B still has them")
+        XCTAssertNil(read(".blurt-shared", in: a.appendingPathComponent("models")))
+    }
+
+    func testB4ADiskUnderAnotherName() throws {
+        let vols = root.appendingPathComponent("Volumes"), ssd = vols.appendingPathComponent("SSD"), one = vols.appendingPathComponent("SSD 1")
+        try fm.createDirectory(at: ssd.appendingPathComponent("AI"), withIntermediateDirectories: true)
+        try go(ssd.appendingPathComponent("AI"))
+        func look(_ v: [URL]) -> ModelsFolder.State { ModelsFolder.tidy(home: home, volumes: v, in: vols.path); return ModelsFolder.state(home: home) }
+        func at(_ v: URL) -> URL { v.appendingPathComponent("AI/Blurt Models", isDirectory: false) }
+        try fm.moveItem(at: ssd, to: one)
+        XCTAssertTrue(look([]).isAway)
+        XCTAssertEqual(look([one]), .chosen(at(one)))
+        XCTAssertEqual(read("asr/sensevoice/model.onnx"), "sense")
+        // another disk took the name, with a models folder of its own
+        try fm.moveItem(at: one, to: vols.appendingPathComponent("away"))
+        try put("AI/Blurt Models/asr/theirs/model.onnx", "theirs", in: one)
+        let before = try fm.subpathsOfDirectory(atPath: one.path)
+        XCTAssertEqual(look([one]), .chosen(at(one)))
+        XCTAssertEqual(try fm.subpathsOfDirectory(atPath: one.path), before, "nothing is written to look")
+        try fm.moveItem(at: vols.appendingPathComponent("away"), to: ssd)
+        XCTAssertEqual(look([one, ssd]), .chosen(at(ssd)))
+        // a folder the user linked by hand meanwhile stays the one in use
+        let mine = root.appendingPathComponent("Volumes/other/mine")
+        try fm.createDirectory(at: mine, withIntermediateDirectories: true)
+        try fm.removeItem(at: models)
+        try fm.createSymbolicLink(at: models, withDestinationURL: mine)
+        XCTAssertEqual(look([one, ssd]).folder?.lastPathComponent, "mine")
+        try fm.removeItem(at: models)
+        try fm.createSymbolicLink(at: models, withDestinationURL: at(ssd))
+        // two disks with the same id (one copied to the other): neither
+        try fm.removeItem(at: one)
+        try fm.copyItem(at: ssd, to: one)
+        try fm.moveItem(at: ssd, to: vols.appendingPathComponent("SSD 2"))
+        try fm.copyItem(at: one, to: vols.appendingPathComponent("SSD 3"))
+        try fm.removeItem(at: one)
+        XCTAssertTrue(look([vols.appendingPathComponent("SSD 2"), vols.appendingPathComponent("SSD 3")]).isAway)
+    }
+
+    func testB4PickingTheFolderAgainKeepsItAsThisMacs() throws {
+        try put("asr/theirs/model.onnx", "theirs", in: blurt)
+        try go(disk)
+        XCTAssertEqual(ModelsFolder.state(home: home), .chosen(blurt2))
+        // the default folder while the disk was away, then the disk again: this Mac's folder, not plain “Blurt Models”
+        try fm.moveItem(at: disk, to: root.appendingPathComponent("unplugged"))
+        try go(nil)
+        try fm.moveItem(at: root.appendingPathComponent("unplugged"), to: disk)
+        try go(disk)
+        XCTAssertEqual(ModelsFolder.state(home: home), .chosen(blurt2))
+        XCTAssertEqual(read("asr/sensevoice/model.onnx"), "sense")
+        try go(nil)
+        XCTAssertEqual(read("asr/sensevoice/model.onnx"), "sense")
+        XCTAssertFalse(fm.fileExists(atPath: blurt2.path), "Move Back still cleans up")
+        XCTAssertEqual(read("asr/theirs/model.onnx", in: blurt), "theirs")
+    }
+
+    func testB5AMissingSourceKeepsOnlyItsOwnCopy() throws {
+        try put("asr/Qwen/config.json", "{}")
+        XCTAssertThrowsError(try ModelsFolder.move(home: home, to: disk) { if $0 == "waited" { throw ModelsFolder.Quit() } })
+        try fm.removeItem(at: models.appendingPathComponent("asr/sensevoice"))
+        try put("asr/Qwen/config.json", "{\"new\"}")
+        ModelsFolder.tidy(home: home)
+        XCTAssertEqual(ModelsFolder.walkAll(blurt), ["asr/Qwen/config.json", "asr/sensevoice/model.onnx"], "the voice detector's copy went")
+        XCTAssertTrue(tidyHome())
+        // to the default folder: what is kept is where it can be found
+        try fm.removeItem(at: blurt)
+        try put("asr/sensevoice/model.onnx", "sense")
+        try go(disk)
+        XCTAssertThrowsError(try ModelsFolder.move(home: home, to: nil) { if $0 == "waited" { throw ModelsFolder.Quit() } })
+        try fm.removeItem(at: models.appendingPathComponent("asr/sensevoice"))
+        ModelsFolder.tidy(home: home)
+        XCTAssertTrue(tidyHome(["models-old"]))
+        XCTAssertEqual(ModelsFolder.walkAll(home.appendingPathComponent("models-old")), ["asr/sensevoice/model.onnx"])
+    }
+
+    func testB6UseDefaultAfterAQuitWithTheDiskGone() throws {
+        for step in ["switched", "saved"] {
+            try? fm.removeItem(at: root); try setUpWithError()
+            XCTAssertThrowsError(try ModelsFolder.move(home: home, to: disk) { if $0 == step { throw ModelsFolder.Quit() } })
+            try fm.moveItem(at: disk, to: root.appendingPathComponent("unplugged"))
+            ModelsFolder.tidy(home: home)
+            XCTAssertTrue(ModelsFolder.state(home: home).isAway)
+            try go(nil)
+            XCTAssertEqual(ModelsFolder.state(home: home), .standard)
+            XCTAssertEqual([read("asr/sensevoice/model.onnx"), read("silero_vad.onnx")], ["sense", "vad"], step)
+            XCTAssertTrue(tidyHome(), step)
+            try fm.moveItem(at: root.appendingPathComponent("unplugged"), to: disk)
+            ModelsFolder.tidy(home: home)
+            XCTAssertEqual(read("asr/sensevoice/model.onnx"), "sense")
+        }
+    }
+
+    func testB7NotInAnotherAppsFolder() throws {
+        let lm = root.appendingPathComponent("lmstudio")
+        try fm.createDirectory(at: lm.appendingPathComponent("mlx-community"), withIntermediateDirectories: true)
+        try fm.createSymbolicLink(at: root.appendingPathComponent("alias"), withDestinationURL: lm)
+        for u in [lm, lm.appendingPathComponent("mlx-community"), root.appendingPathComponent("alias/mlx-community"), hub!] {
+            XCTAssertEqual(ModelsFolder.refusal(home: home, to: u, others: [lm, hub]), .others)
+        }
+        XCTAssertNil(ModelsFolder.refusal(home: home, to: root, others: [lm, hub]), "beside them is fine")
+        XCTAssertNil(ModelsFolder.refusal(home: home, to: disk, others: [lm, root.appendingPathComponent("none")]))
     }
 
     // MARK: the review's cases (2026-12-30)
