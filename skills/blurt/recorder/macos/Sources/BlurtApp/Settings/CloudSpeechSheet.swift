@@ -333,20 +333,26 @@ private func S(_ key: String, _ args: CVarArg...) -> String {
 struct CloudSpeechSheet: View {
     let modelID: String
     let title: String
+    /// the recognition menu's Custom Model…: a Model Studio model by its ID, typed (the menu has the listed ones)
+    let byID: Bool
     var close: (_ saved: Bool) -> Void
     /// the pop-ups' width: a model with its "(default)" ("whisper-large-v3-turbo (default)") whole, in both languages
     static let field: CGFloat = 300
     @State private var setup = CloudSpeech.setup
-    @State private var dsModel = CloudSpeech.dashScopeChoice
+    @State private var dsModel: String
     @State private var key = ""
     @State private var stored: Bool
     /// Test's answer (nil: not run); `testing` while it runs
     @State private var checked: CloudSpeechCheck.Result?
     @State private var testing = false
 
-    init(modelID: String, title: String, close: @escaping (_ saved: Bool) -> Void) {
+    init(modelID: String, title: String, byID: Bool = false, close: @escaping (_ saved: Bool) -> Void) {
         self.modelID = modelID
         self.title = title
+        self.byID = byID
+        let now = CloudSpeech.dashScopeChoice
+        let listed = CloudModels.choices(.speech, provider: "dashscope").contains { $0.id == now }
+        _dsModel = State(initialValue: byID && listed ? "" : now)
         self.close = close
         _stored = State(initialValue: CloudSpeech.Key.has(modelID))
     }
@@ -363,9 +369,10 @@ struct CloudSpeechSheet: View {
         let m = dsModel.trimmingCharacters(in: .whitespaces)
         return !openAI && !m.isEmpty && !CloudModels.choices(.speech, provider: "dashscope").contains { $0.id == m }
     }
-    private var canSave: Bool { !openAI || setup.complete || (key.isEmpty && !stored) }
+    private var noID: Bool { byID && dsModel.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var canSave: Bool { noID ? false : !openAI || setup.complete || (key.isEmpty && !stored) }
     private var note: String {
-        if keyElsewhere { return S("speech.cloud.custom.note") }
+        if byID { return S("speech.cloud.custom.note") }
         return S("speech.cloud.sheet.note")
     }
 
@@ -379,7 +386,7 @@ struct CloudSpeechSheet: View {
             form.padding(.top, 16)
             HStack(spacing: 10) {
                 Button(T("dictation.cloud.test")) { test() }
-                    .disabled(testing || (!hasKey && key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) || (openAI && !setup.complete))
+                    .disabled(testing || noID || (!hasKey && key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) || (openAI && !setup.complete))
                 if testing { BrandSpinnerView(size: 12) }
                 if let c = checked, !testing {
                     Group {
@@ -396,7 +403,7 @@ struct CloudSpeechSheet: View {
                 }
                 Spacer()
                 Button(T("dictation.cloud.cancel")) { close(false) }.keyboardShortcut(.cancelAction)
-                Button(keyElsewhere ? M("models.custom.save") : T("dictation.cloud.done")) { save() }.keyboardShortcut(.defaultAction).disabled(!canSave || testing)
+                Button(byID ? M("models.custom.save") : T("dictation.cloud.done")) { save() }.keyboardShortcut(.defaultAction).disabled(!canSave || testing)
             }
             .padding(.top, 18)
         }
@@ -430,7 +437,11 @@ struct CloudSpeechSheet: View {
             } else {
                 GridRow {
                     label("dictation.cloud.model")
-                    CloudModelPicker(label: T("dictation.cloud.model"), job: .speech, provider: "dashscope", model: $dsModel, width: Self.field)
+                    if byID {
+                        TextField(T("dictation.cloud.model.custom.placeholder"), text: $dsModel).textFieldStyle(.roundedBorder)
+                    } else {
+                        CloudModelPicker(label: T("dictation.cloud.model"), job: .speech, provider: "dashscope", model: $dsModel, width: Self.field)
+                    }
                 }
             }
             if !keyElsewhere { keyRow }
@@ -478,7 +489,7 @@ struct CloudSpeechSheet: View {
         // a service or model Blurt didn't test (OpenAI, Groq, another address; a Model Studio id typed under Custom…):
         // saved only once its clip comes back (Settings → Models' Custom Model rule, docs/design/first-minute-speech.md
         // §10.5) — a model the service won't take this way says so here, not at the first dictation
-        if (openAI || customDashScope) && (!k.isEmpty || hasKey) {
+        if (openAI || byID || customDashScope) && (!k.isEmpty || hasKey) {
             testing = true
             CloudSpeech.check(modelID: modelID, typedKey: key, setup: setup, dsModel: dsModel, inherited: keyElsewhere && !stored) { r in
                 testing = false

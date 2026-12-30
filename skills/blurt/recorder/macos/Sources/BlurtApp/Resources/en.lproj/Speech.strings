@@ -112,7 +112,7 @@
 "speech.remove.menu" = "Move to Trash…";
 "speech.copy.found" = "Already on this Mac, from %@";
 "speech.copy.use" = "Use Existing";
-"speech.copy.one" = "Use %1$@ on This Mac";
+"speech.copy.one" = "Use Existing %1$@";
 "speech.copy.stop" = "Remove from Blurt";
 "speech.model.other" = "Other model";
 "speech.model.picked_not_in" = "For %@ once it’s downloaded";

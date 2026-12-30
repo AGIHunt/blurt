@@ -191,7 +191,7 @@
 "settings.storage.folder.error.recording" = "Stop the recording first.";
 "settings.storage.folder.error.dictation" = "Wait for the dictation to finish.";
 "settings.storage.folder.error.download" = "Wait for the model download to finish.";
-"settings.storage.folder.error.job" = "Wait for recordings and cards to finish organizing.";
+"settings.storage.folder.error.job" = "Wait until recordings and cards are organized.";
 "settings.storage.folder.error.copy" = "Couldn’t move the models. Check the disk, then try again.";
 "settings.storage.videos.detail" = "From organized recordings · %@";
 "settings.storage.recordings" = "Recordings";

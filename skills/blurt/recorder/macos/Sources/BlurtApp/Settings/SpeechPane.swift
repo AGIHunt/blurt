@@ -536,7 +536,7 @@ struct SpeechPane: View {
         }
         .background {
             Color.clear.sheet(item: $customSpeech) { c in
-                CloudSpeechSheet(modelID: CloudSpeech.dashScopeModel, title: M("models.custom.title")) { saved in
+                CloudSpeechSheet(modelID: CloudSpeech.dashScopeModel, title: M("models.custom.title"), byID: true) { saved in
                     customSpeech = nil
                     if saved { c.use() }
                 }
