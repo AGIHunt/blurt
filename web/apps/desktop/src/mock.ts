@@ -925,6 +925,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
           ...(ds ? [{ id: 'qwen3-asr-flash', name: 'Qwen3-ASR Flash', size_mb: 0, installed: true, recommended: false }] : []),
           ...(volc ? [{ id: 'volcengine-seedasr', name: 'Doubao Seed-ASR 2.0', size_mb: 0, installed: true, recommended: false }] : [])] });
     }
+    case 'cloud_ask_use':
     case 'dictation_use':
       mockDict.use = args.id ?? null;
       return r(undefined);

@@ -21,10 +21,20 @@ final class CloudSpeechKeysTests: XCTestCase {
         XCTAssertEqual(CloudSpeechKeys.source(own: nil, ownKey: false, openAI: nil), .none)
     }
 
+    func testWhereTheShellsKeysGo() {
+        XCTAssertNil(CloudSpeechKeys.shellService(["BLURT_ASR_BASE_URL": groq, "GROQ_API_KEY": " "]))
+        XCTAssertEqual(CloudSpeechKeys.shellService(["GROQ_API_KEY": "g"]), groq)
+        XCTAssertEqual(CloudSpeechKeys.shellService(["GROQ_API_KEY": "g", "OPENAI_API_KEY": "o"]), openAI)
+        XCTAssertEqual(CloudSpeechKeys.shellService(["BLURT_ASR_API_KEY": "k", "BLURT_ASR_BASE_URL": "https://a.example/v1"]), "https://a.example/v1")
+    }
+
     func testTheCloudIsAskedAboutOnlyWhileNothingHears() {
         let r: [String: Any] = ["selected": "sensevoice-small", "ready": false, "cloud_ask": "qwen3-asr-flash"]
         XCTAssertEqual(DictationSpeechModels(r)?.cloudAsk, "qwen3-asr-flash")
-        XCTAssertNil(DictationSpeechModels(r.merging(["ready": true]) { $1 })?.cloudAsk)
+        XCTAssertEqual(DictationSpeechModels(r)?.cloudAskJobs, ["dictation"])
+        // dictation is on a cloud model by choice; the voice notes and recordings have none
+        let rest = DictationSpeechModels(r.merging(["ready": true, "cloud_ask_jobs": ["note", "batch"]]) { $1 })
+        XCTAssertEqual(rest?.cloudAskJobs, ["note", "batch"])
         XCTAssertNil(DictationSpeechModels(r.merging(["cloud_ask": NSNull()]) { $1 })?.cloudAsk)
     }
 }

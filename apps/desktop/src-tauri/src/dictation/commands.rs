@@ -356,13 +356,47 @@ pub fn dictation_use(id: Option<String>) -> R<()> {
             d.as_object_mut().map(|o| o.remove("asr_model"));
         }
     }
-    settings::merge(json!({"record": {"dictation": d}}))?;
+    let now = d["asr_model"].as_str().map(str::to_string);
+    settings::update(|cfg| {
+        *cfg = settings::merged(std::mem::take(cfg), &json!({"record": {"dictation": d}}));
+        follow_dictation(cfg, now.as_deref());
+    })?;
     let _ = server::call(
         server::ASR,
         &json!({"cmd": "exit"}),
         Duration::from_secs(2),
         None,
     );
+    Ok(())
+}
+
+/// The one choice Settings shows is dictation's: voice notes put on a cloud model with it (`cloud_ask_use`) leave that
+/// model when dictation does, and the address kept for an OpenAI-compatible service goes with its last job.
+fn follow_dictation(cfg: &mut Value, now: Option<&str>) {
+    const CLOUD: [&str; 3] = ["qwen3-asr-flash", "volcengine-seedasr", "openai-compatible"];
+    if let Some(m) = cfg.pointer_mut("/asr/models").and_then(Value::as_object_mut) {
+        m.retain(|_, v| v.as_str().is_none_or(|v| !CLOUD.contains(&v) || Some(v) == now));
+    }
+    if now != Some("openai-compatible") {
+        cloud::keep_speech_service(cfg, None);
+    }
+}
+
+/// The yes to the window's one question (CloudSpeechAsk.tsx): the jobs nothing here can do (`cloud_ask_jobs`) go on this
+/// cloud model — dictation, and the voice notes and recordings.
+#[tauri::command]
+pub fn cloud_ask_use(id: String, jobs: Vec<String>) -> R<()> {
+    if jobs.iter().any(|j| j == "dictation") {
+        dictation_use(Some(id.clone()))?;
+    }
+    settings::update(|cfg| {
+        let mut models = cfg.pointer("/asr/models").cloned().filter(Value::is_object).unwrap_or(json!({}));
+        for j in jobs.iter().filter(|j| ["note", "batch", "live"].contains(&j.as_str())) {
+            models[j.as_str()] = json!(id);
+        }
+        *cfg = settings::merged(std::mem::take(cfg), &json!({"asr": {"models": models}}));
+    })?;
+    restart_asr();
     Ok(())
 }
 

@@ -1055,17 +1055,27 @@ def used_copy(m: dict) -> dict | None:
 
 
 OPENAI_COMPATIBLE = "openai-compatible"
+OPENAI_URL, GROQ_URL = "https://api.openai.com/v1", "https://api.groq.com/openai/v1"
+
+
+def origin(url: str | None) -> tuple | None:
+    """Who a request to this address reaches: scheme, host and port (CloudSpeechKeys.sameService, cloud.rs same_service)."""
+    try:
+        u = urllib.parse.urlsplit((url or "").strip())
+        return (u.scheme.lower(), u.hostname, u.port or (80 if u.scheme.lower() == "http" else 443)) if u.scheme and u.hostname else None
+    except ValueError:
+        return None
 
 
 def env_keys(m: dict) -> list[str]:
-    """The variables a cloud model's key may come from. BLURT_ASR_ONLY (the app: the address of the OpenAI-compatible service
-    the user set up) leaves that service's own: with its key gone, a recording never goes to whichever other company has a
-    key in the shell."""
+    """The variables a cloud model's key may come from. BLURT_ASR_ONLY (set by the app: the address of the OpenAI-compatible
+    service the user chose; empty: one without an address) leaves that service's own: with its key gone, neither a recording
+    nor another company's key in the shell goes anywhere else."""
     keys, only = list(m.get("keys", [])), os.environ.get("BLURT_ASR_ONLY")
-    if m.get("id") != OPENAI_COMPATIBLE or not only:
+    if m.get("id") != OPENAI_COMPATIBLE or only is None:
         return keys
-    host = urllib.parse.urlsplit(only).hostname
-    return [k for k in keys if {"OPENAI_API_KEY": "api.openai.com", "GROQ_API_KEY": "api.groq.com"}.get(k, host) == host]
+    at = {"BLURT_ASR_API_KEY": os.environ.get("BLURT_ASR_BASE_URL") or OPENAI_URL, "OPENAI_API_KEY": OPENAI_URL, "GROQ_API_KEY": GROQ_URL}
+    return [k for k in keys if origin(only) and origin(at.get(k)) == origin(only)]
 
 
 def installed(m: dict) -> bool:
@@ -2291,9 +2301,7 @@ class OpenAICompat:
     _refused: dict[tuple[str, str], int] = {}
 
     def __init__(self, args):
-        for name, default_base in (("BLURT_ASR_API_KEY", "https://api.openai.com/v1"),
-                                   ("OPENAI_API_KEY", "https://api.openai.com/v1"),
-                                   ("GROQ_API_KEY", "https://api.groq.com/openai/v1")):
+        for name, default_base in (("BLURT_ASR_API_KEY", OPENAI_URL), ("OPENAI_API_KEY", OPENAI_URL), ("GROQ_API_KEY", GROQ_URL)):
             if name not in env_keys({"keys": API_KEYS["openai"], "id": OPENAI_COMPATIBLE}):
                 continue
             self.key = api_key(name)
@@ -2301,7 +2309,10 @@ class OpenAICompat:
                 break
         else:
             raise Fail("no API key: set BLURT_ASR_API_KEY (or OPENAI_API_KEY / GROQ_API_KEY)", "auth")
-        self.base = (os.environ.get("BLURT_ASR_BASE_URL") or default_base).rstrip("/")
+        base, only = os.environ.get("BLURT_ASR_BASE_URL"), os.environ.get("BLURT_ASR_ONLY")
+        if only and origin(base) != origin(only):       # another service's address in the shell
+            base = only
+        self.base = (base or default_base).rstrip("/")
         openai = urllib.parse.urlsplit(self.base).hostname == "api.openai.com"
         self.model = args.model or os.environ.get("BLURT_ASR_MODEL") or (
             "whisper-large-v3-turbo" if "groq" in self.base else OPENAI_SPEECH if openai else "whisper-1")
@@ -2353,9 +2364,10 @@ class OpenAICompat:
                      {"Authorization": f"Bearer {self.key}", "Content-Type": f"multipart/form-data; boundary={boundary}"},
                      retries=self.retries, timeout=self.timeout)
 
-    def transcribe(self, x):
+    def transcribe(self, x, first: int | None = None):
         wav = wav_bytes(speed_up(x, self.speed))
-        ways, first = self._ways(), self._way()
+        ways, known = self._ways(), self._way()
+        first = known if first is None else max(first, known)
         for i in range(first, len(ways)):
             try:
                 data = self._send(ways[i], wav)
@@ -2363,7 +2375,11 @@ class OpenAICompat:
             except Fail as e:
                 if i == len(ways) - 1 or not re.match(r"ASR API error (400|422)\b", str(e)):
                     raise
-        if i != first:
+                if ways[i].get("response_format") == "verbose_json" and len(x) > 20 * SR:
+                    # no timestamps from this service: the piece was cut for one that gives them (max_chunk)
+                    return [(a + s, a + t, text, lang) for a, b in pause_spans(x, 20)
+                            for s, t, text, lang in self.transcribe(x[int(a * SR):int(b * SR)], i + 1)]
+        if i != known:
             self._refused[self.base, self.model] = i        # only once a lesser request worked
         data = data if isinstance(data, dict) else {}
         said = data.get("languages")
@@ -4753,6 +4769,22 @@ def dictation_tier(ram_gb: float, rtf: float | None = None, slow: bool = False, 
             else "rtf" if rtf is not None or seen is not None else "chip"}
 
 
+def _cloud_ask(configured: str | None, sel: dict | None, here: bool) -> dict:
+    """No model on this computer hears a dictation, and a cloud service with a key could: {"cloud_ask": its model, "cloud_ask_jobs":
+    the jobs nobody chose a model for that can't run} — until 1.5.2 automatic sent them there by itself. A local model
+    that was chosen and isn't in yet is left alone: it is on its way."""
+    none = {"cloud_ask": None, "cloud_ask_jobs": []}
+    mine, cfg = entry(configured) if configured else None, asr_config()
+    if local_only() or copies.away(MODELS_DIR) or (here and sel and sel.get("local", True)) or (mine and mine.get("local", True)):
+        return none
+    models = cfg.get("models") if isinstance(cfg.get("models"), dict) else {}
+    jobs = ([] if here else ["dictation"]) + [p for p in PURPOSES if is_auto(cfg) and not models.get(p) and not installed(select(p))]
+    # the service dictation is on already, the one the voice notes were given, else the first with a key
+    mid = next((i for i in (configured, models.get("note"), *DICTATION_CLOUD)
+                if i and entry(i) and not entry(i).get("local", True) and installed(entry(i))), None)
+    return {"cloud_ask": mid, "cloud_ask_jobs": jobs} if mid and jobs else none
+
+
 def dictation_models(hw: dict | None = None) -> dict:
     """configured (record.dictation.asr_model or None = automatic), recommended (by the dictation eval: Qwen3-ASR MLX
     on Apple Silicon pro / standard, else the voice-note pick), selected (what runs: the configured one when it is
@@ -4762,8 +4794,9 @@ def dictation_models(hw: dict | None = None) -> dict:
     hw = hw or probe()
     cfg = (global_config().get("record") or {}).get("dictation") or {}
     configured = cfg.get("asr_model") if isinstance(cfg, dict) else None
-    # a cloud model chosen for the voice notes only isn't dictation's
-    note_pick = select("note", cloud=False)
+    # a cloud model chosen for the voice notes only isn't dictation's; one chosen for every job is
+    chosen = {select(p)["id"] for p in PURPOSES}
+    note_pick = select("note", cloud=len(chosen) == 1)
     apple = hw_kind(hw) == "apple"
     pmb = polish_ram_mb(hw, cfg if isinstance(cfg, dict) else {})
 
@@ -4835,11 +4868,8 @@ def dictation_models(hw: dict | None = None) -> dict:
             # the dictation goes to a cloud service: the app shows live text from macOS's recogniser and doesn't hear it
             # again (each pass is billed)
             "selected_cloud": bool(sel and not sel.get("local", True)),
-            # nothing here can hear a dictation, nothing was chosen, and this cloud service has its key: the app asks once
-            # whether to use it (the voice notes' choice first)
-            "cloud_ask": None if selected_installed or configured or local_only() or copies.away(MODELS_DIR) else next(
-                (mid for mid in (select("note")["id"], *DICTATION_CLOUD)
-                 if entry(mid) and not entry(mid).get("local", True) and installed(entry(mid))), None),
+            # the cloud model the app asks about once, and the jobs it would do (`_cloud_ask`)
+            **_cloud_ask(configured, sel, selected_installed),
             # a PC the CPU rules give the fast, less accurate model (SenseVoice: < 8 GB or ≤ 2 cores): the app offers
             # cloud recognition there first (windows-models.md §Cloud recognition on a weak PC) — never switches to it
             "weak": not apple and rec == SV,
@@ -4989,6 +5019,8 @@ def cloud_check(model_id: str, given: dict | None = None, timeout: float = 20) -
         if local_only():
             raise Fail("local-only recognition is on (privacy.local_asr): cloud ASR is not allowed", "privacy")
         names = CLOUD_ENV[m["backend"]]
+        if model_id == OPENAI_COMPATIBLE and (given or {}).get("key"):
+            os.environ["BLURT_ASR_ONLY"] = str(given.get("base_url") or OPENAI_URL)     # a key typed for this address
         for k, v in (given or {}).items():
             if k in names and isinstance(v, str) and v.strip():
                 os.environ[names[k]] = v.strip()

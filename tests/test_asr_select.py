@@ -1230,8 +1230,50 @@ class OneKey(unittest.TestCase):
                 T.OpenAICompat(Namespace(model=None, language=None, prompt=None))
             self.assertEqual(e.exception.code, "auth")
             os.environ["BLURT_ASR_API_KEY"] = "mine"
+            # a key in the shell goes with the shell's address (OpenAI's when there is none), not with the app's
+            self.assertFalse(T.installed(m))
+            os.environ["BLURT_ASR_BASE_URL"] = "https://speech.example/v1/"
             self.assertTrue(T.installed(m))
             self.assertEqual(T.OpenAICompat(Namespace(model=None, language=None, prompt=None)).key, "mine")
+            # OpenAI chosen, a relay's address in the shell: OpenAI's key goes to OpenAI
+            os.environ["BLURT_ASR_ONLY"] = "https://api.openai.com/v1"
+            os.environ.pop("BLURT_ASR_API_KEY")
+            b = T.OpenAICompat(Namespace(model=None, language=None, prompt=None))
+            self.assertEqual((b.key, b.base), ("o", "https://api.openai.com/v1"))
+            os.environ["BLURT_ASR_ONLY"] = ""                       # a service without an address: nobody
+            self.assertFalse(T.installed(m))
+
+    def test_the_jobs_asked_about(self):
+        """Dictation on a cloud model by choice, nothing here for the voice notes and recordings: asked about, with that model."""
+        real, cloud = fake_installed(), "qwen3-asr-flash"
+        env = {"BLURT_NO_APPLE_SPEECH": "1", "DASHSCOPE_API_KEY": "test", "VOLC_APP_ID": "1", "VOLC_ACCESS_TOKEN": "2"}
+        every = ["dictation", *T.PURPOSES]
+        try:
+            for dictation, asr, want in (
+                    ({"asr_model": "volcengine-seedasr"}, {}, ("volcengine-seedasr", list(T.PURPOSES))),
+                    ({}, {}, (cloud, every)),
+                    ({}, {"models": {"note": "volcengine-seedasr"}}, ("volcengine-seedasr", ["dictation", "batch", "live"])),
+                    ({"asr_model": "openai-compatible"}, {}, (cloud, every)),                     # its key is gone
+                    ({"asr_model": T.QWEN_MLX}, {}, (None, [])),                                   # on its way
+                    ({"asr_model": cloud}, {"models": {p: cloud for p in T.PURPOSES}}, (None, []))):
+                with self.subTest(dictation=dictation, asr=asr), mock.patch.dict(os.environ, env), \
+                        config({"asr": {"languages": ["zh"], **asr}, "record": {"dictation": dictation}}):
+                    for k in ("OPENAI_API_KEY", "BLURT_ASR_API_KEY", "GROQ_API_KEY"):
+                        os.environ.pop(k, None)
+                    d = T.dictation_models(hw())
+                    self.assertEqual((d["cloud_ask"], sorted(d["cloud_ask_jobs"])), (want[0], sorted(want[1])))
+        finally:
+            T.installed = real
+
+    def test_a_cloud_model_chosen_for_every_job_is_dictations_too(self):
+        real, cloud = fake_installed("apple-speech"), "qwen3-asr-flash"
+        try:
+            with mock.patch.dict(os.environ, {"DASHSCOPE_API_KEY": "test"}):
+                for asr in ({"models": {p: cloud for p in T.PURPOSES}}, {"auto": False, "backend": "dashscope", "model": cloud}):
+                    with self.subTest(asr=asr), config({"asr": {"languages": ["zh"], **asr}}):
+                        self.assertEqual(T.dictation_models(hw())["selected"], cloud)
+        finally:
+            T.installed = real
 
 
 class OpenAIForms(unittest.TestCase):
@@ -1285,6 +1327,14 @@ class OpenAIForms(unittest.TestCase):
         self.assertEqual(b.max_chunk, 20)
         self.run_one("step-asr")
         self.assertEqual(len(self.sent), 3)                                           # straight to what it takes
+
+    def test_a_long_piece_is_cut_again_when_no_timestamps_come(self):
+        self.refuse = lambda f: f.get("response_format") == ["verbose_json"]
+        b = T.OpenAICompat(Namespace(model="step-asr", language="zh", prompt=None))
+        with mock.patch.object(T, "pause_spans", lambda x, n: [(0.0, 18.0), (18.0, 30.0)]):
+            segs = b.transcribe(np.zeros(30 * SR, dtype=np.float32))
+        self.assertEqual([s[:2] for s in segs], [(0.0, 18.0), (18.0, 30.0)])
+        self.assertEqual((len(self.sent), b.max_chunk), (3, 20))
 
     def test_a_wrong_model_is_not_remembered(self):
         self.refuse = lambda f: True

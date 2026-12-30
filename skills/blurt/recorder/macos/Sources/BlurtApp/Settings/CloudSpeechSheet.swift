@@ -12,6 +12,7 @@
 // A Model Studio or OpenAI key connected under Cloud services (CloudStore) recognises speech too, with nothing to set
 // here. Before, these keys only came from the user's shell profile (`export GROQ_API_KEY=…`), which a person who
 // doesn't live in a terminal could not set; those variables still work when nothing is set here.
+// Which company a recording and a key may go to: docs/design/dictation.md §Who may hear a recording.
 //
 // transcribe.py still reads the environment: every script the app starts (ScriptRunner) gets the keys set here as
 // BLURT_ASR_API_KEY / BLURT_ASR_BASE_URL / BLURT_ASR_MODEL (the OpenAI-compatible service) and DASHSCOPE_API_KEY —
@@ -151,12 +152,47 @@ enum CloudSpeech {
     /// so its recordings don't move to another company).
     static func forget() {
         Key.write(openAIModel, "")
+        if !inUse { clear() }
+    }
+
+    /// A job is on the OpenAI-compatible recogniser.
+    static var inUse: Bool {
         let models = (Config.shared["asr.models"] as? [String: Any] ?? [:]).values.compactMap { $0 as? String }
-        guard !(models + [Dictation.settings["asr_model"] as? String ?? ""]).contains(openAIModel) else { return }
+        return (models + [Dictation.settings["asr_model"] as? String ?? ""]).contains(openAIModel)
+    }
+
+    private static func clear() {
         var all = Config.shared["asr.cloud"] as? [String: Any] ?? [:]
         all[openAIModel] = nil
         Config.shared.set("asr.cloud", all)
         invalidate()
+    }
+
+    /// The jobs stay with the company they are on when the services change: OpenAI is about to be removed (its address stays,
+    /// without a key), or added while the shell's key serves another company (that one's address is kept).
+    static func keepService(removing: CloudService) {
+        guard removing.preset == "openai", !configured, inUse else { return }
+        let own = removing.effectiveBaseURL
+        save(Setup(service: .openai, baseURL: own == Service.openai.defaultBaseURL ? "" : own))
+    }
+    static func keepService(adding: CloudService) {
+        guard adding.preset == "openai", connectedOpenAI == nil, !configured, inUse,
+              let now = CloudSpeechKeys.shellService(ShellEnv.agentEnvironment()),
+              !CloudSpeechKeys.sameService(now, adding.effectiveBaseURL) else { return }
+        save(now == Service.groq.defaultBaseURL ? Setup(service: .groq) : Setup(service: .custom, baseURL: now))
+    }
+
+    /// A job is on a connection whose key is gone, and OpenAI is connected: until 1.5.2 the recordings went to OpenAI in its
+    /// place. Asked once (CloudSpeechAsk); a yes makes it so (`useConnectedOpenAI`).
+    static var displaced: Bool {
+        guard configured, inUse, environment()["BLURT_ASR_API_KEY"] == nil, let o = connectedOpenAI, CloudStore.hasKey(o) else { return false }
+        let now = setup.effectiveBaseURL
+        return !CloudSpeechKeys.sameService(now, o.effectiveBaseURL)
+            && !(CloudSpeechKeys.shellService(ShellEnv.agentEnvironment()).map { CloudSpeechKeys.sameService($0, now) } ?? false)
+    }
+    static func useConnectedOpenAI() {
+        clear()
+        Dictation.shared.refreshSpeechModels()
     }
 
     static func setSpeed(_ v: Double) {
@@ -184,7 +220,7 @@ enum CloudSpeech {
         let source = CloudSpeechKeys.source(own: configured ? setup.effectiveBaseURL : nil, ownKey: own != nil,
                                             openAI: openAIKey == nil ? nil : openAI?.effectiveBaseURL)
         // one company at a time: no other company's key in the user's shell takes its place either (transcribe.py env_keys)
-        if configured { env["BLURT_ASR_ONLY"] = setup.effectiveBaseURL }
+        if let only = configured || own != nil ? setup.effectiveBaseURL : openAI?.effectiveBaseURL { env["BLURT_ASR_ONLY"] = only }
         if source == .own, let k = own {
             let s = setup
             env["BLURT_ASR_API_KEY"] = k
@@ -550,9 +586,11 @@ struct CloudSpeechSheet: View {
     }
 
     private func commit(_ k: String) {
+        // another service: the saved key goes before the address changes, so it is never sent there
+        if openAI, stored, !keyFits, !CloudSpeech.Key.write(modelID, "") { checked = .failed("speech.cloud.check.keychain"); return }
         if openAI { CloudSpeech.save(setup) }
         if !openAI, dsModel != CloudSpeech.dashScopeChoice { CloudSpeech.saveDashScope(model: dsModel) }
-        if !k.isEmpty { CloudSpeech.Key.write(modelID, k) }
+        if !k.isEmpty, !CloudSpeech.Key.write(modelID, k) { stored = CloudSpeech.Key.has(modelID); checked = .failed("speech.cloud.check.keychain"); return }
         emit(["event": "speech_cloud", "action": "save", "model": modelID, "service": openAI ? setup.service.rawValue : "dashscope",
               "key": !k.isEmpty])
         close(true)

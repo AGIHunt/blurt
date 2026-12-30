@@ -157,8 +157,8 @@ describe('Copy Text from Screen asks a model only with its second reading on', (
 
 describe('A recording goes to the cloud only after a yes', () => {
   it('asks once about the service that could hear it', () => {
-    expect(cloudAskFor({ cloud_ask: 'qwen3-asr-flash' }, {})).toEqual({ id: 'qwen3-asr-flash', preset: 'dashscope' });
-    expect(cloudAskFor({ cloud_ask: 'openai-compatible' }, null)).toEqual({ id: 'openai-compatible', preset: 'openai' });
+    expect(cloudAskFor({ cloud_ask: 'qwen3-asr-flash' }, {})).toEqual({ id: 'qwen3-asr-flash', preset: 'dashscope', jobs: ['dictation'] });
+    expect(cloudAskFor({ cloud_ask: 'openai-compatible', cloud_ask_jobs: ['note'] }, null)).toEqual({ id: 'openai-compatible', preset: 'openai', jobs: ['note'] });
     expect(cloudAskFor({ cloud_ask: null }, {})).toBeNull();
     const d = markAsked({ key: 'right-alt' }, 'qwen3-asr-flash');
     expect(d).toEqual({ key: 'right-alt', cloud_asked: ['qwen3-asr-flash'] });

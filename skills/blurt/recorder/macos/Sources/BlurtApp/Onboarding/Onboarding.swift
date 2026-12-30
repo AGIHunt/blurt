@@ -1120,14 +1120,15 @@ struct OnboardingView: View {
                 .padding(.top, OnbMetrics.sectionGap - 6).padding(.bottom, 4)
             .sheet(isPresented: $speechSheet) {
                 // Model Studio, connected as any service (its key recognises speech): the key first
-                CloudServiceSheet(editing: CloudStore.setup.services.first { $0.preset == "dashscope" }, preset: "dashscope", keyFirst: true) {
-                    speechSheet = false
+                CloudServiceSheet(editing: CloudStore.setup.services.first { $0.preset == "dashscope" }, preset: "dashscope", keyFirst: true, saved: {
                     // added on the row for speech, on a Mac with no recogniser: it is what recognises now
                     let id = CloudSpeech.dashScopeModel
                     if CloudStore.connected.contains(where: { $0.preset == "dashscope" }), Dictation.settings["asr_model"] == nil {
                         CloudSpeechAsk.shared.mark(id)
                         CloudSpeechAsk.use(id)
                     }
+                }) {
+                    speechSheet = false
                     keyConnected()
                 }
                 .buttonStyle(.automatic)

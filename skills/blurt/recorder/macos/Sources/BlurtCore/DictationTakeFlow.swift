@@ -209,6 +209,8 @@ public struct DictationSpeechModels: Equatable {
     /// nothing on this Mac hears a dictation and nothing was chosen, but this cloud model has its key: asked once whether
     /// to use it (automatic never sends a recording by itself)
     public var cloudAsk: String?
+    /// what it would hear: "dictation", "note", "batch", "live" — the jobs nobody chose a model for that can't run here
+    public var cloudAskJobs: [String] = []
 
     public static let vad = "silero-vad"
 
@@ -232,7 +234,8 @@ public struct DictationSpeechModels: Equatable {
                   configuredInstalled: r["configured_installed"] as? Bool ?? configured.map(row) ?? false,
                   missing: r["missing"] as? [String] ?? (selIn ? [] : [selected]))
         selectedCloud = r["selected_cloud"] as? Bool ?? false
-        cloudAsk = ready ? nil : r["cloud_ask"] as? String
+        cloudAsk = r["cloud_ask"] as? String
+        cloudAskJobs = cloudAsk == nil ? [] : r["cloud_ask_jobs"] as? [String] ?? ["dictation"]
     }
 
     /// Only the VAD is missing (the model is there): the island says that, not "no speech model".

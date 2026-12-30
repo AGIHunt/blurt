@@ -213,6 +213,7 @@
 "speech.cloud.check.privacy" = "Cloud recognition is turned off in Privacy";
 "speech.cloud.check.model" = "This model can’t be used for recognition. Check its name or choose one from the list";
 "speech.cloud.check.other" = "The service returned an error. Check the base URL and the model name.";
+"speech.cloud.check.keychain" = "Couldn’t save the key to the keychain. Try again.";
 
 /* Dictation’s choices compared (Settings → Models: the lead line and Compare…; DictationCompare.swift). Numbers come
    from BlurtCore DictationChoices (docs/design/dictation-eval-2026-10-31.md §7), never from these strings. */

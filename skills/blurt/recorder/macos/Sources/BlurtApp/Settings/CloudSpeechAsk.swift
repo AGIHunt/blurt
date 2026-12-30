@@ -24,14 +24,32 @@ final class CloudSpeechAsk {
         }
     }
 
+    /// What there is to ask: a cloud service for the jobs nothing here can do (dictation only while it is on), else OpenAI
+    /// in the place of a connection without its key (CloudSpeech.displaced).
+    private var question: (mark: String, id: String, jobs: [String])? {
+        if let m = Dictation.shared.speechModels, let id = m.cloudAsk, !asked.contains(id) {
+            let jobs = m.cloudAskJobs.filter { $0 != "dictation" || Dictation.enabled }
+            if !jobs.isEmpty { return (id, id, jobs) }
+        }
+        guard CloudSpeech.displaced, !asked.contains(Self.movedMark) else { return nil }
+        // nothing on this Mac hears either: the jobs without a model go with it, in the same question
+        let models = Config.shared["asr.models"] as? [String: Any] ?? [:]
+        let rest = Dictation.shared.speechModels?.ready == false ? ASRPurpose.allCases.map(\.rawValue).filter { models[$0] == nil } : []
+        return (Self.movedMark, CloudSpeech.openAIModel, rest)
+    }
+    private static let movedMark = CloudSpeech.openAIModel + ">openai"
+
     private func ask() {
-        guard Dictation.enabled, let id = Dictation.shared.speechModels?.cloudAsk, !asked.contains(id) else { return }
+        guard let (tag, id, jobs) = question else { return }
+        let moved = tag == Self.movedMark
         guard !ModelSetup.shared.shown, !AgentSetupProgress.shared.active, NSApp.modalWindow == nil,
               !NSApp.windows.contains(where: { $0.attachedSheet != nil }) else { return soon() }
-        let who = Self.service(id)
+        let who = moved ? CloudStore.presetName("openai") : Self.service(id)
         let a = NSAlert()
-        a.messageText = M("models.speech.none.title", who)
-        a.informativeText = M("models.speech.none.message", who)
+        // OpenAI in another service's place: there may be models here, so not "no speech model on this Mac"
+        let some = moved && jobs.isEmpty
+        a.messageText = M(some ? "models.speech.ask.title" : "models.speech.none.title", who)
+        a.informativeText = M(some ? "models.speech.ask.message" : "models.speech.none.message", who)
         // it may come up while the user types: Return doesn't answer it
         a.addButton(withTitle: M("models.speech.none.use")).keyEquivalent = ""
         a.addButton(withTitle: M("models.speech.ask.later")).keyEquivalent = "\u{1b}"
@@ -40,9 +58,12 @@ final class CloudSpeechAsk {
         let test = env["BLURT_TEST_COMMANDS"] == "1" ? env["BLURT_TEST_SPEECH_ASK"] : nil
         if test == nil { activateApp() }
         let yes = test.map { $0 == "use" } ?? (a.runModal() == .alertFirstButtonReturn)
-        mark(id)
-        emit(["event": "speech_cloud", "action": "asked", "model": id, "use": yes])
-        if yes { Self.use(id) }
+        mark(tag)
+        if !jobs.isEmpty { mark(id) }
+        emit(["event": "speech_cloud", "action": "asked", "model": id, "use": yes, "moved": moved])
+        guard yes else { return }
+        if moved { CloudSpeech.useConnectedOpenAI() }
+        if !jobs.isEmpty { Self.use(id, for: jobs) }
     }
 
     static func service(_ id: String) -> String {
@@ -53,11 +74,15 @@ final class CloudSpeechAsk {
         }
     }
 
-    /// Every job on it — recordings, voice notes and dictation —, as the Speech recognition row sets it.
-    static func use(_ id: String) {
-        Dictation.set("asr_model", id)
-        Config.shared.set("asr.models", Dictionary(uniqueKeysWithValues: ASRPurpose.allCases.map { ($0.rawValue, id) }))
-        Config.shared.set("asr.auto", false)
+    /// These jobs on it ("dictation" and ASRPurpose's; without them every one, as the Speech recognition row sets it). A
+    /// job someone chose a model for keeps it.
+    static func use(_ id: String, for jobs: [String]? = nil) {
+        let jobs = jobs ?? ["dictation"] + ASRPurpose.allCases.map(\.rawValue)
+        if jobs.contains("dictation") { Dictation.set("asr_model", id) }
+        var models = Config.shared["asr.models"] as? [String: Any] ?? [:]
+        for p in ASRPurpose.allCases where jobs.contains(p.rawValue) { models[p.rawValue] = id }
+        if !models.isEmpty { Config.shared.set("asr.models", models) }
+        if ASRPurpose.allCases.allSatisfy({ models[$0.rawValue] is String }) { Config.shared.set("asr.auto", false) }
         emit(["event": "speech_model_use", "model": id])
         Task { await SpeechModel.shared.load(); await DictationModels.shared.load() }
     }

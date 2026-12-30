@@ -234,8 +234,8 @@ struct CloudServicesSection: View {
     /// Add Cloud Model closed: a service it connected that recognises speech asks once whether dictation should use it.
     func offerAfterConnect() {
         guard let s = CloudStore.connected.first(where: { !before.contains($0.id) }), offersDictation(s) else { return }
-        // the same question: not twice
-        CloudServiceUse.recognizer(preset: s.preset).map(CloudSpeechAsk.shared.mark)
+        // nothing on this Mac hears: CloudSpeechAsk asks, for every job
+        guard d.asr?.ready != false else { return }
         asking = Ask(service: s, afterConnect: true)
     }
 
@@ -570,7 +570,12 @@ final class CloudServiceSheetModel: ObservableObject {
         let dashscope = preset == "dashscope"
         let id = dashscope ? CloudSpeech.dashScopeModel : CloudSpeech.openAIModel
         var setup = CloudSpeech.setup
-        if !dashscope { setup = CloudSpeech.Setup(service: .openai, baseURL: "", model: setup.service == .openai ? setup.model : "") }
+        if !dashscope {
+            // at the address the key was typed for: a relay's key never goes to OpenAI
+            let base = service.effectiveBaseURL
+            let own = CloudSpeechKeys.sameService(base, CloudSpeech.Service.openai.defaultBaseURL)
+            setup = CloudSpeech.Setup(service: .openai, baseURL: base, model: setup.service == .openai && !setup.model.isEmpty ? setup.model : own ? "" : "whisper-1")
+        }
         CloudSpeech.check(modelID: id, typedKey: key, setup: setup, dsModel: CloudSpeech.dashScopeChoice) { [weak self] r in
             switch r {
             case .ok(let ms, _): self?.speech = M("models.check.speech_ok", Loc.number(ms))
@@ -644,10 +649,13 @@ struct CloudServiceSheet: View {
     @StateObject var m: CloudServiceSheetModel
     /// the setup assistant: the key first, its service found from it
     var keyFirst = false
+    /// Connect or Done, before `close`; not Cancel or Remove
+    var saved: () -> Void
     var close: () -> Void
     @State private var confirmRemove = false
 
-    init(editing: CloudService?, preset: String? = nil, keyFirst: Bool = false, close: @escaping () -> Void) {
+    init(editing: CloudService?, preset: String? = nil, keyFirst: Bool = false, saved: @escaping () -> Void = {}, close: @escaping () -> Void) {
+        self.saved = saved
         _m = StateObject(wrappedValue: CloudServiceSheetModel(editing: editing, preset: preset))
         self.keyFirst = keyFirst
         self.close = close
@@ -805,7 +813,7 @@ struct CloudServiceSheet: View {
                     Button(M("models.remove.button")) { confirmRemove = true }
                 }
                 Button(M("models.cancel"), action: close).keyboardShortcut(.cancelAction)
-                Button(M(m.editing == nil ? "models.sheet.connect" : "models.sheet.done")) { m.save(then: close) }
+                Button(M(m.editing == nil ? "models.sheet.connect" : "models.sheet.done")) { m.save(then: { saved(); close() }) }
                     .keyboardShortcut(.defaultAction).disabled(!m.canSave || m.connecting)
             }
             if let s = m.speech {

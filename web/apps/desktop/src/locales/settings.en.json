@@ -1504,7 +1504,7 @@
  "st.models.speech.ask.message.linux": "Recordings are sent to {1}. You can change this in Models & API.",
  "st.models.speech.ask.use": "Use It",
  "st.models.speech.ask.later": "Not Now",
- "st.models.speech.none.title": "Use {1} for dictation?",
+ "st.models.speech.none.title": "Use {1} for speech recognition?",
  "st.models.speech.none.message": "There’s no speech model on this computer. Recordings will be sent to {1}. You can change this in Models & API.",
  "st.models.speech.none.use": "Use It",
  "st.settings.general.drag_note_file.detail.linux": "For chat apps and the Files app.",

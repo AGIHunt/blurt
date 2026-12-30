@@ -81,12 +81,13 @@ struct DictationASRState: Decodable {
     var selectedCloud: Bool?
     /// the cloud model to ask about, when nothing here can hear (DictationSpeechModels.cloudAsk)
     var cloudAsk: String?
+    var cloudAskJobs: [String]?
     /// the 1.7B's real-time factor in dictation's own requests on this Mac (nil: too few yet)
     var seenRTF: Double?
     enum CodingKeys: String, CodingKey {
         case configured, recommended, selected, models, ready, missing
         case selectedInstalled = "selected_installed", configuredInstalled = "configured_installed"
-        case selectedCloud = "selected_cloud", cloudAsk = "cloud_ask"
+        case selectedCloud = "selected_cloud", cloudAsk = "cloud_ask", cloudAskJobs = "cloud_ask_jobs"
         case seenRTF = "seen_rtf"
     }
 
@@ -101,6 +102,7 @@ struct DictationASRState: Decodable {
         if let m = missing { d["missing"] = m }
         if let c = selectedCloud { d["selected_cloud"] = c }
         if let c = cloudAsk { d["cloud_ask"] = c }
+        if let j = cloudAskJobs { d["cloud_ask_jobs"] = j }
         return d
     }
 }

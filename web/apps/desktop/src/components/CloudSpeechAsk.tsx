@@ -15,7 +15,7 @@ export async function rememberAsked(id: string): Promise<void> {
 }
 
 export function CloudSpeechAsk({ onToast }: { onToast: (m: string) => void }) {
-  const [ask, setAsk] = useState<{ id: string; preset: string } | null>(null);
+  const [ask, setAsk] = useState<{ id: string; preset: string; jobs: string[] } | null>(null);
   useEffect(() => {
     let on = true;
     Promise.all([api.dictationModels(), api.settings()]).then(([m, s]) => on && setAsk(cloudAskFor(m, s.config?.record?.dictation)), () => {});
@@ -26,7 +26,7 @@ export function CloudSpeechAsk({ onToast }: { onToast: (m: string) => void }) {
     setAsk(null);
     try {
       await rememberAsked(ask.id);
-      if (use) await api.dictationUse(ask.id);
+      if (use) await api.cloudAskUse(ask.id, ask.jobs);
     } catch (e) {
       onToast(String(e));
     }

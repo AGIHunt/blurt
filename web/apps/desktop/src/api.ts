@@ -339,6 +339,8 @@ export interface DictationModels {
   selected_cloud?: boolean;
   /** nothing here can hear a dictation and nothing was chosen, but this cloud model has its key: ask once */
   cloud_ask?: string | null;
+  /** the jobs it would do: "dictation", "note", "batch", "live" */
+  cloud_ask_jobs?: string[];
   /** a PC the CPU rules give the fast, less accurate model: cloud recognition is offered first */
   weak?: boolean;
   /** cloud recognition may be offered (Privacy: recognition not kept on this computer) */
@@ -563,6 +565,7 @@ export const api = {
   asrModels: () => invoke<{ models: AsrModel[] }>('asr_models'),
   dictationModels: () => invoke<DictationModels>('dictation_models'),
   modelDownload: (id: string) => invoke<void>('model_download', { id }),
+  cloudAskUse: (id: string, jobs: string[]) => invoke<void>('cloud_ask_use', { id, jobs }),
   dictationUse: (id: string | null) => invoke<void>('dictation_use', { id }),
   /** Linux: GNOME's screenshot question for Copy Text from Screen, asked with Blurt in front */
   screenTextAllow: () => invoke<{ ok: boolean; code?: string; error?: string }>('screen_text_allow'),

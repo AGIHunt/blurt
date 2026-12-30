@@ -1504,7 +1504,7 @@
  "st.models.speech.ask.message.linux": "录音会发送给{1}。之后可在“模型与 API”中更改。",
  "st.models.speech.ask.use": "改用",
  "st.models.speech.ask.later": "暂不",
- "st.models.speech.none.title": "将 {1} 用于听写？",
+ "st.models.speech.none.title": "使用{1}识别语音？",
  "st.models.speech.none.message": "本机没有语音模型。录音会发送给{1}。之后可在“模型与 API”中更改。",
  "st.models.speech.none.use": "使用",
  "st.settings.general.drag_note_file.detail.linux": "适用于聊天 App 和“文件”App。",

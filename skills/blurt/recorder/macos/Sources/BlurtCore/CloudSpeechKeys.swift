@@ -32,4 +32,14 @@ public enum CloudSpeechKeys {
         if let own, !sameService(own, openAI) { return .none }
         return .openAI
     }
+
+    /// Where the OpenAI-compatible recogniser goes with the keys the shell exports, nil without one (transcribe.py OpenAICompat).
+    public static func shellService(_ env: [String: String]) -> String? {
+        func at(_ k: String) -> String? { env[k].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 } }
+        for (key, home) in [("BLURT_ASR_API_KEY", "https://api.openai.com/v1"), ("OPENAI_API_KEY", "https://api.openai.com/v1"),
+                            ("GROQ_API_KEY", "https://api.groq.com/openai/v1")] where at(key) != nil {
+            return at("BLURT_ASR_BASE_URL") ?? home
+        }
+        return nil
+    }
 }
