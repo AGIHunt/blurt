@@ -1255,13 +1255,47 @@ class OneKey(unittest.TestCase):
                     ({}, {"models": {"note": "volcengine-seedasr"}}, ("volcengine-seedasr", ["dictation", "batch", "live"])),
                     ({"asr_model": "openai-compatible"}, {}, (cloud, every)),                     # its key is gone
                     ({"asr_model": T.QWEN_MLX}, {}, (None, [])),                                   # on its way
-                    ({"asr_model": cloud}, {"models": {p: cloud for p in T.PURPOSES}}, (None, []))):
+                    ({"asr_model": cloud}, {"models": {p: cloud for p in T.PURPOSES}}, (None, [])),
+                    ({"cloud_asked": [cloud]}, {}, ("volcengine-seedasr", every)),                 # a no to the first: the next
+                    ({"cloud_asked": [cloud, "volcengine-seedasr"]}, {}, (None, []))):
                 with self.subTest(dictation=dictation, asr=asr), mock.patch.dict(os.environ, env), \
                         config({"asr": {"languages": ["zh"], **asr}, "record": {"dictation": dictation}}):
                     for k in ("OPENAI_API_KEY", "BLURT_ASR_API_KEY", "GROQ_API_KEY"):
                         os.environ.pop(k, None)
                     d = T.dictation_models(hw())
                     self.assertEqual((d["cloud_ask"], sorted(d["cloud_ask_jobs"])), (want[0], sorted(want[1])))
+        finally:
+            T.installed = real
+
+    def test_the_question_names_who_gets_the_audio(self):
+        real = fake_installed()
+        try:
+            for env, at in (({"GROQ_API_KEY": "g"}, "https://api.groq.com/openai/v1"), ({"OPENAI_API_KEY": "o"}, "https://api.openai.com/v1"),
+                            ({"OPENAI_API_KEY": "o", "BLURT_ASR_BASE_URL": "https://relay.example/v1/"}, "https://relay.example/v1")):
+                with self.subTest(at=at), mock.patch.dict(os.environ, {"BLURT_NO_APPLE_SPEECH": "1", **env}), config({"asr": {"languages": ["zh"]}}):
+                    for k in {"OPENAI_API_KEY", "BLURT_ASR_API_KEY", "GROQ_API_KEY", "DASHSCOPE_API_KEY", "VOLC_APP_ID", "BLURT_ASR_ONLY", "BLURT_ASR_BASE_URL"} - set(env):
+                        os.environ.pop(k, None)
+                    d = T.dictation_models(hw())
+                    self.assertEqual((d["cloud_ask"], d["cloud_ask_at"]), ("openai-compatible", at))
+                    self.assertEqual(T.OpenAICompat(Namespace(model=None, language=None, prompt=None)).base, at)
+        finally:
+            T.installed = real
+
+    def test_the_startup_pick_keeps_a_chosen_cloud_model(self):
+        real, cloud = fake_installed(), "qwen3-asr-flash"
+        saved = []
+        try:
+            with mock.patch.dict(os.environ, {"BLURT_NO_APPLE_SPEECH": "1", "DASHSCOPE_API_KEY": "test"}), \
+                    mock.patch.object(T, "save_config_if_readable", lambda c: saved.append(c) or True), \
+                    config({"asr": {"languages": ["zh"], "models": {"note": cloud, "batch": "sensevoice-small"}}}):
+                out = T.auto_plan(True)
+            read = {"note": cloud, "batch": "sensevoice-small"}
+            self.assertEqual(saved[0]({"asr": {"models": read}})["asr"]["models"], {"note": cloud})
+            # chosen while it was working: the answer to the question at launch
+            self.assertEqual(saved[0]({"asr": {"models": {**read, "live": cloud}}})["asr"]["models"], {"note": cloud, "live": cloud})
+            self.assertNotIn("models", saved[0]({"asr": {"auto": False, "models": read}})["asr"])
+            self.assertEqual(out["models"]["note"], cloud)
+            self.assertNotIn("note", [p for n in out["needs_download"] for p in n["purposes"]])
         finally:
             T.installed = real
 

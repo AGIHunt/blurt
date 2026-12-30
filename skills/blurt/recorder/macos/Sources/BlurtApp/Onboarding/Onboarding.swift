@@ -1125,7 +1125,8 @@ struct OnboardingView: View {
                     let id = CloudSpeech.dashScopeModel
                     if CloudStore.connected.contains(where: { $0.preset == "dashscope" }), Dictation.settings["asr_model"] == nil {
                         CloudSpeechAsk.shared.mark(id)
-                        CloudSpeechAsk.use(id)
+                        let chosen = Config.shared["asr.models"] as? [String: Any] ?? [:]
+                        CloudSpeechAsk.use(id, for: ["dictation"] + ASRPurpose.allCases.map(\.rawValue).filter { chosen[$0] == nil })
                     }
                 }) {
                     speechSheet = false

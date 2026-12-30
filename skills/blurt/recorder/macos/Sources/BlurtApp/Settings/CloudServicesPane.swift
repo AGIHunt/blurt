@@ -438,12 +438,20 @@ final class CloudServiceSheetModel: ObservableObject {
     }
     var keyOptional: Bool { CloudCustom.onThisMac(service.effectiveBaseURL) }
 
+    /// The saved key may go to the address shown: the same service, or another of the preset's own (its other region).
+    var keyFits: Bool {
+        guard stored, let e = editing else { return false }
+        let (a, b) = (e.effectiveBaseURL, service.effectiveBaseURL)
+        func own(_ x: String) -> Bool { info.endpoints.contains { CloudSpeechKeys.sameService($0.baseURL, x) } }
+        return info.speechOnly || CloudSpeechKeys.sameService(a, b) || own(a) && own(b)
+    }
+
     var canSave: Bool {
         if isOther, model.trimmingCharacters(in: .whitespaces).isEmpty || jobs.isEmpty { return false }
         if info.pairCredential {
             return !appID.trimmingCharacters(in: .whitespaces).isEmpty && (stored || !key.trimmingCharacters(in: .whitespaces).isEmpty)
         }
-        return !service.effectiveBaseURL.isEmpty && (stored || !typedKey.isEmpty)
+        return !service.effectiveBaseURL.isEmpty && (keyFits || !typedKey.isEmpty)
     }
 
     /// Test can run: a model to ask, or (a speech-only service) the clip.
@@ -480,7 +488,7 @@ final class CloudServiceSheetModel: ObservableObject {
             if let p = CloudKeyCheck.problem(typed) { return (nil, CloudText.keyProblem(p)) }
             return (typed, nil)
         }
-        guard let e = editing else { return (nil, CloudText.checkFailure("no_key")) }
+        guard let e = editing, keyFits else { return (nil, CloudText.checkFailure("no_key")) }
         let saved = await Task.detached { CloudStore.key(e) }.value
         guard let k = saved else { return (nil, CloudText.checkFailure("no_key")) }
         if let p = CloudKeyCheck.problem(k) { return (nil, CloudText.keyProblem(p)) }
@@ -780,7 +788,7 @@ struct CloudServiceSheet: View {
         GridRow {
             label(M("models.sheet.key"))
             VStack(alignment: .leading, spacing: 5) {
-                SecureField(m.stored ? M("models.sheet.key.stored") : M(m.keyOptional ? "models.sheet.key.optional" : "models.sheet.key.placeholder"),
+                SecureField(m.keyFits ? M("models.sheet.key.stored") : M(m.keyOptional ? "models.sheet.key.optional" : "models.sheet.key.placeholder"),
                             text: Binding(get: { m.key }, set: { m.keyChanged($0) }))
                     .textFieldStyle(.roundedBorder)
                 if let other = m.otherService {

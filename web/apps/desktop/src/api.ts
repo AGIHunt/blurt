@@ -341,6 +341,8 @@ export interface DictationModels {
   cloud_ask?: string | null;
   /** the jobs it would do: "dictation", "note", "batch", "live" */
   cloud_ask_jobs?: string[];
+  /** the OpenAI-compatible service's address, when it is that one */
+  cloud_ask_at?: string;
   /** a PC the CPU rules give the fast, less accurate model: cloud recognition is offered first */
   weak?: boolean;
   /** cloud recognition may be offered (Privacy: recognition not kept on this computer) */

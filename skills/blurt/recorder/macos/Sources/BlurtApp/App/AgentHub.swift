@@ -604,6 +604,7 @@ extension App {
         job.step("transcribe", .running)
         refreshStatus()
         var env = a.def.sandboxEnv.merging(["BLURT_JOB": job.id, "BLURT_RUN_ID": job.id, "BLURT_AGENT": a.def.id]) { _, n in n }
+            .merging(CloudSpeech.only) { _, n in n }
         if let p = project { env["BLURT_PROJECT"] = p }
         let group: ProcessGroup
         do {

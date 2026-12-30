@@ -591,6 +591,10 @@ fn start(runner: &Runner, run: &Run, job: &JobWriter, a: &Agent, pf: &Path) -> R
     c.current_dir(session).stdin(Stdio::null()).stdout(log.try_clone().map_err(|e| e.to_string())?).stderr(log);
     c.env("BLURT_JOB", &job.id).env("BLURT_RUN_ID", &job.id).env("BLURT_AGENT", &a.id);
     c.env("BLURT_HOME", paths::blurt_home()).env("BLURT_WORKSPACE", paths::default_workspace());
+    // the agent runs transcribe.py: the one company it may use, never the key
+    if let Some(only) = crate::dictation::cloud::speech_only() {
+        c.env("BLURT_ASR_ONLY", only);
+    }
     if let Some(p) = run.project.as_deref().filter(|p| *p != "inbox") {
         c.env("BLURT_PROJECT", p);
     }

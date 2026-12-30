@@ -3,7 +3,7 @@
 // only after a yes. A no leaves dictation without a model, as Settings → Models & API says.
 import { useEffect, useState } from 'react';
 import { api } from '../api';
-import { cloudAskFor, markAsked } from '../settings/cloudPresets';
+import { cloudAskFor, markAsked, type CloudAsk } from '../settings/cloudPresets';
 import { S } from '../settings/kit';
 import { Confirm } from '../settings/PhonePane';
 import { presetName } from './DictationSettings';
@@ -14,12 +14,26 @@ export async function rememberAsked(id: string): Promise<void> {
   await api.setSettings({ record: { dictation: markAsked(s.config?.record?.dictation, id) } });
 }
 
+/** Settings just added a service: the question again, when this computer has no model for the job (true: it is asked here). */
+export async function askAboutCloud(): Promise<boolean> {
+  const ask = await read().catch(() => null);
+  if (ask) window.dispatchEvent(new CustomEvent(ASK, { detail: ask }));
+  return !!ask;
+}
+const ASK = 'blurt-cloud-ask';
+const read = async (): Promise<CloudAsk | null> => {
+  const [m, s] = await Promise.all([api.dictationModels(), api.settings()]);
+  return cloudAskFor(m, s.config?.record?.dictation);
+};
+
 export function CloudSpeechAsk({ onToast }: { onToast: (m: string) => void }) {
-  const [ask, setAsk] = useState<{ id: string; preset: string; jobs: string[] } | null>(null);
+  const [ask, setAsk] = useState<CloudAsk | null>(null);
   useEffect(() => {
     let on = true;
-    Promise.all([api.dictationModels(), api.settings()]).then(([m, s]) => on && setAsk(cloudAskFor(m, s.config?.record?.dictation)), () => {});
-    return () => { on = false; };
+    read().then((a) => on && setAsk(a), () => {});
+    const again = (e: Event) => setAsk((e as CustomEvent<CloudAsk>).detail);
+    window.addEventListener(ASK, again);
+    return () => { on = false; window.removeEventListener(ASK, again); };
   }, []);
   if (!ask) return null;
   const answer = async (use: boolean) => {
@@ -31,9 +45,9 @@ export function CloudSpeechAsk({ onToast }: { onToast: (m: string) => void }) {
       onToast(String(e));
     }
   };
-  const name = presetName(ask.preset);
+  const name = ask.name ?? presetName(ask.preset ?? 'openai');
   return (
-    <Confirm danger={false} title={S(ask.jobs.includes('dictation') ? 'models.speech.none.title' : 'models.speech.rest.title', name)} detail={S('models.speech.none.message', name)}
+    <Confirm danger={false} title={S(ask.jobs.includes('dictation') ? 'models.speech.none.title' : 'models.speech.rest.title', name)} detail={S(ask.local ? 'models.speech.ask.message' : 'models.speech.none.message', name)}
       cancel={S('models.speech.ask.later')} ok={S('models.speech.none.use')} onClose={() => answer(false)} onOk={() => answer(true)} />
   );
 }

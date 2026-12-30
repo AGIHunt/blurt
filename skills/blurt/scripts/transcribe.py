@@ -1078,6 +1078,18 @@ def env_keys(m: dict) -> list[str]:
     return [k for k in keys if origin(only) and origin(at.get(k)) == origin(only)]
 
 
+def openai_service() -> tuple[str, str] | None:
+    """Where the OpenAI-compatible recogniser goes with the keys there are: (the key's variable, the address)."""
+    base, only = os.environ.get("BLURT_ASR_BASE_URL"), os.environ.get("BLURT_ASR_ONLY")
+    if only and origin(base) != origin(only):       # another service's address in the shell
+        base = only
+    allowed = env_keys({"keys": API_KEYS["openai"], "id": OPENAI_COMPATIBLE})
+    for name, home in (("BLURT_ASR_API_KEY", OPENAI_URL), ("OPENAI_API_KEY", OPENAI_URL), ("GROQ_API_KEY", GROQ_URL)):
+        if name in allowed and (os.environ.get(name) or "").strip():
+            return name, (base or home).rstrip("/")
+    return None
+
+
 def installed(m: dict) -> bool:
     if not m.get("local", True):
         # every one of its variables when it needs a pair (Volcengine: App ID + Access Token), else any one
@@ -2301,18 +2313,10 @@ class OpenAICompat:
     _refused: dict[tuple[str, str], int] = {}
 
     def __init__(self, args):
-        for name, default_base in (("BLURT_ASR_API_KEY", OPENAI_URL), ("OPENAI_API_KEY", OPENAI_URL), ("GROQ_API_KEY", GROQ_URL)):
-            if name not in env_keys({"keys": API_KEYS["openai"], "id": OPENAI_COMPATIBLE}):
-                continue
-            self.key = api_key(name)
-            if self.key:
-                break
-        else:
+        at = openai_service()
+        if not at:
             raise Fail("no API key: set BLURT_ASR_API_KEY (or OPENAI_API_KEY / GROQ_API_KEY)", "auth")
-        base, only = os.environ.get("BLURT_ASR_BASE_URL"), os.environ.get("BLURT_ASR_ONLY")
-        if only and origin(base) != origin(only):       # another service's address in the shell
-            base = only
-        self.base = (base or default_base).rstrip("/")
+        self.key, self.base = api_key(at[0]), at[1]
         openai = urllib.parse.urlsplit(self.base).hostname == "api.openai.com"
         self.model = args.model or os.environ.get("BLURT_ASR_MODEL") or (
             "whisper-large-v3-turbo" if "groq" in self.base else OPENAI_SPEECH if openai else "whisper-1")
@@ -4598,7 +4602,12 @@ def auto_plan(apply: bool) -> dict:
     cfg = asr_config()
     hw = probe()
     picks, needs, keep = {}, [], {}
+    had = cfg.get("models") if isinstance(cfg.get("models"), dict) else {}
     for p in PURPOSES:
+        if not (entry(had.get(p)) or {}).get("local", True):
+            # a cloud model is only ever the user's own choice: it stays (choosing Automatic again clears asr.models first)
+            picks[p], keep[p] = select(p)["id"], had[p]
+            continue
         r = recommend(purpose=p, hw=hw, cfg=cfg)
         mid = r["pick"]["model"]
         m = entry(mid)
@@ -4624,7 +4633,13 @@ def auto_plan(apply: bool) -> dict:
         # only the recommended picks are kept: a stand-in (what runs until the recommended one is in) stays unpinned,
         # so select() takes the best one installed each time — a Whisper found in a shared cache on the first launch
         # no longer outlasts the 1.7B downloaded after it (v1.0.8)
-        out["applied"] = save_config_if_readable({"asr": {"models": keep, "hardware": hw["fingerprint"]}})
+        def patch(now: dict) -> dict:
+            # a model chosen while this was working it out (at launch: the answer to the cloud question) stays
+            a = now.get("asr") if isinstance(now.get("asr"), dict) else {}
+            cur = a.get("models") if isinstance(a.get("models"), dict) else {}
+            models = {p: m for p in PURPOSES if (m := keep.get(p) if cur.get(p) == had.get(p) else cur.get(p))}
+            return {"asr": {**({"models": models} if is_auto(a) else {}), "hardware": hw["fingerprint"]}}
+        out["applied"] = save_config_if_readable(patch)
         if not out["applied"]:
             out["saved"] = False
     return out
@@ -4769,20 +4784,25 @@ def dictation_tier(ram_gb: float, rtf: float | None = None, slow: bool = False, 
             else "rtf" if rtf is not None or seen is not None else "chip"}
 
 
-def _cloud_ask(configured: str | None, sel: dict | None, here: bool) -> dict:
-    """No model on this computer hears a dictation, and a cloud service with a key could: {"cloud_ask": its model, "cloud_ask_jobs":
-    the jobs nobody chose a model for that can't run} — until 1.5.2 automatic sent them there by itself. A local model
-    that was chosen and isn't in yet is left alone: it is on its way."""
+def _cloud_ask(configured: str | None, here: bool) -> dict:
+    """Jobs no model on this computer can do, and a cloud service with a key could: {"cloud_ask": its model, "cloud_ask_jobs": the
+    jobs nobody chose a model for, "cloud_ask_at": an OpenAI-compatible service's address} — until 1.5.2 automatic sent
+    them there by itself. A service asked about before (record.dictation.cloud_asked) is passed over; a local model that
+    was chosen and isn't in yet is left alone: it is on its way."""
     none = {"cloud_ask": None, "cloud_ask_jobs": []}
     mine, cfg = entry(configured) if configured else None, asr_config()
-    if local_only() or copies.away(MODELS_DIR) or (here and sel and sel.get("local", True)) or (mine and mine.get("local", True)):
+    if local_only() or copies.away(MODELS_DIR) or (not here and mine and mine.get("local", True)):
         return none
+    asked = ((global_config().get("record") or {}).get("dictation") or {}).get("cloud_asked") or []
     models = cfg.get("models") if isinstance(cfg.get("models"), dict) else {}
     jobs = ([] if here else ["dictation"]) + [p for p in PURPOSES if is_auto(cfg) and not models.get(p) and not installed(select(p))]
     # the service dictation is on already, the one the voice notes were given, else the first with a key
     mid = next((i for i in (configured, models.get("note"), *DICTATION_CLOUD)
-                if i and entry(i) and not entry(i).get("local", True) and installed(entry(i))), None)
-    return {"cloud_ask": mid, "cloud_ask_jobs": jobs} if mid and jobs else none
+                if i and i not in asked and entry(i) and not entry(i).get("local", True) and installed(entry(i))), None)
+    if not mid or not jobs:
+        return none
+    at = openai_service() if mid == OPENAI_COMPATIBLE else None
+    return {"cloud_ask": mid, "cloud_ask_jobs": jobs, **({"cloud_ask_at": at[1]} if at else {})}
 
 
 def dictation_models(hw: dict | None = None) -> dict:
@@ -4869,7 +4889,7 @@ def dictation_models(hw: dict | None = None) -> dict:
             # again (each pass is billed)
             "selected_cloud": bool(sel and not sel.get("local", True)),
             # the cloud model the app asks about once, and the jobs it would do (`_cloud_ask`)
-            **_cloud_ask(configured, sel, selected_installed),
+            **_cloud_ask(configured, selected_installed),
             # a PC the CPU rules give the fast, less accurate model (SenseVoice: < 8 GB or ≤ 2 cores): the app offers
             # cloud recognition there first (windows-models.md §Cloud recognition on a weak PC) — never switches to it
             "weak": not apple and rec == SV,
@@ -5021,6 +5041,7 @@ def cloud_check(model_id: str, given: dict | None = None, timeout: float = 20) -
         names = CLOUD_ENV[m["backend"]]
         if model_id == OPENAI_COMPATIBLE and (given or {}).get("key"):
             os.environ["BLURT_ASR_ONLY"] = str(given.get("base_url") or OPENAI_URL)     # a key typed for this address
+            os.environ.pop("BLURT_ASR_MODEL", None)                                     # the saved service's
         for k, v in (given or {}).items():
             if k in names and isinstance(v, str) and v.strip():
                 os.environ[names[k]] = v.strip()

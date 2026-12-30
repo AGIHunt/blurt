@@ -57,7 +57,7 @@
 "models.cancel" = "取消";
 "models.remove.button" = "移除";
 "models.remove.title" = "移除 %@？";
-"models.remove.message" = "Key 会从钥匙串中删除。使用它的功能会改用其他已连接的服务或本机模型。";
+"models.remove.message" = "Key 会从钥匙串中删除。使用它的功能可能需要重新选择模型。";
 "models.remove.confirm" = "移除";
 
 "models.check.ok" = "连接成功 · %@ 毫秒";
@@ -152,8 +152,8 @@
 "models.speech.ask.use" = "改用";
 "models.speech.ask.later" = "暂不";
 "models.speech.none.title" = "使用%@识别语音？";
-"models.speech.rest.title" = "将%@用于语音备注和录屏？";
-"models.speech.none.message" = "本机没有语音模型。录音会发送给%@。也可在“模型与 API”中下载本机模型。";
+"models.speech.rest.title" = "使用%@识别语音备注和录屏？";
+"models.speech.none.message" = "本机没有语音模型。录音会发送给%@。若要在本机识别，请在“模型与 API”中下载模型。";
 "models.speech.none.use" = "使用";
 "models.sheet.use_for" = "用于";
 "models.check.job_failed" = "%1$@：%2$@";

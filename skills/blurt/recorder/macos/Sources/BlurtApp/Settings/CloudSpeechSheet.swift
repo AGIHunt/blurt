@@ -99,7 +99,10 @@ enum CloudSpeech {
     /// The OpenAI-compatible recogniser as the scripts get it: the service by name ("OpenAI", "Groq"), another address by
     /// its host, and the model it runs.
     static var openAIService: String {
-        let host = environment()["BLURT_ASR_BASE_URL"].flatMap { URL(string: $0)?.host } ?? ""
+        serviceName(environment()["BLURT_ASR_BASE_URL"] ?? CloudSpeechKeys.shellService(ShellEnv.agentEnvironment()) ?? "")
+    }
+    static func serviceName(_ address: String) -> String {
+        let host = URL(string: address)?.host ?? ""
         let known = Service.allCases.first { !$0.defaultBaseURL.isEmpty && URL(string: $0.defaultBaseURL)?.host == host }
         return known.map { Loc.string("speech.cloud.service.\($0.rawValue)", table: "Speech") } ?? (host.isEmpty ? Loc.string("speech.cloud.service.custom", table: "Speech") : host)
     }
@@ -182,15 +185,19 @@ enum CloudSpeech {
         save(now == Service.groq.defaultBaseURL ? Setup(service: .groq) : Setup(service: .custom, baseURL: now))
     }
 
-    /// A job is on a connection whose key is gone, and OpenAI is connected: until 1.5.2 the recordings went to OpenAI in its
-    /// place. Asked once (CloudSpeechAsk); a yes makes it so (`useConnectedOpenAI`).
+    /// A job is on a connection whose key is gone, and OpenAI is connected or the shell has a key: until 1.5.2 the recordings
+    /// went there in its place. Asked once (CloudSpeechAsk); a yes makes it so (`useReplacement`).
     static var displaced: Bool {
-        guard configured, inUse, environment()["BLURT_ASR_API_KEY"] == nil, let o = connectedOpenAI, CloudStore.hasKey(o) else { return false }
+        guard configured, inUse, environment()["BLURT_ASR_API_KEY"] == nil, let other = replacement else { return false }
         let now = setup.effectiveBaseURL
-        return !CloudSpeechKeys.sameService(now, o.effectiveBaseURL)
+        return !CloudSpeechKeys.sameService(now, other)
             && !(CloudSpeechKeys.shellService(ShellEnv.agentEnvironment()).map { CloudSpeechKeys.sameService($0, now) } ?? false)
     }
-    static func useConnectedOpenAI() {
+    /// Who hears the recordings once that connection is gone.
+    static var replacement: String? {
+        connectedOpenAI.flatMap { CloudStore.hasKey($0) ? $0.effectiveBaseURL : nil } ?? CloudSpeechKeys.shellService(ShellEnv.agentEnvironment())
+    }
+    static func useReplacement() {
         clear()
         Dictation.shared.refreshSpeechModels()
     }
@@ -204,6 +211,9 @@ enum CloudSpeech {
     static func speedKey(_ v: Double) -> String { v == 1.5 ? "15" : String(Int(v)) }
 
     // MARK: what the scripts get
+
+    /// For a process that may run transcribe.py without the keys (an agent): the one company it may use.
+    static var only: [String: String] { environment().filter { $0.key == "BLURT_ASR_ONLY" } }
 
     private static let lock = NSLock()
     private static var cached: [String: String]?

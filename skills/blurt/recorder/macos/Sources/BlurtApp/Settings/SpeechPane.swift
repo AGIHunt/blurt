@@ -307,6 +307,7 @@ final class SpeechModel: ObservableObject {
     }
 
     func setAuto(_ on: Bool) {
+        if on { Config.shared.set("asr.models", nil) }      // a cloud model chosen before goes: `auto --apply` keeps those
         Config.shared.set("asr.auto", on)
         Task { await reapply() }
     }

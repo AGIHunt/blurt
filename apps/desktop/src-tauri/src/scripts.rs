@@ -74,7 +74,9 @@ impl Runner {
 
     /// Run to completion; Ok(last JSON line) on exit 0, Err otherwise (message = the CLI's `error` field or stderr tail).
     pub fn run(&self, script: &str, args: &[String], stdin: Option<&[u8]>, timeout: Duration) -> Result<Value, ScriptError> {
-        self.run_env(script, args, stdin, timeout, &[])
+        // transcribe.py always with the user's cloud speech service: who may hear a recording, and its key
+        let env = if script == "transcribe.py" { crate::dictation::cloud::speech_env() } else { vec![] };
+        self.run_env(script, args, stdin, timeout, &env)
     }
 
     /// `run` with a few variables for this one script (dictation's cloud speech keys for transcribe.py), never in the

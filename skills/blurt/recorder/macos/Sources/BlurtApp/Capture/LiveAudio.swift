@@ -125,7 +125,7 @@ func launchLive(_ session: URL) {
     liveLaunched.insert(session.path)
     // shell() adds to the login environment and takes nothing out of it: unset does
     shell("unset \(ScriptPython.dropped.joined(separator: " ")); \(shq(uv)) run -q \(shq("\(skill)/scripts/live.py")) run \(shq(session.path)) --watch-pid \(getpid())",
-          cwd: session, log: session.appendingPathComponent("live.log"), env: ScriptPython.environment(agentEnvironment())) { _ in }   // outside live/: survives a restart
+          cwd: session, log: session.appendingPathComponent("live.log"), env: ScriptPython.environment(agentEnvironment()).merging(CloudSpeech.environment()) { _, mine in mine }) { _ in }   // outside live/: survives a restart
 }
 
 /// After a saved take: a sidecar nobody consumes is just litter.

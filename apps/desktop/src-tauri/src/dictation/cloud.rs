@@ -390,7 +390,7 @@ fn with_key((svc, model): (Value, String)) -> Option<Value> {
 /// environment of anything else Blurt starts.
 pub fn speech_env() -> Vec<(&'static str, String)> {
     let mut out = vec![];
-    let only = speech_service(&settings::read_config());
+    let only = speech_only();
     if let Some(o) = &only {
         // one company at a time: another's key in the user's environment never takes its place (transcribe.py env_keys)
         out.push(("BLURT_ASR_ONLY", o.clone()));
@@ -422,9 +422,10 @@ pub fn speech_env() -> Vec<(&'static str, String)> {
                 && only.as_deref().is_some_and(|o| same_service(o, &address(&svc).0)) =>
             {
                 out.push(("BLURT_ASR_API_KEY", k));
-                if let Some(b) = base {
-                    out.push(("BLURT_ASR_BASE_URL", b));
-                }
+                // both said, or another service's in the environment would go with this key
+                let b = address(&svc).0;
+                out.push(("BLURT_ASR_MODEL", if same_service(&b, OPENAI_URL) { "gpt-transcribe" } else { "whisper-1" }.into()));
+                out.push(("BLURT_ASR_BASE_URL", b));
             }
             _ => {}
         }
@@ -457,6 +458,18 @@ fn speech_service(cfg: &Value) -> Option<String> {
         let services = cfg.pointer("/record/cloud/services")?.as_array()?;
         services.iter().find(|s| s["preset"] == "openai").map(|s| address(s).0)
     })
+}
+
+/// `speech_service` for a process that may run transcribe.py without the keys (an agent).
+pub fn speech_only() -> Option<String> {
+    speech_service(&settings::read_config())
+}
+
+/// The saved key may go to the edited address: the same service, or another of the preset's own (its other region).
+pub fn key_fits(old: &Value, new: &Value) -> bool {
+    let (a, b) = (address(old).0, address(new).0);
+    let own = |x: &str| preset(old["preset"].as_str().unwrap_or("")).is_some_and(|p| p.endpoints.iter().any(|(_, e)| same_service(e, x)));
+    same_service(&a, &b) || own(&a) && own(&b)
 }
 
 /// A job is on the OpenAI-compatible recogniser.
@@ -973,6 +986,11 @@ mod tests {
         // added while the environment's Groq key does the jobs: they stay on Groq
         assert_eq!(speech_to_keep(&on(json!([])), None, Some(&openai), &groq).as_deref(), Some(GROQ_URL));
         assert_eq!(speech_to_keep(&on(json!([])), None, Some(&openai), &|_| None), None);
+        // a saved key goes to its service's other region, never to an address typed over it
+        let ds = json!({"id": "dashscope", "preset": "dashscope", "region": "china"});
+        assert!(super::key_fits(&ds, &super::edited(&ds, Some("global"), None, None)));
+        assert!(super::key_fits(&openai, &super::edited(&openai, None, Some("https://api.openai.com/v1/"), None)));
+        assert!(!super::key_fits(&openai, &super::edited(&openai, None, Some("https://relay.example/v1"), None)));
         // no job on it: nothing to keep
         assert_eq!(speech_to_keep(&json!({}), Some(&openai), None, &groq), None);
     }

@@ -57,7 +57,7 @@
 "models.cancel" = "Cancel";
 "models.remove.button" = "Remove";
 "models.remove.title" = "Remove %@?";
-"models.remove.message" = "Its key is removed from Keychain. Features using it switch to another connected service or to the model on your Mac.";
+"models.remove.message" = "Its key is removed from Keychain. Features using it may need another model.";
 "models.remove.confirm" = "Remove";
 
 "models.check.ok" = "Connected · %@ ms";
@@ -152,8 +152,8 @@
 "models.speech.ask.use" = "Use It";
 "models.speech.ask.later" = "Not Now";
 "models.speech.none.title" = "Use %@ for speech recognition?";
-"models.speech.rest.title" = "Use %@ for voice notes and recordings?";
-"models.speech.none.message" = "There’s no speech model on this Mac. Audio will be sent to %@. You can also download a model in Models & API.";
+"models.speech.rest.title" = "Use %@ to recognize voice notes and recordings?";
+"models.speech.none.message" = "There’s no speech model on this Mac. Audio will be sent to %@. To recognize speech on this Mac instead, download a model in Models & API.";
 "models.speech.none.use" = "Use It";
 "models.sheet.use_for" = "Use for";
 "models.check.job_failed" = "%1$@: %2$@";

@@ -18,9 +18,12 @@ final class CloudSpeechAsk {
     func soon() {
         guard !waiting else { return }
         waiting = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-            self?.waiting = false
-            self?.ask()
+        // a timer, not a block on the main queue: the queue stands still for as long as an alert is open inside one
+        Timer.scheduledTimer(withTimeInterval: 1.5, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.waiting = false
+                self?.ask()
+            }
         }
     }
 
@@ -34,22 +37,24 @@ final class CloudSpeechAsk {
         guard CloudSpeech.displaced, !asked.contains(Self.movedMark) else { return nil }
         // nothing on this Mac hears either: the jobs without a model go with it, in the same question
         let models = Config.shared["asr.models"] as? [String: Any] ?? [:]
-        let rest = Dictation.shared.speechModels?.ready == false ? ASRPurpose.allCases.map(\.rawValue).filter { models[$0] == nil } : []
+        let rest = noModel ? ASRPurpose.allCases.map(\.rawValue).filter { models[$0] == nil } : []
         return (Self.movedMark, CloudSpeech.openAIModel, rest)
     }
+    private var noModel: Bool { Dictation.shared.speechModels?.ready == false }
     private static let movedMark = CloudSpeech.openAIModel + ">openai"
 
     private func ask() {
         guard let (tag, id, jobs) = question else { return }
         let moved = tag == Self.movedMark
-        guard !ModelSetup.shared.shown, !AgentSetupProgress.shared.active, NSApp.modalWindow == nil,
+        // not over a dictation or a recording: it takes the keyboard
+        guard Dictation.shared.phase == .idle, appDelegate?.rec == nil, !ModelSetup.shared.shown, !AgentSetupProgress.shared.active, NSApp.modalWindow == nil,
               !NSApp.windows.contains(where: { $0.attachedSheet != nil }) else { return soon() }
-        let who = moved ? CloudStore.presetName("openai") : Self.service(id)
+        let who = moved ? CloudSpeech.serviceName(CloudSpeech.replacement ?? "") : Self.service(id)
         let a = NSAlert()
-        // OpenAI in another service's place: there may be models here, so not "no speech model on this Mac"
-        let some = moved && jobs.isEmpty
-        a.messageText = M(some ? "models.speech.ask.title" : moved || jobs.contains("dictation") ? "models.speech.none.title" : "models.speech.rest.title", who)
-        a.informativeText = M(some ? "models.speech.ask.message" : "models.speech.none.message", who)
+        // dictation has a model on this Mac, or may have: not "no speech model on this Mac"
+        let local = Dictation.shared.speechModels.map { $0.ready && !$0.selectedCloud } ?? false
+        a.messageText = M(moved && jobs.isEmpty ? "models.speech.ask.title" : moved || jobs.contains("dictation") ? "models.speech.none.title" : "models.speech.rest.title", who)
+        a.informativeText = M(moved && jobs.isEmpty || local ? "models.speech.ask.message" : "models.speech.none.message", who)
         // it may come up while the user types: Return doesn't answer it
         a.addButton(withTitle: M("models.speech.none.use")).keyEquivalent = ""
         a.addButton(withTitle: M("models.speech.ask.later")).keyEquivalent = "\u{1b}"
@@ -62,7 +67,7 @@ final class CloudSpeechAsk {
         if !jobs.isEmpty { mark(id) }
         emit(["event": "speech_cloud", "action": "asked", "model": id, "use": yes, "moved": moved])
         guard yes else { return }
-        if moved { CloudSpeech.useConnectedOpenAI() }
+        if moved { CloudSpeech.useReplacement() }
         if !jobs.isEmpty { Self.use(id, for: jobs) }
     }
 

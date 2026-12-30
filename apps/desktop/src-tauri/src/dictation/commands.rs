@@ -453,7 +453,7 @@ pub fn cloud_edit(
     let old = setup["services"].as_array().into_iter().flatten().find(|s| s["id"] == json!(id)).cloned().ok_or("no such service")?;
     let new = cloud::edited(&old, region.as_deref(), base_url.as_deref(), name.as_deref());
     let typed = key.trim();
-    let saved = cloud::key(&id);
+    let saved = cloud::key(&id).filter(|_| cloud::key_fits(&old, &new));
     let refused = |code: &str| Ok(json!({"ok": false, "code": code}));
     // the key to try, and whether it is a new one
     let secret = if old["preset"] == json!(pair::VOLC_SPEECH) {
@@ -507,7 +507,7 @@ pub fn cloud_edit_speech(app: AppHandle, id: String, region: Option<String>, bas
         _ => return Err("not a speech service".into()),
     };
     let typed = key.trim();
-    let Some(k) = (if typed.is_empty() { cloud::key(&id) } else { Some(typed.to_string()) }) else {
+    let Some(k) = (if typed.is_empty() { cloud::key(&id).filter(|_| cloud::key_fits(&old, &svc)) } else { Some(typed.to_string()) }) else {
         return Ok(json!({"ok": false, "code": "no_key"}));
     };
     let body = json!({"key": k, "base_url": cloud::address(&svc).0, "model": model});

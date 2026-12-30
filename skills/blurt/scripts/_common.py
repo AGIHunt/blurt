@@ -379,16 +379,17 @@ class ConfigUnreadable(Exception):
         self.path = path
 
 
-def update_global_config(patch: dict) -> dict:
+def update_global_config(patch) -> dict:
     """Read-modify-write under $BLURT_HOME/.config.lock — the lock the app's Config.set takes too, so neither loses the
     other's change. An unreadable config.json is left as it is: the write raises ConfigUnreadable (a clean error the
-    CLIs report as JSON) — or use save_config_if_readable for a write that is only a convenience."""
+    CLIs report as JSON) — or use save_config_if_readable for a write that is only a convenience. `patch`: the
+    changes, or a function from the config as it is now (under the lock) to them."""
     path = _config_path()
     with file_lock(path.parent / ".config.lock"):
         cfg, ok = read_global_config()
         if not ok:
             raise ConfigUnreadable(path)
-        for k, v in patch.items():
+        for k, v in (patch(cfg) if callable(patch) else patch).items():
             if isinstance(v, dict) and isinstance(cfg.get(k), dict):
                 cfg[k].update(v)
             else:
@@ -397,7 +398,7 @@ def update_global_config(patch: dict) -> dict:
     return cfg
 
 
-def save_config_if_readable(patch: dict) -> bool:
+def save_config_if_readable(patch) -> bool:
     """update_global_config, except that an unreadable config.json only skips the write (the `config_unreadable`
     line already went to stderr): for what is a convenience — the hardware fingerprint, the last region, where the
     skill is, a model to use after its download — so a hand-edit slip never fails the work around it. False: not
