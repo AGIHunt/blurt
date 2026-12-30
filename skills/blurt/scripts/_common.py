@@ -849,6 +849,8 @@ def fetch(url: str, tmp: Path, size: int | None = None, progress=None, timeout: 
                 have += len(chunk)
                 if progress:
                     progress(have, total)
+    if not size and have < total:       # a dropped connection ends the read quietly; a caller with a size checks it
+        raise OSError(f"the download stopped at {have} of {total} bytes")
     return have
 
 

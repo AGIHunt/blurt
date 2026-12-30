@@ -824,7 +824,7 @@ def qos_cpu_seconds() -> dict | None:
 
 
 # ------------------------------------------------------------------ downloads
-def _download_url(urls: list[str], dest: Path, label: str, aux: str | None = None) -> Path:
+def _download_url(urls: list[str], dest: Path, label: str, aux: str | None = None, size: int | None = None) -> Path:
     if os.environ.get("BLURT_HF_MIRROR"):  # the China-friendly mirrors first (GitHub releases don't load from there)
         urls = sorted(urls, key=lambda u: not ("hf-mirror" in u or "modelscope.cn" in u))
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -839,7 +839,9 @@ def _download_url(urls: list[str], dest: Path, label: str, aux: str | None = Non
                 if total and time.time() - t0[0] > 1:
                     serve_said(progress_line(done, total, aux))
                     t0[0] = time.time()
-            fetch(url, tmp, progress=progress, timeout=30)
+            got = fetch(url, tmp, size, progress=progress, timeout=30)
+            if size and got != size:            # what came stays: the next source continues it
+                raise OSError(f"{got} of {size} bytes")
             os.replace(tmp, dest)
             return dest
         except Exception as e:  # noqa: BLE001 — try the next mirror
@@ -854,7 +856,7 @@ def download(rel: str, aux: str | None = None) -> Path:
     dest = MODELS_DIR / rel
     if rel == "silero_vad.onnx":
         bundled_vad()
-    if dest.exists() and dest.stat().st_size > 0:
+    if file_whole(rel):
         return dest
     if os.environ.get("BLURT_NO_DOWNLOAD"):  # live.py: never start a download in the middle of a recording
         raise Fail(f"{rel} is not downloaded", "model_missing")
@@ -862,7 +864,18 @@ def download(rel: str, aux: str | None = None) -> Path:
         (u for m in entries() for f, u in ((m.get("install") or {}).get("files") or {}).items() if f == rel), None)
     if not urls:
         raise Fail(f"no download source for {rel}", "model_missing")
-    return _download_url(urls, dest, rel, aux)
+    # one at a time: the voice sheet downloads while the passage is read, and enrolling asks for the same file before that
+    # is done — two processes writing one .part left a model that never loads (issue #182)
+    with download_lock(rel):
+        return dest if file_whole(rel) else _download_url(urls, dest, rel, aux, VP_FILES.get(rel))
+
+
+def file_whole(rel: str) -> bool:
+    """A single model file is here — and all of it, where its size is known (VP_FILES): one cut short by an older Blurt
+    counts as missing, so it is downloaded again instead of failing for good."""
+    p = MODELS_DIR / rel
+    have = p.stat().st_size if p.is_file() else 0
+    return have == VP_FILES.get(rel, have) and have > 0
 
 
 def hf_cache() -> Path:
@@ -3494,6 +3507,8 @@ VP_SEG_URLS = [
     "https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/main/model.int8.onnx",
     "https://hf-mirror.com/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/main/model.int8.onnx",
 ]
+# their sizes, the same at every source: a file of another size is a download cut short
+VP_FILES = {VP_FILE: 28281165, VP_SEG_FILE: 1540506}
 # under this cosine a cut is someone else (record.dictation.voiceprint_threshold overrides). The founder's own cuts:
 # 0.16 % dropped at 0.275 / 0.57 % at 0.30 with a 20 s enrollment, none once learning has a few takes; other people's
 # speech: the highest of 1,150 cuts scored 0.38
@@ -3791,7 +3806,7 @@ class Voiceprint:
         p = cls.profile()
         return {"ok": True, "enrolled": bool(p.get("embeddings")), "stale": bool(p.get("stale")),
                 "takes": len(p.get("takes") or []), "learned": len(p.get("learned") or []), "model": VP_FILE,
-                "model_ready": (MODELS_DIR / VP_FILE).is_file() and (MODELS_DIR / VP_SEG_FILE).is_file(), "model_mb": VP_MB, "updated": p.get("updated")}
+                "model_ready": all(map(file_whole, VP_FILES)), "model_mb": VP_MB, "updated": p.get("updated")}
 
     @classmethod
     def clear(cls) -> dict:
@@ -4332,7 +4347,7 @@ def cmd_serve(a):
                 serve_said(f"serve: preload skipped ({e})")
             except NeedsRestart as e:
                 restart, why = e.pkg, "restart"
-        if voiceprint_settings(None)[0] and Voiceprint.target() is not None and (MODELS_DIR / VP_FILE).is_file():
+        if voiceprint_settings(None)[0] and Voiceprint.target() is not None and all(map(file_whole, VP_FILES)):
             # only my voice: its models too (~0.3 s), so the first piece doesn't wait for them
             def warm_voiceprint():
                 with contextlib.suppress(Exception):
@@ -5164,7 +5179,7 @@ def main():
             print(f"ERROR: {e}", file=sys.stderr)
             emit({"ok": False, "error": str(e)[:300], "code": "disk_full"})
             sys.exit(1)
-        if a.cmd in ("note", "check-cloud"):
+        if a.cmd in ("note", "check-cloud", "voiceprint"):
             # the app reads the last JSON line: a crash still says what it was (it read a bare "error" before)
             import traceback
             traceback.print_exc()

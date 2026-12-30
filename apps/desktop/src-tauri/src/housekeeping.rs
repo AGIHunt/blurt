@@ -1045,7 +1045,8 @@ pub fn voiceprint_start(app: AppHandle) -> R<()> {
                 let runner = app.state::<AppState>().runner();
                 let r = match runner.run("transcribe.py", &args, None, Duration::from_secs(600)) {
                     Ok(v) => v,
-                    Err(e) => serde_json::from_str::<Value>(e.stdout.lines().last().unwrap_or("")).unwrap_or_else(|_| json!({"ok": false, "code": "error"})),
+                    // no JSON at all (uv couldn't start it, a time-out): the message says which
+                    Err(e) => serde_json::from_str::<Value>(e.stdout.lines().last().unwrap_or("")).unwrap_or_else(|_| json!({"ok": false, "code": "error", "error": e.message})),
                 };
                 let _ = std::fs::remove_file(&wav);
                 if r["ok"] == true {
@@ -1055,6 +1056,7 @@ pub fn voiceprint_start(app: AppHandle) -> R<()> {
                     v["learned"] = json!(true);
                     emit(v);
                 } else {
+                    eprintln!("blurt voiceprint: enroll: {} {}", r["code"], r["error"]);
                     let code = match r["code"].as_str().unwrap_or("error") {
                         "too_short" => "too_short",
                         "network" | "model_missing" => "network",
