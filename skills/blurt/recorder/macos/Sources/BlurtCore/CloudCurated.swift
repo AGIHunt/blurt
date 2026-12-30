@@ -212,9 +212,20 @@ public enum CuratedPin {
             let now = CuratedRouting.resolve(j, choice: .auto, connected: connected, list: list)
             guard CuratedRouting.resolve(j, choice: .auto, connected: connected + [added], list: list) != now else { continue }
             switch now {
-            case .local: s.jobs[j] = .local
+            case .local: s.jobs[j] = .local; s.pinned.insert(j)
             case .cloud(let id, _): s.jobs[j] = .cloud(service: id, model: "")
             }
+        }
+        return s
+    }
+
+    /// A service is `added` for everything (the services' own row): the jobs `others` kept on this Mac go on it where it has a
+    /// measured model, as they would have on Automatic — and on no service added before for something else.
+    public static func lift(_ setup: CloudSetup, adding added: CloudService, list: CuratedList) -> CloudSetup {
+        var s = setup
+        for j in setup.pinned where setup.choice(j) == .local && list.options(j).contains(where: { $0.runs(on: added) }) {
+            s.jobs[j] = .cloud(service: added.id, model: "")
+            s.pinned.remove(j)
         }
         return s
     }

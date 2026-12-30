@@ -54,7 +54,8 @@ final class DictationASRLineTests: XCTestCase {
             for code in ["auth", "network", "quota", "privacy", "no_key", "bad_key", "model", "anything"] {
                 XCTAssertNotNil(s[CloudSpeechCheck.sentence(code)], "\(lang) \(code)")
             }
-            XCTAssertNotNil(s["speech.cloud.check.ok_silent"])
+            let m = try XCTUnwrap(NSDictionary(contentsOf: res.appendingPathComponent("\(lang).lproj/Models.strings")))
+            XCTAssertNotNil(m["models.check.not_heard"])
         }
     }
 

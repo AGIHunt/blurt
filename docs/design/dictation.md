@@ -707,11 +707,18 @@ scored). Hot words at 50 changed "Option M" to a listed "OpenAI" in one long tak
   jobs on Automatic kept where they were. A connection whose key is gone isn't moved to another company: the app asks
   (`CloudSpeech.displaced`).
 - **`openai-compatible` is now only the shell's keys** (`export GROQ_API_KEY=…`). Until 1.5.2 a connected OpenAI's key went before
-  them, so a job on it is moved to OpenAI at launch; an OpenAI connected after that (`asr.cloud.openai_later`) leaves it alone.
+  them, so a job on it is moved to OpenAI once; when that is settled (`asr.cloud.moved`) such a job stays on the shell's key, which may be
+  another company's. While OpenAI's key can't be read (a locked Keychain or keyring) the job waits for it (`BLURT_ASR_ONLY`), and the
+  move is tried again before the next script runs.
   `BLURT_ASR_ONLY` names the company of a connection that couldn't be moved: no other key is used in its place. An agent, which runs
   `transcribe.py` itself, never gets a key kept in the app: a recording whose cloud model has its key there is transcribed live.
 - **A key added from one job's row moves no other** (`CuratedPin.others`, `cloud::pin_others`): the text jobs on Automatic that would go
   to the new service are kept where they run now. On Windows and Linux translation with no service of its own follows polish, as before.
+- **Kept by Blurt, not chosen** (`record.cloud.pinned`): the jobs kept off that way go on the next service added for everything, from
+  the services' own row, where it has a measured model (`CuratedPin.lift`, `cloud::lift`): Model Studio for speech and then DeepSeek
+  gives polish DeepSeek. A job the user sets to this computer stays there.
+- **Only what was tested is saved**: the add window can't be changed while it tests, and closing it saves nothing. The key is stored
+  first; a store that refuses it changes nothing else.
 - **A key goes only to the service it was typed for** (scheme, host and port): an edited address asks for its own key (`keyFits`,
   `key_fits`), except between a service's own regions. Before, Test sent the saved Groq key to OpenAI, or to the address typed last.
 - **Saved only when it hears**: a service that answers without words to a spoken clip is not saved.

@@ -67,8 +67,8 @@ final class CloudSpeechAsk {
         if !jobs.isEmpty { mark(id) }
         emit(["event": "speech_cloud", "action": "asked", "model": id, "use": yes, "moved": moved])
         guard yes else { return }
-        if moved { CloudSpeech.useReplacement() }
-        if !jobs.isEmpty { Self.use(id, for: jobs) }
+        let to = moved ? CloudSpeech.useReplacement() : id
+        if !jobs.isEmpty { Self.use(to, for: jobs) }
     }
 
     static func service(_ id: String) -> String {

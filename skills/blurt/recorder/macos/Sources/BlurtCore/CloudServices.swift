@@ -318,9 +318,12 @@ public struct CloudSetup: Hashable {
     public static let version = 2
     public var services: [CloudService] = []
     public var jobs: [CloudJob: CloudJobChoice] = [:]
+    /// the jobs kept on this Mac by Blurt, not by the user, as a key was added for another job (CuratedPin): a service added for
+    /// everything takes them up
+    public var pinned: Set<CloudJob> = []
 
-    public init(services: [CloudService] = [], jobs: [CloudJob: CloudJobChoice] = [:]) {
-        self.services = services; self.jobs = jobs
+    public init(services: [CloudService] = [], jobs: [CloudJob: CloudJobChoice] = [:], pinned: Set<CloudJob> = []) {
+        self.services = services; self.jobs = jobs; self.pinned = pinned
     }
 
     public init(json o: [String: Any]?) {
@@ -330,12 +333,16 @@ public struct CloudSetup: Hashable {
             let c = CloudJobChoice(json: j[job.rawValue])
             if c != .auto { jobs[job] = c }
         }
+        pinned = Set((o?["pinned"] as? [String] ?? []).compactMap(CloudJob.init(rawValue:))).filter { jobs[$0] == .local }
     }
 
     public var json: [String: Any] {
         var j: [String: Any] = [:]
         for (k, v) in jobs { if let x = v.json { j[k.rawValue] = x } }
-        return ["v": CloudSetup.version, "services": services.map(\.json), "jobs": j]
+        var o: [String: Any] = ["v": CloudSetup.version, "services": services.map(\.json), "jobs": j]
+        let p = pinned.filter { jobs[$0] == .local }.map(\.rawValue).sorted()
+        if !p.isEmpty { o["pinned"] = p }
+        return o
     }
 
     public func choice(_ job: CloudJob) -> CloudJobChoice { jobs[job] ?? .auto }

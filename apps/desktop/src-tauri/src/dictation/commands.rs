@@ -562,7 +562,7 @@ pub fn cloud_add(app: AppHandle, add: CloudAdd) -> R<Value> {
         Some(id) => Some(setup["services"].as_array().into_iter().flatten().find(|x| x["id"] == json!(id)).cloned().ok_or("no such service")?),
         None => None,
     };
-    let mut svc = match &old {
+    let svc = match &old {
         Some(s) => cloud::edited(s, add.region.as_deref(), add.base_url.as_deref(), add.name.as_deref()),
         None => {
             let p = add.preset.as_deref().ok_or("give a preset")?;
@@ -573,8 +573,7 @@ pub fn cloud_add(app: AppHandle, add: CloudAdd) -> R<Value> {
             cloud::edited(&json!({"id": id, "preset": p}), add.region.as_deref(), add.base_url.as_deref(), add.name.as_deref())
         }
     };
-    let id = svc["id"].as_str().unwrap_or("").to_string();
-    let saved = old.as_ref().and_then(|o| cloud::key(&id).filter(|_| cloud::key_fits(o, &svc)));
+    let saved = old.as_ref().and_then(|o| cloud::key(o["id"].as_str().unwrap_or("")).filter(|_| cloud::key_fits(o, &svc)));
     let runner = app.state::<AppState>().runner();
     let volc = svc["preset"] == json!(pair::VOLC_SPEECH);
     let secret = if volc {
@@ -609,14 +608,14 @@ pub fn cloud_add(app: AppHandle, add: CloudAdd) -> R<Value> {
         }
         ms = ms.max(v["ms"].as_i64().unwrap_or(0));
     }
-    let hears = cloud::speech_models(&svc);
+    let own = cloud::speech_models(&svc);
     if add.speech || volc || jobs.is_empty() {
         let model = cloud::check_model(&setup, &svc).filter(|_| !add.speech && !volc);
         let v = match &model {
             Some(m) => ask(&app, &cloud::request(&svc, m, &secret))?,
             None if volc => pair::check_speech_pair(&runner, &secret),
             None => {
-                let m = if add.speech { add.speech_model.trim().to_string() } else { hears.first().cloned().unwrap_or_default() };
+                let m = if add.speech { add.speech_model.trim().to_string() } else { own.first().cloned().unwrap_or_default() };
                 if m.is_empty() {
                     return refused("no_model", None);
                 }
@@ -634,34 +633,27 @@ pub fn cloud_add(app: AppHandle, add: CloudAdd) -> R<Value> {
         }
         ms = ms.max(v["ms"].as_i64().unwrap_or(0));
     }
-    let preset = svc["preset"].as_str().unwrap_or("").to_string();
-    for job in jobs.iter().filter(|j| cloud::measured_default(&preset, j) != Some(add.model.trim())) {
-        cloud::add_model(&mut svc, job, &add.model);
-    }
+    let recognizer = |id: &str, m: &str| match svc["preset"].as_str() {
+        Some("dashscope") => format!("qwen3-asr-flash|{m}"),
+        _ if volc => "volcengine-seedasr".to_string(),
+        _ => cloud::speech_model_id(id, m),
+    };
+    let fresh = (saved.as_deref() != Some(secret.as_str())).then_some(secret.as_str());
+    let hears = add.speech || volc;
+    let id = cloud::add(cloud::Adding {
+        svc: svc.clone(),
+        new: old.is_none(),
+        fresh,
+        row,
+        jobs: &jobs,
+        model: &add.model,
+        speech_model: hears.then_some(add.speech_model.trim()),
+    })?;
+    // a key that recognises speech: the next take's speech server has it
+    restart_asr();
     let mut out = json!({"ok": true, "ms": ms, "service": id});
-    if add.speech || volc {
-        let m = add.speech_model.trim();
-        out["recognizer"] = json!(match preset.as_str() {
-            "dashscope" => format!("qwen3-asr-flash|{m}"),
-            _ if volc => "volcengine-seedasr".to_string(),
-            _ => {
-                cloud::add_model(&mut svc, "speech", m);
-                cloud::speech_model_id(&id, m)
-            }
-        });
-    }
-    let fresh = (cloud::key(&id).as_deref() != Some(secret.as_str())).then_some(secret.as_str());
-    if row.is_some() && fresh.is_some() {
-        let has = |x: &str| cloud::key(x).is_some();
-        cloud::save(cloud::pin_others(&setup, &svc, row.filter(|r| cloud::JOBS.contains(r)), &has))?;
-    }
-    if fresh.is_some() || old.as_ref() != Some(&svc) {
-        cloud::connect_service(svc, fresh)?;
-        // a key that recognises speech: the next take's speech server has it
-        restart_asr();
-    }
-    for job in &jobs {
-        cloud::set_job(job, &id, &add.model)?;
+    if hears {
+        out["recognizer"] = json!(recognizer(&id, add.speech_model.trim()));
     }
     out["summary"] = cloud::summary();
     Ok(out)

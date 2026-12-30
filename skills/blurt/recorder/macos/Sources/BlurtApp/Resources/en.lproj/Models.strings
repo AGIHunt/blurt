@@ -85,7 +85,7 @@
 "models.token.invalid" = "The Access Token has invalid characters. Paste it again.";
 "models.key.spaces" = "API keys can’t contain spaces.";
 "models.key.characters" = "The API key has invalid characters. Paste it again.";
-"models.key.custom" = "This key is for %@, which is already added. To change its key, edit the service in Models & API.";
+"models.key.custom" = "This key is for %@, which is already added. Choose it from the Service menu.";
 
 "models.job.translate" = "Translate";
 "models.job.translate.detail" = "Dictation translation (⌘) and screen translation (⌥T).";
@@ -152,7 +152,6 @@
 "models.speech.none.use" = "Use It";
 "models.sheet.use_for" = "Use for";
 "models.check.job_failed" = "%1$@: %2$@";
-"models.sheet.note.other" = "This service isn’t tested, so it’s checked when you connect. API keys are stored in Keychain.";
 "models.services.none.title" = "No cloud services yet";
 "models.services.none.detail" = "Polish and translate with your own API key.";
 "models.services.more.title" = "Another service";
@@ -174,3 +173,7 @@
 "models.sheet.sends.audio_text" = "Audio and text are sent to this service.";
 "models.sheet.sends.audio_images" = "Audio and screenshots are sent to this service.";
 "models.sheet.sends.all" = "Audio, text and screenshots are sent to this service.";
+"models.sheet.sends.text" = "Text is sent to this service.";
+"models.sheet.sends.images" = "Screenshots are sent to this service.";
+"models.sheet.sends.text_images" = "Text and screenshots are sent to this service.";
+"models.key.not_speech" = "This key is for %@, which can’t be used for speech recognition.";

@@ -145,10 +145,17 @@ enum CloudSpeech {
     static var replacement: String? {
         connectedOpenAI.flatMap { CloudStore.hasKey($0) ? $0.effectiveBaseURL : nil } ?? CloudSpeechKeys.shellService(ShellEnv.agentEnvironment())
     }
-    static func useReplacement() {
+    /// → the recogniser the jobs are on now
+    static func useReplacement() -> String {
         clear()
-        if let o = connectedOpenAI, CloudStore.hasKey(o) { moveJobs(to: CloudSpeechModels.id(service: o.id, model: openAISpeech(o))) }
+        var id = openAIModel
+        if let o = connectedOpenAI, CloudStore.hasKey(o) {
+            id = CloudSpeechModels.id(service: o.id, model: openAISpeech(o))
+            moveJobs(to: id)
+            settled()
+        }
         Dictation.shared.refreshSpeechModels()
+        return id
     }
 
     /// The model speech used on the connected OpenAI: the one picked for it, else its default (whisper-1 through a relay).
@@ -166,45 +173,70 @@ enum CloudSpeech {
         }
     }
 
-    /// Once, at launch: the speech-only connections of 1.5.2 and before become services of the list, with their keys, and
-    /// the jobs on them follow. A key that can't be moved now (a locked Keychain) stays where it works until next time.
+    /// Once: the speech-only connections of 1.5.2 and before become services of the list, with their keys, and the jobs on them
+    /// follow. At launch, and again before a script runs while a key couldn't be read (a locked Keychain).
     static func moveToServices() {
+        pending = false
         guard Config.shared.readable, Config.shared["asr.backend"] as? String != "openai" else { return }
-        if !dashScopeConnected, let k = usable(Key.read(dashScopeModel)) {
-            // it was for speech alone: no text job starts using it
-            let added = CloudService(id: "dashscope", preset: "dashscope", region: .china)
-            let s = CuratedPin.others(CloudStore.setup, adding: added, except: nil, connected: CloudStore.connected, list: CuratedModels.list)
-            if CloudStore.Key.write("dashscope", k), CloudStore.Key.read("dashscope") == k {
-                CloudStore.save(CloudSetup(services: s.services + [added], jobs: s.jobs))
-                Key.write(dashScopeModel, "")
-                emit(["event": "speech_cloud", "action": "moved", "service": "dashscope"])
+        if let k = usable(Key.read(dashScopeModel)) {
+            if let there = CloudStore.setup.services.first(where: { $0.preset == "dashscope" }) {
+                // listed already, by this key or one of its own: one item, so Remove removes it
+                if CloudStore.Key.read(there.id) != nil || CloudStore.Key.write(there.id, k) && CloudStore.Key.read(there.id) == k { Key.write(dashScopeModel, "") }
+            } else {
+                // it was for speech alone: no text job starts using it
+                let added = CloudService(id: "dashscope", preset: "dashscope", region: .china)
+                var s = CuratedPin.others(CloudStore.setup, adding: added, except: nil, connected: CloudStore.connected, list: CuratedModels.list)
+                s.services.append(added)
+                if CloudStore.Key.write("dashscope", k), CloudStore.Key.read("dashscope") == k {
+                    CloudStore.save(s)
+                    CloudStore.invalidateKeys()
+                    Key.write(dashScopeModel, "")
+                    emit(["event": "speech_cloud", "action": "moved", "service": "dashscope"])
+                }
             }
         }
-        guard configured || inUse else { return }
+        guard configured || oldOpenAI != nil else { return settled() }
         let key = configured ? usable(Key.read(openAIModel)) : nil, old = setup
         // a connection without its key isn't moved to another company (`displaced` asks)
-        let o = connectedOpenAI.flatMap { c in
-            CloudStore.hasKey(c) && (configured ? CloudSpeechKeys.sameService(old.effectiveBaseURL, c.effectiveBaseURL) : !openAILater) ? c : nil
-        }
+        let o = (configured ? connectedOpenAI.flatMap { CloudSpeechKeys.sameService(old.effectiveBaseURL, $0.effectiveBaseURL) ? $0 : nil } : oldOpenAI)
+            .flatMap { CloudStore.key($0) != nil ? $0 : nil }
         guard let plan = CloudSpeechMove.plan(own: key.map { _ in (old.effectiveBaseURL, old.effectiveModel) }, sameKey: { CloudStore.key($0) == key },
-                                              openAI: o, openAIModel: o.map(openAISpeech) ?? "", inUse: inUse, setup: CloudStore.setup) else { return }
+                                              openAI: o, openAIModel: o.map(openAISpeech) ?? "", inUse: inUse, setup: CloudStore.setup) else {
+            pending = !configured
+            return
+        }
         var svc = plan.service
         svc.add(plan.model, for: .speech)
         if plan.new, let key { guard CloudStore.Key.write(svc.id, key), CloudStore.Key.read(svc.id) == key else { return } }
         CloudStore.put(svc)
+        CloudStore.invalidateKeys()
         moveJobs(to: CloudSpeechModels.id(service: svc.id, model: plan.model))
         clear()
         if key != nil { Key.write(openAIModel, "") }
+        settled()
         emit(["event": "speech_cloud", "action": "moved", "service": svc.id])
     }
+    private static var pending = false
 
-    /// OpenAI was connected after 1.5.2: a job on "openai-compatible" is then on the shell's key, which may be another
-    /// company's, and stays there (until 1.5.2 a connected OpenAI's key went before the shell's).
-    private static var openAILater: Bool { (Config.shared["asr.cloud"] as? [String: Any])?["openai_later"] as? Bool ?? false }
+    /// Until 1.5.2 a connected OpenAI's key went before the shell's: a job still on "openai-compatible" is then on this OpenAI.
+    /// nil once that is settled (asr.cloud.moved): from then on such a job is on the shell's key, which may be another company's.
+    private static var oldOpenAI: CloudService? {
+        guard inUse, !configured, (Config.shared["asr.cloud"] as? [String: Any])?["moved"] as? Bool != true else { return nil }
+        return connectedOpenAI
+    }
+    /// Written only where it says something: with an OpenAI connected (or being connected: CloudStore.connect).
+    private static func settled() { if connectedOpenAI != nil { openAIAdded() } }
     static func openAIAdded() {
         var all = Config.shared["asr.cloud"] as? [String: Any] ?? [:]
-        all["openai_later"] = true
+        guard all["moved"] as? Bool != true else { return }
+        all["moved"] = true
         Config.shared.set("asr.cloud", all)
+    }
+    /// Its jobs name it, with or without its key: it is about to be removed.
+    static func nameOldOpenAI() {
+        guard let o = oldOpenAI else { return }
+        moveJobs(to: CloudSpeechModels.id(service: o.id, model: openAISpeech(o)))
+        settled()
     }
 
     static func setSpeed(_ v: Double) {
@@ -237,6 +269,8 @@ enum CloudSpeech {
             usable(CloudStore.key(s)).map { ["id": s.id, "base_url": s.effectiveBaseURL, "key": $0, "models": CloudSpeechModels.listed(s)] }
         }
         if !heard.isEmpty, let d = try? JSONSerialization.data(withJSONObject: heard) { env["BLURT_ASR_SERVICES"] = String(decoding: d, as: UTF8.self) }
+        // an OpenAI of 1.5.2 whose key can't be read now: its jobs wait for it, on no other company's key
+        if let o = oldOpenAI { env["BLURT_ASR_ONLY"] = o.effectiveBaseURL }
         // a connection of 1.5.2 or before that couldn't be moved: its company only, no other key in the user's shell takes its
         // place (transcribe.py env_keys)
         if configured {
@@ -310,7 +344,10 @@ enum CloudSpeech {
     /// At launch: every script the app starts gets the keys (ScriptRunner.extraEnvironment).
     static func install() {
         moveToServices()
-        ScriptRunner.extraEnvironment = { CloudSpeech.environment() }
+        ScriptRunner.extraEnvironment = {
+            if pending { DispatchQueue.main.async { if pending { moveToServices() } } }
+            return CloudSpeech.environment()
+        }
     }
 
     // MARK: the key (login Keychain)

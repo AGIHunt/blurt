@@ -54,7 +54,7 @@ final class CloudServiceSheetModel: ObservableObject {
     /// Model Studio / OpenAI: the speech check's line
     @Published var speech: String?
     @Published var connecting = false
-    /// a pasted key another service's (by its start) that is added already: its name, for the line pointing to its Edit…
+    /// a pasted key another service's (by its start), which can't be picked for it: the line that says so
     @Published var otherService: String?
     /// what an untested service is for, when no row asked
     @Published var jobs: Set<CloudJob> = CloudServiceUse.defaultJobs
@@ -167,7 +167,11 @@ final class CloudServiceSheetModel: ObservableObject {
         if presets.contains(where: { $0.id == p }) {
             pick("new:" + p)
             key = k
-        } else if CloudStore.setup.services.contains(where: { $0.preset == p }) { otherService = CloudStore.presetName(p) }
+        } else if added.contains(where: { $0.preset == p }) {
+            otherService = M("models.key.custom", CloudStore.presetName(p))
+        } else if use?.job == .speech, let q = CloudPreset.preset(p), !CloudSpeechModels.hears(q) {
+            otherService = M("models.key.not_speech", CloudStore.presetName(p))
+        }
     }
 
     /// The address, region, name and key are asked for: a new service, one being edited, one whose key is gone.
@@ -381,14 +385,23 @@ final class CloudServiceSheetModel: ObservableObject {
                 let saved = await Task.detached { e.flatMap { CloudStore.key($0) } }.value
                 typed = pair == saved ? "" : pair
             } else if !typed.isEmpty, let p = CloudKeyCheck.problem(typed) { check = .failed(CloudText.keyProblem(p)); return }
+            let asked = form
             if editing == nil || info.pairCredential && !typed.isEmpty {
                 connecting = true
                 let ok = await test()
                 connecting = false
                 guard ok else { return }
             }
+            // only what was tested is saved, and nothing once the window is closed
+            guard !closed, form == asked else { check = .idle; return }
             if commit(typed) { done() }
         }
+    }
+
+    /// Cancel, or the window gone: a test still running saves nothing.
+    var closed = false
+    private var form: [String] {
+        [choice, baseURL, region.rawValue, name, key, appID, textModel.id, speechModel.id, "\(asksSpeech)"] + askedJobs.map(\.rawValue)
     }
 
     private func commit(_ typed: String) -> Bool {
@@ -396,16 +409,21 @@ final class CloudServiceSheetModel: ObservableObject {
         let texts = askedJobs, hears = asksSpeech, m = textModel.id, before = CloudSpeech.environment()
         for j in texts where CuratedModels.list.option(j, on: svc, model: m) == nil { svc.add(m, for: CuratedJob(j)) }
         if hears, CloudSpeechModels.byService(svc.info) { svc.add(speechModel.id, for: .speech) }
-        // the row asked for this key: no other job on Automatic starts sending its text or pictures there
-        if let u = use, asksService {
+        // the row asked for this key: no other job on Automatic starts sending its text or pictures there; added for everything,
+        // the jobs kept from another key take it up
+        var kept = CloudStore.setup
+        if editing == nil, asksService {
             var job: CloudJob?
-            if case .text(let j) = u { job = j }
-            CloudStore.save(CuratedPin.others(CloudStore.setup, adding: svc, except: job, connected: CloudStore.connected, list: CuratedModels.list))
+            if case .text(let j)? = use { job = j }
+            kept = use == nil ? asksUses ? kept : CuratedPin.lift(kept, adding: svc, list: CuratedModels.list)
+                : CuratedPin.others(kept, adding: svc, except: job, connected: CloudStore.connected, list: CuratedModels.list)
         }
         guard CloudStore.connect(svc, key: typed.isEmpty ? nil : typed) else {
             check = .failed(Loc.string("speech.cloud.check.keychain", table: "Speech"))
             return false
         }
+        var now = CloudStore.setup
+        if (now.jobs, now.pinned) != (kept.jobs, kept.pinned) { now.jobs = kept.jobs; now.pinned = kept.pinned; CloudStore.save(now) }
         for j in texts { CloudStore.setChoice(.cloud(service: svc.id, model: CuratedModels.list.option(j, on: svc, model: m) == nil ? m : ""), for: j) }
         if hears {
             if svc.preset == "dashscope" { CloudSpeech.saveDashScope(model: speechModel.id) }
@@ -463,25 +481,27 @@ struct CloudServiceSheet: View {
                 .font(.system(size: 17, weight: .semibold)).accessibilityAddTraits(.isHeader)
             Text(note).font(.system(size: SettingsMetrics.detailSize)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true).padding(.top, 6)
-            form.padding(.top, 16)
+            form.disabled(m.connecting).padding(.top, 16)
             footer.padding(.top, 18)
         }
         .padding(.horizontal, 22).padding(.top, 20).padding(.bottom, 18)
         .frame(width: 540)
         .fixedSize(horizontal: false, vertical: true)
+        .onDisappear { m.closed = true }
         .alert(M("models.remove.title", m.editing.map(CloudStore.name) ?? ""), isPresented: $confirmRemove) {
             Button(M("models.remove.confirm"), role: .destructive) { m.remove(then: close) }
             Button(M("models.cancel"), role: .cancel) {}
         } message: { Text(M("models.remove.message")) }
     }
 
-    /// Where the key is kept — and, when it is for speech, what goes there.
+    /// What goes to the service, by what it is for (an added one's Edit… doesn't say), and where the key is kept.
     var note: String {
-        let speech = m.asksSpeech || m.info.speechOnly
-        let key = M(m.info.pairCredential ? "models.sheet.note.pair" : m.asksUses && !speech ? "models.sheet.note.other" : "models.sheet.note")
-        guard speech, !m.keyOptional, m.editing == nil else { return key }
-        let text = m.askedJobs.contains { $0 != .vision }, images = m.askedJobs.contains(.vision)
-        return CloudText.sentences([M("models.sheet.sends." + (text ? images ? "all" : "audio_text" : images ? "audio_images" : "audio")), key])
+        let key = M(m.info.pairCredential ? "models.sheet.note.pair" : "models.sheet.note")
+        guard m.editing == nil, !m.keyOptional else { return key }
+        let jobs = m.askedJobs, speech = m.asksSpeech || m.info.speechOnly
+        let images = jobs.contains(.vision), text = jobs.contains { $0 != .vision } || jobs.isEmpty && !speech
+        let what = speech ? (text ? images ? "all" : "audio_text" : images ? "audio_images" : "audio") : text ? images ? "text_images" : "text" : "images"
+        return CloudText.sentences([M("models.sheet.sends." + what), key])
     }
 
     var form: some View {
@@ -601,7 +621,7 @@ struct CloudServiceSheet: View {
                             text: Binding(get: { m.key }, set: { m.keyChanged($0) }))
                     .textFieldStyle(.roundedBorder)
                 if let other = m.otherService {
-                    detail(M("models.key.custom", other))
+                    detail(other)
                 }
                 keyPage(m.info.endpoint(m.region)?.keyPage)
             }
@@ -633,7 +653,7 @@ struct CloudServiceSheet: View {
                 if m.editing != nil {
                     Button(M("models.remove.button")) { confirmRemove = true }
                 }
-                Button(M("models.cancel"), action: close).keyboardShortcut(.cancelAction)
+                Button(M("models.cancel")) { m.closed = true; close() }.keyboardShortcut(.cancelAction)
                 Button(M(m.editing != nil ? "models.sheet.done" : m.existing == nil ? "models.sheet.connect" : "models.sheet.add")) { m.save(then: { saved(); close() }) }
                     .keyboardShortcut(.defaultAction).disabled(!m.canSave || m.connecting)
             }

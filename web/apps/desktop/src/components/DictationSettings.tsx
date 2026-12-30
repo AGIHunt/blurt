@@ -599,7 +599,12 @@ export function ModelsPane({ status, onToast }: { status: AppStatus; onToast: (m
     const cloud: [string, string, string | undefined][] = [];
     if (models?.cloud_allowed !== false) {
       for (const s of (sum?.services ?? []).filter((x) => x.has_key)) {
-        if (s.preset === 'dashscope') cloud.push(...dsModels.map((o): [string, string, string] => [o.model === DS ? DS : `${DS}|${o.model}`, o.name, serviceName(s)]));
+        if (s.preset === 'dashscope') {
+          cloud.push(...dsModels.map((o): [string, string, string] => [o.model === DS ? DS : `${DS}|${o.model}`, o.name, serviceName(s)]));
+          // the one typed by hand it runs now
+          const own = models?.dashscope_model;
+          if (own && !dsModels.some((o) => o.model === own)) cloud.push([`${DS}|${own}`, own, `${serviceName(s)} · ${S('models.untested')}`]);
+        }
         else if (RECOGNISER[s.preset]) cloud.push(...(curated.speech ?? []).filter((o) => o.service === s.preset).map((o): [string, string, string] => [o.model, o.name, serviceName(s)]));
         else cloud.push(...speechModels(s).map((m): [string, string, string] => [`cloud:${s.id}:${m}`, m, `${serviceName(s)} · ${S('models.untested')}`]));
       }
@@ -989,7 +994,8 @@ function AddCloudSheet({ row, sum, jobs, models, onClose, onDone }: {
     const d = existing ? null : detectKey(k);
     if (d && d !== preset && !(tp && isCustom(tp) && baseUrl.trim())) {
       if (offered.includes(d)) pick(`new:${d}`);
-      else if (sum?.services.some((s) => s.preset === d)) setMsg(S('models.key.custom', presetName(d)));
+      else if (there.some((s) => s.preset === d)) setMsg(S('models.key.custom', presetName(d)));
+      else if (speechRow && !hears(d)) setMsg(S('models.key.not_speech', presetName(d)));
     }
     setKey(k);
   };
@@ -1026,15 +1032,16 @@ function AddCloudSheet({ row, sum, jobs, models, onClose, onDone }: {
   const dividers = [...new Set([there.length, there.length + curated.length, ...(own >= 0 ? [there.length + curated.length + own] : [])])].filter((i) => i > 0 && i < choices.length);
   const both = textJobs.length > 0 && asksSpeech;
   const speech = asksSpeech || pair;
-  const [text, images] = [textJobs.some((j) => j !== 'vision'), textJobs.includes('vision')];
-  const keyNote = S(pair ? 'models.sheet.note.pair' : asksUses && !speech ? 'models.sheet.note.other' : 'models.sheet.note');
-  const note = speech && !noKey ? [S(`models.sheet.sends.${text ? (images ? 'all' : 'audio_text') : images ? 'audio_images' : 'audio'}`), keyNote].join(/^zh/i.test(lang()) ? '' : ' ') : keyNote;
+  // what goes to the service, by what it is for, and where the key is kept (the Mac's CloudServiceSheet.note)
+  const images = textJobs.includes('vision'), text = textJobs.some((j) => j !== 'vision') || (!textJobs.length && !speech);
+  const what = speech ? (text ? (images ? 'all' : 'audio_text') : images ? 'audio_images' : 'audio') : text ? (images ? 'text_images' : 'text') : 'images';
+  const keyNote = S(pair ? 'models.sheet.note.pair' : 'models.sheet.note');
+  const note = noKey ? keyNote : [S(`models.sheet.sends.${what}`), keyNote].join(/^zh/i.test(lang()) ? '' : ' ');
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <div className="sheet st-sheet cloud-sheet" role="dialog" aria-label={S('models.sheet.add_title')} data-testid="cloud-sheet">
         <div className="st-col" style={{ padding: '20px 24px' }}>
           <h1 className="st-title">{S('models.sheet.add_title')}</h1>
-          {/* where the key is kept — and, when it is for speech, what goes there */}
           <p className="st-foot cs-lead">{note}</p>
           {/* one form grid: the labels right-aligned in one column, every control the same width beside them, the
               link to get a key under the field it fills (the Mac's sheet) */}

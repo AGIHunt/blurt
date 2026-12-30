@@ -58,6 +58,22 @@ final class CloudSpeechModelsTests: XCTestCase {
         XCTAssertEqual(jobs(CloudService(id: "openai", preset: "openai"), except: nil), [:])
     }
 
+    /// Kept on this Mac by Blurt, not by the user: a service added for everything takes the job up, and it is kept in the file.
+    func testAServiceAddedForEverythingTakesUpTheKeptJobs() {
+        let studio = CloudService(id: "dashscope", preset: "dashscope", region: .china), deepseek = CloudService(id: "deepseek", preset: "deepseek")
+        let list = CuratedList(updated: "2026-12-31", jobs: [.polish: ["dashscope", "deepseek"].map {
+            CuratedOption(service: $0, model: "m", name: "M", measured: "2026-10-31") }])
+        var kept = CuratedPin.others(CloudSetup(), adding: studio, except: nil, connected: [], list: list)
+        XCTAssertEqual(kept.jobs[.polish], .local)
+        XCTAssertTrue(kept.pinned.contains(.polish))
+        kept = CloudSetup(json: kept.json)
+        XCTAssertTrue(kept.pinned.contains(.polish))
+        XCTAssertEqual(CuratedPin.lift(kept, adding: deepseek, list: list).jobs[.polish], .cloud(service: "deepseek", model: ""))
+        // the user's own "on this Mac" stays
+        let mine = CloudSetup(jobs: [.polish: .local])
+        XCTAssertEqual(CuratedPin.lift(mine, adding: deepseek, list: list), mine)
+    }
+
     // MARK: the move of the speech-only connection
 
     private func plan(_ own: (String, String)?, same: Set<String> = [], openAI o: CloudService? = nil, inUse: Bool = true, services: [CloudService] = []) -> CloudSpeechMove.Plan? {

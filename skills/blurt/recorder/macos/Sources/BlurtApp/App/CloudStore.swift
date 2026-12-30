@@ -53,6 +53,7 @@ enum CloudStore {
     static func setChoice(_ c: CloudJobChoice, for job: CloudJob) {
         var s = setup
         s.jobs[job] = c == .auto ? nil : c
+        s.pinned.remove(job)
         save(s)
         emit(["event": "cloud_job", "job": job.rawValue, "choice": choiceName(c)])
     }
@@ -140,10 +141,14 @@ enum CloudStore {
 
     /// Remove a service: its key leaves the Keychain; a job that was on it goes back to this Mac.
     static func remove(_ svc: CloudService) {
+        // a speech job still on it by its old name: named, so no other company's key takes its place
+        if svc.preset == "openai" { CloudSpeech.nameOldOpenAI() }
         var s = setup
         s.services.removeAll { $0.id == svc.id }
         for (job, c) in s.jobs { if case .cloud(let id, _) = c, id == svc.id { s.jobs[job] = .local } }
         Key.write(svc.id, "")
+        // Model Studio's older key, saved for speech alone, is this service's too (`key`)
+        if svc.preset == "dashscope" { CloudSpeech.Key.write(CloudSpeech.dashScopeModel, "") }
         lock.lock(); keyed[svc.id] = nil; lock.unlock()
         save(s)
         CloudSpeech.invalidate()
