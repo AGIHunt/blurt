@@ -204,3 +204,21 @@ public enum DictationMicChoice {
         return setting ?? defaultIsBluetooth
     }
 }
+
+/// Whether macOS's global `IsSecureEventInputEnabled()` reflects a real active password field rather than a stale
+/// `loginwindow` lock left behind after Touch ID unlock (a known macOS bug where `kCGSSessionSecureInputPID` stays
+/// pinned to `loginwindow` even while the desktop is unlocked and another app is frontmost).
+/// Fail-safe: returns `true` whenever the holder is unknown, matches the frontmost app, is any non-`loginwindow`
+/// process (e.g. `SecurityAgent`, 1Password, Terminal Secure Keyboard Entry), or the screen is locked.
+public enum SecureInputPolicy {
+    public static func isActive(enabled: Bool, holderPID: Int32?, holderBundle: String?, holderName: String?,
+                                frontPID: Int32?, screenLocked: Bool) -> Bool {
+        guard enabled else { return false }
+        if screenLocked { return true }
+        guard let hp = holderPID, hp > 0, let fp = frontPID, fp > 0 else { return true }
+        if hp == fp { return true }
+        let isLoginWindow = holderBundle == "com.apple.loginwindow"
+            || holderName?.lowercased() == "loginwindow"
+        return !isLoginWindow
+    }
+}

@@ -20,6 +20,8 @@ import AppKit
 import ApplicationServices
 import BlurtCore
 import Carbon.HIToolbox
+import Darwin
+import IOKit
 import WebKit
 
 enum DictationInsert {
@@ -163,7 +165,7 @@ enum DictationInsert {
         let focus = trusted && front != nil && front?.processIdentifier != me ? focusedElement() : Focus()
         let isText: Bool? = focus.role == nil && focus.pid == nil ? nil : focus.editable && (focus.pid == nil || focus.pid == front?.processIdentifier)
         let isTerminal = DictationAppCategory.isTerminal(bundle: front?.bundleIdentifier)
-        return (.init(hasFrontApp: front != nil, frontIsBlurt: front?.processIdentifier == me, secureInput: IsSecureEventInputEnabled(),
+        return (.init(hasFrontApp: front != nil, frontIsBlurt: front?.processIdentifier == me, secureInput: effectiveSecureInput(front: front),
                       accessibility: trusted, focusSecure: focus.secure, focusIsText: isText, frontIsTerminal: isTerminal), focus, front)
     }
 
@@ -493,7 +495,7 @@ enum DictationInsert {
         let front = NSWorkspace.shared.frontmostApplication
         let me = ProcessInfo.processInfo.processIdentifier
         let d = DictationSendPolicy.decide(hasFrontApp: front != nil, frontIsBlurt: front?.processIdentifier == me,
-                                           secureInput: IsSecureEventInputEnabled(),
+                                           secureInput: effectiveSecureInput(front: front),
                                            accessibility: testMode ? DictationKeys.accessibility : AXIsProcessTrusted())
         if case .skip(let why) = d { return (false, "skipped", why) }
         if testMode {
@@ -514,6 +516,34 @@ enum DictationInsert {
         up?.flags = []
         down?.post(tap: .cghidEventTap)
         up?.post(tap: .cghidEventTap)
+    }
+
+    /// True when Secure Event Input is genuinely active rather than a stale `loginwindow` lock left behind after unlock.
+    static func effectiveSecureInput(front: NSRunningApplication? = NSWorkspace.shared.frontmostApplication) -> Bool {
+        guard IsSecureEventInputEnabled() else { return false }
+        let h = secureInputHolder()
+        return SecureInputPolicy.isActive(enabled: true, holderPID: h.pid, holderBundle: h.bundle, holderName: h.name,
+                                          frontPID: front?.processIdentifier, screenLocked: h.screenLocked)
+    }
+
+    private static func secureInputHolder() -> (pid: pid_t?, bundle: String?, name: String?, screenLocked: Bool) {
+        let root = IORegistryGetRootEntry(kIOMainPortDefault)
+        guard root != 0 else { return (nil, nil, nil, false) }
+        defer { IOObjectRelease(root) }
+        guard let users = IORegistryEntryCreateCFProperty(root, "IOConsoleUsers" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
+                as? [[String: Any]] else { return (nil, nil, nil, false) }
+        let uid = getuid()
+        let session = users.first(where: { ($0["kCGSSessionUserIDKey"] as? NSNumber)?.uint32Value == uid && ($0["kCGSSessionOnConsoleKey"] as? Bool) == true })
+            ?? users.first(where: { ($0["kCGSSessionOnConsoleKey"] as? Bool) == true })
+        guard let s = session else { return (nil, nil, nil, false) }
+        let locked = (s["CGSSessionScreenIsLocked"] as? Bool) == true
+        guard let pidNum = s["kCGSSessionSecureInputPID"] as? NSNumber else { return (nil, nil, nil, locked) }
+        let pid = pid_t(pidNum.int32Value)
+        let app = NSRunningApplication(processIdentifier: pid)
+        var buf = [CChar](repeating: 0, count: 256)
+        let len = proc_name(pid, &buf, UInt32(buf.count))
+        let name = len > 0 ? String(cString: buf) : app?.localizedName
+        return (pid, app?.bundleIdentifier, name, locked)
     }
 
     // MARK: what has the focus (Accessibility)

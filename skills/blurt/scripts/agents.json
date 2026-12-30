@@ -203,13 +203,13 @@
                        "value": {"command": "{uv}", "args": ["run", "--script", "{mcp_server}"]}}, "verified": "docs"}
     },
     {
-      "id": "antigravity", "name": "Antigravity", "bins": [], "verified": "unverified", "headless": false,
-      "home": "~/.gemini/antigravity", "app": {"macos": ["com.google.antigravity"], "windows": ["antigravity"], "linux": ["antigravity"]},
+      "id": "antigravity", "name": "Antigravity", "bins": [], "verified": "local", "headless": false,
+      "home": ["~/.gemini/config", "~/.gemini/antigravity"], "app": {"macos": ["com.google.antigravity"], "windows": ["antigravity"], "linux": ["antigravity"]},
       "drop": "terminal", "site": "https://antigravity.google",
       "install": {"zh": "见 antigravity.google", "en": "see antigravity.google"},
-      "skill_dir": "~/.gemini/antigravity/skills", "skill_verified": "unverified",
-      "mcp": {"json": {"path": "~/.gemini/antigravity/mcp_config.json", "key": ["mcpServers", "blurt"],
-                       "value": {"command": "{uv}", "args": ["run", "--script", "{mcp_server}"]}}, "verified": "unverified"}
+      "skill_dir": ["~/.gemini/config/skills", "~/.gemini/antigravity/skills"], "skill_verified": "local",
+      "mcp": {"json": {"path": ["~/.gemini/config/mcp_config.json", "~/.gemini/antigravity/mcp_config.json"], "key": ["mcpServers", "blurt"],
+                       "value": {"command": "{uv}", "args": ["run", "--script", "{mcp_server}"]}}, "verified": "local"}
     },
     {
       "id": "doubaowork", "name": "DoubaoWork", "bins": [], "verified": "local", "headless": false, "connect": false,
