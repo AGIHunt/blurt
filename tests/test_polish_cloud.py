@@ -565,3 +565,35 @@ def test_memory_pressure_exit_keeps_a_cloud_only_polish_server(tmp_path, monkeyp
     assert (ended["ok"], ended.get("ended")) == (True, True)
     server.join(5)
     assert not server.is_alive()
+
+
+def test_frontmost_app_name_is_not_injected_into_words_on_unrelated_dictation(api):
+    """App: Antigravity alone must not pull Antigravity into Words: when raw has no match,
+    otherwise cloud polish gets double-primed and overwrites unrelated nouns (e.g. 蓝卡 → Antigravity)."""
+    terms = [{"term": "Antigravity", "sounds_like": ["反重力"]}, {"term": "Claude Code"}]
+    api.reply = "蓝卡我到时候登录一下。"
+    r = polish.cloud_polish(
+        "蓝卡我到时候登录一下。", terms, {"app": "Antigravity"}, None, cloud(api), mode="auto"
+    )
+    assert not r["fell_back"] and r["text"] == "蓝卡我到时候登录一下。"
+    user_msg = api.seen[-1]["body"]["messages"][-1]["content"]
+    assert "App: Antigravity" in user_msg
+    assert "Words:" not in user_msg
+
+
+def test_vocab_still_selected_via_alias_field_text_title_or_second_transcript(api):
+    terms = [{"term": "Antigravity", "sounds_like": ["反重力"]}]
+    api.reply = "看一下 Antigravity 的配置。"
+    # 1. Alias in raw still selects Antigravity
+    polish.cloud_polish("看一下反重力的配置。", terms, {"app": "Antigravity"}, None, cloud(api), mode="auto")
+    assert "Words: Antigravity" in api.seen[-1]["body"]["messages"][-1]["content"]
+    # 2. Mention in second transcript (Also heard) still selects Antigravity
+    polish.cloud_polish(
+        "看一下配置。", terms, {"app": "Antigravity", "second": "看一下 Antigravity 配置"}, None, cloud(api), mode="auto"
+    )
+    assert "Words: Antigravity" in api.seen[-1]["body"]["messages"][-1]["content"]
+    # 3. Mention in field text before cursor still selects Antigravity
+    polish.cloud_polish(
+        "再看下配置。", terms, {"app": "Antigravity", "before": "打开 Antigravity "}, None, cloud(api), mode="auto"
+    )
+    assert "Words: Antigravity" in api.seen[-1]["body"]["messages"][-1]["content"]
