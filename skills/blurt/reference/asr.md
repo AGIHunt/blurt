@@ -89,8 +89,8 @@ Approximate cost per hour of *speech* (check the vendor's pricing page before qu
 
 A 30-minute rant usually has 15–20 minutes of speech.
 
-In the app: Settings → Models → Advanced → each cloud service → Set Up… (the key goes into the Keychain; the app hands
-it to the scripts it starts as the variables below, over the shell's). From a terminal, keys come from the environment:
+In the app: Settings → Models & API → a job's menu → Add Cloud Model… (the key goes into the Keychain; the app hands it to the
+scripts it starts, and `models` then lists each as `cloud:<service id>:<model>`). From a terminal, keys come from the environment:
 
 - `BLURT_ASR_API_KEY`
 - `BLURT_ASR_BASE_URL` (for example `https://api.groq.com/openai/v1`)

@@ -219,9 +219,9 @@ enum AgentSetupServer {
         }
         let setup = CloudStore.setup
         // one service per preset (Add Service offers each once): a new key replaces the one there
-        let id = setup.services.first { $0.preset == plan.preset.id }?.id
-            ?? CloudService.newID(preset: plan.preset.id, taken: Set(setup.services.map(\.id)))
-        let svc = CloudService(id: id, preset: plan.preset.id, region: plan.preset.regional ? plan.region : nil)
+        let there = setup.services.first { $0.preset == plan.preset.id }
+        let id = there?.id ?? CloudService.newID(preset: plan.preset.id, taken: onMain { CloudSpeech.takenIDs })
+        let svc = CloudService(id: id, preset: plan.preset.id, region: plan.preset.regional ? plan.region : nil, models: there?.models ?? [:])
         let name = CloudStore.presetName(svc.preset)
         step(.connect, svc.id, .running, name)
         let check = check(svc, key: plan.credential)
@@ -229,11 +229,16 @@ enum AgentSetupServer {
             step(.connect, svc.id, .failed, name)
             return check
         }
-        onMain {
+        let saved = onMain { () -> Bool in
             let before = CloudSpeech.environment()
-            CloudStore.connect(svc, key: plan.credential)
+            guard CloudStore.connect(svc, key: plan.credential) else { return false }
             CloudServiceSheetModel.afterChange(speechBefore: before)
             CloudModelsUI.shared.bump()
+            return true
+        }
+        guard saved else {
+            step(.connect, svc.id, .failed, name)
+            return AgentSetupError("error", "the key couldn't be saved in Keychain; nothing was changed").json
         }
         step(.connect, svc.id, .done, name)
         var out = check

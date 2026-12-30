@@ -7,7 +7,7 @@
 // models fit a job, the newest default, CloudRouting.resolve) is v1's rule, kept only to pin v1 setups' Auto jobs.
 //
 // record.cloud = {"v": 2,
-//                 "services": [{"id", "preset", "region"?, "base_url"?, "name"?}],     id = the Keychain account
+//                 "services": [{"id", "preset", "region"?, "base_url"?, "name"?, "models"?: {job: [ids]}}],     id = the Keychain account
 //                 "jobs": {"polish" | "translate" | "vision": "local" | {"service", "model"}}}   absent = Auto
 //
 // The presets' addresses and protocols were read from each service's docs on 2026-10-31 (the report in
@@ -76,7 +76,7 @@ public struct CloudPreset: Hashable, Identifiable {
     public let api: CloudProtocol
     /// one address, or a China and an international one; none: the user's own (Custom)
     public let endpoints: [CloudEndpoint]
-    /// its key also recognises speech in Blurt (Model Studio's qwen3-asr-flash, OpenAI's transcription)
+    /// its key also recognises speech in Blurt (Model Studio's qwen3-asr-flash, OpenAI's and Groq's transcription)
     public let speech: Bool
     /// every chat model it lists takes images, when the list itself doesn't say
     public let allSeeImages: Bool
@@ -156,6 +156,9 @@ public struct CloudPreset: Hashable, Identifiable {
             CloudPreset(id: "openai", api: .openai, endpoints: [
                 CloudEndpoint(nil, "https://api.openai.com/v1", key: "https://platform.openai.com/api-keys"),
             ], speech: true, allSeeImages: true, keyPrefixes: ["sk-proj-", "sk-svcacct-", "sk-admin-"]),
+            CloudPreset(id: "groq", api: .openai, endpoints: [
+                CloudEndpoint(nil, "https://api.groq.com/openai/v1", key: "https://console.groq.com/keys"),
+            ], speech: true, allSeeImages: false, keyPrefixes: ["gsk_"]),
             CloudPreset(id: "anthropic", api: .anthropic, endpoints: [
                 CloudEndpoint(nil, "https://api.anthropic.com", key: "https://platform.claude.com/settings/keys"),
             ], speech: false, allSeeImages: true, keyPrefixes: ["sk-ant-"]),
@@ -210,15 +213,27 @@ public struct CloudService: Hashable, Identifiable {
     public var baseURL: String
     /// a custom service's name ("" = its host)
     public var name: String
+    /// the models the user added on it by their ids, per job (CuratedJob), the newest last: they stay in the job's menu
+    public var models: [String: [String]]
 
-    public init(id: String, preset: String, region: CloudRegion? = nil, baseURL: String = "", name: String = "") {
-        self.id = id; self.preset = preset; self.region = region; self.baseURL = baseURL; self.name = name
+    public init(id: String, preset: String, region: CloudRegion? = nil, baseURL: String = "", name: String = "", models: [String: [String]] = [:]) {
+        self.id = id; self.preset = preset; self.region = region; self.baseURL = baseURL; self.name = name; self.models = models
+    }
+
+    public func added(_ job: CuratedJob) -> [String] { models[job.rawValue] ?? [] }
+
+    /// A model added for a job: at most five are kept, the oldest go.
+    public mutating func add(_ model: String, for job: CuratedJob) {
+        let m = model.trimmingCharacters(in: .whitespaces)
+        guard !m.isEmpty else { return }
+        models[job.rawValue] = Array((added(job).filter { $0 != m } + [m]).suffix(5))
     }
 
     public init?(json o: [String: Any]) {
         guard let id = o["id"] as? String, !id.isEmpty, let p = o["preset"] as? String, CloudPreset.preset(p) != nil else { return nil }
         self.init(id: id, preset: p, region: (o["region"] as? String).flatMap(CloudRegion.init(rawValue:)),
-                  baseURL: o["base_url"] as? String ?? "", name: o["name"] as? String ?? "")
+                  baseURL: o["base_url"] as? String ?? "", name: o["name"] as? String ?? "",
+                  models: (o["models"] as? [String: Any] ?? [:]).compactMapValues { $0 as? [String] })
     }
 
     public var json: [String: Any] {
@@ -228,6 +243,8 @@ public struct CloudService: Hashable, Identifiable {
         if !b.isEmpty { o["base_url"] = b }
         let n = name.trimmingCharacters(in: .whitespaces)
         if !n.isEmpty { o["name"] = n }
+        let m = models.filter { !$0.value.isEmpty }
+        if !m.isEmpty { o["models"] = m }
         return o
     }
 
@@ -301,9 +318,12 @@ public struct CloudSetup: Hashable {
     public static let version = 2
     public var services: [CloudService] = []
     public var jobs: [CloudJob: CloudJobChoice] = [:]
+    /// the jobs kept on this Mac by Blurt, not by the user, as a key was added for another job (CuratedPin): a service added for
+    /// everything takes them up
+    public var pinned: Set<CloudJob> = []
 
-    public init(services: [CloudService] = [], jobs: [CloudJob: CloudJobChoice] = [:]) {
-        self.services = services; self.jobs = jobs
+    public init(services: [CloudService] = [], jobs: [CloudJob: CloudJobChoice] = [:], pinned: Set<CloudJob> = []) {
+        self.services = services; self.jobs = jobs; self.pinned = pinned
     }
 
     public init(json o: [String: Any]?) {
@@ -313,12 +333,16 @@ public struct CloudSetup: Hashable {
             let c = CloudJobChoice(json: j[job.rawValue])
             if c != .auto { jobs[job] = c }
         }
+        pinned = Set((o?["pinned"] as? [String] ?? []).compactMap(CloudJob.init(rawValue:))).filter { jobs[$0] == .local }
     }
 
     public var json: [String: Any] {
         var j: [String: Any] = [:]
         for (k, v) in jobs { if let x = v.json { j[k.rawValue] = x } }
-        return ["v": CloudSetup.version, "services": services.map(\.json), "jobs": j]
+        var o: [String: Any] = ["v": CloudSetup.version, "services": services.map(\.json), "jobs": j]
+        let p = pinned.filter { jobs[$0] == .local }.map(\.rawValue).sorted()
+        if !p.isEmpty { o["pinned"] = p }
+        return o
     }
 
     public func choice(_ job: CloudJob) -> CloudJobChoice { jobs[job] ?? .auto }

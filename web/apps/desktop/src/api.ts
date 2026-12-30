@@ -329,6 +329,8 @@ export interface DictationModel {
 }
 export interface DictationModels {
   recommended: string;
+  /** the user's own choice; null: automatic */
+  configured?: string | null;
   selected: string;
   ready: boolean;
   models: DictationModel[];
@@ -360,6 +362,21 @@ export interface ModelDownload {
   /** why it failed ("disk_full:<need MB>:<free MB>" when the disk filled up) */
   message?: string | null;
 }
+export interface CloudAdd {
+  /** the row the window was opened from; null: the services' own */
+  row: string | null;
+  service?: string | null;
+  preset?: string | null;
+  region?: string | null;
+  baseUrl?: string | null;
+  name?: string | null;
+  appId?: string | null;
+  key: string;
+  jobs: string[];
+  model: string;
+  speech: boolean;
+  speechModel: string;
+}
 export interface CloudEdit {
   id: string;
   region?: string | null;
@@ -368,8 +385,11 @@ export interface CloudEdit {
 }
 export interface CloudSummary {
   /** record.cloud.services: `region` for a preset with two addresses, `base_url` / `name` for the user's own */
-  services: { id: string; preset: string; has_key: boolean; region?: string; base_url?: string; name?: string; /** its Test has a model to ask */ can_test?: boolean }[];
+  services: { id: string; preset: string; has_key: boolean; region?: string; base_url?: string; name?: string; /** the models added on it by their ids, per job, the newest last */ models?: Record<string, string[]>; /** its Test has a model to ask */ can_test?: boolean }[];
   routes: Record<string, { service: string; model: string } | null>;
+  /** record.cloud.jobs: the jobs with a choice of their own, and which of those Blurt kept off itself (cloud.rs `pin`) */
+  jobs?: Record<string, unknown> | null;
+  pinned?: string[] | null;
 }
 
 /** onboarding_get: the first-run Welcome (onboarding.rs) */
@@ -579,7 +599,8 @@ export const api = {
   screenTextHistoryDelete: (ids: string[]) => invoke<void>('screen_text_history_delete', { ids }),
   screenTextHistoryClear: () => invoke<void>('screen_text_history_clear'),
   /** dictation on Model Studio with this measured speech model (null: Qwen3-ASR Flash) */
-  dictationDashscopeModel: (model: string | null) => invoke<void>('dictation_dashscope_model', { model }),
+  /** Model Studio's speech model, for every job on its recogniser (null: Qwen3-ASR Flash) */
+  dashscopeSpeechModel: (model: string | null) => invoke<void>('dashscope_speech_model', { model }),
   /** the dictation key pressed in Blurt's own window: the key hook doesn't hear those (engine.rs `forward_key`) */
   dictationKey: (code: string, down: boolean) => invoke<void>('dictation_key_forward', { code, down }),
   /** dictation's key and cancel key where they are a combination, and what is wrong with them (hotkeys.rs) */
@@ -615,14 +636,10 @@ export const api = {
   cloudEditSpeech: (a: CloudEdit) =>
     invoke<{ ok: boolean; ms?: number; code?: string }>('cloud_edit_speech', { id: a.id, region: a.region ?? null, baseUrl: a.baseUrl ?? null, key: a.key }),
   cloudDisconnect: (id: string) => invoke<CloudSummary>('cloud_disconnect', { id }),
-  /** Advanced → Custom Model… (dictation/commands.rs `cloud_custom_connect`): the job is tested on the model first; only
-   *  then is the service saved and the job put on it. `service`: a connected one's id (its key kept unless one is typed);
-   *  else a new one of `preset`. `jobs` (Add Cloud Model's 用于 boxes): each is checked in turn, nothing saved unless all
-   *  pass, then each is put on the model; a failure names its `job`. */
-  cloudCustomConnect: (a: { job?: string; jobs?: string[]; service?: string | null; preset?: string | null; region?: string | null; baseUrl?: string | null; name?: string | null; key: string; model: string }) =>
-    invoke<{ ok: boolean; ms?: number; code?: string; job?: string; service?: string; summary?: CloudSummary }>('cloud_custom_connect', {
-      job: a.job ?? null, jobs: a.jobs ?? null, service: a.service ?? null, preset: a.preset ?? null, region: a.region ?? null, baseUrl: a.baseUrl ?? null, name: a.name ?? null, key: a.key, model: a.model,
-    }),
+  /** Add Cloud Model (dictation/commands.rs `cloud_add`): each job is run once first, and nothing is saved unless all pass;
+   *  `recognizer`: the speech model for the row to use */
+  cloudAdd: (add: CloudAdd) =>
+    invoke<{ ok: boolean; ms?: number; code?: string; job?: string; service?: string; recognizer?: string; summary?: CloudSummary }>('cloud_add', { add }),
   onboarding: () => invoke<Onboarding>('onboarding_get'),
   onboardingStep: (step: number) => invoke<void>('onboarding_step', { step }),
   onboardingFinish: (login: boolean | null) => invoke<LoginItem>('onboarding_finish', { login }),
@@ -725,9 +742,7 @@ export const api = {
   dictationWordsEdit: (op: 'add' | 'remove' | 'remove_list' | 'rename' | 'accept' | 'reject' | 'restore' | 'suggest', term: string, to?: string) =>
     invoke<Record<string, unknown>>('dictation_words_edit', { op, term, to: to ?? null }),
   feedbackSend: (ids: string[], context: boolean, preview = false) => invoke<Record<string, any>>('feedback_send', { ids, context, preview }),
-  /** Volcengine Speech: App ID + Access Token, tested on a short clip, kept as one Credential Manager item */
-  cloudConnectSpeech: (appId: string, token: string) =>
-    invoke<{ ok: boolean; ms?: number; code?: string; summary?: CloudSummary }>('cloud_connect_speech', { appId, token }),
+  /** Volcengine Speech's saved App ID (no secret: shown again) */
   cloudSpeechAppId: () => invoke<string | null>('cloud_speech_app_id'),
   modelDownloadCancel: () => invoke<boolean>('model_download_cancel'),
   // Only my voice (housekeeping.rs): the voice profile; the take's progress comes as 'voiceprint://changed'

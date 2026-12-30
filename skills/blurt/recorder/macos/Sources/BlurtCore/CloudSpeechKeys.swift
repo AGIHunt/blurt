@@ -15,24 +15,6 @@ public enum CloudSpeechKeys {
         return x == y
     }
 
-    public enum Source: Equatable {
-        /// the OpenAI-compatible speech connection, with its own key
-        case own
-        /// OpenAI, connected under Cloud model APIs
-        case openAI
-        case none
-    }
-
-    /// Who the OpenAI-compatible recogniser asks. `own`: that connection's address when the user set one up (nil: never),
-    /// `ownKey`: its key is there; `openAI`: the connected OpenAI's address (nil: not connected, or without its key).
-    public static func source(own: String?, ownKey: Bool, openAI: String?) -> Source {
-        if ownKey { return .own }
-        guard let openAI else { return .none }
-        // a connection to another company whose key is gone stays without one: never OpenAI in its place
-        if let own, !sameService(own, openAI) { return .none }
-        return .openAI
-    }
-
     /// Where the OpenAI-compatible recogniser goes with the keys the shell exports, nil without one (transcribe.py OpenAICompat).
     public static func shellService(_ env: [String: String]) -> String? {
         func at(_ k: String) -> String? { env[k].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 } }

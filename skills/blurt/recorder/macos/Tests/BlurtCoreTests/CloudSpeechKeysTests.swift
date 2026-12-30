@@ -13,14 +13,6 @@ final class CloudSpeechKeysTests: XCTestCase {
         XCTAssertFalse(CloudSpeechKeys.sameService("https://api.openai.com.evil.example/v1", openAI))
     }
 
-    func testRecordingsNeverMoveToAnotherCompany() {
-        XCTAssertEqual(CloudSpeechKeys.source(own: groq, ownKey: true, openAI: openAI), .own)
-        XCTAssertEqual(CloudSpeechKeys.source(own: groq, ownKey: false, openAI: openAI), .none)          // Groq's key removed
-        XCTAssertEqual(CloudSpeechKeys.source(own: openAI, ownKey: false, openAI: openAI), .openAI)      // the same company
-        XCTAssertEqual(CloudSpeechKeys.source(own: nil, ownKey: false, openAI: openAI), .openAI)
-        XCTAssertEqual(CloudSpeechKeys.source(own: nil, ownKey: false, openAI: nil), .none)
-    }
-
     func testWhereTheShellsKeysGo() {
         XCTAssertNil(CloudSpeechKeys.shellService(["BLURT_ASR_BASE_URL": groq, "GROQ_API_KEY": " "]))
         XCTAssertEqual(CloudSpeechKeys.shellService(["GROQ_API_KEY": "g"]), groq)

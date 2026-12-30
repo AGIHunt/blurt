@@ -65,7 +65,8 @@ Backends (models: asr_models.json; measured: docs/design/asr-benchmark.md)
   mlx-whisper     local, Apple Silicon (MLX), Whisper large-v3-turbo (fp16 / 4-bit).  needs mlx-whisper
   faster-whisper  local, NVIDIA CUDA (or CPU), Whisper large-v3-turbo (CTranslate2).  needs faster-whisper
   openai          any OpenAI-compatible /audio/transcriptions API (OpenAI, Groq, SiliconFlow, ...)
-                  env: BLURT_ASR_API_KEY (or OPENAI_API_KEY / GROQ_API_KEY), BLURT_ASR_BASE_URL, BLURT_ASR_MODEL
+                  env: BLURT_ASR_API_KEY (or OPENAI_API_KEY / GROQ_API_KEY), BLURT_ASR_BASE_URL, BLURT_ASR_MODEL;
+                  the services connected in the app: BLURT_ASR_SERVICES, model ids "cloud:<service id>:<model>"
   dashscope       Alibaba Qwen3-ASR (qwen3-asr-flash) via DashScope OpenAI-compatible chat API. env: DASHSCOPE_API_KEY
   volcengine      Volcengine 豆包 Seed-ASR 2.0 (bigmodel_nostream), streamed over a websocket while a dictation is said
                   (serve "stream"). env: VOLC_APP_ID, VOLC_ACCESS_TOKEN
@@ -191,7 +192,36 @@ def entries(local_only: bool = False) -> list[dict]:
 
 
 def entry(model_id: str | None) -> dict | None:
-    return next((m for m in registry()["models"] if m["id"] == model_id), None)
+    return next((m for m in registry()["models"] if m["id"] == model_id), None) or service_entry(model_id)
+
+
+# A model on one of the services connected in the app: "cloud:<service id>:<model>". The service is in the id, so each job
+# stays with the company chosen for it, whatever another job uses. The app hands the services over with their keys:
+# BLURT_ASR_SERVICES = [{"id", "base_url", "key", "models": [the ones chosen before]}].
+SERVICE_MODEL = "cloud:"
+
+
+def speech_services() -> dict[str, dict]:
+    try:
+        rows = json.loads(os.environ.get("BLURT_ASR_SERVICES") or "[]")
+    except ValueError:
+        return {}
+    return {s["id"]: s for s in rows if isinstance(s, dict) and all(isinstance(s.get(k), str) and s[k].strip()
+                                                                    for k in ("id", "base_url", "key"))} if isinstance(rows, list) else {}
+
+
+def service_entry(model_id: str | None) -> dict | None:
+    """The entry of "cloud:<service id>:<model>", also while its service has no key (then it isn't installed)."""
+    parts = model_id.split(":", 2) if isinstance(model_id, str) and model_id.startswith(SERVICE_MODEL) else []
+    if len(parts) != 3 or not parts[1] or not parts[2].strip():
+        return None
+    base = next(m for m in registry()["models"] if m["id"] == OPENAI_COMPATIBLE)
+    return {**base, "id": model_id, "name": parts[2], "model": parts[2], "service": parts[1], "keys": []}
+
+
+def service_models() -> list[str]:
+    """The ids of the models chosen before on the connected services."""
+    return [f"{SERVICE_MODEL}{i}:{m}" for i, s in speech_services().items() for m in s.get("models") or [] if isinstance(m, str) and m.strip()]
 
 
 def entry_for(backend: str, model: str | None = None) -> dict | None:
@@ -1090,6 +1120,8 @@ def openai_service() -> tuple[str, str] | None:
 
 
 def installed(m: dict) -> bool:
+    if m.get("service"):
+        return m["service"] in speech_services()
     if not m.get("local", True):
         # every one of its variables when it needs a pair (Volcengine: App ID + Access Token), else any one
         return (all if m.get("keys_all") else any)(os.environ.get(k) for k in env_keys(m))
@@ -2285,15 +2317,17 @@ def api_key(*names: str) -> str | None:
     "ç" — what ⌥C types — saved after a Model Studio key; the HTTP header can't carry them, and every take failed as
     a bare "error") is an "auth" failure that names the characters, never the key."""
     for n in names:
-        k = (os.environ.get(n) or "").strip()
-        if not k:
-            continue
-        bad = [c for c in dict.fromkeys(k) if not (c.isascii() and c.isprintable()) or c.isspace()]
-        if bad:
-            raise Fail(f"the API key in {n} has characters a key can't have "
-                       f"({', '.join(f'U+{ord(c):04X}' for c in bad)}): paste the key again", "auth")
-        return k
+        if k := (os.environ.get(n) or "").strip():
+            return sendable_key(k, n)
     return None
+
+
+def sendable_key(k: str, where: str) -> str:
+    bad = [c for c in dict.fromkeys(k) if not (c.isascii() and c.isprintable()) or c.isspace()]
+    if bad:
+        raise Fail(f"the API key in {where} has characters a key can't have "
+                   f"({', '.join(f'U+{ord(c):04X}' for c in bad)}): paste the key again", "auth")
+    return k
 
 
 # OpenAI's own transcription models that stop answering on 2027-02-26 (developers.openai.com/api/docs/deprecations, read
@@ -2312,12 +2346,20 @@ class OpenAICompat:
     _refused: dict[tuple[str, str], int] = {}
 
     def __init__(self, args):
-        at = openai_service()
-        if not at:
-            raise Fail("no API key: set BLURT_ASR_API_KEY (or OPENAI_API_KEY / GROQ_API_KEY)", "auth")
-        self.key, self.base = api_key(at[0]), at[1]
+        chosen = service_entry(getattr(args, "model_id", None))
+        if chosen:
+            # its own address and key, or none: never another service's, nor a key in the shell
+            own = speech_services().get(chosen["service"])
+            if not own:
+                raise Fail(f"no API key for {chosen['service']}", "auth")
+            self.key, self.base = sendable_key(own["key"].strip(), chosen["service"]), own["base_url"].strip().rstrip("/")
+        else:
+            at = openai_service()
+            if not at:
+                raise Fail("no API key: set BLURT_ASR_API_KEY (or OPENAI_API_KEY / GROQ_API_KEY)", "auth")
+            self.key, self.base = api_key(at[0]), at[1]
         openai = urllib.parse.urlsplit(self.base).hostname == "api.openai.com"
-        self.model = args.model or os.environ.get("BLURT_ASR_MODEL") or (
+        self.model = (chosen or {}).get("model") or args.model or os.environ.get("BLURT_ASR_MODEL") or (
             "whisper-large-v3-turbo" if "groq" in self.base else OPENAI_SPEECH if openai else "whisper-1")
         if openai and self.model in OPENAI_RETIRED and time.strftime("%Y-%m-%d") >= OPENAI_RETIRED_ON:
             self.model = OPENAI_SPEECH
@@ -3172,6 +3214,8 @@ def backend_ready(name: str, model_id: str | None = None) -> str | None:
         return None if apple_speech_ok() else "macOS speech recognition needs macOS 26 and the Blurt app"
     if not vad_file().exists():
         return "VAD model not downloaded (transcribe.py setup)"
+    if one := service_entry(model_id):
+        return None if installed(one) else f"no API key for {one['service']}"
     if name in API_KEYS:
         have = (all if name in KEYS_ALL else any)(os.environ.get(k) for k in API_KEYS[name])
         return None if have else \
@@ -4796,7 +4840,7 @@ def _cloud_ask(configured: str | None, here: bool) -> dict:
     models = cfg.get("models") if isinstance(cfg.get("models"), dict) else {}
     jobs = ([] if here else ["dictation"]) + [p for p in PURPOSES if is_auto(cfg) and not models.get(p) and not installed(select(p))]
     # the service dictation is on already, the one the voice notes were given, else the first with a key
-    mid = next((i for i in (configured, models.get("note"), *DICTATION_CLOUD)
+    mid = next((i for i in (configured, models.get("note"), *DICTATION_CLOUD[:-1], *service_models(), OPENAI_COMPATIBLE)
                 if i and i not in asked and entry(i) and not entry(i).get("local", True) and installed(entry(i))), None)
     if not mid or not jobs:
         return none
@@ -4855,7 +4899,7 @@ def dictation_models(hw: dict | None = None) -> dict:
     selected = next((mid for mid in pick if mid and entry(mid) and runs_here(entry(mid))
                      and installed(entry(mid)) and (mid == configured or blurt_downloaded(entry(mid)))), note_pick["id"])
     rows = []
-    for mid in DICTATION_MODELS + DICTATION_CLOUD:
+    for mid in dict.fromkeys((*DICTATION_MODELS, *DICTATION_CLOUD, *service_models(), *([configured] if service_entry(configured) else []))):
         m = entry(mid)
         if not m or not runs_here(m):
             continue
@@ -4921,7 +4965,8 @@ def cmd_models(_a):
     sel = selected_models()
     langs = user_languages()
     rows = []
-    for m in entries():
+    ids = dict.fromkeys(i for i in (*service_models(), *sel.values()) if service_entry(i))
+    for m in entries() + [entry(i) for i in ids]:
         r = {k: v for k, v in m.items() if k not in ("install", "rtf_ref", "error_ref")}
         r["local"] = m.get("local", True)
         r["role"] = "asr"
@@ -4997,6 +5042,7 @@ def cmd_setup(a):
 
 # --- check-cloud: Settings' Test for a cloud speech service (CloudSpeech.check in the app)
 CHECK_PHRASE = "Testing, one, two, three."
+PROBE_PHRASE = "这个 feature 下周上线。"
 # the variables each cloud backend reads, for a key / address / model typed in Settings but not saved yet
 def service_model(name: str | None, backend) -> str | None:
     """The model a cloud service ran, by its own id: one catalogue id stands for each of Model Studio's models and for
@@ -5010,8 +5056,7 @@ CLOUD_ENV = {"dashscope": {"key": "DASHSCOPE_API_KEY", "base_url": "DASHSCOPE_BA
 
 
 def check_clip() -> tuple[np.ndarray, str]:
-    """A short spoken clip (macOS `say`, offline, ~1.5 s) and what it says. Where there is no `say`: 0.6 s of
-    silence and "" — still the whole request (key, address, model), only nothing to hear."""
+    """A short spoken clip (macOS `say`, offline, ~1.5 s) and what it says; where there is no `say`, the bundled one."""
     if shutil.which("say"):
         with tempfile.TemporaryDirectory(prefix="blurt-check-") as d:
             out = Path(d) / "check.wav"
@@ -5024,7 +5069,10 @@ def check_clip() -> tuple[np.ndarray, str]:
                         return x, CHECK_PHRASE
             except (OSError, subprocess.TimeoutExpired):
                 pass
-    return np.zeros(int(0.6 * SR), np.float32), ""
+    try:
+        return read_wav(PROBE_WAV), PROBE_PHRASE
+    except (OSError, ValueError, EOFError, wave.Error):
+        return np.zeros(int(0.6 * SR), np.float32), ""
 
 
 def cloud_check(model_id: str, given: dict | None = None, timeout: float = 20) -> dict:

@@ -307,6 +307,21 @@ enum SelfTests {
                 return
             }
             b.performClick(nil)
+        case "sheetfill":               // sheetfill PLACEHOLDER|TEXT: typed into the open sheet's field with that placeholder; sheetfill alone: its default button
+            let want = arg.split(separator: "|", maxSplits: 1).map(String.init)
+            guard let w = NSApp.windows.first(where: { $0.isVisible && $0.sheetParent != nil }), let v = w.contentView else { out(["error": "no sheet"]); return }
+            func fields(_ v: NSView) -> [NSTextField] { (v as? NSTextField).map { $0.isEditable ? [$0] : [] } ?? v.subviews.flatMap(fields) }
+            guard want.count == 2 else {
+                let e = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber,
+                                         context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)
+                out(["pressed": e.map(w.performKeyEquivalent) ?? false]); return
+            }
+            guard let f = fields(v).first(where: { $0.placeholderString == want[0] || $0.placeholderAttributedString?.string == want[0] }) else {
+                out(["error": "no field", "fields": fields(v).map { $0.placeholderString ?? $0.placeholderAttributedString?.string ?? "" }]); return
+            }
+            w.makeFirstResponder(f)
+            f.currentEditor()?.selectAll(nil)
+            (f.currentEditor() as? NSTextView)?.insertText(want[1], replacementRange: NSRange(location: NSNotFound, length: 0))
         case "shortcutlook":            // shortcutlook ACTION hover|listen|rest|menu: a recorder's state, for a screenshot
                                         // (menu: dictation_key | dictation_cancel's pop-up opened; it closes by itself)
             let a = arg.split(separator: " ").map(String.init)

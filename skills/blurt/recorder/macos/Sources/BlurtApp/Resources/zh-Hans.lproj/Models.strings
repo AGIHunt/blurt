@@ -85,7 +85,7 @@
 "models.token.invalid" = "Access Token 含有无效字符，请重新粘贴。";
 "models.key.spaces" = "API Key 不能包含空格。";
 "models.key.characters" = "API Key 含有无效字符，请重新粘贴。";
-"models.key.custom" = "此 Key 属于已添加的 %@。若要更换 %@ 的 Key，请点“编辑…”。";
+"models.key.custom" = "这是 %@ 的 Key，该服务已添加，请在“服务”中选择。";
 
 "models.job.translate" = "翻译";
 "models.job.translate.detail" = "听写翻译（⌘）和截图翻译（⌥T）。";
@@ -95,17 +95,12 @@
 "models.job.goes.text" = "文字会发送到 %@。";
 "models.job.goes.images" = "截图发往 %@。";
 "models.job.local" = "只在本机处理。";
-"models.job.none" = "可下载模型或添加 API Key。";
+"models.job.none" = "可下载模型或添加云端模型。";
 "models.job.recommend" = "推荐：%@。";
 "models.job.switch" = "切换";
 "models.job.this_mac" = "本机";
-"models.job.advanced" = "高级";
-"models.job.custom" = "自定义模型…";
 "models.job.more" = "获取更多模型…";
 "models.other.placeholder" = "模型 ID";
-"models.custom.title" = "自定义模型";
-"models.custom.note" = "保存前会先测试。";
-"models.custom.save" = "保存";
 
 "models.uses.translate" = "翻译模型";
 "models.uses.cloud" = "%@ · 云端";
@@ -157,7 +152,6 @@
 "models.speech.none.use" = "使用";
 "models.sheet.use_for" = "用于";
 "models.check.job_failed" = "%1$@：%2$@";
-"models.sheet.note.other" = "此服务未经测试，连接时会检查是否可用。API Key 保存在钥匙串中。";
 "models.services.none.title" = "还没有云端服务";
 "models.services.none.detail" = "用你自己的 API Key 润色和翻译。";
 "models.services.more.title" = "其他服务";
@@ -165,3 +159,22 @@
 "models.services.menu" = "更多添加方式";
 "models.job.unset" = "未设置";
 "models.job.download" = "下载 %@";
+"models.preset.groq" = "Groq";
+"models.sheet.model" = "模型";
+"models.sheet.model.text" = "文字模型";
+"models.sheet.model.images" = "截图模型";
+"models.sheet.model.speech" = "语音模型";
+"models.sheet.model.custom" = "自定义…";
+"models.sheet.add" = "添加";
+"models.check.not_heard" = "此模型未能识别测试音频，请选择其他模型。";
+"models.services.add.hint.speech" = "豆包、OpenAI 等";
+"models.services.add.hint.text" = "DeepSeek、OpenAI 等";
+"models.services.add.hint.speech.global" = "OpenAI、Groq 等";
+"models.sheet.sends.audio" = "录音会发送给此服务。";
+"models.sheet.sends.audio_text" = "录音和文字会发送给此服务。";
+"models.sheet.sends.audio_images" = "录音和截图会发送给此服务。";
+"models.sheet.sends.all" = "录音、文字和截图会发送给此服务。";
+"models.sheet.sends.text" = "文字会发送给此服务。";
+"models.sheet.sends.images" = "截图会发送给此服务。";
+"models.sheet.sends.text_images" = "文字和截图会发送给此服务。";
+"models.key.not_speech" = "这是 %@ 的 Key，该服务不支持语音识别，请使用其他服务的 Key。";

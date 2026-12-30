@@ -146,8 +146,6 @@
 "speech.advanced.mirror.detail" = "Downloads through hf-mirror.com when Hugging Face is slow or blocked.";
 
 /* Cloud */
-"speech.cloud.off" = "Turned off in Privacy";
-"speech.cloud.sheet.note" = "Recognize speech in the cloud with your own API key. The key is stored in Keychain. Audio is uploaded to this service.";
 "speech.cloud.speed.1" = "Normal (recommended)";
 "speech.cloud.speed" = "Audio speed for cloud recognition";
 "speech.cloud.speed.15" = "1.5×";
@@ -158,12 +156,6 @@
 "speech.cloud.service.openai" = "OpenAI";
 "speech.cloud.service.groq" = "Groq";
 "speech.cloud.service.custom" = "Other OpenAI-compatible service";
-"speech.cloud.key.get" = "Get an API key";
-"speech.cloud.add.choice" = "OpenAI-compatible speech recognition…";
-"speech.cloud.add.title" = "OpenAI-compatible speech recognition";
-"speech.cloud.line.title" = "%1$@ · %2$@";
-"speech.cloud.line.only" = "Speech recognition only";
-"speech.cloud.custom.note" = "Use another speech recognition model from Alibaba Cloud Model Studio. It’s tested before saving.";
 "speech.section.mac" = "On this Mac";
 "speech.section.jobs" = "Models by feature";
 "speech.machine.short" = "%1$@, %2$@";
@@ -177,7 +169,7 @@
 "speech.auto.choice" = "Automatic (%@)";
 "speech.lib.use" = "Use";
 "speech.lib.use.help" = "Dictation, voice notes, live captions and recordings all switch to this model.";
-"speech.auto.footer" = "With “Choose Automatically”, speech recognition uses only models on your Mac.";
+"speech.auto.footer" = "With “Choose Automatically”, speech recognition uses only models on your Mac. Other features can use cloud models.";
 
 /* Model library: what each model is for (v1.0.6) */
 "speech.lib.note2" = "Recommended models are picked for your Mac’s memory.";
@@ -203,7 +195,6 @@
 "speech.tag.gemma3-1b" = "For Macs with less memory";
 "speech.auto.plain" = "Automatic";
 "speech.auto.using" = "%1$@ Now: %2$@";
-"speech.cloud.check.ok_silent" = "Connected · %@ s, but no text was recognized in the test audio";
 "speech.cloud.check.auth" = "Invalid or expired key. Check the key.";
 "speech.cloud.check.denied" = "The service refused the request. Check that this key can use the model, or try another network.";
 "speech.cloud.check.bad_key" = "The key has invalid characters. Paste it again.";

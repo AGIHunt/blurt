@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -109,6 +110,31 @@ def test_screen_text_end_to_end():
             assert "temporary" in t["text"].lower() or "repo" in t["text"].lower(), t["text"]
             print(f"translate {t['ms']} ms ({t.get('model')}): {t['text'][:120]!r}")
             assert read_pasteboard(PASTEBOARD) == t["text"]
+        finally:
+            app.stop()
+
+
+def test_the_first_reading_does_not_wait_for_the_model():
+    """macOS compiles Vision's model at an app's first reading, 11–14 s (2026-12-31): done after launch, before anyone presses ⌥C."""
+    cache = Path.home() / "Library" / "Caches" / gui.BUNDLE_ID / "com.apple.e5rt.e5bundlecache"
+    with tempfile.TemporaryDirectory() as t:
+        tmp = Path(t).resolve()
+        app_path = Path(os.environ["BLURT_GUI_APP"]) if os.environ.get("BLURT_GUI_APP") else gui.build_app(tmp)
+        app_path = gui.isolated_copy(app_path, tmp)
+        home, ws = gui.make_world(tmp)
+        shutil.rmtree(cache, ignore_errors=True)
+        app = gui.App(app_path, home, ws, "en", tmp / "app.log")
+        app.extra_env = {"BLURT_TEST_PASTEBOARD": PASTEBOARD}
+        app.start()
+        try:
+            e = app.wait("screen_text_prepare", timeout=90)
+            assert e.get("ok"), e
+            assert any(f.is_file() for f in cache.rglob("*")), "Vision keeps its model elsewhere now"
+            app.mark()
+            app.post(f"screentext 100,100,400,200 {FIX / (CASES[0]['name'] + '.png')}", "shell")
+            r = app.wait("screen_text", timeout=90)
+            print(f"prepared in {e['ms']} ms, then the first reading {r['ms']} ms")
+            assert r["chars"] > 0 and r["ms"] < 3000, r
         finally:
             app.stop()
 

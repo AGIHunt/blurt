@@ -739,15 +739,6 @@
 "dictation.feedback.error.other" = "发送失败，请稍后重试。";
 
 /* Cloud polish (DictationCloud, Settings → Dictation) */
-"dictation.cloud.service" = "服务";
-"dictation.cloud.base_url" = "接口地址";
-"dictation.cloud.model" = "模型";
-"dictation.cloud.model.placeholder" = "模型名称";
-"dictation.cloud.model.custom" = "自定义…";
-"dictation.cloud.model.custom.placeholder" = "模型 ID";
-"dictation.cloud.model.default" = "%@（默认）";
-"dictation.cloud.model.same_as" = "和润色一样";
-"dictation.cloud.model.unmeasured" = "未经测试";
 "dictation.cloud.model.note.polish.deepseek_flash" = "准确，约 1 秒";
 "dictation.cloud.model.note.polish.ds41" = "准确，约 0.8 秒";
 "dictation.cloud.model.note.polish.qwen38" = "较准确，约 1 秒";
@@ -767,14 +758,6 @@
 "dictation.cloud.model.note.speech.qwen3_asr" = "准确，约 0.7 秒";
 "dictation.cloud.model.note.speech.qwen_audio_31" = "最准，约 1.1 秒";
 "dictation.cloud.model.note.speech.seedasr" = "准确，约 0.5 秒";
-"dictation.cloud.key" = "API Key";
-"dictation.cloud.key.placeholder" = "粘贴 API Key";
-"dictation.cloud.key.stored" = "已保存在钥匙串中。输入新 Key 可替换。";
-"dictation.cloud.key.forget" = "删除已保存的 Key";
-"dictation.cloud.test" = "测试连接";
-"dictation.cloud.check.ok" = "连接成功 · %@ 秒";
-"dictation.cloud.cancel" = "取消";
-"dictation.cloud.done" = "完成";
 "dictation.cloud.hint" = "添加云端模型，纠错和长句效果更好";
 "dictation.cloud.hint.setup" = "设置…";
 "dictation.models.cloud" = "%@（云端）";

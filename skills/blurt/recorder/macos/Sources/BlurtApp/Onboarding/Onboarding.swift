@@ -1119,11 +1119,12 @@ struct OnboardingView: View {
             OnbHeading(text: T("onboarding.section.local")).padding(.horizontal, OnbMetrics.boxInset)
                 .padding(.top, OnbMetrics.sectionGap - 6).padding(.bottom, 4)
             .sheet(isPresented: $speechSheet) {
-                // Model Studio, connected as any service (its key recognises speech): the key first
-                CloudServiceSheet(editing: CloudStore.setup.services.first { $0.preset == "dashscope" }, preset: "dashscope", keyFirst: true, saved: {
+                // Model Studio, connected as any service (its key recognises speech): the key first; no text job moves to it
+                let there = CloudStore.setup.services.first { $0.preset == "dashscope" }
+                CloudServiceSheet(editing: there, preset: "dashscope", use: there == nil ? .speech(.dictation) : nil, keyFirst: true, saved: {
                     // added on the row for speech, on a Mac with no recogniser: it is what recognises now
                     let id = CloudSpeech.dashScopeModel
-                    if CloudStore.connected.contains(where: { $0.preset == "dashscope" }), Dictation.settings["asr_model"] == nil {
+                    if CloudStore.connected.contains(where: { $0.preset == "dashscope" }), [nil, id].contains(Dictation.settings["asr_model"] as? String) {
                         CloudSpeechAsk.shared.mark(id)
                         let chosen = Config.shared["asr.models"] as? [String: Any] ?? [:]
                         CloudSpeechAsk.use(id, for: ["dictation"] + ASRPurpose.allCases.map(\.rawValue).filter { chosen[$0] == nil })

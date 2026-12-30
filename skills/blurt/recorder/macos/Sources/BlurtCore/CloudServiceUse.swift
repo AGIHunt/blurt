@@ -43,6 +43,15 @@ public enum CloudServiceUse {
         }
     }
 
+    /// What the add window offers for one job, in order: the ones measured for it, then every other service that can do it, then
+    /// the user's own address. `taken`: added already (they are listed before these, by themselves).
+    public static func offered(for job: CuratedJob, measured: [String], taken: Set<String>) -> [CloudPreset] {
+        let can: (CloudPreset) -> Bool = { job == .speech ? CloudSpeechModels.hears($0) : !$0.speechOnly }
+        let first = measured.compactMap(CloudPreset.preset).filter { can($0) && !taken.contains($0.id) }
+        let rest = CloudPreset.all.filter { p in !p.custom && can(p) && !taken.contains(p.id) && !first.contains(p) }
+        return first + rest + CloudPreset.all.filter { $0.custom && can($0) }
+    }
+
     /// Whether dictation's recogniser now is this service's.
     public static func dictates(preset: String, recognizer now: String?) -> Bool {
         guard let r = recognizer(preset: preset), let now else { return false }
@@ -58,8 +67,13 @@ public enum CloudServiceUse {
     /// What a connected service is used for, in the rows' order: Dictation (its recogniser), then the text jobs on it.
     public enum Use: Hashable { case dictation, job(CloudJob) }
 
+    /// A recogniser that is this service's: its own, or one of its models by id (CloudSpeechModels).
+    public static func recognizes(serviceID: String, preset: String, recognizer now: String?) -> Bool {
+        dictates(preset: preset, recognizer: now) || CloudSpeechModels.parts(now)?.service == serviceID
+    }
+
     public static func uses(serviceID: String, preset: String, routes: [CloudJob: CloudRoute], recognizer now: String?) -> [Use] {
-        var out: [Use] = dictates(preset: preset, recognizer: now) ? [.dictation] : []
+        var out: [Use] = recognizes(serviceID: serviceID, preset: preset, recognizer: now) ? [.dictation] : []
         for j in CloudJob.allCases {
             if case .cloud(let id, _)? = routes[j], id == serviceID { out.append(.job(j)) }
         }

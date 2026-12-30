@@ -371,9 +371,9 @@ pub fn ensure(runner: &Runner, name: &str, script: &str, args: &[&str]) -> Resul
     a.extend(["--parent".into(), std::process::id().to_string()]);
     let argv = runner.argv(script, &a).map_err(|e| e.message)?;
     let mut c = scripts::command(&argv);
-    // the speech server: the cloud speech keys (cloud.rs `speech_env`; a cloud model then hears the takes)
+    // the speech server: the cloud speech keys (cloud.rs `server_env`; a cloud model then hears the takes)
     if script == "transcribe.py" {
-        for (k, v) in super::cloud::speech_env() {
+        for (k, v) in super::cloud::server_env() {
             c.env(k, v);
         }
     }

@@ -739,15 +739,6 @@
 "dictation.feedback.error.other" = "Couldn’t send. Try again later.";
 
 /* Cloud polish (DictationCloud, Settings → Dictation) */
-"dictation.cloud.service" = "Service";
-"dictation.cloud.base_url" = "Base URL";
-"dictation.cloud.model" = "Model";
-"dictation.cloud.model.placeholder" = "Model name";
-"dictation.cloud.model.custom" = "Custom…";
-"dictation.cloud.model.custom.placeholder" = "Model ID";
-"dictation.cloud.model.default" = "%@ (default)";
-"dictation.cloud.model.same_as" = "Same as polish";
-"dictation.cloud.model.unmeasured" = "Not tested";
 "dictation.cloud.model.note.polish.deepseek_flash" = "Accurate, about 1 s";
 "dictation.cloud.model.note.polish.ds41" = "Accurate, about 0.8 s";
 "dictation.cloud.model.note.polish.qwen38" = "Fairly accurate, about 1 s";
@@ -767,14 +758,6 @@
 "dictation.cloud.model.note.speech.qwen3_asr" = "Accurate, about 0.7 s";
 "dictation.cloud.model.note.speech.qwen_audio_31" = "Most accurate, about 1.1 s";
 "dictation.cloud.model.note.speech.seedasr" = "Accurate, about 0.5 s";
-"dictation.cloud.key" = "API key";
-"dictation.cloud.key.placeholder" = "Paste an API key";
-"dictation.cloud.key.stored" = "Saved in your Keychain. Type a new one to replace it.";
-"dictation.cloud.key.forget" = "Delete Saved Key";
-"dictation.cloud.test" = "Test Connection";
-"dictation.cloud.check.ok" = "Connected · %@ s";
-"dictation.cloud.cancel" = "Cancel";
-"dictation.cloud.done" = "Done";
 "dictation.cloud.hint" = "Add a cloud model for better corrections and long sentences";
 "dictation.cloud.hint.setup" = "Set Up…";
 "dictation.models.cloud" = "%@ (cloud)";

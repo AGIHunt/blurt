@@ -1,4 +1,4 @@
-// The cloud services a Custom Model can be on (the Mac's CloudPreset.all, CloudServices.swift; cloud.rs PRESETS keeps
+// The cloud services a job's model can be on (the Mac's CloudPreset.all, CloudServices.swift; cloud.rs PRESETS keeps
 // the same table for the requests): each one's addresses per region, where its key is made, the model ids its docs
 // name (suggestions for the Model ID field), and the key starts only that service uses. custom-openai /
 // custom-anthropic are the user's own address. Volcengine Speech isn't here: it has no text models.
@@ -52,6 +52,7 @@ export const TEXT_PRESETS: TextPreset[] = [
     { region: null, base: 'https://api.xiaomimimo.com/v1', page: 'https://platform.xiaomimimo.com/', known: ['mimo-v2.6-flash', 'mimo-v2.6-pro', 'mimo-v2.5', 'mimo-v2.5-pro'] },
   ] },
   { id: 'openai', protocol: 'openai', keyPrefixes: ['sk-proj-', 'sk-svcacct-', 'sk-admin-'], endpoints: [{ region: null, base: 'https://api.openai.com/v1', page: 'https://platform.openai.com/api-keys' }] },
+  { id: 'groq', protocol: 'openai', keyPrefixes: ['gsk_'], endpoints: [{ region: null, base: 'https://api.groq.com/openai/v1', page: 'https://console.groq.com/keys' }] },
   { id: 'anthropic', protocol: 'anthropic', keyPrefixes: ['sk-ant-'], endpoints: [{ region: null, base: 'https://api.anthropic.com', page: 'https://platform.claude.com/settings/keys' }] },
   { id: 'gemini', protocol: 'openai', keyPrefixes: ['AIza'], endpoints: [{ region: null, base: 'https://generativelanguage.googleapis.com/v1beta/openai', page: 'https://aistudio.google.com/apikey' }] },
   { id: 'openrouter', protocol: 'openai', keyPrefixes: ['sk-or-'], endpoints: [{ region: null, base: 'https://openrouter.ai/api/v1', page: 'https://openrouter.ai/keys' }] },
@@ -116,16 +117,21 @@ export function onThisComputer(url: string): boolean {
 
 /** the services Blurt measured (Add Cloud Model's first part, DeepSeek first; CloudServiceSheetModel.curated) */
 export const CURATED = ['deepseek', 'dashscope', 'volcengine-speech'] as const;
-const isCurated = (id: string) => (CURATED as readonly string[]).includes(id);
 
-/** Add Cloud Model's service list: the curated services not added yet (Volcengine Speech only where it is offered),
- *  then — after a divider — every other text preset not added yet, in TEXT_PRESETS order, the user's own address
- *  (custom-openai / custom-anthropic) last and always. */
-export function addSheetServices(taken: Iterable<string>, volcOffered: boolean): { curated: string[]; others: string[] } {
+/** a row the add window opens from; null: the services' own row */
+export type JobRow = 'dictation' | 'batch' | 'note' | TextJob;
+export const isSpeechRow = (r: JobRow | null): boolean => r === 'dictation' || r === 'batch' || r === 'note';
+
+/** Add Cloud Model's new services (the Mac's CloudServiceUse.offered): the measured ones not added yet (Volcengine Speech only
+ *  where it is offered), then — after a divider — every other preset not added yet, in TEXT_PRESETS order, the user's own
+ *  address last and always. From a job's row only the services that can do that job, `measured` for it first. */
+export function addSheetServices(taken: Iterable<string>, volcOffered: boolean, row: JobRow | null = null, measured: readonly string[] = CURATED): { curated: string[]; others: string[] } {
   const t = new Set(taken);
+  const speech = isSpeechRow(row);
+  const can = (id: string) => (speech ? hears(id) : id !== 'volcengine-speech' || !row);
   return {
-    curated: CURATED.filter((id) => !t.has(id) && (id !== 'volcengine-speech' || volcOffered)),
-    others: TEXT_PRESETS.filter((p) => !isCurated(p.id) && (isCustom(p) || !t.has(p.id))).map((p) => p.id),
+    curated: [...new Set(measured)].filter((id) => can(id) && !t.has(id) && (id !== 'volcengine-speech' || volcOffered)),
+    others: TEXT_PRESETS.filter((p) => can(p.id) && !measured.includes(p.id) && (isCustom(p) || !t.has(p.id))).map((p) => p.id),
   };
 }
 
@@ -140,23 +146,49 @@ export function sheetJobs(b: { dictation: boolean; screenText: boolean }): { job
 }
 
 /** the services that recognise speech (the Mac's CloudPreset.speech): "Supports speech recognition" */
-export const SPEECH_PRESETS = ['dashscope', 'volcengine-speech', 'openai'];
+export const SPEECH_PRESETS = ['dashscope', 'volcengine-speech', 'openai', 'groq'];
+/** the service can be asked to recognise speech: one of those, or the user's own address (CloudSpeechModels.hears) */
+export const hears = (preset: string) => SPEECH_PRESETS.includes(preset) || preset === 'custom-openai';
+const KNOWN_SPEECH: Record<string, string[]> = { openai: ['gpt-transcribe', 'whisper-1'], groq: ['whisper-large-v3-turbo', 'whisper-large-v3'] };
+type At = { preset: string; base_url?: string; models?: Record<string, string[]> };
+/** the service's own recognition models, its default first; only at its own address (a relay may have others) */
+export function knownSpeech(s: At): string[] {
+  const p = textPreset(s.preset), at = s.base_url?.trim();
+  return !at || p?.endpoints.some((e) => hostOf(e.base) === hostOf(at)) ? KNOWN_SPEECH[s.preset] ?? [] : [];
+}
+/** the models the recognition menus list for a connected service: its default, then the ones added on it (cloud.rs) */
+export const speechModels = (s: At): string[] =>
+  RECOGNISER[s.preset] || !hears(s.preset) ? [] : [...new Set([...knownSpeech(s).slice(0, 1), ...(s.models?.speech ?? [])])];
+/** a speech model on a connected service: "cloud:<service id>:<model>" (the model may have a ":" of its own) */
+export function serviceModel(id: string | null | undefined): { service: string; model: string } | null {
+  const m = /^cloud:([^:]+):(.+)$/.exec(id ?? '');
+  return m ? { service: m[1], model: m[2] } : null;
+}
+/** a recogniser that is a cloud service's, not a model on this computer */
+export const cloudRecogniser = (id: string) => !!serviceModel(id) || id === 'openai-compatible' || Object.values(RECOGNISER).includes(id);
 /** The recogniser dictation uses on a service, by an explicit click only: Model Studio's measured one (Qwen3-ASR
  *  Flash), Volcengine Speech's Seed-ASR. Not OpenAI. */
 export const RECOGNISER: Record<string, string> = { dashscope: 'qwen3-asr-flash', 'volcengine-speech': 'volcengine-seedasr' };
 
 /** The cloud service to ask about before dictation may use it: nothing here can hear one (`cloud_ask`: transcribe.py), and it
  *  wasn't asked about before (record.dictation.cloud_asked). */
-export function cloudAskFor(m: { cloud_ask?: string | null; cloud_ask_jobs?: string[]; cloud_ask_at?: string; selected_cloud?: boolean; ready?: boolean } | null | undefined, dictation: unknown): CloudAsk | null {
+export function cloudAskFor(m: { cloud_ask?: string | null; cloud_ask_jobs?: string[]; cloud_ask_at?: string; selected_cloud?: boolean; ready?: boolean } | null | undefined, dictation: unknown, services: { id: string; preset: string; name?: string; base_url?: string }[] = []): CloudAsk | null {
   const id = m?.cloud_ask;
   const asked = (dictation as { cloud_asked?: unknown } | null | undefined)?.cloud_asked;
   if (!id || (Array.isArray(asked) && asked.includes(id))) return null;
+  const rest = { jobs: m?.cloud_ask_jobs ?? ['dictation'], local: !!m?.ready && !m?.selected_cloud };
+  const on = serviceModel(id);
+  if (on) {
+    const s = services.find((x) => x.id === on.service);
+    if (!s) return null;
+    return s.preset.startsWith('custom') ? { id, name: s.name?.trim() || hostOf(s.base_url ?? ''), ...rest } : { id, preset: s.preset, ...rest };
+  }
   // the OpenAI-compatible one by who gets the audio: a key in the environment may be Groq's, or a relay's
   const host = m?.cloud_ask_at ? hostOf(m.cloud_ask_at) : '';
   const other = id === 'openai-compatible' && host && host !== 'api.openai.com';
   const preset = other ? undefined : id === 'openai-compatible' ? 'openai' : Object.keys(RECOGNISER).find((p) => RECOGNISER[p] === id);
   if (!preset && !other) return null;
-  return { id, preset, name: other ? (host === 'api.groq.com' ? 'Groq' : host) : undefined, jobs: m?.cloud_ask_jobs ?? ['dictation'], local: !!m?.ready && !m?.selected_cloud };
+  return { id, preset, name: other ? (host === 'api.groq.com' ? 'Groq' : host) : undefined, ...rest };
 }
 /** `local`: dictation has a model on this computer, only the other jobs don't */
 export type CloudAsk = { id: string; preset?: string; name?: string; jobs: string[]; local: boolean };
@@ -180,6 +212,17 @@ export function offersDictation(preset: string, hasKey: boolean, dictationBuilt:
 
 /** Copy Text from Screen asks its model only while the second reading is on (record.screen_text.refine, as
  *  screen_text/flow.rs reads it): off, every picture is read on this computer, whatever model the job has. */
+/** The text jobs a service added from the services' own row takes up (cloud.rs `auto_in`, `lift`): those Blurt kept off, and those
+ *  on Automatic that run on nothing yet or on a service listed after it. */
+export function takesUp(sum: { services: { id: string }[]; routes: Record<string, { service: string } | null>; jobs?: Record<string, unknown> | null; pinned?: string[] | null } | null, id: string | undefined, measured: TextJob[]): TextJob[] {
+  const at = (x: string | undefined) => { const i = (sum?.services ?? []).findIndex((s) => s.id === x); return i < 0 ? Infinity : i; };
+  return measured.filter((j) => {
+    if (sum?.pinned?.includes(j)) return true;
+    const r = sum?.routes?.[j];
+    return sum?.jobs?.[j] == null && (!r || at(id) < at(r.service));
+  });
+}
+
 export const readsInCloud = (cfg: { record?: { screen_text?: { refine?: unknown } } } | null | undefined): boolean => {
   const v = cfg?.record?.screen_text?.refine;
   return v === true || v === 'on';
@@ -193,11 +236,17 @@ export function withReading(st: Record<string, unknown> | null | undefined, on: 
   return Object.keys(o).length ? o : null;
 }
 
-/** What uses a connected service, in the rows' order: dictation first when it recognises there, then the text jobs
- *  whose route is this service (translate follows polish until it has its own route). */
-export function usesOf(service: { id: string; preset: string }, routes: Record<string, Route>, jobs: TextJob[], d: Dict): ('dictation' | TextJob)[] {
+/** The speech jobs on a service, by their rows (`on`: what each job built here runs on): every one of them is the one name,
+ *  Speech recognition (the Mac's CloudServicesSection.hearing). */
+export function hearing(service: { id: string; preset: string }, on: { row: 'dictation' | 'batch' | 'note'; id?: string | null }[]): ('recognition' | 'dictation' | 'batch' | 'note')[] {
+  const its = on.filter((x) => x.id && (x.id === RECOGNISER[service.preset] || serviceModel(x.id)?.service === service.id));
+  return on.length > 1 && its.length === on.length ? ['recognition'] : its.map((x) => x.row);
+}
+
+/** The text jobs on a connected service, in the rows' order (translate follows polish until it has its own route). */
+export function usesOf(service: { id: string }, routes: Record<string, Route>, jobs: TextJob[]): TextJob[] {
   const route = (j: TextJob) => routes[j] ?? (j === 'translate' ? routes.polish : null);
-  return [...(dictatesOn(service.preset, d) ? ['dictation' as const] : []), ...jobs.filter((j) => route(j)?.service === service.id)];
+  return jobs.filter((j) => route(j)?.service === service.id);
 }
 
 /** "听写润色、翻译" / "Polish, Translation": a list in a sentence */

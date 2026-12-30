@@ -622,15 +622,13 @@ pub mod speech_models {
         v["selected_cloud"].as_bool().unwrap_or(false)
     }
 
-    /// The cloud speech models (asr_models.json's `local: false` entries).
-    pub const CLOUD: [&str; 3] = ["qwen3-asr-flash", "volcengine-seedasr", "openai-compatible"];
     /// Volcengine's: it hears the take while it is said (the server's `stream`)
     pub const STREAMS: &str = "volcengine-seedasr";
 
     /// A cloud model is the user's choice but can't run (its key isn't there): "Download…" can't help — the way out
     /// is Settings → Speech services.
     pub fn needs_key(v: &Value) -> bool {
-        let configured = v["configured"].as_str().filter(|c| CLOUD.contains(c));
+        let configured = v["configured"].as_str().filter(|c| crate::dictation::cloud::cloud_recognizer(c));
         configured.is_some() && !v["configured_installed"].as_bool().unwrap_or(false)
             || (selected_cloud(v) && !v["ready"].as_bool().unwrap_or(false))
     }
@@ -939,6 +937,7 @@ mod tests {
         assert!(needs_key(&json!({"configured": "qwen3-asr-flash", "configured_installed": false, "selected": "fun-asr-nano-onnx"})));
         assert!(!needs_key(&json!({"configured": "qwen3-asr-flash", "configured_installed": true})));
         assert!(!needs_key(&json!({"configured": "fun-asr-nano-onnx", "configured_installed": false})));
+        assert!(needs_key(&json!({"configured": "cloud:groq:whisper-large-v3", "configured_installed": false})));
         assert!(streams(&json!({"selected": "volcengine-seedasr", "selected_cloud": true})));
         assert!(!streams(&json!({"selected": "qwen3-asr-flash", "selected_cloud": true})));
     }

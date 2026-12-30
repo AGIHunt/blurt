@@ -202,6 +202,45 @@ public enum CuratedRouting {
 
 // MARK: - from the open lists (record.cloud v1)
 
+public enum CuratedPin {
+    /// A service is `added` for one job (its row's Add): the others on Automatic that it could take, now or once the other
+    /// service is gone, stay where they run now, by name, so a key added for speech doesn't also send the text or the screenshots there. `except`: the job it is added for
+    /// (nil: speech).
+    public static func others(_ setup: CloudSetup, adding added: CloudService, except job: CloudJob?, connected: [CloudService], list: CuratedList) -> CloudSetup {
+        var s = setup
+        for j in CloudJob.allCases where j != job && setup.choice(j) == .auto {
+            let now = CuratedRouting.resolve(j, choice: .auto, connected: connected, list: list)
+            guard list.options(j).contains(where: { $0.runs(on: added) }) else { continue }
+            switch now {
+            case .local: s.jobs[j] = .local; s.pinned.insert(j)
+            case .cloud(let id, _): s.jobs[j] = .cloud(service: id, model: "")
+            }
+        }
+        return s
+    }
+
+    /// The jobs that run on a service once it is `added` for everything (`lift`, and Automatic).
+    public static func taken(_ setup: CloudSetup, by added: CloudService, connected: [CloudService], list: CuratedList) -> [CloudJob] {
+        let after = lift(setup, adding: added, list: list)
+        let there = connected.contains { $0.id == added.id } ? connected.map { $0.id == added.id ? added : $0 } : connected + [added]
+        return CloudJob.allCases.filter {
+            if case .cloud(let id, _) = CuratedRouting.resolve($0, choice: after.choice($0), connected: there, list: list) { return id == added.id }
+            return false
+        }
+    }
+
+    /// A service is `added` for everything (the services' own row): the jobs `others` kept on this Mac go on it where it has a
+    /// measured model, as they would have on Automatic — and on no service added before for something else.
+    public static func lift(_ setup: CloudSetup, adding added: CloudService, list: CuratedList) -> CloudSetup {
+        var s = setup
+        for j in setup.pinned where setup.choice(j) == .local && list.options(j).contains(where: { $0.runs(on: added) }) {
+            s.jobs[j] = .cloud(service: added.id, model: "")
+            s.pinned.remove(j)
+        }
+        return s
+    }
+}
+
 public enum CuratedMigration {
     /// record.cloud v1 → 2: a job on Auto that ran on a model the curated list doesn't have (Auto used to take a
     /// connected service's newest model) keeps it, pinned — nothing changes under anyone. `legacy`: the job's route by

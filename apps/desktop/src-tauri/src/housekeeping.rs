@@ -844,25 +844,19 @@ pub fn cloud_job_set(job: String, service: Option<String>, model: Option<String>
     if !crate::dictation::cloud::JOBS.contains(&job.as_str()) {
         return Err(format!("unknown job {job}"));
     }
-    let mut cloud = crate::dictation::cloud::setup();
-    if cloud.get("jobs").and_then(Value::as_object).is_none() {
-        cloud["jobs"] = json!({});
-    }
-    let jobs = cloud["jobs"].as_object_mut().unwrap();
-    match service.filter(|s| !s.is_empty()) {
-        Some(s) => {
-            let mut v = json!({"service": s});
-            if let Some(m) = model.filter(|m| !m.is_empty()) {
-                v["model"] = json!(m);
-            }
-            jobs.insert(job, v);
+    let choice = service.filter(|s| !s.is_empty()).map(|s| match model.filter(|m| !m.is_empty()) {
+        Some(m) => json!({"service": s, "model": m}),
+        None => json!({"service": s}),
+    });
+    let _ = settings::update(|cfg| {
+        if !cfg["record"].is_object() {
+            cfg["record"] = json!({});
         }
-        None => {
-            jobs.remove(&job);
+        if !cfg["record"]["cloud"].is_object() {
+            cfg["record"]["cloud"] = json!({"v": 2, "services": [], "jobs": {}});
         }
-    }
-    cloud["v"] = json!(2);
-    set_config(&["record", "cloud"], Some(cloud));
+        crate::dictation::cloud::choose(&mut cfg["record"]["cloud"], &job, choice);
+    });
     Ok(crate::dictation::commands::cloud_summary())
 }
 
@@ -1142,9 +1136,6 @@ fn vp_record(_emit: &dyn Fn(Value), _stop: &std::sync::mpsc::Receiver<bool>) -> 
 /// Speech recognition back to automatic (asr.auto) and re-picked for this machine.
 #[tauri::command(async)]
 pub fn asr_auto_apply(state: tauri::State<'_, AppState>) -> R<Value> {
-    if settings::read_config().pointer("/record/dictation/asr_model").is_none_or(|m| m != "openai-compatible") {
-        let _ = settings::update(|cfg| crate::dictation::cloud::keep_speech_service(cfg, None)); // no job left on it
-    }
     set_config(&["asr", "models"], None); // a cloud model chosen before goes: `auto --apply` keeps those
     set_config(&["asr", "auto"], Some(json!(true)));
     state.runner().run("transcribe.py", &["auto".into(), "--apply".into()], None, Duration::from_secs(120)).map_err(String::from)

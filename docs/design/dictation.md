@@ -696,18 +696,31 @@ scored). Hot words at 50 changed "Option M" to a listed "OpenAI" in one long tak
   sheet is saved; Cancel changes nothing. The question names who gets the audio (`cloud_ask_at`: a key in the shell may be Groq's
   or a relay's), waits until no dictation or recording runs, and its answer outlasts the launch's own model pick
   (`auto --apply` keeps a chosen cloud model, and whatever was chosen while it worked; choosing Automatic clears it). A cloud model chosen for voice notes only is not dictation's; one chosen for every job is.
-- **On Windows and Linux** Settings shows one choice, dictation's: voice notes put on a cloud model by the question leave it when
-  dictation does (`follow_dictation`).
-- **One company at a time.** `BLURT_ASR_ONLY` names the OpenAI-compatible service the jobs are on, whenever there is one: no other
-  key or address, typed or in the shell, is used (`env_keys`). A connection whose key is gone stays without one; the address is
-  kept when OpenAI is removed, or added while the shell's key serves another company (`keepService`, `speech_to_keep`). Someone
-  whose recordings had already moved from Groq to OpenAI that way is asked once whether to stay there (`CloudSpeech.displaced`).
-  Live captions get the keys as every script does; an agent, which runs `transcribe.py` itself, gets only the address, never a
-  key: a recording whose cloud model has its key in the app alone is transcribed live, not by the agent.
-- **A key goes only to the service it was typed for** (scheme, host and port): choosing another service or address in the sheet
-  asks for its own key, and the saved one is deleted before the address changes. The same in a connected service's Edit… (`keyFits`,
-  `key_fits`), except between a service's own regions. Before, Test sent the saved Groq key to OpenAI, or
-  to the address typed last.
+- **Each job on its own service (2026-12-31).** A speech model on an OpenAI-compatible service is `cloud:<service id>:<model>` (the
+  service id is `record.cloud.services`'; the model may have a ":" of its own), in `record.dictation.asr_model` and `asr.models`. The app
+  hands every such service to the scripts in `BLURT_ASR_SERVICES`, `[{"id", "base_url", "key", "models"}]`, so two jobs can be on two
+  companies and neither can reach the other's (`transcribe.py` `service_entry`). A service that was removed, or whose key is gone, leaves
+  the job without a model, never on another company; its id isn't given to the next service while a job names it (`takenIDs`,
+  `taken_ids`). Before, there was one speech-only connection for every job, and connecting a second replaced the first.
+- **Moved once, at launch**: that connection and its key become a service of the list, and the jobs on it name it
+  (`CloudSpeech.moveToServices`, `cloud::move_speech`): nobody types a key again. A speech-only Model Studio key too, with the text
+  jobs on Automatic kept where they were. A connection whose key is gone isn't moved to another company: the app asks
+  (`CloudSpeech.displaced`).
+- **`openai-compatible` is now only the shell's keys** (`export GROQ_API_KEY=…`). Until 1.5.2 a connected OpenAI's key went before
+  them, so a job on it is moved to OpenAI once; when that is settled (`asr.cloud.moved`) such a job stays on the shell's key, which may be
+  another company's. While OpenAI's key can't be read (a locked Keychain or keyring) the job waits for it (`BLURT_ASR_ONLY`), and the
+  move is tried again before the next script runs.
+  `BLURT_ASR_ONLY` names the company of a connection that couldn't be moved: no other key is used in its place. An agent, which runs
+  `transcribe.py` itself, never gets a key kept in the app: a recording whose cloud model has its key there is transcribed live.
+- **A key added from one job's row moves no other** (`CuratedPin.others`, `cloud::pin_others`): the text jobs on Automatic the new
+  service could take are kept where they run now, by name, so they don't go to it later either, when the other service is removed. On Windows and Linux translation with no service of its own follows polish, as before.
+- **Kept by Blurt, not chosen** (`record.cloud.pinned`): the jobs kept off that way go on the next service added for everything, from
+  the services' own row, where it has a measured model (`CuratedPin.lift`, `cloud::lift`): Model Studio for speech and then DeepSeek
+  gives polish DeepSeek. A job the user sets to this computer stays there.
+- **Only what was tested is saved**: the add window can't be changed while it tests, and closing it saves nothing. The key is stored
+  first; a store that refuses it changes nothing else.
+- **A key goes only to the service it was typed for** (scheme, host and port): an edited address asks for its own key (`keyFits`,
+  `key_fits`), except between a service's own regions. Before, Test sent the saved Groq key to OpenAI, or to the address typed last.
 - **Saved only when it hears**: a service that answers without words to a spoken clip is not saved.
 - **OpenAI**: `gpt-transcribe` is the default; `whisper-1` and the gpt-4o models stop on 2027-02-26
   ([deprecations](https://developers.openai.com/api/docs/deprecations)), and are replaced by it from that day. It takes `json` only,
