@@ -34,8 +34,8 @@ export async function askAboutCloud(): Promise<boolean> {
 }
 const ASK = 'blurt-cloud-ask';
 const read = async (): Promise<CloudAsk | null> => {
-  const [m, s] = await Promise.all([api.dictationModels(), api.settings()]);
-  return cloudAskFor(m, s.config?.record?.dictation);
+  const [m, s, c] = await Promise.all([api.dictationModels(), api.settings(), api.cloudSummary()]);
+  return cloudAskFor(m, s.config?.record?.dictation, c.services);
 };
 
 export function CloudSpeechAsk({ onToast }: { onToast: (m: string) => void }) {

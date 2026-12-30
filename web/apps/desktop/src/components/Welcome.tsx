@@ -30,7 +30,7 @@ import { drawnKeys } from '../home';
 import { keysOf } from '@blurt/ui';
 import { KeyboardStep } from './KeyboardStep';
 import { useOff } from './useCapabilities';
-import { AddCloudModel, AddSpeechCloud, dictateInCloud, presetName, speechOffers, useCurated } from './DictationSettings';
+import { AddCloudModel, dictateInCloud, presetName, dictateOn, speechOffers, useCurated } from './DictationSettings';
 import { mb, ModelProgress, useDictationModels } from './ModelDownload';
 
 export type StepId = 'keys' | 'dictation' | 'models' | 'try';
@@ -509,12 +509,11 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
             : <button onClick={useCloudRec}>{t('welcome.cloudrec.use')}</button>}
         </Row>
       )}
-      {speechOpen && <AddSpeechCloud onClose={() => setSpeechOpen(false)}
-        onDone={async (s, service) => {
-          setCloud(s);
+      {speechOpen && <AddCloudModel row="dictation" connected={cloud} onClose={() => setSpeechOpen(false)}
+        onDone={async (a) => {
+          setCloud(a.summary);
           setSpeechOpen(false);
-          const o = offers.find((x) => x.service === service);
-          if (o) await dictateInCloud(o.service, o.model).catch(() => {});
+          if (a.recognizer) await dictateOn(a.recognizer).catch(() => {});
           load();
         }} />}
       <Row icon="cloud" first={!rec} title={t('welcome.cloud.title')}
@@ -524,7 +523,12 @@ export function Welcome({ onb: initial, firstRun, onDone, onToast, onSettings }:
           {t(cloudOn ? 'welcome.cloud.change' : 'welcome.cloud.add')}
         </button>
       </Row>
-      {cloudOpen && <AddCloudModel connected={cloud} onClose={() => setCloudOpen(false)} onDone={(s) => (setCloud(s), setCloudOpen(false))} />}
+      {cloudOpen && <AddCloudModel connected={cloud} onClose={() => setCloudOpen(false)} onDone={(a) => {
+        setCloud(a.summary);
+        setCloudOpen(false);
+        // it is for speech too: dictation is what this step sets up
+        if (a.recognizer) dictateOn(a.recognizer).then(load, () => {});
+      }} />}
       <p className="wl-foot pin">{t('welcome.models.later')}</p>
     </div>
   );

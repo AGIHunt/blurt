@@ -2,7 +2,8 @@
 // projects, a dozen items in every K3 state, a batch to review, an agent session waiting for an answer, a
 // terminal that prints what Claude Code would. Writes are kept in memory.
 import { INBOX_STATES, migrate, OPEN_STATES, targetOf, type State } from '@blurt/ui';
-import { endpointOf, isCustom, isRegional, textPreset } from './settings/cloudPresets';
+import { endpointOf, isCustom, isRegional, speechModels, textPreset } from './settings/cloudPresets';
+import type { CloudAdd } from './api';
 import { mockComputers } from './viewer/mock';
 
 /** The Words tab's list in the browser preview (vocabulary.json's shape). */
@@ -264,15 +265,15 @@ let mdl: { id: string; done: number } | null = null;
 /** services connected in this mock session (cloud_connect). ?cloud=1: DeepSeek, polish and translate on it (the API id
  *  "deepseek-flash": Settings names it); ?nokey=1: without its key; ?own=1: a service at the user's own address; ?refine=1:
  *  Copy Text from Screen's second reading on */
-type MService = { id: string; preset: string; has_key: boolean; region?: string; base_url?: string; name?: string };
+type MService = { id: string; preset: string; has_key: boolean; region?: string; base_url?: string; name?: string; models?: Record<string, string[]> };
 const mockServices: MService[] = [
   ...(param('cloud') === '1' ? [{ id: 'deepseek', preset: 'deepseek', has_key: param('nokey') !== '1' }] : []),
   ...(param('own') === '1' ? [{ id: 'custom-1', preset: 'custom-openai', has_key: true, base_url: 'https://llm.example.com/v1', name: L('Team gateway', '团队网关') }] : []),
   ...(param('dashscope') === '1' ? [{ id: 'dashscope', preset: 'dashscope', has_key: true }] : []),
   ...(param('volc') === '1' ? [{ id: 'volcengine-speech', preset: 'volcengine-speech', has_key: true }] : []),
 ];
-/** jobs put on a model in this mock session (cloud_job_set, cloud_custom_connect); null: Automatic */
-const mockJobs: Record<string, { service: string; model: string } | null> = {};
+/** jobs put on a model in this mock session (cloud_job_set, cloud_add); null: Automatic */
+const mockJobs: Record<string, { service: string; model: string } | 'local' | null> = {};
 /** record.cloud.jobs as Settings reads it back (the pop-up's value) */
 const syncJobs = () => (mockCfg.record.cloud = { v: 2, jobs: Object.fromEntries(Object.entries(mockJobs).filter(([, x]) => x)) });
 /** curated.json as the mock serves it */
@@ -285,9 +286,9 @@ const MOCK_CURATED: Record<string, { service: string; model: string; name: strin
 /** Blurt's measured model on a service (cloud.rs `measured_default`: DeepSeek reads no pictures) */
 const mockMeasured = (job: string, preset: string) => (job === 'vision' && preset === 'deepseek' ? undefined : MOCK_CURATED[job].find((x) => x.service === preset)?.model);
 const cloudSum = () => {
-  const can_test = (s: MService) => s.preset === 'volcengine-speech' || ['polish', 'translate', 'vision'].some((j) => mockMeasured(j, s.preset) || mockJobs[j]?.service === s.id);
+  const can_test = (s: MService) => s.preset === 'volcengine-speech' || ['polish', 'translate', 'vision'].some((j) => mockMeasured(j, s.preset) || (mockJobs[j] as { service: string } | null)?.service === s.id);
   const base = { services: mockServices.map((s) => ({ ...s, can_test: can_test(s) })), routes: { polish: null, translate: null, vision: null } as Record<string, { service: string; model: string } | null> };
-  for (const [j, r] of Object.entries(mockJobs)) if (r) base.routes[j] = r;
+  for (const [j, r] of Object.entries(mockJobs)) if (r && r !== 'local') base.routes[j] = r;
   // a job left on Automatic runs on the first connected service Blurt measured for it (cloud.rs `route`)
   for (const j of ['polish', 'translate', 'vision']) {
     if (base.routes[j] || mockJobs[j] || (j === 'translate' && base.routes.polish)) continue; // translate follows polish
@@ -901,7 +902,8 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
       return r(mockCfg);
     }
     case 'asr_models':
-      return r({ models: [{ id: 'sensevoice-small', name: 'SenseVoice Small', backend: 'sherpa-onnx', installed: true, size_mb: 228, languages: ['zh', 'en', 'ja', 'ko', 'yue'] }, { id: 'whisper-large-v3-turbo-ct2', name: 'Whisper large-v3 turbo', backend: 'faster-whisper', installed: false, size_mb: 1620, languages: 'multi' }] });
+      return r({ auto: mockCfg.asr?.auto ?? true, selected: mockCfg.asr?.auto === false ? mockCfg.asr.models : { batch: 'sensevoice-small', note: 'sensevoice-small', live: 'sensevoice-small' },
+        models: [{ id: 'sensevoice-small', role: 'asr', name: 'SenseVoice Small', backend: 'sherpa-onnx', installed: true, size_mb: 228, languages: ['zh', 'en', 'ja', 'ko', 'yue'] }, { id: 'whisper-large-v3-turbo-ct2', name: 'Whisper large-v3 turbo', backend: 'faster-whisper', installed: false, role: 'asr', size_mb: 1620, languages: 'multi' }] });
     case 'dictation_models':
       if (param('uv') === 'failed' && !onb.uvRetried) throw new Error('uv not found');
     {
@@ -912,18 +914,19 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
       const ds = mockServices.some((s) => s.preset === 'dashscope');
       const volc = mockServices.some((s) => s.preset === 'volcengine-speech');
       const rec = weak ? 'sensevoice-small' : 'fun-asr-nano-onnx';
-      const clouds = [...(ds ? ['qwen3-asr-flash'] : []), ...(volc ? ['volcengine-seedasr'] : [])];
-      // a cloud recogniser whose service was removed: back on the local model
-      if (mockDict.use && ['qwen3-asr-flash', 'volcengine-seedasr'].includes(mockDict.use) && !clouds.includes(mockDict.use)) mockDict.use = null;
-      const sel = mockDict.use ?? [rec, 'fun-asr-nano-onnx', 'sensevoice-small'].find((m) => modelsIn.has(m)) ?? rec;
+      const own = mockServices.filter((s) => s.has_key).flatMap((s) => speechModels(s).map((m) => ({ id: `cloud:${s.id}:${m}`, name: m })));
+      const clouds = [...(ds ? ['qwen3-asr-flash'] : []), ...(volc ? ['volcengine-seedasr'] : []), ...own.map((x) => x.id)];
+      const here = (m: string) => modelsIn.has(m) || clouds.includes(m);
+      const sel = [mockDict.use, rec, 'fun-asr-nano-onnx', 'sensevoice-small'].find((m) => m && here(m)) ?? rec;
       const onCloud = clouds.includes(sel);
-      return r({ recommended: rec, selected: sel, selected_cloud: onCloud, weak, cloud_allowed: param('localasr') !== '1',
+      return r({ recommended: rec, configured: mockDict.use, selected: sel, selected_cloud: onCloud, weak, cloud_allowed: param('localasr') !== '1',
         // nothing here and a cloud recogniser connected: asked about once (transcribe.py `cloud_ask`)
         cloud_ask: modelsIn.size || onCloud || mockDict.use || param('localasr') === '1' ? null : clouds[0] ?? null,
         ready: modelsIn.has(rec) || onCloud, downloading: mdl?.id ?? null, dashscope_model: mockDict.ds,
         models: [{ id: 'fun-asr-nano-onnx', name: 'Fun-ASR-Nano (CPU)', size_mb: 950, installed: modelsIn.has('fun-asr-nano-onnx'), recommended: rec === 'fun-asr-nano-onnx' }, { id: 'sensevoice-small', name: 'SenseVoice Small', size_mb: 228, installed: modelsIn.has('sensevoice-small'), recommended: rec === 'sensevoice-small' },
           ...(ds ? [{ id: 'qwen3-asr-flash', name: 'Qwen3-ASR Flash', size_mb: 0, installed: true, recommended: false }] : []),
-          ...(volc ? [{ id: 'volcengine-seedasr', name: 'Doubao Seed-ASR 2.0', size_mb: 0, installed: true, recommended: false }] : [])] });
+          ...(volc ? [{ id: 'volcengine-seedasr', name: 'Doubao Seed-ASR 2.0', size_mb: 0, installed: true, recommended: false }] : []),
+          ...own.map((x) => ({ ...x, size_mb: 0, installed: true, recommended: false }))] });
     }
     case 'cloud_ask_use':
     case 'dictation_use':
@@ -936,8 +939,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
       await new Promise((ok) => setTimeout(ok, 800));
       mockShots.allowed = param('shots') !== 'deny';
       return r(mockShots.allowed ? { ok: true } : { ok: false, code: 'denied' });
-    case 'dictation_dashscope_model':
-      mockDict.use = 'qwen3-asr-flash';
+    case 'dashscope_speech_model':
       mockDict.ds = args.model ?? null;
       return r(undefined);
     case 'model_download':
@@ -1039,7 +1041,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
     case 'cloud_disconnect': {
       const i = mockServices.findIndex((x) => x.id === args.id);
       if (i >= 0) mockServices.splice(i, 1);
-      for (const [j, x] of Object.entries(mockJobs)) if (x?.service === args.id) mockJobs[j] = null;
+      for (const [j, x] of Object.entries(mockJobs)) if (x && x !== 'local' && x.service === args.id) mockJobs[j] = null;
       syncJobs();
       return r(cloudSum());
     }
@@ -1111,6 +1113,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
       syncJobs();
       return r(cloudSum());
     case 'asr_auto_apply':
+      mockMerge({ asr: { auto: true, models: null } });
       return r({ ok: true });
     case 'agents_registry':
       return r({ agents: [
@@ -1244,34 +1247,40 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
       if (/^sk-empty/.test(String(args.key))) return r({ ok: false, code: 'balance' });
       if (!mockServices.some((s) => s.preset === args.preset)) mockServices.push({ id: args.preset, preset: args.preset, has_key: true, ...(args.region ? { region: args.region } : {}) });
       return r({ ok: true, summary: cloudSum() });
-    // Advanced → Custom Model… and Add Cloud Model's other services (`jobs`, checked in turn): a key under 8 characters
-    // is refused, a model id with "nope" in it isn't found, one with "text" in it reads no pictures (Copy Text fails)
-    case 'cloud_custom_connect': {
-      await new Promise((ok) => setTimeout(ok, 900));
-      const own = mockServices.find((x) => x.id === args.service);
-      if (!own && !args.service && String(args.preset).startsWith('custom') && !/^(https:\/\/|http:\/\/localhost)/.test(String(args.baseUrl ?? ''))) return r({ ok: false, code: 'address' });
-      if (!String(args.model).trim()) return r({ ok: false, code: 'model_id' });
-      if (!args.service && !/localhost/.test(String(args.baseUrl)) && String(args.key).trim().length < 8) return r({ ok: false, code: String(args.key).trim() ? 'auth' : 'no_key' });
-      const jobs: string[] = args.jobs ?? [args.job];
-      if (/nope/.test(String(args.model))) return r({ ok: false, code: 'model', ...(args.jobs ? { job: jobs[0] } : {}) });
-      if (/text/.test(String(args.model)) && jobs.includes('vision')) return r({ ok: false, code: 'vision', ...(args.jobs ? { job: 'vision' } : {}) });
-      let id = args.service as string | null;
-      if (!id) {
-        const custom = String(args.preset).startsWith('custom');
-        const taken = new Set(mockServices.map((x) => x.id));
-        id = custom ? 'custom-1' : args.preset;
-        for (let n = 2; taken.has(id!); n++) id = custom ? `custom-${n}` : `${args.preset}-${n}`;
-        mockServices.push({ id: id!, preset: args.preset, has_key: true, ...(args.region ? { region: args.region } : {}), ...(args.baseUrl ? { base_url: args.baseUrl } : {}), ...(args.name ? { name: args.name } : {}) });
-      }
-      for (const j of jobs) mockJobs[j] = { service: id!, model: String(args.model).trim() };
-      syncJobs();
-      return r({ ok: true, ms: 820, service: id, summary: cloudSum() });
-    }
-    case 'cloud_connect_speech':
+    // Add Cloud Model, as dictation/commands.rs `cloud_add`: a key under 8 characters is refused, a model id with "nope" in it
+    // isn't found, one with "text" in it reads no pictures (Copy Text fails), "mute" in a speech model's hears nothing
+    case 'cloud_add': {
+      const a = args.add as CloudAdd, k = a.key.trim();
       await new Promise((ok) => setTimeout(ok, 600));
-      if (String(args.token).length < 8) return r({ ok: false, code: 'auth' });
-      if (!mockServices.some((s) => s.preset === 'volcengine-speech')) mockServices.push({ id: 'volcengine-speech', preset: 'volcengine-speech', has_key: true });
-      return r({ ok: true, ms: 480, summary: cloudSum() });
+      const had = mockServices.find((x) => x.id === a.service), p = had?.preset ?? a.preset!, custom = p.startsWith('custom'), volc = p === 'volcengine-speech';
+      const local = /^http:\/\/localhost/.test(a.baseUrl ?? '');
+      if (!had && custom && !local && !/^https:\/\//.test(a.baseUrl ?? '')) return r({ ok: false, code: 'address' });
+      if ((a.jobs.length && !a.model) || (a.speech && !volc && !a.speechModel)) return r({ ok: false, code: 'model_id' });
+      if (!had?.has_key && !local) {
+        if (!k) return r({ ok: false, code: volc ? 'no_token' : 'no_key' });
+        // an international key ("sk-intl…") is refused at the mainland address, as Model Studio does
+        if (k.length < 8 || (/^sk-intl/.test(k) && a.region !== 'global')) return r({ ok: false, code: 'auth' });
+        if (/^sk-empty/.test(k)) return r({ ok: false, code: 'balance' });
+      }
+      if (a.jobs.length && /nope/.test(a.model)) return r({ ok: false, code: 'model', job: a.jobs[0] });
+      if (a.jobs.includes('vision') && /text/.test(a.model)) return r({ ok: false, code: 'vision', job: 'vision' });
+      if (a.speech && /mute/.test(a.speechModel)) return r({ ok: false, code: 'not_heard', job: 'speech' });
+      let id = had?.id ?? (custom ? 'custom-1' : p);
+      if (!had) for (let n = 2; mockServices.some((x) => x.id === id); n++) id = custom ? `custom-${n}` : `${p}-${n}`;
+      const s: MService = had ?? { id, preset: p, has_key: true, ...(a.region ? { region: a.region } : {}), ...(a.baseUrl ? { base_url: a.baseUrl } : {}), ...(a.name ? { name: a.name } : {}) };
+      const add = (job: string, m: string) => (s.models = { ...s.models, [job]: [...(s.models?.[job] ?? []).filter((x) => x !== m), m].slice(-5) });
+      const before = cloudSum().routes;
+      for (const j of a.jobs) if (mockMeasured(j, p) !== a.model) add(j, a.model);
+      const recognizer = volc ? 'volcengine-seedasr' : p === 'dashscope' ? `qwen3-asr-flash|${a.speechModel}` : `cloud:${id}:${a.speechModel}`;
+      if (a.speech && recognizer.startsWith('cloud:')) add('speech', a.speechModel);
+      if (!had) mockServices.push(s);
+      s.has_key = true;
+      // a key added from a row moves no other job (cloud.rs `pin_others`)
+      if (a.row && k) for (const j of ['polish', 'translate', 'vision']) if (j !== a.row && !mockJobs[j] && cloudSum().routes[j]?.service !== before[j]?.service) mockJobs[j] = before[j] ?? 'local';
+      for (const j of a.jobs) mockJobs[j] = { service: id, model: a.model };
+      syncJobs();
+      return r({ ok: true, ms: 820, service: id, ...(a.speech || volc ? { recognizer } : {}), summary: cloudSum() });
+    }
     case 'cloud_speech_app_id':
       return r(mockServices.some((s) => s.preset === 'volcengine-speech') ? '8214097735' : null);
     case 'model_download_cancel':

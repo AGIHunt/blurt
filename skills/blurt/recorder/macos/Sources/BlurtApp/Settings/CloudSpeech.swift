@@ -119,6 +119,13 @@ enum CloudSpeech {
         return (models + [Dictation.settings["asr_model"] as? String ?? ""]).contains(openAIModel)
     }
 
+    /// The ids a new service can't have: the services there, and those a speech job still names after its service was
+    /// removed — its recordings must not go to whoever is added next.
+    static var takenIDs: Set<String> {
+        let jobs = (Config.shared["asr.models"] as? [String: Any] ?? [:]).values.compactMap { $0 as? String } + [Dictation.settings["asr_model"] as? String ?? ""]
+        return Set(CloudStore.setup.services.map(\.id) + jobs.compactMap { CloudSpeechModels.parts($0)?.service })
+    }
+
     private static func clear() {
         var all = Config.shared["asr.cloud"] as? [String: Any] ?? [:]
         all[openAIModel] = nil
@@ -176,7 +183,9 @@ enum CloudSpeech {
         guard configured || inUse else { return }
         let key = configured ? usable(Key.read(openAIModel)) : nil, old = setup
         // a connection without its key isn't moved to another company (`displaced` asks)
-        let o = connectedOpenAI.flatMap { c in CloudStore.hasKey(c) && (!configured || CloudSpeechKeys.sameService(old.effectiveBaseURL, c.effectiveBaseURL)) ? c : nil }
+        let o = connectedOpenAI.flatMap { c in
+            CloudStore.hasKey(c) && (configured ? CloudSpeechKeys.sameService(old.effectiveBaseURL, c.effectiveBaseURL) : !openAILater) ? c : nil
+        }
         guard let plan = CloudSpeechMove.plan(own: key.map { _ in (old.effectiveBaseURL, old.effectiveModel) }, sameKey: { CloudStore.key($0) == key },
                                               openAI: o, openAIModel: o.map(openAISpeech) ?? "", inUse: inUse, setup: CloudStore.setup) else { return }
         var svc = plan.service
@@ -187,6 +196,15 @@ enum CloudSpeech {
         clear()
         if key != nil { Key.write(openAIModel, "") }
         emit(["event": "speech_cloud", "action": "moved", "service": svc.id])
+    }
+
+    /// OpenAI was connected after 1.5.2: a job on "openai-compatible" is then on the shell's key, which may be another
+    /// company's, and stays there (until 1.5.2 a connected OpenAI's key went before the shell's).
+    private static var openAILater: Bool { (Config.shared["asr.cloud"] as? [String: Any])?["openai_later"] as? Bool ?? false }
+    static func openAIAdded() {
+        var all = Config.shared["asr.cloud"] as? [String: Any] ?? [:]
+        all["openai_later"] = true
+        Config.shared.set("asr.cloud", all)
     }
 
     static func setSpeed(_ v: Double) {

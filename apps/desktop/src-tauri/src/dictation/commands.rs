@@ -166,10 +166,10 @@ pub fn dictation_models(state: tauri::State<'_, AppState>) -> R<Value> {
     Ok(v)
 }
 
-/// Which Model Studio speech model its recogniser (qwen3-asr-flash) uses — None: Qwen3-ASR Flash — and dictation on
-/// it; the Mac's CloudSpeech.saveDashScope. The speech server holds the model it started with: it restarts.
+/// Which Model Studio speech model its recogniser (qwen3-asr-flash) uses, for every job on it — None: Qwen3-ASR Flash; the
+/// Mac's CloudSpeech.saveDashScope. The speech server holds the model it started with: it restarts.
 #[tauri::command]
-pub fn dictation_dashscope_model(model: Option<String>) -> R<()> {
+pub fn dashscope_speech_model(model: Option<String>) -> R<()> {
     let m = model.map(|m| m.trim().to_string()).filter(|m| !m.is_empty() && m != "qwen3-asr-flash");
     settings::update(|cfg| {
         if cfg.get("asr").and_then(Value::as_object).is_none() {
@@ -188,7 +188,8 @@ pub fn dictation_dashscope_model(model: Option<String>) -> R<()> {
             }
         }
     })?;
-    dictation_use(Some("qwen3-asr-flash".into()))
+    restart_asr();
+    Ok(())
 }
 
 /// "  unpacking 40%" (transcribe.py `_install_archive`)
@@ -356,30 +357,9 @@ pub fn dictation_use(id: Option<String>) -> R<()> {
             d.as_object_mut().map(|o| o.remove("asr_model"));
         }
     }
-    let now = d["asr_model"].as_str().map(str::to_string);
-    settings::update(|cfg| {
-        *cfg = settings::merged(std::mem::take(cfg), &json!({"record": {"dictation": d}}));
-        follow_dictation(cfg, now.as_deref());
-    })?;
-    let _ = server::call(
-        server::ASR,
-        &json!({"cmd": "exit"}),
-        Duration::from_secs(2),
-        None,
-    );
+    settings::merge(json!({"record": {"dictation": d}}))?;
+    restart_asr();
     Ok(())
-}
-
-/// The one choice Settings shows is dictation's: voice notes put on a cloud model with it (`cloud_ask_use`) leave that
-/// model when dictation does, and the address kept for an OpenAI-compatible service goes with its last job.
-fn follow_dictation(cfg: &mut Value, now: Option<&str>) {
-    const CLOUD: [&str; 3] = ["qwen3-asr-flash", "volcengine-seedasr", "openai-compatible"];
-    if let Some(m) = cfg.pointer_mut("/asr/models").and_then(Value::as_object_mut) {
-        m.retain(|_, v| v.as_str().is_none_or(|v| !CLOUD.contains(&v) || Some(v) == now));
-    }
-    if now != Some("openai-compatible") {
-        cloud::keep_speech_service(cfg, None);
-    }
 }
 
 /// The yes to the window's one question (CloudSpeechAsk.tsx): the jobs nothing here can do (`cloud_ask_jobs`) go on this
@@ -394,7 +374,9 @@ pub fn cloud_ask_use(id: String, jobs: Vec<String>) -> R<()> {
         for j in jobs.iter().filter(|j| ["note", "batch", "live"].contains(&j.as_str())) {
             models[j.as_str()] = json!(id);
         }
-        *cfg = settings::merged(std::mem::take(cfg), &json!({"asr": {"models": models}}));
+        // each job says what it is on now (Settings shows Automatic otherwise)
+        let every = ["note", "batch", "live"].iter().all(|j| models[*j].is_string());
+        *cfg = settings::merged(std::mem::take(cfg), &if every { json!({"asr": {"models": models, "auto": false}}) } else { json!({"asr": {"models": models}}) });
     })?;
     restart_asr();
     Ok(())
@@ -505,7 +487,10 @@ pub fn cloud_edit_speech(app: AppHandle, id: String, region: Option<String>, bas
     let svc = cloud::edited(&old, region.as_deref(), base_url.as_deref(), None);
     let (model_id, model) = match svc["preset"].as_str() {
         Some("dashscope") => ("qwen3-asr-flash", cloud::dashscope_speech_model()),
-        Some("openai") => ("openai-compatible", None),
+        Some(p) if cloud::by_service(p) => match cloud::speech_models(&svc).first() {
+            Some(m) => ("openai-compatible", Some(m.clone())),
+            None => return Err("no speech model on it".into()),
+        },
         _ => return Err("not a speech service".into()),
     };
     let typed = key.trim();
@@ -532,94 +517,154 @@ pub fn cloud_disconnect(id: String) -> R<Value> {
     Ok(cloud::summary())
 }
 
-/// Advanced → Custom Model… in a text job's pop-up (the Mac's CustomModelModel.save): any service's model for one job,
-/// by its id — on a connected service (`service`: its id, its saved key unless a new one is typed) or a new one
-/// (`preset`, `region` for a preset with two addresses, `base_url` for the user's own address, `name`). What can be
-/// checked here goes first (the address, the model id, the key), then the job itself (`polish_cloud.py check` with the
-/// job: one short sentence, or a small picture with text for Copy Text from Screen); only when that passes is the
-/// service saved and the job put on the model. `jobs` (Add Cloud Model's 用于 boxes, for a service Blurt never
-/// measured): each is checked in turn and nothing is saved unless all pass; then each is put on the model.
-/// {"ok", "ms", "service", "summary"} or {"ok": false, "code", "job"?}: address | model_id | no_key | key_spaces |
-/// key_characters | auth | network | timeout | rate_limited | model | vision | empty | … (`job`: the one that failed)
-#[tauri::command(async)]
-#[allow(clippy::too_many_arguments)]
-pub fn cloud_custom_connect(
-    app: AppHandle,
-    job: Option<String>,
-    jobs: Option<Vec<String>>,
+/// Add Cloud Model (the Mac's CloudServiceSheetModel): one service — added already (`service`: its id) or a new one (`preset`,
+/// with `region`, `base_url`, `name`) —, its key, and what it is asked for.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+#[derive(Default)]
+pub struct CloudAdd {
+    /// the row the window was opened from ("dictation", "batch", "note" or a text job); None: the services' own row
+    row: Option<String>,
     service: Option<String>,
     preset: Option<String>,
     region: Option<String>,
     base_url: Option<String>,
     name: Option<String>,
+    app_id: Option<String>,
     key: String,
+    /// the text jobs to put on `model`
+    jobs: Vec<String>,
     model: String,
-) -> R<Value> {
-    let jobs = cloud::job_list(job.as_deref(), jobs.as_deref())?;
-    let services: Vec<Value> = cloud::setup()["services"].as_array().cloned().unwrap_or_default();
-    let existing = match service.as_deref().filter(|s| !s.is_empty()) {
-        Some(id) => Some(services.iter().find(|x| x["id"] == json!(id)).cloned().ok_or("no such service")?),
+    /// it recognises speech, with this model (none for Volcengine Speech, which has the one)
+    speech: bool,
+    speech_model: String,
+}
+
+/// Each job is run once first — a sentence, a small picture with text, a short spoken clip — and nothing is saved unless all
+/// pass. Then the service is kept with its key, the text jobs go on the model, and `recognizer` is the speech model for the
+/// page to put its row on. A key added from a row moves no other job (cloud.rs `pin_others`).
+/// {"ok", "ms", "service", "recognizer"?, "summary"} or {"ok": false, "code", "job"?}: `cloud_edit`'s codes, model_id,
+/// vision, empty, not_heard, … (`job`: the one that failed, "speech" for the clip)
+#[tauri::command(async)]
+pub fn cloud_add(app: AppHandle, add: CloudAdd) -> R<Value> {
+    use crate::housekeeping as pair;
+    let setup = cloud::setup();
+    let row = add.row.as_deref();
+    let jobs = if add.jobs.is_empty() { vec![] } else { cloud::job_list(None, Some(&add.jobs))? };
+    let refused = |code: &str, job: Option<&str>| {
+        let mut v = json!({"ok": false, "code": code});
+        if let Some(j) = job {
+            v["job"] = json!(j);
+        }
+        Ok(v)
+    };
+    let old = match add.service.as_deref().filter(|s| !s.is_empty()) {
+        Some(id) => Some(setup["services"].as_array().into_iter().flatten().find(|x| x["id"] == json!(id)).cloned().ok_or("no such service")?),
         None => None,
     };
-    let svc = match &existing {
-        Some(s) => s.clone(),
+    let mut svc = match &old {
+        Some(s) => cloud::edited(s, add.region.as_deref(), add.base_url.as_deref(), add.name.as_deref()),
         None => {
-            let pid = preset.as_deref().ok_or("give a preset")?;
-            let p = cloud::preset(pid).ok_or_else(|| format!("unknown preset {pid}"))?;
-            let taken: Vec<String> = services.iter().filter_map(|x| x["id"].as_str().map(String::from)).collect();
-            let mut s = json!({"id": cloud::new_id(pid, &taken), "preset": pid});
-            let r = region.as_deref().filter(|r| ["china", "global"].contains(r));
-            if p.regional() {
-                s["region"] = json!(r.unwrap_or("global"));
+            let p = add.preset.as_deref().ok_or("give a preset")?;
+            if p != pair::VOLC_SPEECH && cloud::preset(p).is_none() {
+                return Err(format!("unknown preset {p}"));
             }
-            // the preset's own address is kept as none (it follows the region)
-            let b = base_url.as_deref().map(str::trim).unwrap_or("");
-            if !b.is_empty() && Some(b) != p.base(s["region"].as_str()) {
-                s["base_url"] = json!(b);
-            }
-            if let Some(n) = name.as_deref().map(str::trim).filter(|n| p.custom() && !n.is_empty()) {
-                s["name"] = json!(n);
-            }
-            s
+            let id = cloud::new_id(p, &cloud::taken_ids(&settings::read_config()));
+            cloud::edited(&json!({"id": id, "preset": p}), add.region.as_deref(), add.base_url.as_deref(), add.name.as_deref())
         }
     };
     let id = svc["id"].as_str().unwrap_or("").to_string();
-    let typed = if existing.is_some() { key.trim().to_string() } else { cloud::typed_key(&key, &cloud::address(&svc).0) };
-    let saved = existing.as_ref().and_then(|_| cloud::key(&id));
-    let m = model.trim().to_string();
-    if let Some(code) = cloud::custom_problem(&cloud::address(&svc).0, &m, &typed, saved.is_some()) {
-        return Ok(json!({"ok": false, "code": code}));
-    }
-    let k = if typed.is_empty() { saved.unwrap_or_default() } else { typed.clone() };
+    let saved = old.as_ref().and_then(|o| cloud::key(&id).filter(|_| cloud::key_fits(o, &svc)));
     let runner = app.state::<AppState>().runner();
-    let mut ms = Value::Null;
+    let volc = svc["preset"] == json!(pair::VOLC_SPEECH);
+    let secret = if volc {
+        match pair::speech_pair(add.app_id.as_deref().unwrap_or(""), &add.key, saved.as_deref()) {
+            Ok(p) => p,
+            Err(code) => return refused(code, None),
+        }
+    } else {
+        let at = cloud::address(&svc).0;
+        let typed = if saved.is_some() { add.key.trim().to_string() } else { cloud::typed_key(&add.key, &at) };
+        if !cloud::valid_address(&at) {
+            return refused("address", None);
+        }
+        if !jobs.is_empty() && !cloud::valid_model_id(add.model.trim()) || add.speech && !cloud::valid_model_id(add.speech_model.trim()) {
+            return refused("model_id", None);
+        }
+        if let Some(code) = cloud::key_problem(&typed, saved.is_some()) {
+            return refused(code, None);
+        }
+        if typed.is_empty() { saved.clone().unwrap_or_default() } else { typed }
+    };
+    let mut ms = 0;
     for job in &jobs {
         // the key on stdin, never on the command line
-        let body = json!({"cloud": cloud::request(&svc, &m, &k), "job": job}).to_string();
+        let body = json!({"cloud": cloud::request(&svc, add.model.trim(), &secret), "job": job}).to_string();
         let v = match runner.run("polish_cloud.py", &["check".to_string()], Some(body.as_bytes()), Duration::from_secs(45)) {
             Ok(v) => v,
-            Err(e) => e
-                .stdout
-                .lines()
-                .rev()
-                .find_map(|l| serde_json::from_str::<Value>(l.trim()).ok())
-                .unwrap_or_else(|| json!({"ok": false, "code": "error"})),
+            Err(e) => e.stdout.lines().rev().find_map(|l| serde_json::from_str::<Value>(l.trim()).ok()).unwrap_or_else(|| json!({"ok": false, "code": "error"})),
         };
         if v["ok"] != json!(true) {
-            let code = v["code"].as_str().filter(|c| !c.is_empty()).unwrap_or("error");
-            return Ok(json!({"ok": false, "code": code, "job": job}));
+            return refused(v["code"].as_str().filter(|c| !c.is_empty()).unwrap_or("error"), Some(job));
         }
-        ms = v["ms"].clone();
+        ms = ms.max(v["ms"].as_i64().unwrap_or(0));
     }
-    if existing.is_none() || !typed.is_empty() {
-        cloud::connect_service(svc, Some(&typed))?;
-        // a key that also recognises speech (OpenAI, Model Studio): the next take's speech server has it
+    let hears = cloud::speech_models(&svc);
+    if add.speech || volc || jobs.is_empty() {
+        let model = cloud::check_model(&setup, &svc).filter(|_| !add.speech && !volc);
+        let v = match &model {
+            Some(m) => ask(&app, &cloud::request(&svc, m, &secret))?,
+            None if volc => pair::check_speech_pair(&runner, &secret),
+            None => {
+                let m = if add.speech { add.speech_model.trim().to_string() } else { hears.first().cloned().unwrap_or_default() };
+                if m.is_empty() {
+                    return refused("no_model", None);
+                }
+                let rec = if svc["preset"] == json!("dashscope") { "qwen3-asr-flash" } else { "openai-compatible" };
+                check_speech(&runner, rec, &json!({"key": secret, "base_url": cloud::address(&svc).0, "model": m}))
+            }
+        };
+        let of = model.is_none().then_some("speech");
+        if v["ok"] != json!(true) {
+            return refused(v["code"].as_str().filter(|c| !c.is_empty()).unwrap_or("error"), of);
+        }
+        // an answer with no words for a clip that has some isn't a recogniser
+        if model.is_none() && v["heard"] == json!(false) {
+            return refused("not_heard", of);
+        }
+        ms = ms.max(v["ms"].as_i64().unwrap_or(0));
+    }
+    let preset = svc["preset"].as_str().unwrap_or("").to_string();
+    for job in jobs.iter().filter(|j| cloud::measured_default(&preset, j) != Some(add.model.trim())) {
+        cloud::add_model(&mut svc, job, &add.model);
+    }
+    let mut out = json!({"ok": true, "ms": ms, "service": id});
+    if add.speech || volc {
+        let m = add.speech_model.trim();
+        out["recognizer"] = json!(match preset.as_str() {
+            "dashscope" => format!("qwen3-asr-flash|{m}"),
+            _ if volc => "volcengine-seedasr".to_string(),
+            _ => {
+                cloud::add_model(&mut svc, "speech", m);
+                cloud::speech_model_id(&id, m)
+            }
+        });
+    }
+    let fresh = (cloud::key(&id).as_deref() != Some(secret.as_str())).then_some(secret.as_str());
+    if row.is_some() && fresh.is_some() {
+        let has = |x: &str| cloud::key(x).is_some();
+        cloud::save(cloud::pin_others(&setup, &svc, row.filter(|r| cloud::JOBS.contains(r)), &has))?;
+    }
+    if fresh.is_some() || old.as_ref() != Some(&svc) {
+        cloud::connect_service(svc, fresh)?;
+        // a key that recognises speech: the next take's speech server has it
         restart_asr();
     }
     for job in &jobs {
-        cloud::set_job(job, &id, &m)?;
+        cloud::set_job(job, &id, &add.model)?;
     }
-    Ok(json!({"ok": true, "ms": ms, "service": id, "summary": cloud::summary()}))
+    out["summary"] = cloud::summary();
+    Ok(out)
 }
 
 /// One tiny request to a service, at its own address (its region's).

@@ -1142,9 +1142,6 @@ fn vp_record(_emit: &dyn Fn(Value), _stop: &std::sync::mpsc::Receiver<bool>) -> 
 /// Speech recognition back to automatic (asr.auto) and re-picked for this machine.
 #[tauri::command(async)]
 pub fn asr_auto_apply(state: tauri::State<'_, AppState>) -> R<Value> {
-    if settings::read_config().pointer("/record/dictation/asr_model").is_none_or(|m| m != "openai-compatible") {
-        let _ = settings::update(|cfg| crate::dictation::cloud::keep_speech_service(cfg, None)); // no job left on it
-    }
     set_config(&["asr", "models"], None); // a cloud model chosen before goes: `auto --apply` keeps those
     set_config(&["asr", "auto"], Some(json!(true)));
     state.runner().run("transcribe.py", &["auto".into(), "--apply".into()], None, Duration::from_secs(120)).map_err(String::from)

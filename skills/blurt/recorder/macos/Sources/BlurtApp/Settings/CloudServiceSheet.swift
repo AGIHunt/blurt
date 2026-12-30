@@ -176,7 +176,7 @@ final class CloudServiceSheetModel: ObservableObject {
     /// The service as it would be saved.
     var service: CloudService {
         if let e = existing, !asksService { return e }
-        let id = existing?.id ?? CloudService.newID(preset: preset, taken: Set(CloudStore.setup.services.map(\.id)))
+        let id = existing?.id ?? CloudService.newID(preset: preset, taken: CloudSpeech.takenIDs)
         let b = baseURL.trimmingCharacters(in: .whitespaces)
         let own = b == info.endpoint(info.regional ? region : nil)?.baseURL ? "" : b
         return CloudService(id: id, preset: preset, region: info.regional ? region : nil, baseURL: own,

@@ -97,6 +97,7 @@ pub const PRESETS: &[Preset] = &[
     Preset { id: "minimax", protocol: "openai", endpoints: &[(CN, "https://api.minimax.cn/v1"), (GL, "https://api.minimax.io/v1")] },
     Preset { id: "xiaomi", protocol: "openai", endpoints: &[(None, "https://api.xiaomimimo.com/v1")] },
     Preset { id: "openai", protocol: "openai", endpoints: &[(None, "https://api.openai.com/v1")] },
+    Preset { id: "groq", protocol: "openai", endpoints: &[(None, "https://api.groq.com/openai/v1")] },
     Preset { id: "anthropic", protocol: "anthropic", endpoints: &[(None, "https://api.anthropic.com")] },
     Preset { id: "gemini", protocol: "openai", endpoints: &[(None, "https://generativelanguage.googleapis.com/v1beta/openai")] },
     Preset { id: "openrouter", protocol: "openai", endpoints: &[(None, "https://openrouter.ai/api/v1")] },
@@ -318,7 +319,7 @@ pub fn setup() -> Value {
         .unwrap_or_else(|| json!({"v": 2, "services": [], "jobs": {}}))
 }
 
-fn save(cloud: Value) -> Result<(), String> {
+pub fn save(cloud: Value) -> Result<(), String> {
     // read-modify-write under the config lock (settings::update: an unparseable config.json is never overwritten)
     settings::update(|cfg| {
         if cfg.get("record").and_then(Value::as_object).is_none() {
@@ -386,14 +387,14 @@ fn with_key((svc, model): (Value, String)) -> Option<Value> {
 
 /// The cloud speech keys for the speech server (transcribe.py reads them from its environment, as the Mac's app sets
 /// them from the Keychain): a connected Model Studio service is Qwen3-ASR Flash's key (`DASHSCOPE_API_KEY`, its own
-/// address when one was set), an OpenAI one the OpenAI-compatible recogniser's. Only for transcribe.py — never in the
-/// environment of anything else Blurt starts.
+/// address when one was set); every OpenAI-compatible one with its own address and key (`BLURT_ASR_SERVICES`), so a model
+/// goes nowhere but to the service in its id. Only for transcribe.py — never in the environment of anything else Blurt starts.
 pub fn speech_env() -> Vec<(&'static str, String)> {
     let mut out = vec![];
-    let only = speech_only();
-    if let Some(o) = &only {
-        // one company at a time: another's key in the user's environment never takes its place (transcribe.py env_keys)
-        out.push(("BLURT_ASR_ONLY", o.clone()));
+    let mut heard: Vec<Value> = vec![];
+    if let Some(o) = speech_only() {
+        // another company's key in the user's environment never takes its place (transcribe.py env_keys)
+        out.push(("BLURT_ASR_ONLY", o));
     }
     for svc in setup()["services"].as_array().cloned().unwrap_or_default() {
         let (Some(id), Some(p)) = (svc["id"].as_str(), svc["preset"].as_str()) else { continue };
@@ -417,26 +418,102 @@ pub fn speech_env() -> Vec<(&'static str, String)> {
                     out.push(("VOLC_ACCESS_TOKEN", token));
                 }
             }
-            // only when it is the company the jobs are on (`speech_service`)
-            "openai" if !out.iter().any(|(n, _)| *n == "BLURT_ASR_API_KEY")
-                && only.as_deref().is_some_and(|o| same_service(o, &address(&svc).0)) =>
-            {
-                out.push(("BLURT_ASR_API_KEY", k));
-                // both said, or another service's in the environment would go with this key
-                let b = address(&svc).0;
-                out.push(("BLURT_ASR_MODEL", if same_service(&b, OPENAI_URL) { "gpt-transcribe" } else { "whisper-1" }.into()));
-                out.push(("BLURT_ASR_BASE_URL", b));
+            // a key no request can carry is never sent
+            p if by_service(p) && key_problem(&k, false).is_none() => {
+                heard.push(json!({"id": id, "base_url": address(&svc).0, "key": k, "models": speech_models(&svc)}));
             }
             _ => {}
+        }
+    }
+    if !heard.is_empty() {
+        out.push(("BLURT_ASR_SERVICES", json!(heard).to_string()));
+    }
+    out
+}
+
+// ------------------------------------------------------------------ speech on a connected service (the Mac's CloudSpeechModels)
+
+/// The recogniser that runs on the keys of the user's own environment (`GROQ_API_KEY`…).
+const OPENAI_COMPATIBLE: &str = "openai-compatible";
+/// A speech model on a connected service: "cloud:<service id>:<model>" (transcribe.py `service_entry`).
+const SERVICE_MODEL: &str = "cloud:";
+
+pub fn speech_model_id(service: &str, model: &str) -> String {
+    format!("{SERVICE_MODEL}{service}:{}", model.trim())
+}
+
+/// A recogniser of this kind is a cloud service's (asr_models.json's `local: false` entries, and the services' models).
+pub fn cloud_recognizer(id: &str) -> bool {
+    ["qwen3-asr-flash", "volcengine-seedasr", OPENAI_COMPATIBLE].contains(&id) || id.starts_with(SERVICE_MODEL)
+}
+
+/// Its speech is asked by "cloud:<service>:<model>" (OpenAI's /audio/transcriptions), not by a recogniser of its own.
+pub fn by_service(preset: &str) -> bool {
+    ["openai", "groq", "custom-openai"].contains(&preset)
+}
+
+/// The service's own recognition models, its default first; only at its own address (a relay may have others).
+fn known_speech(svc: &Value) -> &'static [&'static str] {
+    let p = svc["preset"].as_str().unwrap_or("");
+    let home = preset(p).and_then(|p| p.base(None));
+    if !home.is_some_and(|h| same_service(h, &address(svc).0)) {
+        return &[];
+    }
+    match p {
+        "openai" => &["gpt-transcribe", "whisper-1"],
+        "groq" => &["whisper-large-v3-turbo", "whisper-large-v3"],
+        _ => &[],
+    }
+}
+
+/// The models the recognition menus list for a service: its default, then the ones added on it.
+pub fn speech_models(svc: &Value) -> Vec<String> {
+    let mut out: Vec<String> = known_speech(svc).iter().take(1).map(|m| m.to_string()).collect();
+    for m in svc["models"]["speech"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        if !out.iter().any(|x| x == m) {
+            out.push(m.to_string());
         }
     }
     out
 }
 
-const OPENAI_COMPATIBLE: &str = "openai-compatible";
-const SPEECH_KEPT: &str = "/asr/cloud/openai-compatible";
-const OPENAI_URL: &str = "https://api.openai.com/v1";
-const GROQ_URL: &str = "https://api.groq.com/openai/v1";
+/// A model added on a service for a job (`models`: {job: [ids]}, the newest last): at most five are kept, the oldest go.
+pub fn add_model(svc: &mut Value, job: &str, model: &str) {
+    let m = model.trim();
+    if m.is_empty() {
+        return;
+    }
+    if !svc["models"].is_object() {
+        svc["models"] = json!({});
+    }
+    let mut ids: Vec<String> = svc["models"][job].as_array().into_iter().flatten().filter_map(Value::as_str).filter(|x| *x != m).map(String::from).collect();
+    ids.push(m.to_string());
+    let from = ids.len().saturating_sub(5);
+    svc["models"][job] = json!(ids[from..]);
+}
+
+/// A service is added for one job (its row's Add Cloud Model…): the others on Auto that would move to it stay where they run
+/// now, so a key added for speech doesn't also send the text or the screenshots there (the Mac's CuratedPin.others).
+/// `except`: the job it is added for.
+pub fn pin_others(setup: &Value, svc: &Value, except: Option<&str>, has_key: &dyn Fn(&str) -> bool) -> Value {
+    let mut out = setup.clone();
+    let with = with_service(setup.clone(), svc.clone());
+    let id = svc["id"].as_str().unwrap_or("");
+    for j in JOBS.iter().filter(|j| Some(**j) != except) {
+        if setup.pointer(&format!("/jobs/{j}")).is_some_and(|c| !c.is_null()) {
+            continue;
+        }
+        let now = auto_in(setup, j, has_key);
+        if auto_in(&with, j, &|x| x == id || has_key(x)) == now {
+            continue;
+        }
+        if !out["jobs"].is_object() {
+            out["jobs"] = json!({});
+        }
+        out["jobs"][*j] = now.map_or(json!("local"), |(s, m)| json!({"service": s["id"], "model": m}));
+    }
+    out
+}
 
 /// The same service: scheme, host and port (the Mac's CloudSpeechKeys.sameService).
 pub fn same_service(a: &str, b: &str) -> bool {
@@ -450,19 +527,45 @@ pub fn same_service(a: &str, b: &str) -> bool {
     at(a).is_some() && at(a) == at(b)
 }
 
-/// The address of the OpenAI-compatible recogniser: the one kept for the jobs on it (`keep_speech_service`), else the
-/// connected OpenAI's. None: neither, and the environment's own keys decide.
-fn speech_service(cfg: &Value) -> Option<String> {
-    let kept = cfg.pointer(SPEECH_KEPT).and_then(|k| k["base_url"].as_str()).map(str::trim).filter(|b| !b.is_empty());
-    kept.map(str::to_string).or_else(|| {
-        let services = cfg.pointer("/record/cloud/services")?.as_array()?;
-        services.iter().find(|s| s["preset"] == "openai").map(|s| address(s).0)
-    })
+/// Until 1.5.2 a connected OpenAI's key was the OpenAI-compatible recogniser's, before any in the environment: its address
+/// while a job is still on that recogniser (`move_speech` couldn't move it: no key). One connected later isn't
+/// (`openai_later`): such a job is then on the environment's key, which may be another company's.
+fn old_openai(cfg: &Value) -> Option<Value> {
+    if !speech_in_use(cfg) || cfg.pointer("/asr/cloud/openai_later") == Some(&json!(true)) {
+        return None;
+    }
+    cfg.pointer("/record/cloud/services")?.as_array()?.iter().find(|s| s["preset"] == "openai").cloned()
 }
 
-/// `speech_service` for a process that may run transcribe.py without the keys (an agent).
+/// The one company a process that may run transcribe.py without the keys (an agent) may use, when there is only one.
 pub fn speech_only() -> Option<String> {
-    speech_service(&settings::read_config())
+    old_openai(&settings::read_config()).map(|s| address(&s).0)
+}
+
+/// Once, at launch: the jobs that used the connected OpenAI's key name it (the Mac's CloudSpeech.moveToServices).
+pub fn move_speech() {
+    let Some(id) = old_openai(&settings::read_config()).and_then(|s| s["id"].as_str().map(String::from)) else { return };
+    if key(&id).is_none() {
+        return;
+    }
+    let _ = settings::update(move_speech_in);
+}
+
+fn move_speech_in(cfg: &mut Value) {
+    let Some(mut svc) = old_openai(cfg) else { return };
+    let model = speech_models(&svc).first().cloned().unwrap_or_else(|| "whisper-1".into());
+    add_model(&mut svc, "speech", &model);
+    let to = json!(speech_model_id(svc["id"].as_str().unwrap_or(""), &model));
+    if cfg.pointer("/record/dictation/asr_model") == Some(&json!(OPENAI_COMPATIBLE)) {
+        cfg["record"]["dictation"]["asr_model"] = to.clone();
+    }
+    for v in cfg.pointer_mut("/asr/models").and_then(Value::as_object_mut).into_iter().flat_map(|m| m.values_mut()) {
+        if v == OPENAI_COMPATIBLE {
+            *v = to.clone();
+        }
+    }
+    let s = with_service(cfg["record"]["cloud"].clone(), svc);
+    cfg["record"]["cloud"] = s;
 }
 
 /// The saved key may go to the edited address: the same service, or another of the preset's own (its other region).
@@ -476,51 +579,6 @@ pub fn key_fits(old: &Value, new: &Value) -> bool {
 fn speech_in_use(cfg: &Value) -> bool {
     cfg.pointer("/record/dictation/asr_model").is_some_and(|m| m == OPENAI_COMPATIBLE)
         || cfg.pointer("/asr/models").and_then(Value::as_object).is_some_and(|m| m.values().any(|v| v == OPENAI_COMPATIBLE))
-}
-
-/// Where the environment's own keys go (transcribe.py OpenAICompat); None without one.
-fn env_service(env: &dyn Fn(&str) -> Option<String>) -> Option<String> {
-    let at = |k: &str| env(k).map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
-    [("BLURT_ASR_API_KEY", OPENAI_URL), ("OPENAI_API_KEY", OPENAI_URL), ("GROQ_API_KEY", GROQ_URL)]
-        .into_iter()
-        .find(|(k, _)| at(k).is_some())
-        .map(|(_, home)| at("BLURT_ASR_BASE_URL").unwrap_or_else(|| home.to_string()))
-}
-
-/// The jobs stay with the company they are on when the services change (the Mac's CloudSpeech.keepService): the address to
-/// keep as OpenAI is removed (`removing`), or added while the environment's key serves another company (`adding`).
-fn speech_to_keep(cfg: &Value, removing: Option<&Value>, adding: Option<&Value>, env: &dyn Fn(&str) -> Option<String>) -> Option<String> {
-    if !speech_in_use(cfg) || cfg.pointer(SPEECH_KEPT).is_some() {
-        return None;
-    }
-    if let Some(s) = removing.filter(|s| s["preset"] == "openai") {
-        return Some(address(s).0);
-    }
-    let s = adding.filter(|s| s["preset"] == "openai" && speech_service(cfg).is_none())?;
-    env_service(env).filter(|now| !same_service(now, &address(s).0))
-}
-
-/// `asr.cloud["openai-compatible"]`: the address kept, or none.
-pub fn keep_speech_service(cfg: &mut Value, base: Option<&str>) {
-    if base.is_none() && cfg.pointer(SPEECH_KEPT).is_none() {
-        return;
-    }
-    if !cfg["asr"].is_object() {
-        cfg["asr"] = json!({});
-    }
-    if !cfg["asr"]["cloud"].is_object() {
-        cfg["asr"]["cloud"] = json!({});
-    }
-    let all = cfg["asr"]["cloud"].as_object_mut().expect("an object");
-    match base {
-        Some(b) => {
-            let service = if same_service(b, OPENAI_URL) { "openai" } else if same_service(b, GROQ_URL) { "groq" } else { "custom" };
-            all.insert(OPENAI_COMPATIBLE.into(), json!({"service": service, "base_url": b}));
-        }
-        None => {
-            all.remove(OPENAI_COMPATIBLE);
-        }
-    }
 }
 
 /// A service's address when it isn't the one the speech server uses by itself (its preset's first): its own, or its
@@ -552,14 +610,20 @@ pub fn connect_service(svc: Value, key_value: Option<&str>) -> Result<String, St
     if k == Some("") {
         return Err("empty key".into());
     }
-    let cfg = settings::read_config();
-    let keep = speech_to_keep(&cfg, None, Some(&svc), &|k| std::env::var(k).ok());
-    // OpenAI again after it was removed: its new address is the one
-    let again = svc["preset"] == "openai" && cfg.pointer(SPEECH_KEPT).is_some_and(|k| k["service"] == "openai");
-    if keep.is_some() || again {
-        settings::update(|c| keep_speech_service(c, keep.as_deref()))?;
+    let before = setup();
+    let there = before["services"].as_array().into_iter().flatten().any(|s| s["preset"] == "openai");
+    if svc["preset"] == "openai" && !there {
+        settings::update(|c| {
+            if !c["asr"].is_object() {
+                c["asr"] = json!({});
+            }
+            if !c["asr"]["cloud"].is_object() {
+                c["asr"]["cloud"] = json!({});
+            }
+            c["asr"]["cloud"]["openai_later"] = json!(true);
+        })?;
     }
-    let s = with_service(setup(), svc);
+    let s = with_service(before, svc);
     if let Some(k) = k {
         store_key(&id, k)?;
     }
@@ -594,13 +658,22 @@ pub fn set_job(job: &str, service: &str, model: &str) -> Result<(), String> {
     save(s)
 }
 
+/// The ids a new service can't have: the services there, and those a speech job still names after its service was removed —
+/// its recordings must not go to whoever is added next.
+pub fn taken_ids(cfg: &Value) -> Vec<String> {
+    let services = cfg.pointer("/record/cloud/services").and_then(Value::as_array).into_iter().flatten().filter_map(|s| s["id"].as_str());
+    let jobs = cfg.pointer("/asr/models").and_then(Value::as_object).into_iter().flat_map(|m| m.values()).chain(cfg.pointer("/record/dictation/asr_model"));
+    let named = jobs.filter_map(Value::as_str).filter_map(|m| m.strip_prefix(SERVICE_MODEL)?.split(':').next());
+    services.chain(named).map(String::from).collect()
+}
+
 pub fn disconnect(id: &str) -> Result<(), String> {
+    // a speech job still on it by its old name: named, so no other company's key takes its place
+    if old_openai(&settings::read_config()).is_some_and(|s| s["id"] == json!(id)) {
+        settings::update(move_speech_in)?;
+    }
     let mut s = setup();
     let mut services: Vec<Value> = s["services"].as_array().cloned().unwrap_or_default();
-    let gone = services.iter().find(|x| x["id"] == json!(id)).cloned();
-    if let Some(b) = speech_to_keep(&settings::read_config(), gone.as_ref(), None, &|_| None) {
-        settings::update(|c| keep_speech_service(c, Some(&b)))?;
-    }
     services.retain(|x| x["id"] != json!(id));
     s["services"] = json!(services);
     if let Some(jobs) = s["jobs"].as_object_mut() {
@@ -965,34 +1038,64 @@ mod tests {
     /// A recording and a key stay with one company: OpenAI removed, or added beside a key in the environment.
     #[test]
     fn the_speech_jobs_stay_with_their_company() {
-        use super::{env_service, keep_speech_service, same_service, speech_service, speech_to_keep, GROQ_URL, OPENAI_URL};
-        assert!(same_service(OPENAI_URL, "https://API.openai.com:443/v1/"));
-        for other in ["https://api.openai.com.evil.example/v1", "http://api.openai.com/v1", GROQ_URL, ""] {
-            assert!(!same_service(OPENAI_URL, other), "{other}");
+        use super::{move_speech_in, old_openai, same_service, taken_ids};
+        let home = "https://api.openai.com/v1";
+        assert!(same_service(home, "https://API.openai.com:443/v1/"));
+        for other in ["https://api.openai.com.evil.example/v1", "http://api.openai.com/v1", "https://api.groq.com/openai/v1", ""] {
+            assert!(!same_service(home, other), "{other}");
         }
         let openai = json!({"id": "openai", "preset": "openai"});
-        let on = |services: serde_json::Value| json!({"record": {"cloud": {"services": services}, "dictation": {"asr_model": "openai-compatible"}}});
-        let groq = |k: &str| (k == "GROQ_API_KEY").then(|| "g".to_string());
-        assert_eq!(env_service(&|_| None), None);
-        // removed: its address stays, so a Groq key in the environment never takes its place
-        let mut cfg = on(json!([openai]));
-        let kept = speech_to_keep(&cfg, Some(&openai), None, &|_| None);
-        assert_eq!(kept.as_deref(), Some(OPENAI_URL));
-        keep_speech_service(&mut cfg, kept.as_deref());
-        cfg["record"]["cloud"]["services"] = json!([]);
-        assert_eq!(speech_service(&cfg).as_deref(), Some(OPENAI_URL));
-        keep_speech_service(&mut cfg, None);
-        assert_eq!(speech_service(&cfg), None);
-        // added while the environment's Groq key does the jobs: they stay on Groq
-        assert_eq!(speech_to_keep(&on(json!([])), None, Some(&openai), &groq).as_deref(), Some(GROQ_URL));
-        assert_eq!(speech_to_keep(&on(json!([])), None, Some(&openai), &|_| None), None);
+        let on = |asr: serde_json::Value| json!({"asr": asr, "record": {"cloud": {"services": [openai]}, "dictation": {"asr_model": "openai-compatible", "key": "f9"}}});
+        // 1.5.2: the connected OpenAI's key did the jobs; they name it now, and every other job stays
+        let mut cfg = on(json!({"models": {"note": "openai-compatible", "batch": "sensevoice-small"}}));
+        move_speech_in(&mut cfg);
+        assert_eq!(cfg["record"]["dictation"], json!({"asr_model": "cloud:openai:gpt-transcribe", "key": "f9"}));
+        assert_eq!(cfg["asr"]["models"], json!({"note": "cloud:openai:gpt-transcribe", "batch": "sensevoice-small"}));
+        assert_eq!(cfg["record"]["cloud"]["services"][0]["models"], json!({"speech": ["gpt-transcribe"]}));
+        assert!(old_openai(&cfg).is_none());
+        // OpenAI connected later: the jobs are on the environment's key, and stay there
+        let mut later = on(json!({"cloud": {"openai_later": true}}));
+        let before = later.clone();
+        move_speech_in(&mut later);
+        assert_eq!(later, before);
+        // a removed service's id isn't given to the next one while a speech job names it
+        let gone = json!({"asr": {"models": {"note": "cloud:custom-1:a:b"}}, "record": {"cloud": {"services": [openai]}, "dictation": {"asr_model": "cloud:custom-2:m"}}});
+        assert_eq!(super::new_id("custom-openai", &taken_ids(&gone)), "custom-3");
         // a saved key goes to its service's other region, never to an address typed over it
         let ds = json!({"id": "dashscope", "preset": "dashscope", "region": "china"});
         assert!(super::key_fits(&ds, &super::edited(&ds, Some("global"), None, None)));
         assert!(super::key_fits(&openai, &super::edited(&openai, None, Some("https://api.openai.com/v1/"), None)));
         assert!(!super::key_fits(&openai, &super::edited(&openai, None, Some("https://relay.example/v1"), None)));
-        // no job on it: nothing to keep
-        assert_eq!(speech_to_keep(&json!({}), Some(&openai), None, &groq), None);
+    }
+
+    #[test]
+    fn a_services_speech_models() {
+        use super::*;
+        let mut own = json!({"id": "custom-1", "preset": "custom-openai", "base_url": "https://a.example/v1"});
+        assert!(speech_models(&own).is_empty());
+        for m in ["a", "b", "a", "c", "d", "e", "f", " "] {
+            add_model(&mut own, "speech", m);
+        }
+        assert_eq!(speech_models(&own), ["a", "c", "d", "e", "f"]);
+        assert_eq!(speech_models(&json!({"id": "groq", "preset": "groq", "models": {"speech": ["whisper-large-v3"]}})), ["whisper-large-v3-turbo", "whisper-large-v3"]);
+        assert!(speech_models(&json!({"id": "openai", "preset": "openai", "base_url": "https://relay.example/v1"})).is_empty());
+        assert!(cloud_recognizer(&speech_model_id("custom-1", "org/asr:v2")) && cloud_recognizer("qwen3-asr-flash") && !cloud_recognizer("sensevoice-small"));
+        assert!(by_service("groq") && !by_service("dashscope") && !by_service("custom-anthropic"));
+    }
+
+    #[test]
+    fn a_key_added_for_one_job_moves_no_other() {
+        use super::pin_others;
+        let s = |jobs: serde_json::Value, ids: &[&str]| json!({"v": 2, "services": ids.iter().map(|i| json!({"id": i, "preset": i})).collect::<Vec<_>>(), "jobs": jobs});
+        let ds = json!({"id": "dashscope", "preset": "dashscope"});
+        // for speech: polish, translate and pictures stay on this computer
+        assert_eq!(pin_others(&s(json!({}), &[]), &ds, None, &|_| true)["jobs"], json!({"polish": "local", "translate": "local", "vision": "local"}));
+        // for polish: only polish may move
+        assert_eq!(pin_others(&s(json!({}), &[]), &ds, Some("polish"), &|_| true)["jobs"], json!({"translate": "local", "vision": "local"}));
+        // DeepSeek has polish and translate already, and keeps them on Auto; a job someone chose stays
+        assert_eq!(pin_others(&s(json!({}), &["deepseek"]), &ds, None, &|_| true)["jobs"], json!({"vision": "local"}));
+        // a service Auto never picks moves nothing
+        assert_eq!(pin_others(&s(json!({}), &[]), &json!({"id": "groq", "preset": "groq"}), None, &|_| true)["jobs"], json!({}));
     }
 
     #[test]

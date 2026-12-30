@@ -4,13 +4,13 @@
 import { describe, expect, it } from 'vitest';
 import { api } from './api';
 import { mockInvoke } from './mock';
-import { addSheetServices, cloudAskFor, editStart, listIn, markAsked, offersDictation, readsInCloud, regionAddress, sheetJobs, systemRegion, textPreset, usesOf, withReading } from './settings/cloudPresets';
+import { addSheetServices, cloudAskFor, editStart, hearing, listIn, markAsked, offersDictation, readsInCloud, regionAddress, serviceModel, sheetJobs, speechModels, systemRegion, textPreset, usesOf, withReading } from './settings/cloudPresets';
 
 describe('Add Cloud Model lists every service', () => {
   it('the curated ones not added yet, then every other preset, the user’s own last and always', () => {
     const { curated, others } = addSheetServices([], true);
     expect(curated).toEqual(['deepseek', 'dashscope', 'volcengine-speech']);
-    expect(others).toEqual(['volcengine', 'moonshot', 'zhipu', 'minimax', 'xiaomi', 'openai', 'anthropic', 'gemini', 'openrouter', 'custom-openai', 'custom-anthropic']);
+    expect(others).toEqual(['volcengine', 'moonshot', 'zhipu', 'minimax', 'xiaomi', 'openai', 'groq', 'anthropic', 'gemini', 'openrouter', 'custom-openai', 'custom-anthropic']);
   });
 
   it('a service added is gone from the list; the user’s own address never is', () => {
@@ -26,6 +26,30 @@ describe('Add Cloud Model lists every service', () => {
     expect(others).not.toContain('volcengine-speech');
   });
 
+  it('from a speech row: only services that recognise speech, Model Studio first', () => {
+    const { curated, others } = addSheetServices(['deepseek'], true, 'note', ['dashscope', 'volcengine-speech']);
+    expect(curated).toEqual(['dashscope', 'volcengine-speech']);
+    expect(others).toEqual(['openai', 'groq', 'custom-openai']);
+    expect(addSheetServices(['openai'], false, 'dictation', ['dashscope', 'volcengine-speech'])).toEqual({ curated: ['dashscope'], others: ['groq', 'custom-openai'] });
+  });
+
+  it('from a text row: every text service, the measured ones for it first', () => {
+    const { curated, others } = addSheetServices([], true, 'vision', ['dashscope']);
+    expect(curated).toEqual(['dashscope']);
+    expect(others[0]).toBe('deepseek');
+    expect(others).not.toContain('volcengine-speech');
+    expect(others.slice(-2)).toEqual(['custom-openai', 'custom-anthropic']);
+  });
+
+  it('a connected service’s speech models: its default, then the ones added; a relay has only its own', () => {
+    expect(speechModels({ preset: 'groq', models: { speech: ['whisper-large-v3', 'whisper-large-v3-turbo'] } })).toEqual(['whisper-large-v3-turbo', 'whisper-large-v3']);
+    expect(speechModels({ preset: 'openai', base_url: 'https://relay.example/v1' })).toEqual([]);
+    expect(speechModels({ preset: 'custom-openai', base_url: 'https://a.example/v1', models: { speech: ['m'] } })).toEqual(['m']);
+    expect(speechModels({ preset: 'dashscope' })).toEqual([]);
+    expect(serviceModel('cloud:custom-1:org/asr:v2')).toEqual({ service: 'custom-1', model: 'org/asr:v2' });
+    expect(serviceModel('sensevoice-small')).toBeNull();
+  });
+
   it('the 用于 boxes: the jobs this build has, Copy Text unchecked', () => {
     expect(sheetJobs({ dictation: true, screenText: true })).toEqual([{ job: 'polish', on: true }, { job: 'translate', on: true }, { job: 'vision', on: false }]);
     expect(sheetJobs({ dictation: true, screenText: false }).map((j) => j.job)).toEqual(['polish', 'translate']);
@@ -36,21 +60,18 @@ describe('Add Cloud Model lists every service', () => {
 describe('a connected service says what uses it', () => {
   const ds = { id: 'dashscope', preset: 'dashscope' };
   const jobs = ['polish', 'translate', 'vision'] as const;
-  it('the text jobs routed to it; translate follows polish', () => {
-    expect(usesOf(ds, { polish: { service: 'dashscope', model: 'm' }, translate: null, vision: { service: 'deepseek', model: 'x' } }, [...jobs], null)).toEqual(['polish', 'translate']);
-    expect(usesOf(ds, { polish: { service: 'deepseek', model: 'm' } }, [...jobs], null)).toEqual([]);
+  it('the text jobs routed to it, of the ones this build has; translate follows polish', () => {
+    expect(usesOf(ds, { polish: { service: 'dashscope', model: 'm' }, translate: null, vision: { service: 'deepseek', model: 'x' } }, [...jobs])).toEqual(['polish', 'translate']);
+    expect(usesOf(ds, { polish: { service: 'deepseek', model: 'm' } }, [...jobs])).toEqual([]);
+    expect(usesOf(ds, { vision: { service: 'dashscope', model: 'q' } }, ['polish', 'translate'])).toEqual([]);
   });
 
-  it('dictation first when it recognises there', () => {
-    const d = { selected: 'qwen3-asr-flash', selected_cloud: true };
-    expect(usesOf(ds, { vision: { service: 'dashscope', model: 'q' } }, [...jobs], d)).toEqual(['dictation', 'vision']);
-    expect(usesOf({ id: 'volcengine-speech', preset: 'volcengine-speech' }, {}, [...jobs], { selected: 'volcengine-seedasr', selected_cloud: true })).toEqual(['dictation']);
-    // a local model by the same name never counts
-    expect(usesOf(ds, {}, [...jobs], { selected: 'qwen3-asr-flash', selected_cloud: false })).toEqual([]);
-  });
-
-  it('only jobs this build has', () => {
-    expect(usesOf(ds, { vision: { service: 'dashscope', model: 'q' } }, ['polish', 'translate'], null)).toEqual([]);
+  it('the speech jobs on it, one name when it is all of them', () => {
+    const on = (dictation: string | null, batch: string, note: string) => [{ row: 'dictation' as const, id: dictation }, { row: 'batch' as const, id: batch }, { row: 'note' as const, id: note }];
+    expect(hearing(ds, on('qwen3-asr-flash', 'sensevoice-small', 'sensevoice-small'))).toEqual(['dictation']);
+    expect(hearing(ds, on('qwen3-asr-flash', 'qwen3-asr-flash', 'qwen3-asr-flash'))).toEqual(['recognition']);
+    expect(hearing({ id: 'custom-1', preset: 'custom-openai' }, on('cloud:custom-10:m', 'cloud:custom-1:org/a:b', 'x'))).toEqual(['batch']);
+    expect(hearing(ds, on(null, 'sensevoice-small', 'cloud:openai:gpt-transcribe'))).toEqual([]);
   });
 
   it('the list reads as a sentence in each language', () => {
@@ -110,7 +131,6 @@ describe('a connected service’s sheet', () => {
 });
 
 describe('Add asks a service with two addresses for its region', () => {
-  // both Add sheets (a cloud model, cloud recognition) connect a measured service by this call
   it('an international key is tried and saved at the international address', async () => {
     await api.cloudDisconnect('dashscope');
     expect(await api.cloudConnect('dashscope', 'sk-intl-key', 'china')).toMatchObject({ ok: false, code: 'auth' });
@@ -123,6 +143,29 @@ describe('Add asks a service with two addresses for its region', () => {
   it('starts at the system’s region', () => {
     expect(systemRegion(['zh-CN'])).toBe('china');
     expect(systemRegion(['en-US'])).toBe('global');
+  });
+});
+
+describe('The add window saves a service once, for the row it was opened from', () => {
+  const add = (a: object) => api.cloudAdd({ row: null, key: '', jobs: [], model: '', speech: false, speechModel: '', ...a });
+  it('a speech key moves no text job; the row gets the model by its service', async () => {
+    for (const s of (await api.cloudSummary()).services) await api.cloudDisconnect(s.id);
+    for (const j of ['polish', 'translate', 'vision']) await api.cloudJobSet(j, null, null);
+    const r = await add({ row: 'dictation', preset: 'dashscope', region: 'china', key: 'sk-first-key', speech: true, speechModel: 'qwen3-asr-flash' });
+    expect(r).toMatchObject({ ok: true, service: 'dashscope', recognizer: 'qwen3-asr-flash|qwen3-asr-flash' });
+    expect(r.summary!.routes).toEqual({ polish: null, translate: null, vision: null });
+    const own = await add({ row: 'note', preset: 'custom-openai', baseUrl: 'https://a.example/v1', key: 'long-enough', speech: true, speechModel: 'org/asr:v2' });
+    expect(own.recognizer).toBe('cloud:custom-1:org/asr:v2');
+    // the same service for polish: no key typed again
+    const p = await add({ row: 'polish', service: 'custom-1', jobs: ['polish'], model: 'big' });
+    expect(p.summary!.routes.polish).toEqual({ service: 'custom-1', model: 'big' });
+    expect(p.summary!.services.filter((s) => s.preset === 'custom-openai')).toHaveLength(1);
+  });
+  it('nothing is saved when a job fails', async () => {
+    const before = await api.cloudSummary();
+    expect(await add({ preset: 'groq', key: 'gsk_long-enough', speech: true, speechModel: 'mute' })).toEqual({ ok: false, code: 'not_heard', job: 'speech' });
+    expect(await add({ preset: 'groq', key: 'gsk_long-enough', jobs: ['polish'], model: 'nope' })).toEqual({ ok: false, code: 'model', job: 'polish' });
+    expect(await api.cloudSummary()).toEqual(before);
   });
 });
 
@@ -164,6 +207,11 @@ describe('A recording goes to the cloud only after a yes', () => {
     expect(cloudAskFor({ cloud_ask: 'openai-compatible', cloud_ask_at: 'https://relay.example/v1' }, null)?.name).toBe('relay.example');
     expect(cloudAskFor({ cloud_ask: 'openai-compatible', cloud_ask_at: 'https://api.openai.com/v1' }, null)?.preset).toBe('openai');
     expect(cloudAskFor({ cloud_ask: null }, {})).toBeNull();
+    // a model on a connected service: by that service's name
+    const mine = [{ id: 'custom-1', preset: 'custom-openai', name: 'Mine', base_url: 'https://a.example/v1' }, { id: 'groq', preset: 'groq' }];
+    expect(cloudAskFor({ cloud_ask: 'cloud:custom-1:m' }, null, mine)?.name).toBe('Mine');
+    expect(cloudAskFor({ cloud_ask: 'cloud:groq:whisper-large-v3' }, null, mine)?.preset).toBe('groq');
+    expect(cloudAskFor({ cloud_ask: 'cloud:gone:m' }, null, mine)).toBeNull();
     const d = markAsked({ key: 'right-alt' }, 'qwen3-asr-flash');
     expect(d).toEqual({ key: 'right-alt', cloud_asked: ['qwen3-asr-flash'] });
     expect(markAsked(d, 'qwen3-asr-flash')).toBe(d);

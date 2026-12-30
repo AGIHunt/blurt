@@ -124,6 +124,7 @@ enum CloudStore {
     @discardableResult
     static func connect(_ svc: CloudService, key: String?) -> Bool {
         var s = setup
+        if svc.preset == "openai", !s.services.contains(where: { $0.preset == "openai" }) { CloudSpeech.openAIAdded() }
         if let i = s.services.firstIndex(where: { $0.id == svc.id }) { s.services[i] = svc } else { s.services.append(svc) }
         if let k = key?.trimmingCharacters(in: .whitespacesAndNewlines), !k.isEmpty {
             guard Key.write(svc.id, k) else { return false }
