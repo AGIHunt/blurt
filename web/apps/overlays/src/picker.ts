@@ -29,8 +29,8 @@ const asked = params.get('purpose');
 const purpose = asked === 'screenshot' || asked === 'text' || asked === 'translate' ? asked : 'record';
 const textMode = purpose === 'text' || purpose === 'translate';
 const snapMode = purpose !== 'record';
-/** Rust sends rects in this window's physical px; WebKit draws in CSS px. On XWayland the two scales differ, so
-    convert here — the page is the only side that knows its own devicePixelRatio. */
+/** Linux: rects come and go in this window's physical px (`units=phys`). On XWayland GDK's scale and WebKit's differ, and
+    only the page knows its own devicePixelRatio. Windows: CSS px. */
 const physical = params.get('units') === 'phys';
 const toCss = (r: CssRect | null): CssRect | null =>
   r && physical ? { x: r.x / devicePixelRatio, y: r.y / devicePixelRatio, w: r.w / devicePixelRatio, h: r.h / devicePixelRatio } : r;

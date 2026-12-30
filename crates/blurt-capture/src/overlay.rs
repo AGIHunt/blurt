@@ -460,12 +460,19 @@ fn css_of(r: &Region, origin: (i32, i32), scale: f64) -> [f64; 4] {
     [f((r.x - origin.0) as f64 / scale), f((r.y - origin.1) as f64 / scale), f(r.w as f64 / scale), f(r.h as f64 / scale)]
 }
 
-/// The picker's rects are sent in the window's physical px, relative to its content `origin`. On XWayland the
-/// compositor's scale (what `Monitor::scale_factor` reports) and WebKit's `devicePixelRatio` differ — the page draws
-/// in the latter — so only the page can convert its own CSS px to physical px. Never multiply its answer by a Rust
-/// scale here: that shifts and grows the picked area (further down and to the right).
-fn phys_of(r: &Region, origin: (i32, i32)) -> [f64; 4] {
-    [(r.x - origin.0) as f64, (r.y - origin.1) as f64, r.w as f64, r.h as f64]
+/// Linux: the picker's rects travel in the window's physical px (`units=phys`) and the page converts with its own
+/// `devicePixelRatio`. On XWayland the scale GDK reports (`Monitor::scale_factor`, a whole number) and WebKit's
+/// `devicePixelRatio` (the text scaling is in it) differ, so only the page can convert: a Rust scale shifts and grows
+/// the picked area. Elsewhere the two agree and the rects are CSS px at the monitor's scale.
+const PICKER_PHYS: bool = cfg!(target_os = "linux");
+
+/// The scale of the rects the picker is sent and answers with, on a screen of `scale`.
+fn picker_scale(scale: f64) -> f64 {
+    if PICKER_PHYS {
+        1.0
+    } else {
+        scale
+    }
 }
 
 /// Where a monitor-wide overlay (the picker, a snap's stage) goes. GNOME keeps a normal X11 window inside the work
@@ -496,23 +503,17 @@ pub fn pick_region_with<R: Runtime>(
     // window does not work: XWayland anchors it at the primary's work area, leaving the other screen uncovered.
     let monitors = app.available_monitors().unwrap_or_default();
     let multi = cfg!(target_os = "linux") && monitors.len() > 1;
-    let regions: Vec<Region> = if multi {
-        monitors
-            .iter()
-            .map(|m| {
-                let a = m.work_area();
-                Region::new(a.position.x, a.position.y, a.size.width, a.size.height)
-            })
-            .collect()
-    } else {
-        let Some(mon) = monitor_at_cursor(app) else { return Ok(None) };
-        let a = mon.work_area();
-        let work = Region::new(a.position.x, a.position.y, a.size.width, a.size.height);
-        vec![cover(monitor_region(&mon), work)]
-    };
-    if regions.is_empty() {
-        return Ok(None);
-    }
+    let screens = if multi { monitors } else { monitor_at_cursor(app).into_iter().collect() };
+    // each window's place (the origin of its page's coordinates, see `cover`), its work area, its scale
+    let spots: Vec<(Region, Region, f64)> = screens
+        .iter()
+        .map(|m| {
+            let a = m.work_area();
+            let work = Region::new(a.position.x, a.position.y, a.size.width, a.size.height);
+            (cover(monitor_region(m), work), work, m.scale_factor())
+        })
+        .collect();
+    let Some(&(first, ..)) = spots.first() else { return Ok(None) };
     let p = match purpose {
         Purpose::Record => "record",
         Purpose::Screenshot => "screenshot",
@@ -520,29 +521,34 @@ pub fn pick_region_with<R: Runtime>(
         Purpose::Translate => "translate",
     };
     // The still is needed by the later grab (a picture without our picker in it), even when the loupe is skipped.
-    let still = HOOKS.get().and_then(|h| (h.still)(regions[0]));
+    let still = HOOKS.get().and_then(|h| (h.still)(first));
+    // asked once: it counts the pickers it was shown on
+    let legend = !matches!(purpose, Purpose::Text | Purpose::Translate) && HOOKS.get().is_some_and(|h| (h.hint)("picker"));
 
     let (tx, rx) = mpsc::channel::<Option<(usize, CssRect)>>();
     let mut listeners = Vec::new();
     let mut windows: Vec<WebviewWindow<R>> = Vec::new();
-    for (i, mr) in regions.iter().enumerate() {
+    for (i, (mr, work, scale)) in spots.iter().enumerate() {
+        let s = picker_scale(*scale);
         let mut params = BTreeMap::new();
         params.insert("purpose", p.to_string());
-        params.insert("units", "phys".into());
-        if let Some(l) = last.and_then(|l| l.intersect(mr)) {
-            params.insert("last", phys_of(&l, (mr.x, mr.y)).map(|v| format!("{v:.0}")).join(","));
+        if PICKER_PHYS {
+            params.insert("units", "phys".into());
         }
-        params.insert("work", phys_of(mr, (mr.x, mr.y)).map(|v| v.to_string()).join(","));
+        if let Some(l) = last.and_then(|l| l.intersect(mr)) {
+            params.insert("last", css_of(&l, (mr.x, mr.y), s).map(|v| format!("{v:.0}")).join(","));
+        }
+        params.insert("work", css_of(work, (mr.x, mr.y), s).map(|v| v.to_string()).join(","));
         if let Some(h) = HOOKS.get() {
             if !(h.esc)() {
                 params.insert("esc", "0".into());
             }
             if !matches!(purpose, Purpose::Text | Purpose::Translate) {
                 if let Some(list) = (h.windows)() {
-                    let wins: Vec<[f64; 4]> = list.iter().filter_map(|w| w.intersect(mr)).map(|w| phys_of(&w, (mr.x, mr.y))).collect();
+                    let wins: Vec<[f64; 4]> = list.iter().filter_map(|w| w.intersect(mr)).map(|w| css_of(&w, (mr.x, mr.y), s)).collect();
                     params.insert("wins", serde_json::to_string(&wins).unwrap_or_else(|_| "[]".into()));
                 }
-                params.insert("legend", if (h.hint)("picker") { "1" } else { "0" }.into());
+                params.insert("legend", if legend { "1" } else { "0" }.into());
             }
             // one loupe bitmap is enough; on a multi-monitor pick skip it (a second full-screen picture)
             if !multi {
@@ -583,14 +589,15 @@ pub fn pick_region_with<R: Runtime>(
         app.unlisten(id);
     }
     if let Some((i, rect)) = picked_msg {
-        let mr = regions[i];
+        let (mr, _, scale) = spots[i];
+        let s = picker_scale(windows[i].scale_factor().unwrap_or(scale));
         let origin = windows[i].inner_position().map(|p| (p.x, p.y)).unwrap_or((mr.x, mr.y));
-        let picked = Region::from_css(rect, origin, 1.0)
+        let picked = Region::from_css(rect, origin, s)
             .intersect(&mr)
             .map(Region::even)
             .filter(|r| !r.is_empty());
         if std::env::var_os("BLURT_DEBUG_KEYS").is_some() {
-            eprintln!("picker: css {:?} → desktop {:?} (origin {:?})", rect, picked, origin);
+            eprintln!("picker: page {:?} → desktop {:?} (origin {:?})", rect, picked, origin);
         }
         if let Some(r) = picked {
             let keep = hold && !cfg.capturable;
@@ -1089,6 +1096,19 @@ mod tests {
         let u = file_src(Path::new("/home/a b/s/shots/001.png"));
         let want = "%2Fhome%2Fa%20b%2Fs%2Fshots%2F001.png";
         assert!(u.ends_with(want), "{u}");
+    }
+
+    #[test]
+    fn picker_rects_there_and_back() {
+        // GNOME at 175 % with smaller text (PR 155): GDK says 2, the page draws at 1.7
+        let (origin, dpr) = ((2928, 50), 1.7);
+        let area = Region::new(3098, 220, 774, 132);
+        let [x, y, w, h] = css_of(&area, origin, 1.0);
+        let page = CssRect { x: x / dpr, y: y / dpr, w: w / dpr, h: h / dpr };
+        let back = CssRect { x: page.x * dpr, y: page.y * dpr, w: page.w * dpr, h: page.h * dpr };
+        assert_eq!(Region::from_css(back, origin, 1.0), area);
+        assert_ne!(Region::from_css(page, origin, 2.0), area);
+        assert_eq!(picker_scale(1.5), if cfg!(target_os = "linux") { 1.0 } else { 1.5 });
     }
 
     #[test]
