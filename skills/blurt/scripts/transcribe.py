@@ -1231,7 +1231,10 @@ def _modelscope(repo: str, total_mb: float, *, dest: Path | None = None,
     if not want or any(name not in blobs for name in want.values()):
         raise Fail(f"ModelScope is missing required files for {repo}", "network")
     try:
+        copies.own_place(dest)
         begin_download(dest, [{"path": local, "size": blobs[remote].get("Size")} for local, remote in want.items()])
+    except OSError as e:
+        raise Fail(f"could not download {repo}: {e}", "model_missing") from None
     except ValueError as e:
         raise Fail(f"invalid ModelScope manifest: {e}", "network") from None
     done = 0.0
@@ -3004,8 +3007,27 @@ def recommend(languages: list[str] | None = None, purpose: str = "batch", hw: di
 
 
 # ------------------------------------------------------------------ which model to run
-def select(purpose: str, a=None) -> dict:
-    """The registry entry (or a synthetic one for a legacy backend / model) this run uses."""
+def _auto_cloud(purpose: str, mid: str | None = None) -> str | None:
+    """The cloud model automatic ran for `purpose` when the chosen models folder was last there (run/asr-auto.json): the only
+    one it may run while the folder's disk isn't connected — a local model may be on it. With the folder there, notes `mid`."""
+    f = MODELS_DIR.parent / "run" / "asr-auto.json"
+    if not MODELS_DIR.is_symlink():
+        return mid
+    d = {}
+    with contextlib.suppress(OSError, ValueError):
+        d = load_json(f, None)
+    d = d if isinstance(d, dict) else {}
+    if copies.away(MODELS_DIR):
+        return d.get(purpose)
+    if d.get(purpose) != mid:
+        with contextlib.suppress(OSError):
+            save_json(f, {**d, purpose: mid})
+    return mid
+
+
+def select(purpose: str, a=None, cloud: bool = True) -> dict:
+    """The registry entry (or a synthetic one for a legacy backend / model) this run uses. `cloud` False: a local one, for
+    a dictation whose own model is on a disk that isn't connected."""
     cfg = asr_config()
     if a is not None and getattr(a, "model_id", None):
         m = entry(a.model_id)
@@ -3026,7 +3048,7 @@ def select(purpose: str, a=None) -> dict:
         m = entry(chosen) or entry_for(name, model) or {"id": f"{name}:{model or 'default'}", "backend": name, "model": model,
                                                         "languages": "multi", "local": name in LOCAL}
         # the hand-picked model is on a disk that isn't connected: what is here runs until it is back
-        if not (copies.away(MODELS_DIR) and m.get("install") and not installed(m)):
+        if (cloud or m.get("local", True)) and not (copies.away(MODELS_DIR) and m.get("install") and not installed(m)):
             return m
     rec = recommend(purpose=purpose, cfg=cfg)
     order = ([chosen] if chosen else []) + [rec["pick"]["model"]] + [c["id"] for c in rec["candidates"]
@@ -3042,18 +3064,21 @@ def select(purpose: str, a=None) -> dict:
         m = entry(mid)
         if m and m.get("local", True) and runs_here(m) and installed(m) and (mid == chosen or blurt_downloaded(m)) \
                 and (vad or m.get("builtin") or not apple_ok):
+            _auto_cloud(purpose)
             return m
-        if m and not m.get("local", True) and not local_only() and installed(m) and mid == chosen:
+        if m and cloud and not m.get("local", True) and not local_only() and installed(m) and mid == chosen:
             return m
     # nothing downloaded: macOS's own recogniser when it speaks the user's languages (first-minute-speech.md)
     if apple_ok:
+        _auto_cloud(purpose)
         return apple
     # no macOS recogniser (macOS 13–15, ~23 % of Macs): a cloud service whose key the user set — the setup assistant's
     # one key (Model Studio in China) says it recognises speech too — before a model that would have to download
-    if not local_only():
+    # — never because the models' disk isn't connected: only the one that ran before too
+    if cloud and not local_only():
         for mid in DICTATION_CLOUD:
             m = entry(mid)
-            if m and installed(m):
+            if m and installed(m) and (is_auto(cfg) or not copies.away(MODELS_DIR)) and _auto_cloud(purpose, mid) == mid:
                 return m
     return entry("sensevoice-small")  # downloads on first use (never during a recording: BLURT_NO_DOWNLOAD)
 
@@ -4736,6 +4761,10 @@ def dictation_models(hw: dict | None = None) -> dict:
     # only what Blurt downloaded runs unasked (blurt_downloaded); the model the user configured is their choice
     selected = next((mid for mid in pick if mid and entry(mid) and runs_here(entry(mid))
                      and installed(entry(mid)) and (mid == configured or blurt_downloaded(entry(mid)))), note_pick["id"])
+    # the voice notes' cloud model stands in only where it did with the models' disk connected
+    by_itself = selected != configured and not (entry(selected) or {}).get("local", True)
+    if _auto_cloud("dictation", selected if by_itself else None) != selected and by_itself:
+        selected = select("note", cloud=False)["id"]
     rows = []
     for mid in DICTATION_MODELS + DICTATION_CLOUD:
         m = entry(mid)

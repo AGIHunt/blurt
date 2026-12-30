@@ -26,7 +26,7 @@ final class ModelsFolderStore: ObservableObject {
         func set() { lock.lock(); on = true; lock.unlock() }
         var isSet: Bool { lock.lock(); defer { lock.unlock() }; return on }
     }
-    private static let queue = DispatchQueue(label: "blurt.models-folder", qos: .userInitiated)
+    nonisolated private static let queue = DispatchQueue(label: "blurt.models-folder", qos: .userInitiated)
 
     /// At launch: what a move cut short left is deleted, and disks are watched.
     func start() {
@@ -35,6 +35,7 @@ final class ModelsFolderStore: ObservableObject {
         for n in [NSWorkspace.didMountNotification, NSWorkspace.didUnmountNotification, NSWorkspace.didRenameVolumeNotification] {
             nc.addObserver(forName: n, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { if ModelsFolderStore.shared.look() { ModelsFolderStore.shared.reload() } }
+                Self.queue.async { ModelsFolder.tidy() }        // an old copy on a disk that wasn't connected
             }
         }
         // ejecting the disk: the servers let go of its files, or macOS says the disk is in use
@@ -101,7 +102,7 @@ final class ModelsFolderStore: ObservableObject {
     private static var busy: String? {
         if (NSApp.delegate as? App)?.busy == true { return T("settings.storage.folder.error.recording") }
         if dictating { return T("settings.storage.folder.error.dictation") }
-        if ModelDownloads.shared.active { return T("settings.storage.folder.error.download") }
+        if ModelDownloads.shared.active || ModelsFolder.downloading() { return T("settings.storage.folder.error.download") }
         if !JobStore.shared.active.isEmpty { return T("settings.storage.folder.error.job") }
         return nil
     }
@@ -118,11 +119,12 @@ final class ModelsFolderStore: ObservableObject {
         p.canChooseDirectories = true
         p.canChooseFiles = false
         p.canCreateDirectories = true
-        let bytes = ModelsFolder.plan(home: BlurtPaths.home, hub: ModelSetup.hfCache).bytes
+        // what can't be read is said by the move itself
+        let bytes = (try? ModelsFolder.plan(home: BlurtPaths.home)).flatMap { $0.hasModels ? $0.bytes : nil } ?? 0
         p.message = bytes == 0 ? T("settings.storage.folder.pick") : T("settings.storage.folder.pick_size", byteString(bytes))
         if bytes > 0 { p.prompt = T("settings.storage.folder.move") }
         let done: (NSApplication.ModalResponse) -> Void = { [weak self] r in
-            if r == .OK, let u = p.url { self?.move(to: ModelsFolder.target(u)) }
+            if r == .OK, let u = p.url { self?.move(to: u) }
         }
         if let w = window { p.beginSheetModal(for: w, completionHandler: done) } else { done(p.runModal()) }
     }
@@ -143,7 +145,7 @@ final class ModelsFolderStore: ObservableObject {
             var last = Date.distantPast
             var failure: ModelsFolder.Failure?
             do {
-                try ModelsFolder.move(home: BlurtPaths.home, to: to, hub: ModelSetup.hfCache, progress: { done, total in
+                try ModelsFolder.move(home: BlurtPaths.home, to: to, progress: { done, total in
                     guard done == total || Date().timeIntervalSince(last) > 0.2 else { return }
                     last = Date()
                     DispatchQueue.main.async { MainActor.assumeIsolated { if self.moving != nil { self.moving = (done, total) } } }

@@ -2,7 +2,8 @@
 
   Blurt's folder    $BLURT_HOME/models. On the Mac, Settings → Storage → Models folder can make it a link to
                     `<chosen folder>/Blurt Models` (BlurtCore/ModelsFolder.swift moves it). With a chosen folder every
-                    download lands in it as plain files; without one Hugging Face downloads go to its shared cache.
+                    download lands in it as plain files; without one Hugging Face downloads go to its shared cache
+                    (they stay there when a folder is chosen later, and are still used).
   its disk is away  the link leads nowhere (`away`): what is in the folder isn't installed for now, nothing is
                     downloaded again, and nothing can make a folder under /Volumes (mkdir stops at the link).
   other tools       the Hugging Face cache, LM Studio (~/.lmstudio/models/<org>/<name>) and ModelScope's cache hold the
@@ -17,7 +18,7 @@ import os
 import shutil
 from pathlib import Path
 
-from _common import (BLURT_HOME, DOWNLOAD_MANIFEST, begin_download, end_download, file_lock, load_json,
+from _common import (BLURT_HOME, DOWNLOAD_MANIFEST, begin_download, download_path, end_download, file_lock, load_json,
                      safetensors_complete, save_json, write_text_atomic)
 
 HUGGING_FACE, LM_STUDIO, MODELSCOPE = "Hugging Face", "LM Studio", "ModelScope"
@@ -123,10 +124,26 @@ def row(repo: str, p: Path) -> dict:
 
 
 # ------------------------------------------------------------------ Hugging Face, into Blurt's own folder
+def own_place(dest: Path) -> None:
+    """Before a download into `dest`: it is Blurt's own folder. A model linked in by hand (to LM Studio's folder, say) that
+    isn't whole is downloaded in the link's place: the link goes, never the files behind it. A whole kind of models linked
+    into another tool's folder is refused (and a link inside `dest`: _common.download_path)."""
+    if dest.is_symlink():
+        dest.unlink()
+    lm = Path(os.environ.get("BLURT_LMSTUDIO_MODELS") or Path.home() / ".lmstudio" / "models")
+    ms = Path(os.environ.get("MODELSCOPE_CACHE") or Path.home() / ".cache" / "modelscope")
+    real = dest.resolve()
+    if any(real.is_relative_to(d.resolve()) for d in (lm, ms, hf_cache())):
+        raise OSError(f"{dest.parent} leads to another app's models")
+
+
 def hub_download(repo: str, dest: Path, **options) -> Path:
     """`repo` from Hugging Face as plain files in `dest`: a model only once every file is in (folder_complete), and a
     download cut short is continued."""
     from huggingface_hub import snapshot_download
+    own_place(dest)
+    for f in dest.rglob("*") if dest.is_dir() else []:
+        download_path(dest, f.relative_to(dest).as_posix())         # raises for one that leads out of it
     begin_download(dest, [])
     snapshot_download(repo, local_dir=str(dest), **options)
     shutil.rmtree(dest / ".cache", ignore_errors=True)          # Hugging Face's notes on what is still to come

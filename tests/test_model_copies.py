@@ -189,7 +189,79 @@ class ChosenFolder(Copies):
         self.assertEqual(T.dictation_models()["selected"], QWEN)
 
 
+    def test_a_download_never_writes_through_a_link(self):
+        """asr/<name> linked by hand to LM Studio's folder (half a model there), or a file of it linked there."""
+        lm = put(self.lm / self.org / self.name, {"config.json": "LM Studio's"})
+        folder = self.choose()
+        (folder / "asr").mkdir()
+        dest = self.models / "asr" / self.name
+        before = tree(self.lm)
+        fake = types.SimpleNamespace(snapshot_download=lambda repo, local_dir=None, **_: put(Path(local_dir)))
+        with mock.patch.dict(sys.modules, {"huggingface_hub": fake}):
+            dest.symlink_to(lm)
+            M.hub_download(self.repo, dest)
+            self.assertEqual(tree(self.lm), before)
+            self.assertTrue(T.folder_complete(dest))
+            shutil.rmtree(dest)
+            dest.mkdir()
+            (dest / "config.json").symlink_to(lm / "config.json")
+            with self.assertRaises(ValueError):
+                M.hub_download(self.repo, dest)
+            self.assertEqual(tree(self.lm), before)
+            # the whole kind of models linked into another tool's folder: refused, nothing written
+            shutil.rmtree(folder / "asr")
+            (folder / "asr").symlink_to(self.lm / self.org)
+            with self.assertRaises(OSError):
+                M.hub_download(self.repo, dest)
+            self.assertEqual(tree(self.lm), before)
+
+
 class DiskNotConnected(Copies):
+    def cloud_mac(self, asr: dict, dictation: dict | None = None):
+        """A Mac without macOS speech, with a cloud key, and this config."""
+        for p in (mock.patch.object(T, "apple_speech_ok", return_value=False), mock.patch.dict(os.environ, {"DASHSCOPE_API_KEY": "k"}),
+                  mock.patch.object(T, "global_config", return_value={
+                      "asr": {"languages": ["zh", "en"], **asr}, "record": {"dictation": dictation or {}}})):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_never_the_cloud_by_itself(self):
+        put(self.models / "asr" / self.name)
+        folder = self.choose()
+        for asr, dictation in (({"auto": False, "models": {"note": QWEN}, "backend": "qwen3-asr-mlx"}, {"asr_model": QWEN}),
+                               ({}, {}),                                                     # automatic: the local model ran
+                               ({"auto": False, "models": {"note": "qwen3-asr-flash"}}, {"asr_model": QWEN})):    # cloud for notes only
+            with self.subTest(asr=asr):
+                self.cloud_mac(asr, dictation)
+                self.assertEqual(T.dictation_models()["selected"], QWEN)
+                note = T.select("note")["id"]
+                folder.parent.rename(self.root / "unplugged")
+                d = T.dictation_models()
+                self.assertTrue(d["away"])
+                self.assertFalse(d["selected_cloud"], d["selected"])
+                if note == QWEN:
+                    self.assertTrue(T.select("note").get("local", True))
+                (self.root / "unplugged").rename(folder.parent)
+
+    def test_the_cloud_that_ran_before_a_local_model_was_picked(self):
+        folder = self.choose()
+        self.cloud_mac({})
+        self.assertTrue(T.dictation_models()["selected_cloud"])
+        put(folder / "asr" / self.name)
+        self.cloud_mac({}, {"asr_model": QWEN})
+        self.assertEqual(T.dictation_models()["selected"], QWEN)
+        folder.parent.rename(self.root / "unplugged")
+        self.assertFalse(T.dictation_models()["selected_cloud"])
+
+    def test_the_cloud_that_ran_before_still_runs(self):
+        folder = self.choose()
+        self.cloud_mac({})
+        self.assertEqual(T.dictation_models()["selected"], "qwen3-asr-flash")       # automatic, nothing local
+        folder.parent.rename(self.root / "unplugged")
+        self.assertEqual(T.dictation_models()["selected"], "qwen3-asr-flash")
+        self.cloud_mac({}, {"asr_model": "qwen3-asr-flash"})                          # chosen
+        self.assertEqual(T.dictation_models()["selected"], "qwen3-asr-flash")
+
     def test_dictation_runs_on_what_is_here_until_the_disk_is_back(self):
         put(self.models / "asr" / self.name)
         folder = self.choose()
