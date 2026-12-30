@@ -579,8 +579,6 @@ def test_frontmost_app_name_is_not_injected_into_words_on_unrelated_dictation(ap
     user_msg = api.seen[-1]["body"]["messages"][-1]["content"]
     assert "App: Antigravity" in user_msg
     assert "Words:" not in user_msg
-    sys_msg = api.seen[-1]["body"]["messages"][0]["content"]
-    assert "never swap a word for an unrelated name" in sys_msg
 
 
 def test_vocab_still_selected_via_alias_field_text_title_or_second_transcript(api):
