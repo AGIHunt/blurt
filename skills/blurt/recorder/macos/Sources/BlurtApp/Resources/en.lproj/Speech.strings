@@ -153,7 +153,7 @@
 "speech.cloud.speed.15" = "1.5×";
 "speech.cloud.speed.2" = "2×";
 "speech.cloud.speed.1.hint" = "Most accurate, billed at full length.";
-"speech.cloud.speed.15.hint" = "About a third cheaper, a little less accurate.";
+"speech.cloud.speed.15.hint" = "About a third cheaper, less accurate.";
 "speech.cloud.speed.2.hint" = "Half the cost, less accurate.";
 "speech.cloud.service.openai" = "OpenAI";
 "speech.cloud.service.groq" = "Groq";
