@@ -140,7 +140,7 @@ final class ModelsFolderStore: ObservableObject {
     func useDefault() { move(to: nil) }
     func cancel() { stop?.set() }
 
-    private func move(to: URL?) {
+    func move(to: URL?) {
         guard moving == nil else { return }
         look()
         error = Self.busy ?? ModelsFolder.refusal(home: BlurtPaths.home, to: to, others: ModelsFolder.others(env: agentEnvironment())).map { T("settings.storage.folder.error.\($0.rawValue)") }
@@ -174,7 +174,7 @@ final class ModelsFolderStore: ObservableObject {
         case nil, .cancelled?: error = nil
         case .noSpace(let needed, let free)?: error = T("settings.storage.folder.error.no_space", byteString(needed), byteString(free))
         case .busy?: error = T("settings.storage.folder.error.moving")
-        case .copy(let why)?: error = T("settings.storage.folder.error.copy", why)
+        case .copy?: error = T("settings.storage.folder.error.copy")
         }
         look()
         reload()

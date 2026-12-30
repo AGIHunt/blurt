@@ -186,6 +186,7 @@
 "settings.storage.folder.missing" = "The models folder can’t be found. The models in it can’t be used.";
 "settings.storage.folder.error.same" = "The models are already in this folder.";
 "settings.storage.folder.error.inside" = "Choose a location outside the current models folder.";
+"settings.storage.folder.error.others" = "This folder belongs to another app. Choose a different one.";
 "settings.storage.folder.error.moving" = "Wait for the models to finish moving.";
 "settings.storage.folder.error.no_space" = "Not enough space: %1$@ needed, %2$@ available.";
 "settings.storage.folder.error.recording" = "Stop the recording first.";

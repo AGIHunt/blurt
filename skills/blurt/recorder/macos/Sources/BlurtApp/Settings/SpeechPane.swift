@@ -390,7 +390,7 @@ final class SpeechModel: ObservableObject {
     /// Hugging Face cache may be used by other apps.
     func canRemove(_ m: ASRModel) -> Bool {
         guard m.installed, let p = m.path else { return false }
-        return URL(fileURLWithPath: p).standardizedFileURL.path.hasPrefix(BlurtPaths.home.appendingPathComponent("models").standardizedFileURL.path)
+        return ModelsFolder.mayTrash(URL(fileURLWithPath: p))
     }
     func remove(_ m: ASRModel) {
         guard canRemove(m), let p = m.path else { return }

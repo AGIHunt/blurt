@@ -291,6 +291,11 @@ enum SelfTests {
         case "storagehover":            // storagehover NAME: Settings → Storage shows that row's ⋯ as on hover (empty: none)
             MainActor.assumeIsolated { StorageHover.shared.forced = arg.isEmpty ? nil : arg }
             out(["hover": arg])
+        case "modelsfolder":            // modelsfolder PATH|default|cancel: Settings → Storage → Models folder without the open panel (test homes only)
+            guard ProcessInfo.processInfo.environment["BLURT_HOME"] != nil else { out(["error": "needs BLURT_HOME"]); return }
+            if arg == "cancel" { ModelsFolderStore.shared.cancel() } else if arg == "default" { ModelsFolderStore.shared.useDefault() }
+            else if !arg.isEmpty { ModelsFolderStore.shared.move(to: URL(fileURLWithPath: arg, isDirectory: true)) }
+            out(["error_line": ModelsFolderStore.shared.error ?? NSNull(), "away": ModelsFolderStore.shared.awayLine ?? NSNull()])
         case "popuplook":               // popuplook LABEL[|ITEM]: the visible pop-up of that name (VoiceOver's) opened, or that item of it chosen, for a screenshot
             let want = arg.split(separator: "|", maxSplits: 1).map(String.init)
             func popups(_ v: NSView) -> [NSPopUpButton] { (v as? NSPopUpButton).map { [$0] } ?? v.subviews.flatMap(popups) }
