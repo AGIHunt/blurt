@@ -504,6 +504,9 @@ pub fn pin_others(setup: &Value, svc: &Value, except: Option<&str>, has_key: &dy
             continue;
         }
         let now = auto_in(setup, j, has_key);
+        if *j == "translate" && except == Some("polish") && now.is_none() {
+            continue; // with no service of its own, translation follows polish (engine.rs, screen_text/flow.rs)
+        }
         if auto_in(&with, j, &|x| x == id || has_key(x)) == now {
             continue;
         }
@@ -1090,8 +1093,8 @@ mod tests {
         let ds = json!({"id": "dashscope", "preset": "dashscope"});
         // for speech: polish, translate and pictures stay on this computer
         assert_eq!(pin_others(&s(json!({}), &[]), &ds, None, &|_| true)["jobs"], json!({"polish": "local", "translate": "local", "vision": "local"}));
-        // for polish: only polish may move
-        assert_eq!(pin_others(&s(json!({}), &[]), &ds, Some("polish"), &|_| true)["jobs"], json!({"translate": "local", "vision": "local"}));
+        // for polish: polish moves, and translation, which follows it
+        assert_eq!(pin_others(&s(json!({}), &[]), &ds, Some("polish"), &|_| true)["jobs"], json!({"vision": "local"}));
         // DeepSeek has polish and translate already, and keeps them on Auto; a job someone chose stays
         assert_eq!(pin_others(&s(json!({}), &["deepseek"]), &ds, None, &|_| true)["jobs"], json!({"vision": "local"}));
         // a service Auto never picks moves nothing

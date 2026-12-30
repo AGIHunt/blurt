@@ -698,7 +698,8 @@ export function ModelsPane({ status, onToast }: { status: AppStatus; onToast: (m
    *  models and the ones added on it; Add Cloud Model…. */
   const jobValue = (job: TextJob) => {
     const c = jobsCfg[job], r = sum?.routes?.[job];
-    return c === 'local' ? 'local' : c && r ? `${r.service}:${r.model}` : 'auto';
+    // (translation without a service of its own follows polish)
+    return c === 'local' && !routeOf(sum, job) ? 'local' : c && r ? `${r.service}:${r.model}` : 'auto';
   };
   const jobMenu = (job: TextJob) => {
     const rows: [string, string, string][] = [];

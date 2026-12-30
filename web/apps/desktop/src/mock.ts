@@ -1276,7 +1276,7 @@ export async function mockInvoke<T>(cmd: string, args: Record<string, any> = {})
       if (!had) mockServices.push(s);
       s.has_key = true;
       // a key added from a row moves no other job (cloud.rs `pin_others`)
-      if (a.row && k) for (const j of ['polish', 'translate', 'vision']) if (j !== a.row && !mockJobs[j] && cloudSum().routes[j]?.service !== before[j]?.service) mockJobs[j] = before[j] ?? 'local';
+      if (a.row && k) for (const j of ['polish', 'translate', 'vision']) if (j !== a.row && !(j === 'translate' && a.row === 'polish' && !before[j]) && !mockJobs[j] && cloudSum().routes[j]?.service !== before[j]?.service) mockJobs[j] = before[j] ?? 'local';
       for (const j of a.jobs) mockJobs[j] = { service: id, model: a.model };
       syncJobs();
       return r({ ok: true, ms: 820, service: id, ...(a.speech || volc ? { recognizer } : {}), summary: cloudSum() });
