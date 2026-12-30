@@ -739,11 +739,12 @@ dictation came out wrong and keep the evidence. Everything in it stays on this M
   deletion asks first. If something can't come back (the Trash was emptied), the notch says so.
 - **Models folder (Mac).** *Settings → Storage → Models folder* shows where the models are. To move them, choose
   *Change…* and pick a folder. It can be on an external drive. Blurt makes a `Blurt Models` folder in it, and new
-  downloads go there. If there is already a `Blurt Models` folder with files in it, Blurt makes `Blurt Models 2`. Recordings, dictation history and models in
-  the Hugging Face cache stay where they are. Blurt deletes the old copy only after everything is copied
-  and checked; if you cancel, nothing changes. To undo it, choose *Move Back to Default*. If a recording, a dictation, a
-  download or organizing is running, wait for it to finish first. While the drive isn’t connected, dictation uses another
-  model on the Mac or macOS speech recognition. When you reconnect it, its models work again.
+  downloads go there. If there is already a `Blurt Models` folder with files in it, Blurt makes `Blurt Models 2`.
+  Recordings, dictation history and models in the Hugging Face cache stay where they are. Blurt deletes the old copy
+  only after everything is copied and checked; if you cancel, nothing changes. To move the models back, choose *Move
+  Back to Default*. Wait for any recording, dictation, download or organizing to finish first. While the drive isn’t
+  connected, dictation uses another model on the Mac or macOS speech recognition. When you reconnect it, its models
+  work again.
 - **Models you already have (Mac).** If LM Studio, ModelScope or the Hugging Face cache has a complete copy of a model
   Blurt uses, the button says *Use Existing Model* and nothing is downloaded. Blurt only reads those files. It never
   moves, changes or deletes them. To stop using such a model, first choose another one for the features
