@@ -13,6 +13,7 @@
   "dependencies": {
     "@blurt/i18n": "workspace:*",
     "@blurt/icons": "workspace:*",
+    "@blurt/ui": "workspace:*",
     "@tauri-apps/api": "^2.12.4"
   },
   "devDependencies": {

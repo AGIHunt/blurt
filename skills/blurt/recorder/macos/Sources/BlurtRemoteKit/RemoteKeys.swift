@@ -82,4 +82,39 @@ public struct RemoteChord: Codable, Hashable, Sendable {
         guard mods.isSubset(of: [.shift, .option]) else { return false }
         return key.count == 1 || key == "Space" || key.hasPrefix("Keypad") || key.hasPrefix("Intl")
     }
+
+    /// One line of text as the key presses that type it on the ABC (US) layout, the one a Mac's lock screen uses unless its owner
+    /// chose another. A locked Mac's password field takes key presses only (2026-11-20), so a password typed on a phone's own
+    /// keyboard goes in this way (2026-12-08: it was refused as text). nil for anything a key doesn't type there: Chinese, emoji,
+    /// a line break, more than a password's length. A dictation, say, never goes into a password field.
+    public static func strokes(_ text: String) -> [RemoteChord]? {
+        guard !text.isEmpty, text.count <= 128 else { return nil }
+        var out: [RemoteChord] = []
+        for ch in text {
+            let s = String(ch)
+            if let k = plain[s] {
+                out.append(RemoteChord([], k))
+            } else if let k = shifted[s] {
+                out.append(RemoteChord(.shift, k))
+            } else {
+                return nil
+            }
+        }
+        return out
+    }
+
+    private static let plain: [String: String] = {
+        var t: [String: String] = [" ": "Space"]
+        for c in "abcdefghijklmnopqrstuvwxyz" { t[String(c)] = String(c).uppercased() }
+        for c in "0123456789-=[];',./\\`" { t[String(c)] = String(c) }
+        return t
+    }()
+
+    private static let shifted: [String: String] = {
+        var t: [String: String] = ["~": "`", "!": "1", "@": "2", "#": "3", "$": "4", "%": "5", "^": "6", "&": "7", "*": "8", "(": "9",
+                                   ")": "0", "_": "-", "+": "=", "{": "[", "}": "]", ":": ";", "\"": "'", "<": ",", ">": ".", "?": "/",
+                                   "|": "\\"]
+        for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ" { t[String(c)] = String(c) }
+        return t
+    }()
 }

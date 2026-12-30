@@ -115,6 +115,26 @@ def history_lines(ids: list[str], context: bool) -> list[str]:
     return out
 
 
+def without_saved(lines: list[str]) -> list[str]:
+    """The history's lines with saved info (dictation/saved.json) taken out again, its name instead: what is kept
+    there stays on this computer, also in a report."""
+    try:
+        items = json.loads((dictation_dir() / "saved.json").read_text(encoding="utf-8"))
+        pairs = sorted(((str(i["text"]), str(i["name"])) for i in items if len(str(i.get("text") or "")) >= 4), key=lambda p: -len(p[0]))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return lines
+
+    def mask(v):
+        if isinstance(v, str):
+            for text, name in pairs:
+                v = v.replace(text, name)
+            return v
+        if isinstance(v, list):
+            return [mask(x) for x in v]
+        return {k: mask(x) for k, x in v.items()} if isinstance(v, dict) else v
+    return [json.dumps(mask(json.loads(ln)), ensure_ascii=False) for ln in lines] if pairs else lines
+
+
 def audio_file(e: dict) -> Path | None:
     """The take's kept recording, only from inside dictation/ (the path comes from a file), or None when gone."""
     a = e.get("audio")
@@ -260,7 +280,7 @@ def build(ids: list[str], context: bool, out: Path, app_version: str, app_build:
     """Writes the zip to `out` (the converted recordings go next to it, in its folder); → {"takes": [preview rows],
     "device", "models", "bytes", "with_audio"}."""
     entries = folded(ids)
-    lines = history_lines(ids, context)
+    lines = without_saved(history_lines(ids, context))
     settings = dictation_settings()
     dev, mods = device(), models(settings)
     takes, rows, with_audio = [], [], 0

@@ -1,7 +1,7 @@
 //! "Set Up with Agent…" on Windows and Linux (docs/design/agent-setup.md; the Mac's App/AgentSetupServer.swift,
 //! BlurtCore ControlSocket / AgentSetup, Settings/AgentSetupViews.swift): the running app's control endpoint, through
 //! which the user's own agent (`setup.py`, the MCP server's setup_* tools) connects a cloud service, picks a model per
-//! job, downloads a speech model and runs a test dictation — what Settings → Models does by hand.
+//! job, downloads a speech model and runs a test dictation — what Settings → Models & API does by hand.
 //!
 //! Endpoint. The Mac listens on a Unix socket checked with getpeereid; Python on Windows has no AF_UNIX, so here it
 //! is 127.0.0.1 on a free port with a random secret in `$BLURT_HOME/run/control.json` {pid, port, token, protocol}
@@ -43,10 +43,6 @@ fn key_pages(preset: &str) -> Value {
         _ => json!({"china": "https://bailian.console.aliyun.com/?tab=model#/api-key",
                     "global": "https://modelstudio.console.alibabacloud.com/?tab=model#/api-key"}),
     }
-}
-/// Model Studio's two addresses (polish_cloud.PRESETS; the region picks one)
-fn base_url(preset: &str, region: Option<&str>) -> Option<&'static str> {
-    (preset == "dashscope" && region == Some("global")).then_some("https://dashscope-intl.aliyuncs.com/compatible-mode/v1")
 }
 
 #[derive(Default)]
@@ -184,7 +180,7 @@ pub fn handle(app: &AppHandle, o: &Value) -> Value {
     eprintln!("blurt agent-setup: {op}{}", o["preset"].as_str().map(|p| format!(" {p}")).unwrap_or_default());
     let needs_grant = matches!(op, "connect" | "test" | "use" | "download" | "verify");
     if needs_grant && !granted(app) {
-        return err("denied", "the user didn't allow changes in Blurt; ask them to click Allow, or to use Set Up with Agent… in Settings → Models");
+        return err("denied", "the user didn't allow changes in Blurt; ask them to click Allow, or to use Set Up with Agent… in Settings → Models & API");
     }
     let granted_now = c.grants.lock().unwrap().allows();
     match op {
@@ -430,6 +426,7 @@ fn failure(v: &Value) -> Value {
     let code = v["code"].as_str().unwrap_or("error");
     let msg = match code {
         "auth" => "the key was refused; check the key and its region",
+        "balance" => "the key works but the account has no balance left",
         "network" | "timeout" => "couldn't reach the service; check the network",
         "rate_limited" | "quota" => "the service says too many requests or no quota left; check the account's balance",
         "model" => "the service doesn't know this model id",
@@ -446,7 +443,7 @@ fn connect(app: &AppHandle, o: &Value) -> Value {
         return connect_pair(app, o);
     }
     if !PRESETS.iter().any(|p| p.0 == preset) {
-        return err("not_curated", "Blurt connects DeepSeek or Alibaba Cloud Model Studio here; other services are added in Settings → Models");
+        return err("not_curated", "Blurt connects DeepSeek or Alibaba Cloud Model Studio here; other services are added in Settings → Models & API");
     }
     let region = o["region"].as_str();
     if region.is_some_and(|r| r != "china" && r != "global") {
@@ -461,7 +458,7 @@ fn connect(app: &AppHandle, o: &Value) -> Value {
     }
     let name = provider_name(preset);
     step(app, "connect", preset, "running", &name);
-    match commands::cloud_connect(app.clone(), preset.to_string(), key.to_string(), base_url(preset, region).map(String::from)) {
+    match commands::cloud_connect(app.clone(), preset.to_string(), key.to_string(), region.map(String::from), None) {
         Ok(v) if v["ok"] == true => {
             step(app, "connect", preset, "done", &name);
             json!({"ok": true, "service": preset, "ms": v["ms"], "speech": false})
@@ -524,7 +521,7 @@ fn test(app: &AppHandle, o: &Value) -> Value {
             Err(e) => err("error", &e),
         };
     }
-    match commands::cloud_check(app, s["preset"].as_str().unwrap_or(""), &key, s["base_url"].as_str()) {
+    match commands::cloud_check_service(app, &s, &key) {
         Ok(v) if v["ok"] == true => json!({"ok": true, "service": id, "ms": v["ms"]}),
         Ok(v) => failure(&v),
         Err(e) => err("error", &e),
@@ -550,7 +547,7 @@ fn use_(app: &AppHandle, o: &Value) -> Value {
                         curated["jobs"][job].as_array().into_iter().flatten().any(|c| c["service"] == s["preset"] && c["model"] == json!(m))
                     });
                     if !ok {
-                        return err("not_curated", "only Blurt's measured models are set from here; other models are a Custom Model in Settings → Models");
+                        return err("not_curated", "only Blurt's measured models are set from here; other models are a Custom Model in Settings → Models & API");
                     }
                     (s["id"].as_str().map(str::to_owned), model.map(str::to_owned))
                 }

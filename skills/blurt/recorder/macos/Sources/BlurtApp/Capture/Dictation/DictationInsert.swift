@@ -20,6 +20,8 @@ import AppKit
 import ApplicationServices
 import BlurtCore
 import Carbon.HIToolbox
+import Darwin
+import IOKit
 import WebKit
 
 enum DictationInsert {
@@ -121,9 +123,9 @@ enum DictationInsert {
         // front, yet the typing goes to the bubble), a sheet's, the command palette's: the take goes there too
         if let (w, tv) = ownField() { return paste(text, into: tv, window: w, done: done) }
         let now = situation()
-        let front = now.front, focus = now.focus, isText = now.situation.focusIsText
+        let front = now.front, focus = now.focus
         let decision = DictationPastePolicy.decide(now.situation)
-        lastNoField = isText == false
+        lastNoField = DictationPastePolicy.isNoField(now.situation)
         switch decision {
         case .own:
             return insertHere(text, done: done)
@@ -162,8 +164,9 @@ enum DictationInsert {
         // decides: WeChat's input box and many Electron / web editors aren't an Accessibility text role
         let focus = trusted && front != nil && front?.processIdentifier != me ? focusedElement() : Focus()
         let isText: Bool? = focus.role == nil && focus.pid == nil ? nil : focus.editable && (focus.pid == nil || focus.pid == front?.processIdentifier)
-        return (.init(hasFrontApp: front != nil, frontIsBlurt: front?.processIdentifier == me, secureInput: IsSecureEventInputEnabled(),
-                      accessibility: trusted, focusSecure: focus.secure, focusIsText: isText), focus, front)
+        let isTerminal = DictationAppCategory.isTerminal(bundle: front?.bundleIdentifier)
+        return (.init(hasFrontApp: front != nil, frontIsBlurt: front?.processIdentifier == me, secureInput: effectiveSecureInput(front: front),
+                      accessibility: trusted, focusSecure: focus.secure, focusIsText: isText, frontIsTerminal: isTerminal), focus, front)
     }
 
     /// Reads `field` every 30 ms (another app's off the main thread) until it shows `text` where `before` had the
@@ -315,13 +318,147 @@ enum DictationInsert {
     /// test pad's text view; another app's field through Accessibility, read back to be sure), then the same paste as
     /// a dictation. `done(false)`: the field isn't focused any more or wouldn't take the selection (the caller copies).
     static func replace(_ text: String, in field: DictationField, range: NSRange, done: @escaping (Bool) -> Void) {
-        guard field.isFocused(), field.select(range) else {
-            emit(["event": "dictation_replace", "result": "refused"])
-            return done(false)
+        selected(range, in: field) { ok in
+            guard ok else {
+                emit(["event": "dictation_replace", "result": "refused"])
+                return done(false)
+            }
+            insert(text) { r in
+                emit(["event": "dictation_replace", "result": r.rawValue])
+                done(r == .pasted)
+            }
         }
-        insert(text) { r in
-            emit(["event": "dictation_replace", "result": r.rawValue])
-            done(r == .pasted)
+    }
+
+    // MARK: voice edit (DictationEdit.swift)
+
+    /// The text view of ours the keyboard goes to, as a field (the note bubble, a sheet).
+    static func ownTextField() -> DictationField? { testMode ? nil : ownField().map { DictationField.of($0.1) } }
+
+    /// `replace`, where the new text may be nothing: the range goes.
+    static func overwrite(_ text: String, in field: DictationField, range: NSRange, done: @escaping (Bool) -> Void) {
+        guard text.isEmpty, range.length > 0 else { return replace(text, in: field, range: range, done: done) }
+        selected(range, in: field) { ok in
+            guard ok else { return done(false) }
+            deleteBack(1)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { done(true) }
+        }
+    }
+
+    /// `range` selected in `field`, and the keyboard still going there. Where the field doesn't say so, a ⌘C does: what it copies must be those
+    /// words. Where it can't be asked at all, the arrow keys go there as a hand would, and the ⌘C says whether they arrived. Neither: the
+    /// cursor goes back, so a key typed next takes nothing with it.
+    private static func selected(_ range: NSRange, in field: DictationField, done: @escaping (Bool) -> Void) {
+        guard field.isFocused(), let was = field.read(), NSMaxRange(range) <= (was.text as NSString).length else { return done(false) }
+        let ns = was.text as NSString, words = ns.substring(with: range)
+        // a code editor copies the whole line when nothing is selected: that could be just these words
+        let canCopy = !testMode && range.length > 0
+            && DictationAppCategory.of(bundle: NSWorkspace.shared.frontmostApplication?.bundleIdentifier) != .code
+        let refuse = { (why: String) in
+            emit(["event": "dictation_select", "result": why])
+            field.put(cursor: was.selection)
+            done(false)
+        }
+        let check = { (how: String, otherwise: @escaping () -> Void) in
+            hold()
+            copied { t in
+                release(ours: pasteboard.changeCount)
+                guard let t = t, DictationEditTarget.sameWords(t, words), field.isFocused() else { return otherwise() }
+                emit(["event": "dictation_select", "result": how])
+                done(true)
+            }
+        }
+        field.select(range) { r in
+            guard field.isFocused() else { return done(false) }
+            switch r {
+            case .yes: done(true)
+            case .unsaid where canCopy: check("copied") { refuse("other_words") }
+            case .no where canCopy && was.selection.length == 0:
+                guard let k = DictationEditTarget.arrows(in: was.text, cursor: was.selection.location, to: range) else { return refuse("far") }
+                DispatchQueue.global(qos: .userInitiated).async {
+                    for _ in 0..<abs(k.move) { press(k.move < 0 ? kVK_LeftArrow : kVK_RightArrow); usleep(3_000) }
+                    for _ in 0..<k.select { press(kVK_LeftArrow, .maskShift); usleep(3_000) }
+                    usleep(40_000)
+                    DispatchQueue.main.async { check("arrows") { press(kVK_RightArrow); refuse("not_arrived") } }
+                }
+            default: refuse("refused")
+            }
+        }
+    }
+
+    /// Takes back the `deleting` characters before the cursor and types `typing` there.
+    static func retype(deleting n: Int, typing: String, done: @escaping (Bool) -> Void) {
+        let type = { typing.isEmpty ? done(true) : insert(typing) { done($0 == .pasted) } }
+        guard n > 0 else { return type() }
+        if testMode { deleteBack(n); return type() }
+        DispatchQueue.global(qos: .userInitiated).async {
+            deleteBack(n)
+            usleep(60_000)
+            DispatchQueue.main.async(execute: type)
+        }
+    }
+
+    /// `text` over what is selected in the app in front.
+    static func overSelection(_ text: String, done: @escaping (Bool) -> Void) {
+        guard text.isEmpty else { return insert(text) { done($0 == .pasted) } }
+        deleteBack(1)
+        done(true)
+    }
+
+    /// The selection of a field Accessibility can't read, by ⌘C; nothing selected: everything in it, by ⌘A ⌘C, kept only when it holds `said`, what
+    /// dictation put there last (else it may be a list of files or a page). The user's clipboard comes back. `done(text, all)`.
+    static func copySelection(all said: String?, done: @escaping (String?, Bool) -> Void) {
+        hold()
+        let finish = { (text: String?, all: Bool) in
+            release(ours: pasteboard.changeCount)
+            done(text, all)
+        }
+        copied { text in
+            if let t = text { return finish(t, false) }
+            guard let s = said, !s.isEmpty else { return finish(nil, false) }
+            press(kVK_ANSI_A, .maskCommand)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                copied { text in
+                    if let t = text, t.contains(s) { return finish(t, true) }
+                    press(kVK_RightArrow)       // the cursor where it was: at the end of what was typed
+                    finish(nil, false)
+                }
+            }
+        }
+    }
+
+    /// ⌘C, and what it put on the clipboard within 0.3 s.
+    private static func copied(_ then: @escaping (String?) -> Void) {
+        let was = pasteboard.changeCount, until = CACurrentMediaTime() + 0.3
+        press(kVK_ANSI_C, .maskCommand)
+        func look() {
+            if pasteboard.changeCount != was {
+                let t = pasteboard.string(forType: .string)
+                return then(t?.isEmpty == false ? t : nil)
+            }
+            guard CACurrentMediaTime() < until else { return then(nil) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { look() }
+        }
+        look()
+    }
+
+    private static func deleteBack(_ n: Int) {
+        if testMode {
+            for _ in 0..<n { DictationTestPad.textView?.deleteBackward(nil) }
+            return
+        }
+        for _ in 0..<n { press(kVK_Delete); usleep(4_000) }
+    }
+
+    /// One key of ours, marked so the listener doesn't take it for the user's (DictationKeys.fromPhone).
+    static func press(_ key: Int, _ flags: CGEventFlags = []) {
+        guard !testMode else { return emit(["event": "dictation_test_press", "key": key, "shift": flags.contains(.maskShift)]) }   // never posts one
+        let src = CGEventSource(stateID: .hidSystemState)
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: src, virtualKey: CGKeyCode(key), keyDown: down)
+            e?.flags = flags
+            e?.setIntegerValueField(.eventSourceUserData, value: RemoteInput.marker)
+            e?.post(tap: .cghidEventTap)
         }
     }
 
@@ -358,7 +495,7 @@ enum DictationInsert {
         let front = NSWorkspace.shared.frontmostApplication
         let me = ProcessInfo.processInfo.processIdentifier
         let d = DictationSendPolicy.decide(hasFrontApp: front != nil, frontIsBlurt: front?.processIdentifier == me,
-                                           secureInput: IsSecureEventInputEnabled(),
+                                           secureInput: effectiveSecureInput(front: front),
                                            accessibility: testMode ? DictationKeys.accessibility : AXIsProcessTrusted())
         if case .skip(let why) = d { return (false, "skipped", why) }
         if testMode {
@@ -379,6 +516,34 @@ enum DictationInsert {
         up?.flags = []
         down?.post(tap: .cghidEventTap)
         up?.post(tap: .cghidEventTap)
+    }
+
+    /// True when Secure Event Input is genuinely active rather than a stale `loginwindow` lock left behind after unlock.
+    static func effectiveSecureInput(front: NSRunningApplication? = NSWorkspace.shared.frontmostApplication) -> Bool {
+        guard IsSecureEventInputEnabled() else { return false }
+        let h = secureInputHolder()
+        return SecureInputPolicy.isActive(enabled: true, holderPID: h.pid, holderBundle: h.bundle, holderName: h.name,
+                                          frontPID: front?.processIdentifier, screenLocked: h.screenLocked)
+    }
+
+    private static func secureInputHolder() -> (pid: pid_t?, bundle: String?, name: String?, screenLocked: Bool) {
+        let root = IORegistryGetRootEntry(kIOMainPortDefault)
+        guard root != 0 else { return (nil, nil, nil, false) }
+        defer { IOObjectRelease(root) }
+        guard let users = IORegistryEntryCreateCFProperty(root, "IOConsoleUsers" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
+                as? [[String: Any]] else { return (nil, nil, nil, false) }
+        let uid = getuid()
+        let session = users.first(where: { ($0["kCGSSessionUserIDKey"] as? NSNumber)?.uint32Value == uid && ($0["kCGSSessionOnConsoleKey"] as? Bool) == true })
+            ?? users.first(where: { ($0["kCGSSessionOnConsoleKey"] as? Bool) == true })
+        guard let s = session else { return (nil, nil, nil, false) }
+        let locked = (s["CGSSessionScreenIsLocked"] as? Bool) == true
+        guard let pidNum = s["kCGSSessionSecureInputPID"] as? NSNumber else { return (nil, nil, nil, locked) }
+        let pid = pid_t(pidNum.int32Value)
+        let app = NSRunningApplication(processIdentifier: pid)
+        var buf = [CChar](repeating: 0, count: 256)
+        let len = proc_name(pid, &buf, UInt32(buf.count))
+        let name = len > 0 ? String(cString: buf) : app?.localizedName
+        return (pid, app?.bundleIdentifier, name, locked)
     }
 
     // MARK: what has the focus (Accessibility)

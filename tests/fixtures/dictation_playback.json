@@ -1,0 +1,53 @@
+{
+  "what": "Playing a dictation's recording in the history (BlurtCore DictationPlayback, the desktop app's web/apps/desktop/src/playback.ts): what starts, stops and pauses it. do: [\"show\", id or null] (a and a2 are the same dictation, its file changed), toggle, stop, finished, [\"tick\", s], [\"drag\", s], endDrag, [\"mic\", in use]. After each step what is given holds.",
+  "sources": {"a": {"id": "a", "file": "/a.wav", "duration": 10}, "a2": {"id": "a", "file": "/a2.wav", "duration": 10}, "b": {"id": "b", "file": "/b.wav", "duration": 4}},
+  "cases": [
+    {"case": "nothing plays by itself", "steps": [
+      {"do": ["toggle"], "playing": false, "canPlay": false},
+      {"do": ["show", "a"], "playing": false, "canPlay": true},
+      {"do": ["toggle"], "audible": true},
+      {"do": ["show", "b"], "playing": false}]},
+    {"case": "pause keeps the place", "steps": [
+      {"do": ["show", "a"]}, {"do": ["toggle"]}, {"do": ["tick", 3], "position": 3},
+      {"do": ["toggle"], "audible": false},
+      {"do": ["tick", 9], "position": 3},
+      {"do": ["toggle"], "position": 3, "audible": true}]},
+    {"case": "another dictation, or none, stops it", "steps": [
+      {"do": ["show", "a"]}, {"do": ["toggle"]}, {"do": ["tick", 3]},
+      {"do": ["show", "b"], "playing": false, "position": 0, "duration": 4},
+      {"do": ["toggle"], "audible": true},
+      {"do": ["show", null], "playing": false, "canPlay": false}]},
+    {"case": "the list read again doesn't; another file does", "steps": [
+      {"do": ["show", "a"]}, {"do": ["toggle"]}, {"do": ["tick", 3]},
+      {"do": ["show", "a"], "audible": true, "position": 3},
+      {"do": ["show", "a2"], "playing": false}]},
+    {"case": "the page or the window gone", "steps": [
+      {"do": ["show", "a"]}, {"do": ["toggle"]}, {"do": ["tick", 3]},
+      {"do": ["stop"], "playing": false, "position": 0, "canPlay": true}]},
+    {"case": "the microphone pauses it and keeps it from starting", "steps": [
+      {"do": ["show", "a"]}, {"do": ["toggle"]}, {"do": ["tick", 3]},
+      {"do": ["mic", true], "audible": false, "position": 3, "canPlay": false},
+      {"do": ["toggle"], "playing": false},
+      {"do": ["show", "b"]}, {"do": ["toggle"], "playing": false},
+      {"do": ["mic", false], "playing": false},
+      {"do": ["toggle"], "audible": true}]},
+    {"case": "dragging is silent, and goes on from where it is let go", "steps": [
+      {"do": ["show", "a"]}, {"do": ["toggle"]}, {"do": ["tick", 3]},
+      {"do": ["drag", 6], "audible": false, "playing": true, "position": 6},
+      {"do": ["tick", 3.1], "position": 6},
+      {"do": ["finished"], "position": 6},
+      {"do": ["endDrag"], "audible": true},
+      {"do": ["drag", -2], "position": 0},
+      {"do": ["drag", 99], "position": 10},
+      {"do": ["endDrag"], "playing": false},
+      {"do": ["drag", 5]}, {"do": ["endDrag"], "playing": false, "position": 5}]},
+    {"case": "the microphone comes into use under the pointer", "steps": [
+      {"do": ["show", "a"]}, {"do": ["toggle"]}, {"do": ["drag", 6]}, {"do": ["mic", true]},
+      {"do": ["endDrag"], "audible": false}]},
+    {"case": "its end, and from the beginning again", "steps": [
+      {"do": ["show", "a"]}, {"do": ["toggle"]}, {"do": ["tick", 9.9]},
+      {"do": ["finished"], "playing": false, "position": 0},
+      {"do": ["drag", 10]}, {"do": ["endDrag"], "position": 10},
+      {"do": ["toggle"], "position": 0, "audible": true}]}
+  ]
+}

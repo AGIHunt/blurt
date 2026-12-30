@@ -31,6 +31,7 @@ import android.view.Surface
 import dev.blurt.remote.app.BuildConfig
 import dev.blurt.remote.app.Remote
 import dev.blurt.remote.app.net.Net
+import dev.blurt.remote.core.DecoderStall
 import dev.blurt.remote.core.LinkRoute
 import dev.blurt.remote.core.PadPoint
 import dev.blurt.remote.core.PadSize
@@ -116,6 +117,7 @@ class ScreenStream(private val c: Context) {
     private val freeInputs = ArrayDeque<Int>()
     /** the frame each timestamp carries, until it's decoded: acknowledgements, and its age */
     private val inFlight = HashMap<Long, RemoteVideoAssembler.Frame>()
+    private val stall = DecoderStall()
     /** a decoded picture not yet released: only the newest of several ready goes up */
     private var outReady = -1
     private var reportFrames = 0
@@ -694,6 +696,7 @@ class ScreenStream(private val c: Context) {
         waiting.clear()
         freeInputs.clear()
         inFlight.clear()
+        stall.clear()
         outReady = -1
         decoder?.let { d -> runCatching { d.stop() }; runCatching { d.release() } }
         decoder = null
@@ -708,6 +711,7 @@ class ScreenStream(private val c: Context) {
         waiting.clear()
         freeInputs.clear()
         inFlight.clear()
+        stall.clear()
         outReady = -1
         receiver.decoderFailed(Net.now())
     }
@@ -715,7 +719,9 @@ class ScreenStream(private val c: Context) {
     private fun decode(f: RemoteVideoAssembler.Frame) {
         val u = RemoteVideoPayload.unpack(f.data) ?: return
         if (u.parameterSets.isNotEmpty()) prepare(u.parameterSets)
-        val d = decoder ?: return
+        // no decoder (it wouldn't start, or there's no surface yet): the frames after this one refer to it, so a keyframe is asked for, not
+        // waited for. Passed over in silence, the picture stayed as it was until the next connection
+        val d = decoder ?: return receiver.decoderFailed(Net.now())
         val pts = nextPts++
         stage?.crops?.put(pts, u.crop)
         inFlight[pts] = f
@@ -730,6 +736,7 @@ class ScreenStream(private val c: Context) {
         }
         waiting.addLast(annexB to pts)
         feed(d)
+        stall.went(Net.now())
     }
 
     private fun feed(d: MediaCodec) {
@@ -753,6 +760,7 @@ class ScreenStream(private val c: Context) {
         if (outReady >= 0) runCatching { codec.releaseOutputBuffer(outReady, false) }
         outReady = index
         val now = Net.now()
+        stall.came()
         inFlight.remove(info.presentationTimeUs)?.let { f ->
             handle(receiver.decoded(f, now))
             test?.decoded(f, now, offset)
@@ -837,7 +845,11 @@ class ScreenStream(private val c: Context) {
     private val tick = object : Runnable {
         override fun run() {
             if (!timersOn) return
-            if (on) handle(receiver.tick(Net.now()))
+            if (on) {
+                // a decoder that takes frames and gives none back, with no error: some do after a frame they can't place
+                if (decoder != null && stall.stuck(Net.now())) failed()
+                handle(receiver.tick(Net.now()))
+            }
             dec.postDelayed(this, 4)
         }
     }

@@ -1,11 +1,12 @@
 // The talk key is the Mac's dictation key, in the corner by the thumb. It behaves as the key does there: tap to start and tap
-// to stop, hold to talk, double tap to send. Mint while it listens, the only mint on the screen.
+// to stop, hold to talk, double tap to send. The one key with a colour at rest (KeyCap): mint, as the dictation key is on the computer. While it
+// listens it stays down, and the voice's level moves in it.
 import BlurtRemoteKit
 import UIKit
 
 final class TalkBar: UIView {
-    private let fillLayer = CALayer()
-    private let levelLayer = CAGradientLayer()
+    private let cap = KeyCapView()
+    private let levelLayer = LevelLayer()
     private let icon = UIImageView()
     private let label = UILabel()
     private let spinner = UIActivityIndicatorView(style: .medium)
@@ -14,28 +15,16 @@ final class TalkBar: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = Theme.talkRest
-        layer.cornerRadius = Theme.keyRadius
-        layer.cornerCurve = .continuous
-        clipsToBounds = true
-        fillLayer.backgroundColor = Theme.mint.cgColor
-        fillLayer.opacity = 0
-        layer.addSublayer(fillLayer)
-        levelLayer.colors = [UIColor(white: 1, alpha: 0).cgColor, UIColor(white: 1, alpha: 0.45).cgColor, UIColor(white: 1, alpha: 0).cgColor]
-        levelLayer.startPoint = CGPoint(x: 0, y: 0.5)
-        levelLayer.endPoint = CGPoint(x: 1, y: 0.5)
-        layer.addSublayer(levelLayer)
+        addSubview(cap)
+        cap.face.layer.addSublayer(levelLayer)
         icon.image = UIImage(systemName: "mic.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .regular))
         icon.contentMode = .center
-        icon.tintColor = Theme.mint
         label.font = .systemFont(ofSize: 10, weight: .medium)
         label.textAlignment = .center
-        label.textColor = Theme.mark
         label.adjustsFontSizeToFitWidth = true
         label.minimumScaleFactor = 0.7
-        spinner.color = Theme.mark
         spinner.hidesWhenStopped = true
-        for v in [icon, label, spinner] as [UIView] { addSubview(v) }
+        for v in [icon, label, spinner] as [UIView] { cap.face.addSubview(v) }
         isAccessibilityElement = true
         accessibilityTraits = .button
         show(.idle)
@@ -45,25 +34,25 @@ final class TalkBar: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        fillLayer.frame = bounds
-        let h = bounds.height
-        // the mic and its word together in the middle, as on the keys beside it
+        cap.frame = bounds
+        cap.layoutIfNeeded()
+        let h = cap.face.bounds.height
+        // the mic and its word together in the middle of the face, as on the keys beside it
         let top = (h - 37) / 2
         icon.frame = CGRect(x: 0, y: top, width: bounds.width, height: 24)
         spinner.center = icon.center
         label.frame = CGRect(x: 2, y: top + 24, width: bounds.width - 4, height: 13)
     }
 
-    func show(_ p: RemoteDictationPhase) {
+    /// `edit`: where a voice edit is. What listens then isn't this key's take, and there's no second one to start beside it; while the edit
+    /// is being made this key is free again
+    func show(_ d: RemoteDictationPhase, edit: EditTake.Step = .idle) {
+        let p = edit == .listening || (edit == .working && d != .listening) ? .idle : d
         phase = p
-        let on = p == .listening
-        CATransaction.begin()
-        CATransaction.setAnimationDuration(0.12)
-        fillLayer.opacity = on ? 1 : 0
-        CATransaction.commit()
-        icon.tintColor = on ? Theme.onMint : Theme.mint
-        if !on { levelLayer.frame = .zero }
-        label.textColor = on ? Theme.onMint : p == .unavailable ? Theme.faint : Theme.mark
+        isUserInteractionEnabled = edit != .listening
+        accessibilityTraits = edit == .listening ? [.button, .notEnabled] : .button
+        paint()
+        if p != .listening { levelLayer.frame = .zero }
         icon.isHidden = p == .transcribing || p == .polishing
         if p == .transcribing || p == .polishing { spinner.startAnimating() } else { spinner.stopAnimating() }
         label.text = switch p {
@@ -76,64 +65,34 @@ final class TalkBar: UIView {
         setNeedsLayout()
     }
 
+    /// Off on the computer, it's a key like any other: mint would say it can be pressed.
+    private func paint() {
+        let on = phase == .listening, off = phase == .unavailable, tone = off ? KeyTone.plain : .mint
+        cap.show(tone, pressed: down && !on, held: on)
+        icon.tintColor = off ? tone.paint.small : tone.paint.ink
+        label.textColor = icon.tintColor
+        spinner.color = icon.tintColor
+    }
+
     /// The level moves the fill a little, so a glance says the mic hears you.
     func level(_ l: Float) {
         guard phase == .listening else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        // from the middle outward, like a level
-        let w = bounds.width * CGFloat(max(0, min(1, l)))
-        levelLayer.frame = CGRect(x: (bounds.width - w) / 2, y: 0, width: w, height: bounds.height)
-        CATransaction.commit()
+        levelLayer.show(l, in: cap.face.bounds)
     }
 
     override func touchesBegan(_ t: Set<UITouch>, with e: UIEvent?) {
+        // down at once: opening the microphone takes a moment
         down = true
-        if phase != .listening { backgroundColor = Theme.slabPressed }
-        Haptics.grab()
-        // the system's question takes the touch away: the first press asks, the next one talks
-        if Prefs.shared.micOnPhone {
-            // the public relay with a computer that can't hear Opus: no microphone on this path, and why
-            if Link.shared.state == .connected, let why = Link.shared.voiceOffWords {
-                down = false
-                backgroundColor = Theme.talkRest
-                Link.shared.notice = why
-                return
-            }
-            switch MicStream.shared.access {
-            case .undetermined:
-                down = false
-                backgroundColor = Theme.talkRest
-                return MicStream.shared.ask()
-            case .denied: return denied()
-            case .granted:
-                if !MicStream.shared.start() {
-                    down = false
-                    backgroundColor = Theme.talkRest
-                    Link.shared.send(.hud(String(localized: "iPhone microphone unavailable")))
-                    return
-                }
-            @unknown default: return
-            }
-        }
-        Link.shared.dictationKey(down: true)
-    }
-
-    /// The mic is off for this app, and that isn't something to fail at silently while looking at another screen.
-    var onMicDenied: (() -> Void)?
-    private func denied() {
-        down = false
-        backgroundColor = Theme.talkRest
-        onMicDenied?()
+        paint()
+        down = VoicePress.down(.talk)
+        if !down { paint() }
     }
 
     private func up() {
         guard down else { return }
         down = false
-        backgroundColor = Theme.talkRest
-        Haptics.release()
-        Link.shared.dictationKey(down: false)
-        MicStream.shared.released()
+        paint()
+        VoicePress.up(.talk)
     }
 
     override func touchesEnded(_ t: Set<UITouch>, with e: UIEvent?) { up() }

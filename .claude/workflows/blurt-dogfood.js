@@ -19,7 +19,7 @@ const REPO = A.repo || '/Users/john/workspace/bug-agent'
 const OUT = `/Users/john/workspace/bug-agent/${A.out || 'promo/cases/dogfood'}`
 
 const CONTEXT = `
-Product: **Blurt (口喷鸡)**. It is an open-source Agent Skill (skills/blurt, Python scripts) plus a native macOS menu-bar app (Swift; skills/blurt/recorder/macos).
+Product: **Blurt**. It is an open-source Agent Skill (skills/blurt, Python scripts) plus a native macOS menu-bar app (Swift; skills/blurt/recorder/macos).
 Users: the Typeless audience, vibe coders and indie developers. They want it fast, clear and recognisably Blurt, at the polish level of Claude desktop, Linear and Raycast.
 Features:
 - Typeless-style **dictation** (听写): press Fn → the text goes in at the cursor. Tap = hands-free, hold = push-to-talk, double-tap = Return. Local Qwen3-ASR + Gemma polish. Styles. Words list. A Dictation page.

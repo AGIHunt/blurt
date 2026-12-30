@@ -49,6 +49,7 @@ if ProcessInfo.processInfo.environment["BLURT_HOME"] == nil, !CommandLine.argume
 switch CommandLine.arguments.dropFirst().first {
 case "--speech": AppleSpeech.runCLI(Array(CommandLine.arguments.dropFirst(2)))
 case "--speech-status": AppleSpeech.runCLI(["--status"] + Array(CommandLine.arguments.dropFirst(2)))
+case ScreenTextApart.flag: ScreenTextApart.runCLI()     // ⌥C's reading, when the running app's Vision fails
 default: break
 }
 

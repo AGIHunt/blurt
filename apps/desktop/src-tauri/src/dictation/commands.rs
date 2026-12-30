@@ -12,7 +12,7 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
 
-use super::{cloud, server};
+use super::{cloud, saved, server};
 use crate::{scripts, settings, AppState};
 
 type R<T> = Result<T, String>;
@@ -20,6 +20,8 @@ type R<T> = Result<T, String>;
 static DOWNLOADING: Mutex<Option<String>> = Mutex::new(None);
 /// The download's progress (MB done, MB in all): the island's "still downloading (412 MB / 950 MB)".
 pub static PROGRESS: Mutex<Option<(f64, f64)>> = Mutex::new(None);
+/// …and once it is all here, how much of it is unpacked (per cent)
+pub static INSTALLING: Mutex<Option<u32>> = Mutex::new(None);
 /// dictation's model is on this PC (None: not known yet) — the key says so at once instead of listening for nothing
 pub static READY: Mutex<Option<bool>> = Mutex::new(None);
 
@@ -189,7 +191,13 @@ pub fn dictation_dashscope_model(model: Option<String>) -> R<()> {
     dictation_use(Some("qwen3-asr-flash".into()))
 }
 
-/// Start downloading a speech model; progress arrives as `model-download` events {id, done_mb, total_mb, state}.
+/// "  unpacking 40%" (transcribe.py `_install_archive`)
+fn unpacked(line: &str) -> Option<u32> {
+    line.trim().strip_prefix("unpacking ")?.strip_suffix('%')?.parse().ok()
+}
+
+/// Start downloading a speech model; progress arrives as `model-download` events {id, done_mb, total_mb, state},
+/// with `installing` (per cent) once it is all here.
 #[tauri::command]
 pub fn model_download(app: AppHandle, id: String) -> R<()> {
     // the size Download… promised (the catalogue's size_mb): the bar counts up to it even when the archive itself is
@@ -238,7 +246,13 @@ pub fn model_download(app: AppHandle, id: String) -> R<()> {
         let emit = |state: &str, done: f64, total: f64, msg: Option<String>| {
             let total = if total > 0.0 { total.max(promised) } else { total };
             *PROGRESS.lock().unwrap() = (state == "running" && total > 0.0).then_some((done, total));
+            *INSTALLING.lock().unwrap() = None;
             let _ = app.emit("model-download", json!({"id": id, "state": state, "done_mb": done, "total_mb": total, "message": msg}));
+        };
+        // all of it is here and being unpacked: over a minute for the large ones
+        let installing = |pct: u32| {
+            *INSTALLING.lock().unwrap() = Some(pct);
+            let _ = app.emit("model-download", json!({"id": id, "state": "running", "done_mb": promised, "total_mb": promised, "installing": pct}));
         };
         // the download's last words on stderr (what failed: no uv, offline …): the log and the failed event say them
         let mut last_err = String::new();
@@ -250,6 +264,10 @@ pub fn model_download(app: AppHandle, id: String) -> R<()> {
                 *DL_PROC.lock().unwrap() = Some(ch);
                 if let Some(err) = err_pipe {
                     for line in BufReader::new(err).lines().map_while(Result::ok) {
+                        if let Some(pct) = unpacked(&line) {
+                            installing(pct);
+                            continue;
+                        }
                         if !line.trim().is_empty() && !line.trim().ends_with("MB") {
                             last_err = line.trim().chars().take(300).collect();
                         }
@@ -315,6 +333,9 @@ pub fn model_download(app: AppHandle, id: String) -> R<()> {
                 Duration::from_secs(2),
                 None,
             );
+            // spoken notes that waited for a model get their words (from the new server)
+            #[cfg(dict)]
+            crate::capture::hear_left(&app);
         }
     });
     Ok(())
@@ -355,21 +376,117 @@ pub fn cloud_summary() -> Value {
     cloud::summary()
 }
 
+/// `region`: "china" or "global", for a service with two addresses (Model Studio): a key works only at its own region's,
+/// so it is tried there and the service saved with it.
 #[tauri::command(async)]
 pub fn cloud_connect(
     app: AppHandle,
     preset: String,
     key: String,
+    region: Option<String>,
     base_url: Option<String>,
 ) -> R<Value> {
+    let svc = cloud::added(&preset, region.as_deref(), base_url.as_deref());
     // test before saving: a wrong key never becomes the one polish uses
-    let test = cloud_check(&app, &preset, &key, base_url.as_deref())?;
+    let test = cloud_check_service(&app, &svc, &key)?;
     if test["ok"] != json!(true) {
         return Ok(test);
     }
-    cloud::connect(&preset, &key, base_url.as_deref(), None)?;
+    cloud::connect_service(svc, Some(&key))?;
     restart_asr();
     Ok(json!({"ok": true, "ms": test["ms"], "summary": cloud::summary()}))
+}
+
+/// A connected service's sheet, Edit… (the Mac's CloudServiceSheet(editing:)): its region, address or name, and a new
+/// key. `test`: only tries what the sheet says, with the saved key when none is typed, and saves nothing. Saving goes to
+/// the same service, so the jobs on it stay (cloud.rs `save_edit`: a new key only when it works). Volcengine Speech:
+/// `app_id`, and its Access Token as the key. The key is never in the answer.
+/// {"ok", "ms"?, "summary"?} or {"ok": false, "code"}: the codes of `cloud_custom_connect` and `cloud_connect_speech`
+#[tauri::command(async)]
+#[allow(clippy::too_many_arguments)]
+pub fn cloud_edit(
+    app: AppHandle,
+    id: String,
+    region: Option<String>,
+    base_url: Option<String>,
+    name: Option<String>,
+    app_id: Option<String>,
+    key: String,
+    test: bool,
+) -> R<Value> {
+    use crate::housekeeping as pair;
+    let setup = cloud::setup();
+    let old = setup["services"].as_array().into_iter().flatten().find(|s| s["id"] == json!(id)).cloned().ok_or("no such service")?;
+    let new = cloud::edited(&old, region.as_deref(), base_url.as_deref(), name.as_deref());
+    let typed = key.trim();
+    let saved = cloud::key(&id);
+    let refused = |code: &str| Ok(json!({"ok": false, "code": code}));
+    // the key to try, and whether it is a new one
+    let secret = if old["preset"] == json!(pair::VOLC_SPEECH) {
+        match pair::speech_pair(app_id.as_deref().unwrap_or(""), typed, saved.as_deref()) {
+            Ok(p) => p,
+            Err(code) => return refused(code),
+        }
+    } else {
+        if !cloud::valid_address(&cloud::address(&new).0) {
+            return refused("address");
+        }
+        if let Some(code) = cloud::key_problem(typed, saved.is_some()) {
+            return refused(code);
+        }
+        if typed.is_empty() { saved.clone().unwrap_or_default() } else { typed.to_string() }
+    };
+    let check = || {
+        if old["preset"] == json!(pair::VOLC_SPEECH) {
+            return Ok(Some(pair::check_speech_pair(&app.state::<AppState>().runner(), &secret)));
+        }
+        match cloud::check_model(&setup, &new) {
+            Some(m) => ask(&app, &cloud::request(&new, &m, &secret)).map(Some),
+            None => Ok(None),
+        }
+    };
+    if test {
+        return Ok(check()?.map_or_else(|| json!({"ok": false, "code": "no_model"}), |v| cloud::answer(&v)));
+    }
+    let fresh = (saved.as_deref() != Some(secret.as_str())).then_some(secret.as_str());
+    let mut out = cloud::save_edit(&old, new.clone(), fresh, check, |svc, k| {
+        cloud::connect_service(svc, k)?;
+        restart_asr();
+        Ok(())
+    })?;
+    if out["ok"] == json!(true) {
+        out["summary"] = cloud::summary();
+    }
+    Ok(out)
+}
+
+/// The sheet's second line after Test for a service that also recognises speech (the Mac's checkSpeech): a short clip on
+/// Model Studio's or OpenAI's recogniser, with what the sheet says. {"ok", "ms"} or {"ok": false, "code"}
+#[tauri::command(async)]
+pub fn cloud_edit_speech(app: AppHandle, id: String, region: Option<String>, base_url: Option<String>, key: String) -> R<Value> {
+    let setup = cloud::setup();
+    let old = setup["services"].as_array().into_iter().flatten().find(|s| s["id"] == json!(id)).cloned().ok_or("no such service")?;
+    let svc = cloud::edited(&old, region.as_deref(), base_url.as_deref(), None);
+    let (model_id, model) = match svc["preset"].as_str() {
+        Some("dashscope") => ("qwen3-asr-flash", cloud::dashscope_speech_model()),
+        Some("openai") => ("openai-compatible", None),
+        _ => return Err("not a speech service".into()),
+    };
+    let typed = key.trim();
+    let Some(k) = (if typed.is_empty() { cloud::key(&id) } else { Some(typed.to_string()) }) else {
+        return Ok(json!({"ok": false, "code": "no_key"}));
+    };
+    let body = json!({"key": k, "base_url": cloud::address(&svc).0, "model": model});
+    Ok(cloud::answer(&check_speech(&app.state::<AppState>().runner(), model_id, &body)))
+}
+
+/// `transcribe.py check-cloud`: one small clip to a cloud recogniser; the key on stdin, never on the command line or in a log.
+pub(crate) fn check_speech(runner: &scripts::Runner, model_id: &str, body: &Value) -> Value {
+    let args: Vec<String> = ["check-cloud", "--model-id", model_id].iter().map(|s| s.to_string()).collect();
+    match runner.run("transcribe.py", &args, Some(body.to_string().as_bytes()), Duration::from_secs(45)) {
+        Ok(v) => v,
+        Err(e) => serde_json::from_str::<Value>(e.stdout.lines().last().unwrap_or("")).unwrap_or_else(|_| json!({"ok": false, "code": "error"})),
+    }
 }
 
 #[tauri::command]
@@ -431,7 +548,7 @@ pub fn cloud_custom_connect(
         }
     };
     let id = svc["id"].as_str().unwrap_or("").to_string();
-    let typed = key.trim().to_string();
+    let typed = if existing.is_some() { key.trim().to_string() } else { cloud::typed_key(&key, &cloud::address(&svc).0) };
     let saved = existing.as_ref().and_then(|_| cloud::key(&id));
     let m = model.trim().to_string();
     if let Some(code) = cloud::custom_problem(&cloud::address(&svc).0, &m, &typed, saved.is_some()) {
@@ -469,12 +586,13 @@ pub fn cloud_custom_connect(
     Ok(json!({"ok": true, "ms": ms, "service": id, "summary": cloud::summary()}))
 }
 
-pub(crate) fn cloud_check(app: &AppHandle, preset: &str, key: &str, base_url: Option<&str>) -> R<Value> {
-    let model = cloud::measured_default(preset, "polish").ok_or("pick a model for this service")?;
-    let mut c = json!({"provider": preset, "model": model, "key": key});
-    if let Some(b) = base_url.filter(|b| !b.trim().is_empty()) {
-        c["base_url"] = json!(b);
-    }
+/// One tiny request to a service, at its own address (its region's).
+pub(crate) fn cloud_check_service(app: &AppHandle, svc: &Value, key: &str) -> R<Value> {
+    let model = cloud::check_model(&cloud::setup(), svc).ok_or("pick a model for this service")?;
+    ask(app, &cloud::request(svc, &model, key))
+}
+
+fn ask(app: &AppHandle, c: &Value) -> R<Value> {
     let runner = app.state::<AppState>().runner();
     server::ensure(&runner, server::POLISH, "polish.py", &[])?;
     if !server::wait_ready(server::POLISH, Duration::from_secs(30)) {
@@ -489,20 +607,105 @@ pub(crate) fn cloud_check(app: &AppHandle, preset: &str, key: &str, base_url: Op
     .ok_or_else(|| "no answer".into())
 }
 
-/// The dictation key seen by Blurt's own window (App.tsx): "AltRight" / "AltLeft" (engine.rs `forward_key`).
+/// The dictation key seen by Blurt's own window (App.tsx, dictkey.ts): "AltRight" / "AltLeft" / "ControlRight" (engine.rs
+/// `forward_key`).
 #[tauri::command]
 pub fn dictation_key_forward(code: String, down: bool) {
     #[cfg(dict)]
     {
+        // GNOME's shortcut is the key, and it reaches Blurt's own windows too: right Alt is none of ours then
+        #[cfg(target_os = "linux")]
+        if super::keys_linux::mode() == "portal" {
+            return;
+        }
         let vk = match code.as_str() {
             "AltRight" => 0xA5,
             "AltLeft" => 0xA4,
+            "ControlRight" => 0xA3,
+            "Joined" => super::engine::JOINED,
             _ => return,
         };
         super::engine::forward_key(vk, down);
     }
     #[cfg(not(dict))]
     let _ = (code, down);
+}
+
+/// Dictation's key and cancel key where they are a combination, and what is wrong with them (hotkeys.rs).
+#[tauri::command]
+pub fn dictation_key_rows(app: AppHandle) -> Value {
+    crate::hotkeys::dictation_rows(&app)
+}
+
+// ------------------------------------------------------------------ saved info (saved.rs)
+
+#[tauri::command]
+pub fn dictation_saved() -> Value {
+    json!(saved::load().iter().map(saved::Info::json).collect::<Vec<_>>())
+}
+
+/// Add an item or change the one with its id; `at`: where it was (Undo). {"ok", "items"} or {"ok": false, "code"}:
+/// name_taken | empty | unreadable.
+#[tauri::command(async)]
+pub fn dictation_saved_put(id: String, name: String, text: String, at: Option<usize>) -> Value {
+    saved_answer(saved::put(&saved::path(), saved::Info { id, name, text }, at).map(|_| None))
+}
+
+/// → as above, with `at`: where it was.
+#[tauri::command(async)]
+pub fn dictation_saved_remove(id: String) -> Value {
+    saved_answer(saved::remove(&saved::path(), &id))
+}
+
+fn saved_answer(r: Result<Option<usize>, saved::Refusal>) -> Value {
+    match r {
+        Ok(at) => json!({"ok": true, "at": at, "items": dictation_saved()}),
+        Err(why) => json!({"ok": false, "code": why.code()}),
+    }
+}
+
+// ------------------------------------------------------------------ the apps dictated into (Style by app)
+
+/// The apps dictated into, most used first (as often: the one used last first; the Mac's `DictationStyleApps.ranked`), then
+/// `more` (the ones with a style of their own, the ones just added): {"app": its executable's stem, "name", "exe_path",
+/// "takes", "category", "terminal"}. Blurt itself isn't one.
+#[tauri::command(async)]
+pub fn dictation_apps(more: Vec<String>) -> Value {
+    let own = std::env::current_exe().ok().map(|p| super::apps::stem(&p.to_string_lossy()));
+    let mut used = super::history::apps_used();
+    for m in more {
+        let app = super::apps::stem(&m);
+        if !app.is_empty() && !used.iter().any(|u| u["app"] == json!(app)) {
+            used.push(json!({"app": app, "name": null, "exe_path": m.contains(['\\', '/']).then_some(m), "takes": 0}));
+        }
+    }
+    used.retain(|u| u["app"].as_str().is_some_and(|a| Some(a) != own.as_deref()));
+    for u in &mut used {
+        let app = u["app"].as_str().unwrap_or("").to_string();
+        u["category"] = json!(super::apps::category(Some(&app)).as_str());
+        u["terminal"] = json!(super::apps::is_terminal(Some(&app)));
+    }
+    json!(used)
+}
+
+/// Add App…: a program picked in a file dialog (Windows: .exe files, from Program Files; Linux: /usr/bin). None: cancelled.
+#[tauri::command(async)]
+pub fn dictation_app_pick(app: AppHandle) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    let mut d = app.dialog().file();
+    #[cfg(windows)]
+    {
+        d = d.add_filter("exe", &["exe"]);
+        if let Some(p) = std::env::var_os("ProgramFiles") {
+            d = d.set_directory(p);
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        d = d.set_directory("/usr/bin");
+    }
+    let picked = d.blocking_pick_file()?.into_path().ok()?;
+    Some(picked.to_string_lossy().into_owned())
 }
 
 // ------------------------------------------------------------------ the word list, the microphone
@@ -512,11 +715,13 @@ fn vocab_path() -> std::path::PathBuf {
 }
 
 fn vocab_doc() -> Value {
-    std::fs::read_to_string(vocab_path())
+    let mut d = std::fs::read_to_string(vocab_path())
         .ok()
         .and_then(|s| serde_json::from_str(&s).ok())
         .filter(Value::is_object)
-        .unwrap_or(json!({}))
+        .unwrap_or(json!({}));
+    super::words::migrate(&mut d);
+    d
 }
 
 /// The word list (Settings → Dictation → Words): every term but the removed ones, suggestions marked by `state`.
@@ -525,7 +730,7 @@ pub fn dictation_words() -> Value {
     json!({"terms": super::words::listed(&vocab_doc())})
 }
 
-/// Edit the word list: `op` add (`term` may be "a, b, c") | remove | rename (`to`) | accept | reject | restore |
+/// Edit the word list: `op` add (`term` may be "a, b, c") | remove | remove_list (a word a line) | rename (`to`) | accept | reject | restore |
 /// suggest.
 #[tauri::command]
 pub fn dictation_words_edit(op: String, term: String, to: Option<String>) -> R<Value> {
@@ -534,6 +739,8 @@ pub fn dictation_words_edit(op: String, term: String, to: Option<String>) -> R<V
     let changed = match op.as_str() {
         "add" => words::add(&mut d, &term, &chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false)) > 0,
         "remove" => words::remove(&mut d, &term),
+        // an import's Undo: a word a line
+        "remove_list" => term.lines().fold(false, |c, t| words::remove(&mut d, t) || c),
         "rename" => words::rename(&mut d, &term, to.as_deref().unwrap_or("")),
         "accept" | "restore" => words::set_state(&mut d, &term, "active"),
         "reject" => words::set_state(&mut d, &term, "rejected"),
@@ -542,15 +749,64 @@ pub fn dictation_words_edit(op: String, term: String, to: Option<String>) -> R<V
         _ => return Err(format!("unknown op {op}")),
     };
     if changed {
-        let p = vocab_path();
-        if let Some(dir) = p.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        }
-        let tmp = p.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_string_pretty(&d).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &p).map_err(|e| e.to_string())?;
+        save_vocab(&d)?;
     }
     Ok(json!({"changed": changed, "terms": words::listed(&d)}))
+}
+
+/// Words → Import from File…: the Open dialog, then the file's words (a word a line, or a CSV from a spreadsheet or
+/// another dictation app: dictation_vocab.py `read-list`) into the list. None: cancelled. {"read": how many words the
+/// file has (null: it can't be read), "added": the new ones (Undo takes them out: op "remove_list")}.
+#[tauri::command(async)]
+pub fn dictation_words_import(app: AppHandle) -> R<Option<Value>> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(f) = app.dialog().file().add_filter("CSV, TXT", &["csv", "tsv", "txt"]).blocking_pick_file() else { return Ok(None) };
+    let path = f.into_path().map_err(|e| e.to_string())?;
+    let args = ["read-list".to_string(), path.to_string_lossy().into_owned()];
+    let read = app.state::<AppState>().runner().run("dictation_vocab.py", &args, None, Duration::from_secs(30)).unwrap_or(Value::Null);
+    if read["ok"] != json!(true) {
+        return Ok(Some(json!({"read": null, "added": []})));
+    }
+    let words = read["words"].as_array().cloned().unwrap_or_default();
+    let mut d = vocab_doc();
+    let added = super::words::add_list(&mut d, &words, &chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false));
+    if !words.is_empty() {
+        save_vocab(&d)?;
+    }
+    Ok(Some(json!({"read": words.len(), "added": added})))
+}
+
+/// Words → Export…: the user's own words as a CSV, a word a line.
+#[tauri::command(async)]
+pub fn dictation_words_export(app: AppHandle, name: String) -> R<()> {
+    use tauri_plugin_dialog::DialogExt;
+    let Some(f) = app.dialog().file().set_file_name(format!("{name}.csv")).add_filter("CSV", &["csv"]).blocking_save_file() else { return Ok(()) };
+    std::fs::write(f.into_path().map_err(|e| e.to_string())?, super::words::csv(&vocab_doc())).map_err(|e| e.to_string())
+}
+
+fn save_vocab(d: &Value) -> R<()> {
+    let p = vocab_path();
+    if let Some(dir) = p.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let tmp = p.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_string_pretty(d).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &p).map_err(|e| e.to_string())
+}
+
+/// What a voice edit put right (`words::learn`): (what stood there, the name).
+#[cfg_attr(not(dict), allow(dead_code))]
+pub(super) fn learn_words(fixes: &[(String, String)]) -> Vec<(String, super::words::Learned)> {
+    let mut d = vocab_doc();
+    let now = chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false);
+    let out: Vec<_> = fixes.iter().filter_map(|(h, f)| Some((f.clone(), super::words::learn(&mut d, h, f, &now)?))).collect();
+    if !out.is_empty() {
+        if let Err(e) = save_vocab(&d) {
+            eprintln!("dictation: words: {e}");
+            return vec![];
+        }
+    }
+    out
 }
 
 /// An app's icon as Windows shows it (the Dictation page's rows; the Mac shows the app's icon there), a PNG data URL, or
@@ -594,6 +850,13 @@ pub fn dictation_mics() -> Value {
 #[cfg(test)]
 mod disk_tests {
     use super::*;
+
+    #[test]
+    fn unpacking_says_how_far_it_is() {
+        assert_eq!(unpacked("  unpacking 40%"), Some(40));
+        assert_eq!(unpacked("unpacking fun-asr-nano"), None);
+        assert_eq!(unpacked("  412/950 MB"), None);
+    }
 
     #[test]
     fn a_download_needs_its_size_and_two_gigabytes() {

@@ -65,8 +65,8 @@ pub struct CursorShape {
 
 /// Keys, buttons and the pointer. Called from the server's thread, one call at a time.
 pub trait Input: Send {
-    /// false: the OS won't take synthetic input yet (Wayland: the RemoteDesktop portal not granted; Windows: an elevated window in
-    /// front that a non-elevated process can't reach). The phone shows this.
+    /// false: the OS won't take synthetic input yet (Wayland: the RemoteDesktop portal not granted; Windows: a window in front whose
+    /// process runs above ours, elevated or Windows Security's prompt, which only the service's agent reaches). The phone shows this.
     fn can_control(&self) -> bool;
     /// One key by its wire name (RemoteKey.all in RemoteKeys.swift: "A"…"Z", "0"…"9", "F1"…"F12", "Return", "Tab", "Space", "Delete"
     /// (backspace), "Escape", "ForwardDelete", "Left", "Right", "Down", "Up", "Home", "End", "PageUp", "PageDown", and the punctuation
@@ -318,6 +318,12 @@ pub trait Screen: Send {
     fn sharpen(&mut self, max_qp: u8) {
         let _ = max_qp;
         self.refresh()
+    }
+    /// The stream ended by itself (the GPU was reset, the encoder stopped answering): nothing more will come from it, whatever is asked.
+    /// The server starts it again (screen.rs `Restart`). Default: false, for a backend that can't tell; the server then notices by a
+    /// keyframe that never comes.
+    fn ended(&self) -> bool {
+        false
     }
     fn stop(&mut self);
     /// `stop` in two halves: what has to happen under the backend's lock (telling the capture to end), returned with the wait for it to

@@ -1,5 +1,5 @@
 // Used cards (v0.8.1 "Recently Taken" in the code): cards dragged out or pasted into another app, kept as long as
-// Settings → Cards → History says (7 days, 30 days, or until deleted; Snapper.historyDays). A drop that kept only part
+// Cards → History says (7 days, 30 days, or until deleted; Snapper.historyDays). A drop that kept only part
 // of a card (Claude took the picture, not the note) must never lose it — so a used card leaves its thread but stays
 // findable, with everything a card can do: copy it (picture + note, as a click on a card), copy the picture or the
 // note alone, preview it, drag it out again (the same items as a card's drag), hang it back on the notch (a card

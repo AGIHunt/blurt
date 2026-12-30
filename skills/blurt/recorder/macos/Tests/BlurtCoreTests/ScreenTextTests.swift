@@ -98,6 +98,25 @@ final class ScreenTextTests: XCTestCase {
 
     /// The founder's ⌥T on 「、貼り」 (2026-11-16): a crop of a few characters, drawn tight. Vision read 「，貼」 and the edge
     /// rule dropped what was left ("no text"); the second reading, enlarged, reads it.
+    /// Vision failing isn't a picture without text: healed and read again, then read apart, then said (2026-12-11).
+    func testAFailingVisionIsRecoveredOrSaid() throws {
+        struct Broken: Error {}
+        let good = ScreenText.Reading(text: "words", ms: 1)
+        var healed = 0, tries = 0
+        func run(worksFrom: Int, apart: ScreenText.Reading?) throws -> ScreenText.Reading {
+            healed = 0; tries = 0
+            return try ScreenText.recovering({ tries += 1; if tries < worksFrom { throw Broken() }; return good }, heal: { healed += 1 }, apart: { apart })
+        }
+        XCTAssertEqual(try run(worksFrom: 1, apart: nil), good)
+        XCTAssertEqual(healed, 0)
+        XCTAssertEqual(try run(worksFrom: 2, apart: nil).recovered, "healed")
+        XCTAssertEqual(healed, 1)
+        XCTAssertEqual(try run(worksFrom: 9, apart: good).recovered, "apart")
+        XCTAssertThrowsError(try run(worksFrom: 9, apart: nil)) { XCTAssertTrue($0 is Broken) }
+        // no text is an answer, not a failure
+        XCTAssertEqual(try ScreenText.recovering({ ScreenText.Reading(text: "", ms: 1) }, heal: { XCTFail() }, apart: { nil }).text, "")
+    }
+
     func testATinySelectionOfJapanese() throws {
         let r = try S.text(in: try image("ja_tiny_selection"))
         XCTAssertTrue(r.second.kept)

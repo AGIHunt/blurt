@@ -5,8 +5,8 @@
 // count is what needs you there. The current project carries the scope mark after its name. A project renames in place
 // (double-click, F2 — Windows' key for it — or Rename in its menu); its right-click menu is the Mac's. Items dragged
 // onto a project or Unassigned move there; files from another app or the island's cards dropped on one go there
-// (onDropAt: New Item in that project, the cards filed — drag-drop.md §4). Windows has no app menu, so Settings is the
-// gear at the bottom right.
+// (onDropAt: New Item in that project, the cards filed — drag-drop.md §4). At the foot: + Open Folder… and
+// Settings, a page like the others (2026-12-11).
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '@blurt/icons';
 import type { ProjectRow, Summary } from '../api';
@@ -46,7 +46,8 @@ export function Sidebar({
   cards = 0,
   phoneAlert,
 }: {
-  place: Place;
+  /** null: Settings is on show */
+  place: Place | null;
   /** the capabilities that are off: their places aren't listed */
   off: Off;
   /** this build has Text & Translation (Windows, Linux): its page's row */
@@ -252,13 +253,13 @@ export function Sidebar({
         )}
       </div>
       <div className="mw-side-foot">
-        {recording && <button className="mw-side-open" onClick={onOpenFolder} data-tip={t(webview()?.postMessageWithAdditionalObjects ? 'main.sidebar.open_folder.tip_drop' : 'main.sidebar.open_folder.tip', { a: 'Ctrl+O' })} data-testid="open-folder">
-          <Icon name="plus" size={12} />
-          {t('project.open_folder')}
+        {recording && <button className="mw-side-row" onClick={onOpenFolder} data-tip={t(webview()?.postMessageWithAdditionalObjects ? 'main.sidebar.open_folder.tip_drop' : 'main.sidebar.open_folder.tip', { a: 'Ctrl+O' })} data-testid="open-folder">
+          <span className="mw-side-ic"><Icon name="plus" size={14} /></span>
+          <span className="mw-side-name">{t('project.open_folder')}</span>
         </button>}
-        <span className="grow" />
-        <button className="mw-side-gear" onClick={onSettings} aria-label={t('mw.settings')} data-tip={`${t("mw.settings")} (Ctrl+,)`} data-testid="nav-settings">
-          <Icon name="settings-gear" size={15} />
+        <button className={`mw-side-row ${place ? '' : 'sel'}`} onClick={onSettings} aria-current={place ? undefined : 'page'} data-tip={`${t('mw.settings')} (Ctrl+,)`} data-testid="nav-settings">
+          <span className="mw-side-ic"><Icon name="settings-gear" size={16} /></span>
+          <span className="mw-side-name">{t('mw.settings')}</span>
         </button>
       </div>
     </nav>

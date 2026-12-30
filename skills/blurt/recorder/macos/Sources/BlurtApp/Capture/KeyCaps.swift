@@ -61,7 +61,7 @@ enum CaptureGlass {
 }
 
 /// A line of keys and words: "[F] Full screen  [L] Last area  [esc] Cancel", "[⌃] Hold for the pen  [⌃⇧] Box  [⌃⌥] Ellipse".
-/// Keys are small caps (white 12 % fill, a 0.5 pt white 20 % hairline, radius 4, 10.5 pt semibold); words are plain
+/// Keys are KeyCap (KeyCapArt in its dark paint); words are plain
 /// labels (so the layout lint sees them and VoiceOver reads the line as one).
 final class KeyLine: NSView {
     enum Run: Equatable { case text(String), key(String), gap(CGFloat), divider }
@@ -142,54 +142,22 @@ final class KeyLine: NSView {
     }
 }
 
-/// One keycap — the app's one way to show a key: the capture chrome's KeyLine (as views) and the cards' KeyHint (drawn
-/// into the hover note's picture and the panels' footers) both use these metrics and this drawing, so a key never
-/// looks two ways.
+/// One key on the capture chrome's black (KeyLine, as a view) and in the cards' drawn hints (KeyHint): KeyCapArt at one
+/// size, 17 pt with its wall.
 final class KeyCap: NSView {
-    /// 17 pt high, radius 4, 10.5 pt semibold, at least as wide as it is high, 5 pt either side of a wider key.
-    static let height: CGFloat = 17
-    static let radius: CGFloat = 4
-    static let font = NSFont.systemFont(ofSize: 10.5, weight: .semibold)
-    static func width(_ key: String) -> CGFloat {
-        max(height + 1, ceil(NSAttributedString(string: key, attributes: [.font: font]).size().width) + 10)
-    }
+    static let height: CGFloat = 17, size: CGFloat = 10.5
+    static func width(_ key: String) -> CGFloat { KeyCapArt.width(key, size: size, height: height) }
 
-    /// Draws one cap into the current NSGraphicsContext (the cards' drawn hints): `fill`, an optional hairline `rim`,
-    /// the key centred in `ink`.
-    static func draw(_ key: String, in r: NSRect, ink: NSColor, fill: NSColor, rim: NSColor? = nil) {
-        fill.setFill()
-        NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius).fill()
-        if let rim = rim {
-            rim.setStroke()
-            let e = NSBezierPath(roundedRect: r.insetBy(dx: 0.25, dy: 0.25), xRadius: radius, yRadius: radius)
-            e.lineWidth = 0.5
-            e.stroke()
-        }
-        let a: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink]
-        let sz = (key as NSString).size(withAttributes: a)
-        (key as NSString).draw(at: NSPoint(x: r.midX - sz.width / 2, y: r.midY - sz.height / 2 + 0.5), withAttributes: a)
-    }
+    private let key: String
 
-    /// The cap as a view on the capture surface (white on the island's black): its key a real label, so the layout
-    /// lint sees it.
     init(_ key: String) {
-        let l = NSTextField(labelWithString: key)
-        l.font = KeyCap.font
-        l.textColor = NSColor(white: 1, alpha: 0.88)
-        l.alignment = .center
-        let w = KeyCap.width(key)
-        super.init(frame: NSRect(x: 0, y: 0, width: w, height: KeyCap.height))
-        wantsLayer = true
-        layer?.backgroundColor = NSColor(white: 1, alpha: 0.12).cgColor
-        layer?.cornerRadius = KeyCap.radius
-        layer?.borderWidth = 0.5
-        layer?.borderColor = NSColor(white: 1, alpha: 0.2).cgColor
-        let lh = ceil(KeyCap.font.ascender - KeyCap.font.descender) + 1
-        l.frame = NSRect(x: 0, y: ((KeyCap.height - lh) / 2).rounded(), width: w, height: lh)
-        addSubview(l)
+        self.key = key
+        super.init(frame: NSRect(x: 0, y: 0, width: KeyCap.width(key), height: KeyCap.height))
         setAccessibilityElement(false)
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    override func draw(_ dirtyRect: NSRect) { KeyCapArt.draw(key, in: bounds, size: KeyCap.size, tone: .plain, dark: true) }
 }
 
 /// Teaching lines that show the first few times only (the picker's key legend, the recording's pen hint): after

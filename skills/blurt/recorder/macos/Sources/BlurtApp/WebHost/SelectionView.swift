@@ -133,7 +133,6 @@ final class SelectionView: NSView {
             if a.id == p.primary && a.enabled {
                 let bb = BrandButton(title: a.title, target: self, action: #selector(tap(_:)))
                 bb.hPad = 14
-                bb.radius = nil         // a capsule, like the native buttons beside it
                 b = bb
             } else {
                 b = NSButton(title: a.title, target: self, action: #selector(tap(_:)))

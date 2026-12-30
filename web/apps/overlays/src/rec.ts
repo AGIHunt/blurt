@@ -1,18 +1,17 @@
 // A recording's chrome that isn't the island (the Mac's Chrome.swift; docs/design/windows-parity/recording.md §3–4).
 // Three windows load this page (capture/chrome.rs); the first two are content-protected, never in the video:
-//  • mode=countdown — the 3-2-1 before a take (CountdownView): a piece of the island over the area about to be
-//    recorded — black, radius 24, the number in a thin ring that drains once over the whole countdown in `rec` (linear,
-//    on the number's own clock; still and full with reduced motion), Peep listening beside "Get ready", the keys that
-//    pause and finish, and "Start now" as the island's mint chip. A click anywhere on it starts at once (`go`).
+//  • mode=countdown — the 3-2-1 before a take (CountdownView): a strip under the island, black, the recording key's
+//    colour lit along its lower edge — the number in a thin ring that drains once over the whole countdown (linear, on
+//    the number's own clock; still and full with reduced motion), "Get ready" over the one key that does something now
+//    (Esc cancels), "Start now" at the right end. A click anywhere on it starts at once (`go`). It never stands over
+//    the area that is about to be recorded.
 //  • mode=frame — the recorded area's frame (BorderView): 4 px outside the area, `rec` solid while it rolls, `attn`
 //    dashed while paused (dashes fitted to each side so every corner is the same solid corner), each over a 35 % black
 //    under-stroke 0.75 px wider a side so it holds on any content. Click-through (Rust).
 //  • mode=ink — the pen while recording (recink.ts): recorded with the area, click-through until the pen is on.
 // Rust → page: `blurt://rec` {op: 'countdown', n, total} | {op: 'frame', paused} | {op: 'ink', on}. Page → Rust: blurt://action {action:
 // 'go'}, blurt://ready.
-import { mascotHtml } from '@blurt/icons/mascot';
-import '@blurt/icons/mascot.css';
-import '@blurt/icons/peep-s';
+import { keysHtml } from '@blurt/ui/key';
 import { EV, connect, params, ready, t } from './host';
 import { dashedPieces, ringLeft } from './recgeom';
 import { startInk } from './recink';
@@ -21,7 +20,7 @@ export const REC_EV = 'blurt://rec';
 
 export type RecOp = { op: 'countdown'; n: number; total?: number } | { op: 'frame'; paused: boolean } | { op: 'ink'; on: boolean };
 
-const RING = 92;
+const RING = 38;
 const reduceMotion = () => document.documentElement.dataset.reduceMotion === '1';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -45,46 +44,26 @@ function drawFrame(paused: boolean) {
 }
 
 // ------------------------------------------------------------------ countdown
-interface Key {
-  /** the key as the user set it ("Alt+Shift+P") */
-  key: string;
-  /** what it does: pause | finish */
-  word: 'pause' | 'finish';
-}
 let n = Number(params.get('n') ?? 3) || 3;
 let total = Number(params.get('total') ?? n) || n;
 /** the countdown's own clock: second 0 is when the window opened (record.py's lines only ever move it on, never back —
     they arrive late, the first one about a second after the area was chosen, and the number must not stand still) */
 let t0 = performance.now() - (total - n) * 1000;
-let fired = false;
-const keys: Key[] = (() => {
-  try {
-    return (JSON.parse(params.get('keys') ?? '[]') as Key[]).filter((k) => k.key);
-  } catch {
-    return [];
-  }
-})();
-
-function go() {
-  if (fired) return;
-  fired = true;
-  void host.emit(EV.action, { action: 'go' });
-}
+/** Start now: kept by Rust until the recorder is up to hear it (capture.rs `unheard`), so a second click does no harm */
+const go = () => void host.emit(EV.action, { action: 'go' });
 
 function buildCountdown() {
   const C = Math.PI * (RING - 3);
-  const hint = keys.length
-    ? `<div class="keys">${keys.map((k) => `<span class="pair"><span class="chord">${k.key.split('+').map((c) => `<span class="cap">${esc(c)}</span>`).join('')}</span>${esc(t(`rec.countdown.${k.word}`))}</span>`).join('')}</div>`
-    : '';
-  root.innerHTML = `<div class="panel" role="group" aria-label="${esc(`${t('rec.countdown.ready')} ${n}`)}">
+  // Esc is held for us where the system gives an app a key of its own (chrome.rs hold_escape)
+  const hint = params.get('esc') === '0' ? '' : `<div class="keys">${keysHtml('Esc')}<span>${esc(t('picker.cancel'))}</span></div>`;
+  root.innerHTML = `<div class="strip" role="group" aria-label="${esc(`${t('rec.countdown.ready')} ${n}`)}">
     <div class="ring"><svg width="${RING}" height="${RING}" viewBox="0 0 ${RING} ${RING}" aria-hidden="true">
       <circle class="track" cx="${RING / 2}" cy="${RING / 2}" r="${RING / 2 - 1.5}"/>
       <circle class="left" cx="${RING / 2}" cy="${RING / 2}" r="${RING / 2 - 1.5}" stroke-dasharray="${C} ${C}"/></svg>
       <span class="num">${n}</span></div>
-    <div class="ready">${mascotHtml('listening', { size: 26 })}<span>${esc(t('rec.countdown.ready'))}</span></div>
-    ${hint}
-    <button class="start" title="${esc(t('rec.countdown.skip'))}">${esc(t('rec.countdown.start_now'))}</button></div>`;
-  root.onpointerdown = (e) => (e.preventDefault(), go());
+    <div class="words"><div class="ready">${esc(t('rec.countdown.ready'))}</div>${hint}</div>
+    <button class="key-btn" title="${esc(t('rec.countdown.skip'))}">${esc(t('rec.countdown.start_now'))}</button></div>`;
+  root.querySelector<HTMLElement>('.strip')!.onpointerdown = (e) => (e.preventDefault(), go());
   runClock();
 }
 
@@ -99,7 +78,7 @@ function setNumber(k: number) {
     el.classList.add('swap');
   }
   el.textContent = String(k);
-  root.querySelector('.panel')?.setAttribute('aria-label', `${t('rec.countdown.ready')} ${k}`);
+  root.querySelector('.strip')?.setAttribute('aria-label', `${t('rec.countdown.ready')} ${k}`);
 }
 
 function tick() {

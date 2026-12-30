@@ -127,6 +127,32 @@ class RemoteVideoRepairTest {
         assertEquals(listOf(n + 2), frames(r.feed(frame(n + 2), t + 0.03)))
     }
 
+    /** The recovery frame itself loses a piece, and frames go on arriving behind it. They were thrown away, and then every one of them was
+     *  asked for whole, all at once. */
+    @Test fun framesBehindARecoveryFrameAreKept() {
+        for (ltr in listOf(true, false)) {
+            val r = RemoteVideoReceiver(nack = true, ltr = ltr)
+            r.rtt = 0.06
+            r.feed(frame(1, key = true), 0.0)
+            // frame 2 never comes, whatever is asked
+            var now = 0.016
+            var id = 3L
+            while (!r.broken) {
+                r.feed(frame(id), now)
+                repeat(4) { now += 0.004; r.tick(now) }
+                id++
+            }
+            assertTrue(r.feed(frame(id), now).isEmpty(), "nothing to end the wait yet: nothing kept")
+            val start = id + 1
+            val recovery = frame(start, key = !ltr, refresh = ltr)
+            r.feed(recovery.filter { it.index != 1 }, now)
+            for (next in start + 1 until start + 5) assertTrue(r.feed(frame(next), now).isEmpty())
+            val asked = feedback(r.tick(now + 0.004)).filterIsInstance<RemoteVideoFeedback.Nack>()
+            assertEquals(listOf<RemoteVideoFeedback>(nack(miss(start, 1))), asked, "only the piece that's missing")
+            assertEquals((start until start + 5).toList(), frames(r.add(recovery[1], now + 0.06)), "ltr $ltr")
+        }
+    }
+
     @Test fun aStallIsWaitedOutNotGivenUp() {
         val r = RemoteVideoReceiver(nack = true, ltr = true)
         r.rtt = 0.004

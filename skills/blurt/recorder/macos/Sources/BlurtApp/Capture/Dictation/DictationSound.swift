@@ -10,7 +10,7 @@
 // Settings → Dictation; the cancel peck goes with the stop's. Never while a screen recording runs: the cue
 // would be in it. The start cue waits for the first audio (Dictation.micStarted, NoteVoice.onFirstAudio), so it means
 // "talk now", not "key seen" — so on the Mac's speakers the mic records it: NoteVoice takes it back out (BlurtCore
-// CueEraser, `NoteVoice.cueStarted`). The clips: assets/sounds/build.py → Resources/Sounds (the film's peep and peck, both
+// CueEraser, `NoteVoice.cueStarted`). Played off the main thread (CueSounds.swift). The clips: assets/sounds/build.py → Resources/Sounds (the film's peep and peck, both
 // synthesized), copied into Blurt.app by record.py.
 import AppKit
 import AVFoundation
@@ -28,9 +28,8 @@ enum DictationSound: String, CaseIterable {
     @discardableResult
     func play() -> Bool {
         guard self == .start ? DictationSound.startOn : DictationSound.stopOn, (NSApp.delegate as? App)?.rec == nil,
-              let s = sound else { return false }
-        if s.isPlaying { s.stop() }
-        s.play()
+              let u = url else { return false }
+        CueSounds.play(u, name: rawValue)     // on its own queue: a slow output device never holds the main thread
         emit(["event": "dictation_sound", "cue": rawValue])
         return true
     }
@@ -54,15 +53,7 @@ enum DictationSound: String, CaseIterable {
         return Array(UnsafeBufferPointer(start: ch[0], count: Int(o.frameLength)))
     }()
 
-    private var sound: NSSound? {
-        if let s = DictationSound.cache[self] { return s }
-        guard let dir = DictationSound.dir,
-              let s = NSSound(contentsOf: dir.appendingPathComponent("\(rawValue).wav"), byReference: false) else { return nil }
-        DictationSound.cache[self] = s
-        return s
-    }
-
-    private static var cache: [DictationSound: NSSound] = [:]
+    private var url: URL? { DictationSound.dir?.appendingPathComponent("\(rawValue).wav") }
 
     /// Contents/Resources/Sounds in the app, or next to the sources for a plain `swift build` run.
     private static let dir: URL? = {
@@ -74,6 +65,9 @@ enum DictationSound: String, CaseIterable {
         return roots.first { FileManager.default.fileExists(atPath: $0.appendingPathComponent("start.wav").path) }
     }()
 
-    /// Loads the clips ahead of the first take (a cold NSSound can lag the first play by ~50 ms).
-    static func preload() { DispatchQueue.main.async { allCases.forEach { _ = $0.sound }; _ = startClip } }
+    /// Loads the clips ahead of the first take (a cold player can lag the first play by ~50 ms).
+    static func preload() {
+        allCases.forEach { if let u = $0.url { CueSounds.load(u) } }
+        DispatchQueue.global(qos: .utility).async { _ = startClip }
+    }
 }

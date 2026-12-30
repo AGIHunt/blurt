@@ -66,7 +66,7 @@ impl Capability {
     /// The global shortcuts that are this capability's (hotkeys.rs action names). "menu" (Open Blurt) is nobody's.
     pub fn hotkeys(self) -> &'static [&'static str] {
         match self {
-            Capability::Dictation => &["reformat"],
+            Capability::Dictation => &["edit", "reformat"],
             Capability::Cards => &["snap", "voice", "cards"],
             Capability::ScreenText => &["text", "translate"],
             Capability::Recording => &["record", "pause", "pen", "stop", "project"],

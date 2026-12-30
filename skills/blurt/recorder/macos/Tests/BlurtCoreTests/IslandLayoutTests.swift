@@ -131,30 +131,22 @@ final class IslandLayoutTests: XCTestCase {
         XCTAssertEqual(IslandLayout.timeLeft(limit: 600, elapsed: 540), 60)
     }
 
-    func testLivePanelIsInTheIslandsWidthFamily() {
-        // dictation: the ears only → a little wider than them, not a 460 pt slab
-        let d = IslandLayout.livePanelWidth(islandWidth: 297, open: false, screenWidth: 1728)
-        XCTAssertEqual(d, 345)
-        XCTAssertLessThanOrEqual(d - 297, 48)
+    /// The island and the words under it are one black shape: one width, edge on edge.
+    func testTheLivePanelIsTheIslandsOwnWidth() {
+        for notch in [185.0, 200, 220, 221] as [CGFloat] {
+            let island = IslandLayout.liveWidth(notchWidth: notch)
+            XCTAssertEqual(IslandLayout.livePanelWidth(islandWidth: island, open: false, screenWidth: 1728), island)
+            XCTAssertEqual(island.truncatingRemainder(dividingBy: 2), 0, "both edges on whole points about the middle")
+            XCTAssertGreaterThanOrEqual(island, notch + 2 * 88)
+        }
         // a voice note: the open island → exactly its width
         XCTAssertEqual(IslandLayout.livePanelWidth(islandWidth: 480, open: true, screenWidth: 1728), 480)
-        // a capsule screen: never too narrow for a phrase
-        XCTAssertEqual(IslandLayout.livePanelWidth(islandWidth: 120, open: false, screenWidth: 1440), 340)
-        XCTAssertEqual(IslandLayout.livePanelWidth(islandWidth: 297, open: false, screenWidth: 300), 268)
-    }
-
-    /// A capsule screen (no notch): the capsule widens while live text shows, so the pair has the notch's
-    /// proportions — the panel 24 pt a side wider than the island, not 2.8 times as wide (the review's 340 under 120).
-    func testOnACapsuleTheIslandWidensToThePanelsFamily() {
-        let island = max(120, IslandLayout.liveCapsuleWidth())
-        let panel = IslandLayout.livePanelWidth(islandWidth: island, open: false, screenWidth: 1440)
-        XCTAssertEqual(panel - island, 48, "the panel is the island plus 24 pt a side, as under the notch")
-        XCTAssertLessThan(panel / island, 1.2)
-        XCTAssertEqual(abs(island - 297), 5, accuracy: 6, "about the notch with its ears")
-        // the corners follow the shape above
-        XCTAssertEqual(IslandLayout.livePanelRadius(open: false, notch: false), 15)
-        XCTAssertEqual(IslandLayout.livePanelRadius(open: false, notch: true), 14)
-        XCTAssertEqual(IslandLayout.livePanelRadius(open: true, notch: false), 22)
+        // no notch: never too narrow for a phrase, never off the screen
+        XCTAssertEqual(IslandLayout.livePanelWidth(islandWidth: 120, open: false, screenWidth: 1440), IslandLayout.livePanelMinWidth)
+        XCTAssertEqual(IslandLayout.livePanelWidth(islandWidth: 376, open: false, screenWidth: 300), 268)
+        // the corners are the island's own, a little tighter closed than open
+        XCTAssertEqual(IslandLayout.livePanelRadius(open: false), 20)
+        XCTAssertEqual(IslandLayout.livePanelRadius(open: true), 22)
     }
 
     // MARK: cards

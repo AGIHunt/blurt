@@ -8,6 +8,7 @@ import type { Transfer } from './viewer/files';
 import { mockInvoke, mockListen } from './mock';
 import type { CardRef } from './drops';
 import type { RecordingInfo } from './recordings';
+import type { UsedApp } from './appstyles';
 import { notePlatform } from './reveal';
 
 export const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -230,6 +231,10 @@ export interface AppStatus {
   dictation_key?: string | null;
   /** hook (Windows) · evdev (Linux, the input group) · portal (Linux, one GNOME shortcut) */
   dictation_keys?: 'hook' | 'evdev' | 'portal';
+  /** the key that cancels a dictation and the countdown ("Esc"); null: the desktop has none for it (GNOME, not added) */
+  esc?: string | null;
+  /** …or GNOME can be asked for it (not where the package has no desktop file for that: the rpm, the AppImage) */
+  esc_offered?: boolean;
 }
 
 /** What Settings shows for this build: older backends had no `features`, and only Windows had dictation then. */
@@ -285,15 +290,21 @@ export interface HotkeyRow {
   default: string;
   active: boolean;
   /** disabled: its capability is off (the key stays set, but isn't held) */
-  result: 'ok' | 'off' | 'duplicate' | 'system' | 'taken' | 'idle' | 'unsupported' | 'invalid' | 'portal' | 'pending' | 'manual' | 'disabled';
+  /** portal: GNOME has it, with the keys in `label`; unbound: GNOME hasn't been told, or the user said no */
+  result: 'ok' | 'off' | 'duplicate' | 'system' | 'common' | 'taken' | 'idle' | 'unsupported' | 'invalid' | 'portal' | 'unbound' | 'pending' | 'manual' | 'disabled';
   of?: string;
   name?: string;
   hint_url?: string;
 }
 
 export interface HotkeyResult {
-  result: 'ok' | 'duplicate' | 'system' | 'taken' | 'invalid';
+  /** common: every app uses these keys (dictation's own keys only; `name`: capture.keys.std.<name>) */
+  /** declined: the user said Cancel in GNOME's question, the old keys still work */
+  result: 'ok' | 'duplicate' | 'system' | 'common' | 'taken' | 'invalid' | 'declined';
+  /** duplicate: who has these keys, and the two can be swapped */
   action?: string;
+  /** …or can't (this one has a key only GNOME can give, such as Menu) */
+  of?: string;
   name?: string;
   spec?: string;
   label?: string;
@@ -338,12 +349,20 @@ export interface ModelDownload {
   state: 'running' | 'done' | 'failed';
   done_mb: number;
   total_mb: number;
+  /** it is all here, and this much of it is unpacked (per cent) */
+  installing?: number;
   /** why it failed ("disk_full:<need MB>:<free MB>" when the disk filled up) */
   message?: string | null;
 }
+export interface CloudEdit {
+  id: string;
+  region?: string | null;
+  baseUrl?: string | null;
+  key: string;
+}
 export interface CloudSummary {
   /** record.cloud.services: `region` for a preset with two addresses, `base_url` / `name` for the user's own */
-  services: { id: string; preset: string; has_key: boolean; region?: string; base_url?: string; name?: string }[];
+  services: { id: string; preset: string; has_key: boolean; region?: string; base_url?: string; name?: string; /** its Test has a model to ask */ can_test?: boolean }[];
   routes: Record<string, { service: string; model: string } | null>;
 }
 
@@ -357,7 +376,15 @@ export interface Onboarding {
   uv_state: 'running' | 'done' | 'failed' | null;
   /** setup.rs is still to start the first model download */
   first_download_pending: boolean;
-  dictation: { available: boolean; key: string; mode: 'auto' | 'tap' | 'hold' | string; enabled: boolean };
+  dictation: {
+    available: boolean;
+    key: string;
+    mode: 'auto' | 'tap' | 'hold' | string;
+    enabled: boolean;
+    /** Linux: "portal": GNOME's shortcut is the key, named `label` once it is bound (as app_status's dictation_keys / dictation_key) */
+    source?: string;
+    label?: string | null;
+  };
   /** the capabilities turned off (the first step's switches) */
   off?: string[];
 }
@@ -414,6 +441,15 @@ export interface DictationEntry {
   item_uid?: string | null;
   [k: string]: unknown;
 }
+/** Saved info (dictation/saved.rs): what is kept under a name */
+export interface SavedItem {
+  id: string;
+  name: string;
+  text: string;
+}
+/** `at`: where a removed one was (Undo puts it back there) */
+export type SavedResult = { ok: true; at?: number | null; items: SavedItem[] } | { ok: false; code: 'name_taken' | 'empty' | 'unreadable' };
+
 /** A word in $BLURT_HOME/dictation/vocabulary.json (dictation_vocab.py; the Mac's VocabTerm) */
 export interface VocabTerm {
   term: string;
@@ -511,6 +547,10 @@ export const api = {
   setSettings: (patch: Record<string, unknown>) => invoke<Record<string, any>>('settings_set', { patch }),
   setShortcut: (action: string, combo: string) => invoke<HotkeyResult>('shortcut_set', { action, combo }),
   /** a shortcut field records keys: Blurt's own hotkeys stand down meanwhile (the Mac's HotkeySettings) */
+  /** Two shortcuts' keys exchanged in one question (GNOME). */
+  swapShortcut: (action: string, combo: string, other: string) => invoke<HotkeyResult>('shortcut_swap', { action, combo, other }),
+  /** GNOME's question about the shortcuts that aren't added, or about Esc alone. */
+  askShortcuts: (what?: 'esc') => invoke<boolean>('shortcuts_ask', { what: what ?? null }),
   suspendShortcuts: (on: boolean) => invoke<void>('shortcuts_suspend', { on }),
   /** the main window as the setup assistant (its size, not resizable) while the Welcome shows */
   welcomeWindow: (on: boolean) => invoke<void>('welcome_window', { on }),
@@ -533,6 +573,19 @@ export const api = {
   dictationDashscopeModel: (model: string | null) => invoke<void>('dictation_dashscope_model', { model }),
   /** the dictation key pressed in Blurt's own window: the key hook doesn't hear those (engine.rs `forward_key`) */
   dictationKey: (code: string, down: boolean) => invoke<void>('dictation_key_forward', { code, down }),
+  /** dictation's key and cancel key where they are a combination, and what is wrong with them (hotkeys.rs) */
+  dictationKeyRows: () => invoke<{ key: HotkeyRow | null; cancel: HotkeyRow | null }>('dictation_key_rows'),
+  savedInfo: () => invoke<SavedItem[]>('dictation_saved'),
+  savedInfoPut: (i: SavedItem, at?: number) => invoke<SavedResult>('dictation_saved_put', { ...i, at: at ?? null }),
+  savedInfoRemove: (id: string) => invoke<SavedResult>('dictation_saved_remove', { id }),
+  /** the apps dictated into, most used first, then `more` (executables' names or paths) */
+  dictationApps: (more: string[]) => invoke<UsedApp[]>('dictation_apps', { more }),
+  /** Add App…: a program picked in a file dialog (its path), null when cancelled */
+  dictationAppPick: () => invoke<string | null>('dictation_app_pick'),
+  /** a kept recording's bytes, where the webview can't play the file from its address */
+  dictationAudio: (path: string) => invoke<ArrayBuffer>('dictation_audio', { path }),
+  /** Blurt listens or records now; `mic://use` says when that changes for a microphone */
+  micInUse: () => invoke<boolean>('mic_in_use'),
   dictationHistory: () => invoke<DictationHistory>('dictation_history'),
   dictationEdit: (edit: DictationEdit) => invoke<{ ok: boolean; deleted?: DictationEntry[] }>('dictation_history_edit', { edit }),
   dictationItem: (id: string, project: string | null, lang: string) =>
@@ -540,8 +593,18 @@ export const api = {
   dictationRetry: (id: string) => invoke<{ entry: DictationEntry }>('dictation_retry', { id }),
   copyText: (text: string) => invoke<void>('clipboard_write', { text }),
   cloudSummary: () => invoke<CloudSummary>('cloud_summary'),
-  cloudConnect: (preset: string, key: string) =>
-    invoke<{ ok: boolean; ms?: number; code?: string; error?: string; summary?: CloudSummary }>('cloud_connect', { preset, key, baseUrl: null }),
+  /** `region`: for a service with two addresses; the key is tried at that one and the service saved with it */
+  cloudConnect: (preset: string, key: string, region: string | null = null) =>
+    invoke<{ ok: boolean; ms?: number; code?: string; error?: string; summary?: CloudSummary }>('cloud_connect', { preset, key, region, baseUrl: null }),
+  /** a connected service's sheet (dictation/commands.rs `cloud_edit`), saved to the same service so its jobs stay: a typed
+   *  `key` is tried first and replaces the saved one only when it works, '' keeps it. `test`: only tries, saves nothing */
+  cloudEdit: (a: CloudEdit & { name?: string | null; appId?: string | null; test: boolean }) =>
+    invoke<{ ok: boolean; ms?: number; code?: string; summary?: CloudSummary }>('cloud_edit', {
+      id: a.id, region: a.region ?? null, baseUrl: a.baseUrl ?? null, name: a.name ?? null, appId: a.appId ?? null, key: a.key, test: a.test,
+    }),
+  /** the same on the service's speech recogniser (Model Studio, OpenAI): the sheet's second line after Test */
+  cloudEditSpeech: (a: CloudEdit) =>
+    invoke<{ ok: boolean; ms?: number; code?: string }>('cloud_edit_speech', { id: a.id, region: a.region ?? null, baseUrl: a.baseUrl ?? null, key: a.key }),
   cloudDisconnect: (id: string) => invoke<CloudSummary>('cloud_disconnect', { id }),
   /** Advanced → Custom Model… (dictation/commands.rs `cloud_custom_connect`): the job is tested on the model first; only
    *  then is the service saved and the job put on it. `service`: a connected one's id (its key kept unless one is typed);
@@ -555,6 +618,10 @@ export const api = {
   onboardingStep: (step: number) => invoke<void>('onboarding_step', { step }),
   onboardingFinish: (login: boolean | null) => invoke<LoginItem>('onboarding_finish', { login }),
   onboardingRetrySetup: () => invoke<boolean>('onboarding_retry_setup'),
+  /** what the first run shows: the keyboard ("keys"; "keys_say": its dictation key only moves), the key's check, neither */
+  onboardingPage: (page: 'keys' | 'keys_say' | 'check' | null) => invoke<void>('onboarding_page', { page }),
+  /** the drawn dictation key pressed / let go with the mouse */
+  onboardingDictationKey: (down: boolean) => invoke<void>('onboarding_dictation_key', { down }),
   mic: () => invoke<MicState>('onboarding_mic'),
   micSettings: () => invoke<void>('onboarding_mic_settings'),
   loginItem: () => invoke<LoginItem>('login_item_get'),
@@ -564,6 +631,8 @@ export const api = {
   captureStart: () => invoke<string>('capture_start', { opts: { pick: true } }),
   captureControl: (cmd: string) => invoke<void>('capture_control', { cmd }),
   voice: () => invoke<void>('voice_start'),
+  /** what a shortcut does, from a click on its drawn key (Home): snap | voice | text | translate | record */
+  pressShortcut: (action: string) => invoke<void>('shortcut_press', { action }),
   // the main window's writes (docs/design/windows-parity/main-window.md)
   undoState: (uids: string[], to: State) => invoke('items_undo_state', { uids, to }),
   addItem: (project: string, item: Record<string, unknown>) => invoke<{ uid?: string; item?: { uid?: string } } | null>('items_add', { project, item }),
@@ -641,7 +710,10 @@ export const api = {
   /** an app's icon as Windows shows it (a PNG data URL), null when there is none: dictation/commands.rs `app_icon` */
   appIcon: (exe: string) => invoke<string | null>('app_icon', { exe }),
   dictationWords: () => invoke<{ terms: VocabTerm[] }>('dictation_words'),
-  dictationWordsEdit: (op: 'add' | 'remove' | 'rename' | 'accept' | 'reject' | 'restore' | 'suggest', term: string, to?: string) =>
+  /** the Open dialog, then the file's words into the list; null: cancelled */
+  dictationWordsImport: () => invoke<{ /** null: the file can’t be read */ read: number | null; added: string[] } | null>('dictation_words_import'),
+  dictationWordsExport: (name: string) => invoke<void>('dictation_words_export', { name }),
+  dictationWordsEdit: (op: 'add' | 'remove' | 'remove_list' | 'rename' | 'accept' | 'reject' | 'restore' | 'suggest', term: string, to?: string) =>
     invoke<Record<string, unknown>>('dictation_words_edit', { op, term, to: to ?? null }),
   feedbackSend: (ids: string[], context: boolean, preview = false) => invoke<Record<string, any>>('feedback_send', { ids, context, preview }),
   /** Volcengine Speech: App ID + Access Token, tested on a short clip, kept as one Credential Manager item */
@@ -702,7 +774,7 @@ export const api = {
   /** the Cards page: the cards at the top of the screen now, and those used in other apps in the last 7 days */
   cardsList: () => invoke<{ current: CardInfo[]; history: CardInfo[] }>('cards_list'),
   /** what the Cards panel does to one card, done from the main window */
-  cardAction: (action: 'copy' | 'copy_text' | 'remove' | 'restore' | 'reveal' | 'putback', session: string, n: number) =>
+  cardAction: (action: 'copy' | 'copy_text' | 'remove' | 'restore' | 'reveal' | 'putback' | 'hear', session: string, n: number) =>
     invoke<void>('card_action', { action, session, n }),
 };
 
@@ -720,6 +792,8 @@ export interface CardInfo {
   ref?: string;
   textCard?: boolean;
   missing?: boolean;
+  /** a spoken note without words: being heard now, couldn't be, or there are none in it; absent: it has them */
+  words?: 'waiting' | 'failed' | 'none' | null;
   wall?: number | null;
   taken?: number | null;
 }
@@ -746,6 +820,8 @@ export interface RemoteStatus {
   battery: boolean;
   /** Windows: the system service (lock and login screens) is on; null elsewhere */
   service: boolean | null;
+  /** it is on and older than this Blurt's: remoteSetService(true) replaces it (one UAC prompt) */
+  serviceOld: boolean;
   /** false: Wayland's Remote Desktop not granted yet, or an elevated window in front on Windows */
   canControl: boolean;
   /** a sentence for the user, localised */

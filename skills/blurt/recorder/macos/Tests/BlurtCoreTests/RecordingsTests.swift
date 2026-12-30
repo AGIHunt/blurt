@@ -60,6 +60,34 @@ final class RecordingsTests: XCTestCase {
         XCTAssertNil(Recordings.inline(gone, agent: true))
     }
 
+    /// A click, a double-click and ↩ show the recording. An agent's run costs money: it is only ever a button's or a menu's.
+    func testOpeningARecordingNeverStartsARun() {
+        let running = job("j1", "/s/a", "running", minute: 1), failed = job("j1", "/s/a", "failed", minute: 1), done = job("j1", "/s/a", "done", minute: 1)
+        func opens(_ f: Recordings.Facts, _ jobs: [Job] = []) -> Recordings.Action { Recordings.opens(Recordings.rows([f], jobs: jobs)[0]) }
+        XCTAssertEqual(opens(facts("/s/a")), .play, "never organised: the video")
+        XCTAssertEqual(opens(facts("/s/a", video: false)), .reveal)
+        XCTAssertEqual(opens(facts("/s/a"), [failed]), .progress, "a failure: what went wrong")
+        XCTAssertEqual(opens(facts("/s/a"), [running]), .progress)
+        XCTAssertEqual(opens(facts("/s/a", items: 2, processed: true)), .review)
+        XCTAssertEqual(opens(facts("/s/a", videoOnly: true)), .play)
+        for video in [true, false] {
+            for f in [facts("/s/a", video: video), facts("/s/a", processed: true, video: video), facts("/s/a", items: 1, video: video),
+                      facts("/s/a", processing: true, video: video), facts("/s/a", video: video, videoOnly: true)] {
+                for jobs in [[], [running], [failed], [done]] {
+                    XCTAssertTrue([.review, .progress, .play, .reveal].contains(opens(f, jobs)), "\(f) \(jobs.map(\.state))")
+                }
+            }
+        }
+    }
+
+    func testEveryRecordingsStateIsItsOwnNewestJobs() {
+        let fs = (0..<300).map { facts("/s/\($0)", created: Double($0)) }
+        let jobs = (0..<300).flatMap { [job("a\($0)", "/s/\($0)", "failed", minute: 1), job("b\($0)", "/s/\($0)", $0 % 2 == 0 ? "running" : "failed", minute: 2)] }
+        let rows = Recordings.rows(fs, jobs: jobs)
+        XCTAssertEqual(rows.map(\.state), fs.map { Recordings.state($0, jobs: jobs) })
+        XCTAssertEqual(rows[4].state.job, "b4")
+    }
+
     func testWhereRecordingsAreListedAndOneRowEach() {
         let fs = [facts("/i/failed", created: 5), facts("/i/never", created: 4), facts("/i/done", created: 3, items: 2, processed: true),
                   facts("/p/running", project: "p1", created: 2), facts("/i/video", created: 1, videoOnly: true)]
@@ -92,6 +120,13 @@ final class RecordingsTests: XCTestCase {
         XCTAssertTrue(f.videoOnly)
         try Data("x".utf8).write(to: d.appendingPathComponent("recording.mp4"))
         XCTAssertNotNil(Recordings.facts(s)?.video)
+        // its folder is read again when what it says changed
+        try "{\"text\":\"换一句\"}\n".write(to: d.appendingPathComponent("live/transcript.jsonl"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(Recordings.facts(s)?.firstLine, "换一句")
+        // silent for longer than the first look reads: the line after it is found all the same
+        let silent = String(repeating: "{\"text\":\"\"}\n", count: Recordings.firstLook / 10)
+        try (silent + "{\"text\":\"很久以后说的一句\"}\n").write(to: d.appendingPathComponent("live/transcript.jsonl"), atomically: true, encoding: .utf8)
+        XCTAssertEqual(Recordings.facts(s)?.firstLine, "很久以后说的一句")
         // the take being recorded, shots, a legacy session: not recordings
         XCTAssertNil(Recordings.facts(s, live: d))
         s.mode = "shots"

@@ -122,12 +122,21 @@ final class DictationTakeFlowTests: XCTestCase {
         var r = DictationRunaway()
         var notices: [DictationRunaway.Notice] = []
         var t = 0.0
-        // 6 s of speech, then silence until the limit (the dogfood repro)
-        while t < 300 {
+        // 6 s of speech, then silence (the dogfood repro): reminded once, then over after 3 minutes without speech
+        while t < 400 {
             if let n = r.feed(elapsed: t, speaking: t < 6, handsFree: true) { notices.append(n) }
             t += 0.5
         }
-        XCTAssertEqual(notices, [.stillListening, .endsSoon])          // once each: no nagging every 20 s
+        XCTAssertEqual(notices, [.stillListening, .quietTooLong])      // once each: no nagging every 20 s
+        // someone who talks on and off for half an hour is only told about the last minute
+        var l = DictationRunaway()
+        notices = []
+        t = 0
+        while t < DictationRunaway.limit {
+            if let n = l.feed(elapsed: t, speaking: Int(t) % 15 < 8, handsFree: true) { notices.append(n) }
+            t += 0.5
+        }
+        XCTAssertEqual(notices, [.endsSoon])
         // speech again resets the quiet stretch: another reminder only after 20 more quiet seconds
         var s = DictationRunaway()
         XCTAssertNil(s.feed(elapsed: 19, speaking: false, handsFree: true))
@@ -135,20 +144,21 @@ final class DictationTakeFlowTests: XCTestCase {
         XCTAssertNil(s.feed(elapsed: 30, speaking: true, handsFree: true))
         XCTAssertNil(s.feed(elapsed: 49, speaking: false, handsFree: true))
         XCTAssertEqual(s.feed(elapsed: 50, speaking: false, handsFree: true), .stillListening)
-        // push-to-talk: no reminder (the key is held), the countdown still comes
+        // push-to-talk: no reminder and no end (the key is held), the countdown still comes
         var p = DictationRunaway()
         XCTAssertNil(p.feed(elapsed: 60, speaking: false, handsFree: false))
-        XCTAssertEqual(p.feed(elapsed: 271, speaking: true, handsFree: false), .endsSoon)
+        XCTAssertNil(p.feed(elapsed: 400, speaking: false, handsFree: false))
+        XCTAssertEqual(p.feed(elapsed: 3541, speaking: true, handsFree: false), .endsSoon)
     }
 
-    func testEarClockCountsDownFromFourThirty() {
+    func testEarClockCountsDownTheLastMinute() {
         XCTAssertEqual(DictationRunaway.clock(elapsed: 0).text, "0:00")
-        XCTAssertEqual(DictationRunaway.clock(elapsed: 269.9).text, "4:29")
-        XCTAssertFalse(DictationRunaway.clock(elapsed: 269.9).countdown)
-        XCTAssertEqual(DictationRunaway.clock(elapsed: 270).text, "\u{2212}0:30")
-        XCTAssertTrue(DictationRunaway.clock(elapsed: 270).countdown)
-        XCTAssertEqual(DictationRunaway.clock(elapsed: 299.2).text, "\u{2212}0:01")
-        XCTAssertEqual(DictationRunaway.clock(elapsed: 300).text, "\u{2212}0:00")
+        XCTAssertEqual(DictationRunaway.clock(elapsed: 3539.9).text, "58:59")
+        XCTAssertFalse(DictationRunaway.clock(elapsed: 3539.9).countdown)
+        XCTAssertEqual(DictationRunaway.clock(elapsed: 3540).text, "\u{2212}1:00")
+        XCTAssertTrue(DictationRunaway.clock(elapsed: 3540).countdown)
+        XCTAssertEqual(DictationRunaway.clock(elapsed: 3599.2).text, "\u{2212}0:01")
+        XCTAssertEqual(DictationRunaway.clock(elapsed: 3600).text, "\u{2212}0:00")
     }
 
     func testTipsAfterTheFirstTakes() {

@@ -188,6 +188,102 @@ class FunASRNano(unittest.TestCase):
         self.assertEqual(w.got[0], "Windows PowerShell")
         self.assertEqual(b.got, ["Kubernetes"])
         self.assertFalse(T.FunAsrOnnx.app_hint)
+        self.assertTrue(T.FunAsrOnnx.sticky_vocab)
+
+    def test_sticky_vocab_avoids_rebuilds_across_takes_and_clears_for_voice_notes(self):
+        """#157: FunAsrOnnx rebuilds its ONNX recognizer whenever hotwords change (~3 s on CPU).
+        Consecutive dictation pieces (even with changing prior/hint) must not rebuild, and a following
+        voice note (vocab=None) still clears hotwords before decoding."""
+        import tempfile
+        import test_asr_select as A
+
+        class StickyFake(A.FakeBackend):
+            max_terms = 24
+            app_hint = False
+            sticky_vocab = True
+            builds = []
+
+            def __init__(self, args):
+                super().__init__(args)
+                self.hotwords = getattr(args, "hotwords", "") or ""
+                StickyFake.builds.append(self.hotwords)
+
+            def set_vocab(self, terms):
+                hw = T.dictation_vocab.hotwords(terms[: self.max_terms])
+                if hw != self.hotwords:
+                    self.hotwords = hw
+                    StickyFake.builds.append(hw)
+                return bool(hw)
+
+            def transcribe(self, x):
+                return [(0.0, len(x) / A.SR, "带上星河计划的材料", "zh")]
+
+        old_backends, old_vad = T.BACKENDS, T.vad_segments
+        T.BACKENDS = {**T.BACKENDS, "sensevoice": StickyFake}
+        T.vad_segments = lambda x, max_speech=25: [(0.0, len(x) / A.SR)]
+        real = A.fake_installed("sensevoice-small")
+        try:
+            with tempfile.TemporaryDirectory() as d, A.config({"asr": {"auto": False, "backend": "sensevoice"}}):
+                wav = A.write_wav(Path(d) / "n.wav", 1.5)
+                eng = T.NoteEngine()
+                vocab = [{"term": "星河计划"}, {"term": "CodexBar"}]
+                # Cold load with vocab builds ONCE directly with hotwords (no empty "" build + rebuild)
+                eng.note(wav, vocab=vocab)
+                # Second piece with different prior & hint triggers ZERO rebuilds
+                eng.note(wav, vocab=vocab, prior="刚才提到了CodexBar", hint="星河计划 - VS Code")
+                # Third piece with same vocab: still ZERO rebuilds
+                eng.note(wav, vocab=vocab, app="Terminal")
+                # Subsequent voice note (vocab=None) lazily clears hotwords so voice notes aren't biased
+                eng.note(wav, vocab=None)
+                # Another voice note: ZERO rebuilds
+                eng.note(wav, vocab=None)
+        finally:
+            T.BACKENDS, T.vad_segments, T.installed = old_backends, old_vad, real
+
+        self.assertEqual(StickyFake.builds, ["CodexBar; 星河计划", ""])
+
+    def test_built_in_words_change_only_for_a_word_on_the_screen(self):
+        """Fun-ASR on the CPU takes 24 words and ~3 s to take others: it keeps its list, and a word that is on the screen
+        but not in the list gets a new one. #177 fixed the list for good: with more words than fit, the ones the user was
+        about to say were mostly not in it."""
+        class Built:
+            max_terms, app_hint, sticky_vocab = 24, False, True
+            got, builds = None, 0
+
+            def set_vocab(self, ts):
+                names = [t["term"] for t in ts]
+                if names != self.got:
+                    self.got, self.builds = names, self.builds + 1
+                return bool(names)
+        b = Built()
+        terms = [{"term": f"Word{i:02}x", "source": "learned", "hits": 100 - i} for i in range(40)]
+        T.bias(b, terms, hint="a chat")
+        self.assertEqual((b.builds, len(b.got), "Word39x" in b.got), (1, 24, False))
+        # other windows, the text so far, words that are in the list already: the same list
+        T.bias(b, terms, hint="another window about Word03x")
+        T.bias(b, terms, prior="I said Word38x", hint="another window about Word03x")
+        self.assertEqual(b.builds, 1)
+        # on the screen and not in the list: chosen anew, once for the take; kept in the next window
+        for prior in (None, "first piece", "first piece, second"):
+            T.bias(b, terms, prior=prior, hint="notes on Word39x")
+        self.assertEqual((b.builds, "Word39x" in b.got), (2, True))
+        T.bias(b, terms, hint="a chat")
+        self.assertEqual(b.builds, 2)
+        # the user's own change counts at once: a word added by hand, a word taken away
+        mine = terms + [{"term": "Zebra", "source": "manual"}]
+        T.bias(b, mine, hint="a chat")
+        self.assertEqual((b.builds, "Zebra" in b.got), (3, True))
+        T.bias(b, [t for t in mine if t["term"] != b.got[0]], hint="a chat")
+        self.assertEqual(b.builds, 4)
+        # more words on the screen than fit: the same window doesn't change the list again and again
+        full = " ".join(t["term"] for t in terms)
+        T.bias(b, terms, hint=full)
+        n = b.builds
+        T.bias(b, terms, hint=full)
+        self.assertEqual(b.builds, n)
+        # a voice note gets none, and the dictation after it the list it had
+        T.bias(b, None)
+        self.assertEqual(b.got, [])
 
     def test_a_repetition_loop_is_kept_once(self):
         loop = "where it appeared that he should have been able to discover a practical case, "

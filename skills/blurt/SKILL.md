@@ -7,9 +7,9 @@ description: >-
   a hand-off bundle (.zip), or any tracker or chat through the tools you already have) or start fixing. Use when the user
   wants to record feedback / QA / ideas by talking while using their screen, hands over such a video, wants to
   process recordings from the Blurt app, or wants their Blurt items packed up and sent somewhere.
-  Triggers: "blurt", "/blurt", "start blurt", "开始口喷", "口喷鸡", "开始录", "录屏提 bug", "录一下我的想法", "record feedback",
+  Triggers: "blurt", "/blurt", "start blurt", "开始 Blurt", "开始录", "录屏提 bug", "录一下我的想法", "record feedback",
   "turn this recording into issues", "处理我录的视频", "process my recordings", "把这些问题打包发给…",
-  "bundle these items for…", "set up Blurt's models", "帮我设置口喷鸡的模型", "配置听写模型 / API Key".
+  "bundle these items for…", "set up Blurt's models", "帮我设置 Blurt 的模型", "配置听写模型 / API Key".
 ---
 
 # blurt — show it, say it, get structured work back
@@ -300,7 +300,9 @@ it on start).
 The same data as MCP tools — server `blurt` (`uv run --script scripts/mcp_server.py`, stdio): `list_projects`,
 `list_sessions`, `search_items`, `get_item` (returns the screenshots as images), `get_transcript`, `update_item`
 (= `items.py patch`, keeps the user's edits), `mark_fixed` (fixing → in progress; fixed / wontfix → to verify),
-`bundle_items` (= `export_local.py bundle`: the hand-off .zip and a paragraph to post with it, §6). The
+`bundle_items` (= `export_local.py bundle`: the hand-off .zip and a paragraph to post with it, §6), `list_words` /
+`add_words` (the user's dictation dictionary; = `dictation_vocab.py add WORD… | --from list.csv`). To move a dictionary
+over from another dictation app: have the user export it, or read the words from that app, then add them in one call. The
 plugin registers it for Claude Code; for Codex / Kimi / OpenCode: `agents.py install <id> --mcp` (`--dry-run` first
 shows what changes). Prefer the tools when they are there; they write through items.py like everything else.
 

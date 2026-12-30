@@ -1,5 +1,6 @@
-// The dictation key (Fn / right ⌥ / either ⌥): modifier-only keys can't be Carbon hotkeys, so something has to listen
-// to the keyboard. Which listener runs is BlurtCore's DictationListener (unit-tested); this file carries it out:
+// The dictation key (Fn, right ⌥, either ⌥, right ⌘, right ⌃): modifier-only keys can't be Carbon hotkeys, so something
+// has to listen to the keyboard. (A combination or an F-key is one — HotkeyCenter.setDictation; the listener then only
+// hears what goes with it: ⇧, ⌘, clicks, other keys.) Which listener runs is BlurtCore's DictationListener (unit-tested); this file carries it out:
 //   • the Fn filter (the key is Fn, record.dictation.fn_capture on, Accessibility granted): an active CGEventTap on a
 //     thread of its own. macOS lets an Accessibility-trusted app filter every app's events, so it hears Fn without
 //     Input Monitoring, and it drops the Fn press itself (flagsChanged of kVK_Function) so macOS's own 🌐 action
@@ -54,6 +55,20 @@ final class DictationKeys {
     private(set) var lastOtherApp: Date?
     /// The keys whose presses count for `lastOtherApp` (Dictation sets them from the chosen key).
     var watchedKeyCodes: Set<Int> = [63]
+    /// The dictation key when it is a combination: its own keyDown, which a tap sees too, is the press Carbon reports.
+    var ownCombo: KeyCombo?
+    /// The key is right ⌘ or right ⌃ — most of what it is pressed for is a shortcut, and with secure input on somewhere
+    /// (Terminal's Secure Keyboard Entry) or without Input Monitoring the listener hears the modifier but not always the
+    /// other key. The count of keys pressed on the keyboard says whether there was one (no permission needed).
+    var countsKeys = false { didSet { if !countsKeys { keysAtPress = nil } } }
+    private var keysAtPress: UInt32?
+    private static var keysPressed: UInt32 { CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown) }
+    /// Another key went down since the dictation key did, heard or not (said once per press).
+    func joinedUnheard() -> Bool {
+        guard let n = keysAtPress, n != DictationKeys.keysPressed else { return false }
+        keysAtPress = nil
+        return true
+    }
     /// The key is Fn and the user wants it kept from macOS (Dictation.apply sets it).
     var wantsFilter = false {
         didSet { if wantsFilter != oldValue { filterRefused = false } }
@@ -295,7 +310,7 @@ final class DictationKeys {
         switch e.type {
         // the CGEvent's flags keep the device bits (left / right ⌥) the trigger needs
         case .flagsChanged: flags(Int(e.keyCode), e.cgEvent?.flags.rawValue ?? UInt64(e.modifierFlags.rawValue), otherApp: otherApp, at: at)
-        case .keyDown: onEvent?(.keyDown(keyCode: Int(e.keyCode), time: at))
+        case .keyDown: keyDown(Int(e.keyCode), flags: UInt64(e.modifierFlags.rawValue), at: at)
         case .leftMouseDown, .rightMouseDown, .otherMouseDown: onEvent?(.mouseDown(time: at))
         default: break
         }
@@ -320,11 +335,22 @@ final class DictationKeys {
         let now = at ?? CACurrentMediaTime()
         if let l = lastFlags, l.code == code, l.flags == raw, abs(now - l.at) < 0.03 { return }
         lastFlags = (code, raw, now)
-        if otherApp && watchedKeyCodes.contains(code) {
-            lastOtherApp = Date()
-            emit(["event": "dictation_key_other_app", "key_code": code])
+        if watchedKeyCodes.contains(code) {
+            if otherApp { heard(code) }
+            if countsKeys, DictationTrigger.Key.isDown(code, raw), !DictationInsert.testMode { keysAtPress = DictationKeys.keysPressed }
         }
         onEvent?(.flags(keyCode: code, flags: raw, time: now))
+    }
+
+    /// The dictation key, with another app in front (a combination: from its Carbon hot key).
+    func heard(_ code: Int) {
+        lastOtherApp = Date()
+        emit(["event": "dictation_key_other_app", "key_code": code])
+    }
+
+    private func keyDown(_ code: Int, flags: UInt64, at: CFTimeInterval) {
+        if ownCombo?.matches(code: code, flags: flags) == true { return }
+        onEvent?(.keyDown(keyCode: code, time: at))
     }
 
     /// From the listen-only tap (main thread) or the filter (handed over from its thread): type, key code, flags.
@@ -337,7 +363,7 @@ final class DictationKeys {
             let other = NSWorkspace.shared.frontmostApplication.map { $0.processIdentifier != pid } ?? false
             flags(code, raw, otherApp: other, at: now)
         case .keyDown:
-            onEvent?(.keyDown(keyCode: code, time: now))
+            keyDown(code, flags: raw, at: now)
         case .leftMouseDown, .rightMouseDown, .otherMouseDown:
             onEvent?(.mouseDown(time: now))
         default: break

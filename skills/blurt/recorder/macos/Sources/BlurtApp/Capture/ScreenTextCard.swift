@@ -4,9 +4,9 @@
 // "Translation copied"); the whole text is here, to read and to copy again.
 //
 //  • It is the island's lower half, as the live-text panel is (docs/design/system.md §3.2 "Live-text panel"; the same
-//    family, not a new pop-up): the island's black, 6 pt under it (under the hanging cards when they are down), the
+//    family, not a new pop-up): the island's black, joined under it (6 pt under a toast or the hanging cards), the
 //    live panel's width (IslandLayout.livePanelWidth) and corners, the system's soft shadow; no blur, no border.
-//  • One text size: the live panel's 14 pt in 92 % white on 20 pt lines, up to eight lines (IslandLayout.liveTypedLines),
+//  • One text size: the live panel's 15 pt in 92 % white on 22 pt lines, up to eight lines (IslandLayout.liveTypedLines),
 //    then it scrolls (an overlay scroller). Under it, on the right, Copy: a toast's quiet pill (IslandButton.quiet);
 //    pressed, it says "Copied" with the ok check for a moment. On the left, ×: the card goes now.
 //  • It goes by itself 10 s after it shows — not while the pointer is over it: then 10 s after the pointer leaves. Esc
@@ -31,6 +31,8 @@ final class ScreenTextCard {
     private var panel: NSPanel?
     private let view = ScreenTextCardView()
     private(set) var shown = false
+    /// one shape with the island above it (as LiveTranscript.joined)
+    private(set) var joined = false
     private(set) var text = ""
     private var hideToken = 0
     private var escHeld = false
@@ -81,6 +83,7 @@ final class ScreenTextCard {
     func close(why: String) {
         guard shown, let p = panel else { return }
         shown = false
+        joined = false
         hideToken += 1
         holdEsc(false)
         testPointer = nil
@@ -176,10 +179,13 @@ final class ScreenTextCard {
         let screen = island.screen ?? NSScreen.screens.first { $0.frame.contains(NSPoint(x: isl.midX, y: isl.midY)) } ?? NSScreen.main
         guard let s = screen else { return }
         let w = IslandLayout.livePanelWidth(islandWidth: island.restingWidth, open: island.open, screenWidth: s.frame.width)
-        view.radius = IslandLayout.livePanelRadius(open: island.open, notch: island.onNotch)
+        view.radius = IslandLayout.livePanelRadius(open: island.open)
         let h = view.fittingHeight(width: w)
-        var top = isl.minY - ScreenTextCard.gap
-        if let cards = hanging.shownBottom { top = min(top, cards - ScreenTextCard.gap) }
+        let cards = hanging.shownBottom
+        joined = island.joins && cards == nil && abs(island.restingWidth - w) < 1
+        view.joined = joined
+        var top = joined ? isl.minY + 1 : isl.minY - ScreenTextCard.gap
+        if let c = cards { top = min(top, c - ScreenTextCard.gap) }
         let x = min(max(isl.midX - w / 2, s.frame.minX + 16), s.frame.maxX - 16 - w)
         let f = NSRect(x: x, y: top - h, width: w, height: h)
         guard p.frame != f else { return }
@@ -241,7 +247,15 @@ final class ScreenTextCardView: NSView {
     var onScroll: (() -> Void)?
     /// the pointer is over the card (set by its tracking area; ScreenTextCard sets it when the card shows)
     var pointerInside = false
-    var radius: CGFloat = 14 { didSet { if radius != oldValue { layer?.cornerRadius = radius } } }
+    var radius: CGFloat = 20 { didSet { if radius != oldValue { layer?.cornerRadius = radius } } }
+    var joined = false {
+        didSet {
+            guard joined != oldValue else { return }
+            // (a flipped view: its lower corners are the layer's max y)
+            layer?.maskedCorners = joined ? [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+                : [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
+        }
+    }
 
     private let scroll = NSScrollView()
     private let textView = NSTextView()

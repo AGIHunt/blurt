@@ -28,7 +28,7 @@ VAD = Path(os.path.expanduser(os.environ.get("BLURT_TEST_VAD", "") or str(MODEL.
 # the words the app sent that day, most used first: the defaults and one project's name and keys
 WORDS = ["Claude Code", "Claude", "GitHub", "tmux", "Codex", "BA", "billing-api", "IOS", "Atlas Web", "AW", "Cursor",
          "Typeless", "MCP", "worktree", "OpenAI", "Anthropic", "ChatGPT", "DeepSeek", "Qwen", "Gemini", "Kimi",
-         "Ollama", "blurt", "口喷鸡"]
+         "Ollama", "blurt"]
 
 
 @unittest.skipUnless(MODEL.is_dir() and VAD.is_file() and shutil.which("uv"), "BLURT_TEST_QWEN_MODEL not set")

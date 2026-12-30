@@ -9,6 +9,8 @@
     "./react": "./src/react.tsx",
     "./tokens.css": "./src/tokens.css",
     "./base.css": "./src/base.css",
+    "./key.css": "./src/key.css",
+    "./key": "./src/key.ts",
     "./app-icon.png": "./src/assets/app-icon.png"
   },
   "scripts": {

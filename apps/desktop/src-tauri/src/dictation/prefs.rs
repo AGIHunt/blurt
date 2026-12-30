@@ -7,42 +7,70 @@
 use serde_json::Value;
 
 use super::apps::{self, Category};
-use super::trigger::{Key, Mode, ModifierTap};
+use super::trigger::{vk, ComboKey, Key, Mode, ModifierTap};
+use crate::hotkeys::{self, Combo};
 
-/// The key that cancels a take (`cancel_key`): Esc, or Ctrl+Esc / Shift+Esc for people whose Esc means something in
-/// the app they dictate into (Claude Code: Esc stops the running turn). Plain Esc is then any other key.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum CancelKey {
-    #[default]
-    Esc,
-    CtrlEsc,
-    ShiftEsc,
+/// A shortcut's key as this system's key events name it.
+fn code_of(key: &str) -> Option<u32> {
+    #[cfg(target_os = "linux")]
+    return super::keys_linux::code_of(key);
+    #[cfg(not(target_os = "linux"))]
+    vk::of(key)
+}
+
+/// `record.dictation.key` when it is a combination or an F-key ("ctrl+Space", "F5": the grammar of `record.hotkeys`).
+/// Windows registers it like the app's other shortcuts, so no app gets the key. Linux reads the keyboard without being
+/// able to keep a key from the app in front (or has GNOME's own shortcut): a combination isn't taken there.
+pub fn dictation_combo(s: &str) -> Option<(Combo, ComboKey)> {
+    if cfg!(target_os = "linux") {
+        return None;
+    }
+    let c = hotkeys::parse(s)?;
+    let k = ComboKey::new(code_of(&c.key)?, &c.mods);
+    Some((c, k))
+}
+
+/// The key that cancels a take (`cancel_key`): Esc; Ctrl+Esc or Shift+Esc for people whose Esc means something in the app
+/// they dictate into (Claude Code: Esc stops the running turn); or any combination or F-key of the user's own. Plain Esc is
+/// then any other key.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CancelKey {
+    pub key: ComboKey,
+    label: String,
+}
+
+impl Default for CancelKey {
+    fn default() -> Self {
+        CancelKey::esc(&[], "Esc")
+    }
 }
 
 impl CancelKey {
+    fn esc(mods: &[&str], label: &str) -> CancelKey {
+        CancelKey { key: ComboKey::new(vk::ESCAPE, mods), label: label.into() }
+    }
+
     pub fn from_config(s: &str) -> Option<CancelKey> {
         match s {
-            "esc" => Some(CancelKey::Esc),
-            "ctrl_esc" => Some(CancelKey::CtrlEsc),
-            "shift_esc" => Some(CancelKey::ShiftEsc),
-            _ => None,
+            "esc" => Some(CancelKey::default()),
+            "ctrl_esc" => Some(CancelKey::esc(&["ctrl"], "Ctrl+Esc")),
+            "shift_esc" => Some(CancelKey::esc(&["shift"], "Shift+Esc")),
+            _ => {
+                let c = hotkeys::parse(s)?;
+                Some(CancelKey { key: ComboKey::new(code_of(&c.key)?, &c.mods), label: c.label() })
+            }
         }
     }
-    /// An Esc with these modifiers held is the cancel key.
-    pub fn matches(self, ctrl: bool, shift: bool) -> bool {
-        match self {
-            CancelKey::Esc => true,
-            CancelKey::CtrlEsc => ctrl,
-            CancelKey::ShiftEsc => shift,
-        }
+
+    /// A key press with these modifiers held (Ctrl, Alt, Shift, Win) cancels: Esc with at least its modifiers (Esc itself
+    /// with any), another key with exactly its own.
+    pub fn matches(&self, code: u32, held: [bool; 4]) -> bool {
+        self.key.cancels(code, held)
     }
+
     /// For the island's lines ("Esc to cancel")
-    pub fn label(self) -> &'static str {
-        match self {
-            CancelKey::Esc => "Esc",
-            CancelKey::CtrlEsc => "Ctrl+Esc",
-            CancelKey::ShiftEsc => "Shift+Esc",
-        }
+    pub fn label(&self) -> &str {
+        &self.label
     }
 }
 
@@ -54,7 +82,7 @@ pub enum Style {
     Light,
     /// one structuring pass over the whole take at key-up
     Structured,
-    /// the structuring pass, typed only when it made a list; else light
+    /// the service decides the layout — a paragraph, paragraphs, a list — and does light's work in the same request
     Auto,
 }
 
@@ -90,19 +118,12 @@ impl Style {
             Style::Structured | Style::Auto => Style::Verbatim,
         }
     }
-    pub fn name_key(self) -> &'static str {
-        match self {
-            Style::Verbatim => "dictation.style.verbatim",
-            Style::Light => "dictation.style.light",
-            Style::Structured | Style::Auto => "dictation.style.structured",
-        }
-    }
-    /// Shift (or the island): Structured, or back from it to the take's own style (light when that was a list style).
+    /// Shift (or the island): Structured, or back from it to the take's own style (light when that is Structured itself).
     pub fn toggled(self, base: Style) -> Style {
         if self != Style::Structured {
             return Style::Structured;
         }
-        if base.structures() {
+        if base == Style::Structured {
             Style::Light
         } else {
             base
@@ -115,7 +136,7 @@ impl Style {
         match (self.structures(), s) {
             (true, Some(s)) => {
                 let list = super::stitch::list_lines(s) >= 2;
-                if self == Style::Auto && !list {
+                if self == Style::Auto && (!list || frayed(s)) {
                     (light.to_string(), false)
                 } else {
                     (s.to_string(), list)
@@ -126,8 +147,15 @@ impl Style {
     }
 }
 
+/// A list that goes on as loose lines, more than the one closing line that is usual: nobody asked for a list in Auto, so
+/// a doubtful one isn't typed.
+fn frayed(text: &str) -> bool {
+    let lines: Vec<bool> = text.split('\n').filter(|l| !l.is_empty()).map(|l| super::stitch::list_lines(l) > 0).collect();
+    lines.iter().position(|l| *l).zip(lines.iter().rposition(|l| *l)).is_some_and(|(_, last)| lines.len() - 1 - last > 1)
+}
+
 /// `record.dictation.styles`: {"default", "chat" | "code" | "mail" | "notes" | "other", "apps": {app: style}}. Missing
-/// = light everywhere (the category only changes light's variant). Apps are keyed by their executable's stem here
+/// = Auto everywhere but in a terminal (2026-12-11; it was Light). Apps are keyed by their executable's stem here
 /// ("wechat"; the Mac keys them by bundle id).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Styles {
@@ -158,20 +186,30 @@ impl Styles {
         s
     }
 
-    /// The take's base style for the app it goes into: the app's, its category's, the default, light.
+    /// Auto in every app; a command line has no layout, so a terminal gets Light unless the user set it to Auto.
+    pub const DEFAULT: Style = Style::Auto;
+
+    /// The take's base style for the app it goes into: the app's, its category's, the default.
     pub fn base(&self, exe: Option<&str>) -> Style {
+        self.base_in(exe, apps::is_terminal(exe))
+    }
+
+    /// `base` where the focus is known to be a terminal or not: a console a program opened itself is named after that
+    /// program (python.exe).
+    pub fn base_in(&self, exe: Option<&str>, terminal: bool) -> Style {
         if let Some(stem) = exe.map(apps::stem) {
             if let Some((_, s)) = self.apps.iter().find(|(a, _)| *a == stem) {
                 return *s;
             }
         }
         let c = apps::category(exe);
-        self.categories
-            .iter()
-            .find(|(x, _)| *x == c)
-            .map(|(_, s)| *s)
-            .or(self.fallback)
-            .unwrap_or(Style::Light)
+        if let Some((_, s)) = self.categories.iter().find(|(x, _)| *x == c) {
+            return *s;
+        }
+        match self.fallback.unwrap_or(Self::DEFAULT) {
+            Style::Auto if terminal => Style::Light,
+            s => s,
+        }
     }
 }
 
@@ -180,6 +218,8 @@ impl Styles {
 pub struct Prefs {
     pub enabled: bool,
     pub key: Key,
+    /// the key when it is a combination, for its name and its registration
+    pub key_combo: Option<Combo>,
     pub mode: Mode,
     pub cancel_key: CancelKey,
     pub double_tap_send: bool,
@@ -197,6 +237,11 @@ pub struct Prefs {
     pub context: bool,
     pub rehear: bool,
     pub rehear_window: f64,
+    /// `polish` isn't "off" (Verbatim everywhere)
+    pub polish: bool,
+    /// the text is typed this long after the stop with what is there (`type_by_ms`; hurry.rs): None the default,
+    /// Some(0) no such limit
+    pub type_by: Option<f64>,
     pub styles: Styles,
 }
 
@@ -205,10 +250,12 @@ impl Prefs {
     pub fn from_json(d: &Value) -> Prefs {
         let b = |k: &str, def: bool| d.get(k).and_then(Value::as_bool).unwrap_or(def);
         let s = |k: &str| d.get(k).and_then(Value::as_str);
+        let combo = s("key").filter(|k| Key::from_config(k).is_none()).and_then(dictation_combo);
         let tap = s("modifier_tap").and_then(ModifierTap::from_config).unwrap_or(super::trigger::DictationTrigger::SHIPPED_MODIFIER_TAP);
         Prefs {
             enabled: b("enabled", true),
-            key: s("key").and_then(Key::from_config).unwrap_or(Key::RightAlt),
+            key: combo.as_ref().map(|(_, k)| Key::Combo(*k)).or_else(|| s("key").and_then(Key::from_config)).unwrap_or(Key::RightAlt),
+            key_combo: combo.map(|(c, _)| c),
             mode: s("mode").and_then(Mode::from_config).unwrap_or(Mode::Auto),
             cancel_key: s("cancel_key").and_then(CancelKey::from_config).unwrap_or_default(),
             double_tap_send: b("double_tap_send", true),
@@ -222,6 +269,8 @@ impl Prefs {
             context: b("context", true),
             rehear: b("rehear", true),
             rehear_window: d.get("rehear_window_s").and_then(Value::as_f64).unwrap_or(super::rehear::CAP),
+            polish: s("polish") != Some("off"),
+            type_by: d.get("type_by_ms").and_then(Value::as_f64).map(|ms| (ms / 1000.0).max(0.0)),
             styles: Styles::from_json(d.get("styles")),
         }
     }
@@ -259,9 +308,12 @@ pub mod remember {
         }
         // the app's style without one of its own
         let own = Styles::from_json(Some(&c)).base(Some(app));
+        // back from a Structured it had learned: forgotten, also when the app's own style is Auto and Shift went to Light
+        let back = final_style == Style::Light && own == Style::Auto
+            && before["learned"].as_array().is_some_and(|a| a.iter().any(|x| x.as_str() == Some(app)));
         let mut learned: Vec<String> = c["learned"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
         learned.retain(|x| x != app);
-        if final_style != own {
+        if final_style != own && !back {
             if !c["apps"].is_object() {
                 c["apps"] = json!({});
             }
@@ -327,9 +379,9 @@ mod tests {
         // "Don't keep": no history, and so no recording kept with it
         let off = Prefs::from_json(&json!({"retention_days": 0, "keep_audio": true}));
         assert!(!off.keep_history && !off.keep_audio);
-        assert_eq!((p.key, p.mode, p.cancel_key), (Key::RightAlt, Mode::Auto, CancelKey::Esc));
-        assert_eq!(p.mic, None);
-        assert_eq!(p.styles.base(Some("WeChat.exe")), Style::Light);
+        assert_eq!((p.key, p.mode, p.cancel_key.label()), (Key::RightAlt, Mode::Auto, "Esc"));
+        assert_eq!((p.mic, p.type_by, p.polish), (None, None, true));
+        assert_eq!(p.styles.base(Some("WeChat.exe")), Style::Auto);
     }
 
     #[test]
@@ -337,7 +389,7 @@ mod tests {
         let p = Prefs::from_json(&json!({"key": "either_option", "mode": "hold", "cancel_key": "ctrl_esc", "double_tap_send": false,
             "sounds": false, "stop_sound": true, "mic": " USB Mic ", "keep_audio": false, "modifier_tap": "single",
             "modifier_tap_command": "double"}));
-        assert_eq!((p.key, p.mode, p.cancel_key), (Key::EitherAlt, Mode::Hold, CancelKey::CtrlEsc));
+        assert_eq!((p.key, p.mode, p.cancel_key.label()), (Key::EitherAlt, Mode::Hold, "Ctrl+Esc"));
         assert!(!p.double_tap_send && !p.start_sound && p.stop_sound && !p.keep_audio);
         assert_eq!(p.mic.as_deref(), Some("USB Mic"));
         assert_eq!((p.modifier_tap_shift, p.modifier_tap_command), (ModifierTap::Single, ModifierTap::Double));
@@ -346,18 +398,46 @@ mod tests {
         assert!(!Prefs::from_json(&json!({"keep_audio": false})).trigger_changed(&Prefs::from_json(&json!({}))));
     }
 
+    /// DictationKeyChoiceTests.testCancelKeyMatches (held: Ctrl, Alt, Shift, Win)
     #[test]
     fn the_cancel_key() {
-        assert!(CancelKey::Esc.matches(false, false));
-        assert!(!CancelKey::CtrlEsc.matches(false, false));
-        assert!(CancelKey::CtrlEsc.matches(true, false));
-        assert!(CancelKey::ShiftEsc.matches(false, true));
-        assert!(!CancelKey::ShiftEsc.matches(true, false));
-        assert_eq!(CancelKey::from_config("shift_esc"), Some(CancelKey::ShiftEsc));
-        assert_eq!(CancelKey::from_config("nope"), None);
+        const NONE: [bool; 4] = [false; 4];
+        const CTRL: [bool; 4] = [true, false, false, false];
+        const SHIFT: [bool; 4] = [false, false, true, false];
+        let k = |s: &str| CancelKey::from_config(s).unwrap();
+        assert!(k("esc").matches(vk::ESCAPE, NONE) && k("esc").matches(vk::ESCAPE, CTRL));
+        assert!(!k("ctrl_esc").matches(vk::ESCAPE, NONE));
+        assert!(k("ctrl_esc").matches(vk::ESCAPE, CTRL));
+        assert!(k("shift_esc").matches(vk::ESCAPE, SHIFT));
+        assert!(!k("shift_esc").matches(vk::ESCAPE, CTRL));
+        // one of the user's own: exactly it, and Esc is any other key
+        let dot = k("ctrl+.");
+        let period = code_of(".").unwrap();
+        assert!(dot.matches(period, CTRL));
+        assert!(!dot.matches(period, NONE) && !dot.matches(period, [true, false, true, false]) && !dot.matches(vk::ESCAPE, CTRL));
+        assert!(k("F6").matches(code_of("F6").unwrap(), NONE));
+        for bad in ["nope", "x", "", "shift+D"] {
+            assert_eq!(CancelKey::from_config(bad), None, "{bad}");
+        }
     }
 
-    /// DictationStyleTests: explicit app > category > default > light
+    #[cfg(not(target_os = "linux"))]
+    #[test]
+    fn a_combination_as_the_key() {
+        let p = Prefs::from_json(&json!({"key": "ctrl+Space"}));
+        assert_eq!(p.key.combo(), Some(ComboKey { code: 0x20, ctrl: true, alt: false, shift: false, win: false }));
+        assert_eq!(p.key_combo.as_ref().map(Combo::spec).as_deref(), Some("ctrl+Space"));
+        assert!(p.trigger_changed(&Prefs::from_json(&json!({}))));
+        assert_eq!(Prefs::from_json(&json!({"key": "F5"})).key.combo().map(|k| k.code), Some(0x74));
+        // not a key: right Alt
+        for bad in ["", "off", "D", "shift+D", "caps_lock"] {
+            let p = Prefs::from_json(&json!({"key": bad}));
+            assert_eq!((p.key, p.key_combo), (Key::RightAlt, None), "{bad}");
+        }
+        assert_eq!(Prefs::from_json(&json!({"key": "right_control"})).key, Key::RightCtrl);
+    }
+
+    /// DictationStyleTests: the app's > its category's > the default's
     #[test]
     fn styles_by_app_category_default() {
         let s = Styles::from_json(Some(&json!({"default": "auto", "chat": "verbatim", "apps": {"Code.exe": "structured"}})));
@@ -365,7 +445,26 @@ mod tests {
         assert_eq!(s.base(Some("code.exe")), Style::Structured);
         assert_eq!(s.base(Some("notepad.exe")), Style::Auto);
         assert_eq!(s.base(None), Style::Auto);
-        assert_eq!(Styles::from_json(Some(&json!({"default": "nope"}))).base(None), Style::Light);
+        assert_eq!(Styles::from_json(Some(&json!({"default": "nope"}))).base(None), Style::Auto);
+    }
+
+    /// DictationStyleTests.testTheDefaultIsAutoEverywhereButInATerminal
+    #[test]
+    fn auto_is_the_default_but_in_a_terminal() {
+        let s = Styles::default();
+        for app in ["WeChat.exe", "Code.exe", "outlook.exe", "notion.exe", "chrome.exe"] {
+            assert_eq!(s.base(Some(app)), Style::Auto, "{app}");
+        }
+        for app in ["WindowsTerminal.exe", "powershell.exe", "mintty.exe", "ptyxis", "konsole", "kitty", "ghostty", "foot"] {
+            assert_eq!(s.base(Some(app)), Style::Light, "{app}");
+        }
+        // set by hand, a terminal has it; so does one whose kind of app is set to it
+        assert_eq!(Styles::from_json(Some(&json!({"apps": {"windowsterminal": "auto"}}))).base(Some("WindowsTerminal.exe")), Style::Auto);
+        assert_eq!(Styles::from_json(Some(&json!({"code": "auto"}))).base(Some("WindowsTerminal.exe")), Style::Auto);
+        // a console named after the program in it
+        assert_eq!((s.base_in(Some("python.exe"), true), s.base(Some("python.exe"))), (Style::Light, Style::Auto));
+        // another default holds everywhere
+        assert_eq!(Styles::from_json(Some(&json!({"default": "structured"}))).base(Some("cmd.exe")), Style::Structured);
     }
 
     #[test]
@@ -373,21 +472,23 @@ mod tests {
         assert_eq!(Style::Light.toggled(Style::Light), Style::Structured);
         assert_eq!(Style::Structured.toggled(Style::Light), Style::Light);
         assert_eq!(Style::Structured.toggled(Style::Verbatim), Style::Verbatim);
-        assert_eq!(Style::Structured.toggled(Style::Auto), Style::Light);
+        assert_eq!(Style::Structured.toggled(Style::Auto), Style::Auto);
+        assert_eq!(Style::Structured.toggled(Style::Structured), Style::Light);
         assert_eq!(Style::Auto.toggled(Style::Auto), Style::Structured);
         assert!(!Style::Verbatim.polishes());
         assert!(Style::Auto.structures());
     }
 
+    /// The Mac's cases: tests/fixtures/dictation_layout.json
     #[test]
     fn what_each_style_types() {
-        let list = "- a\n- b";
-        assert_eq!(Style::Structured.pick("a b", Some(list)), (list.to_string(), true));
-        assert_eq!(Style::Structured.pick("a b", Some("A b.")), ("A b.".to_string(), false));
-        assert_eq!(Style::Auto.pick("a b", Some(list)), (list.to_string(), true));
-        assert_eq!(Style::Auto.pick("a b", Some("A b.")), ("a b".to_string(), false));
-        assert_eq!(Style::Structured.pick("a b", None), ("a b".to_string(), false));
-        assert_eq!(Style::Light.pick("a b", Some(list)), ("a b".to_string(), false));
+        let p = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tests/fixtures/dictation_layout.json");
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+        for c in v["pick"].as_array().unwrap() {
+            let style = Style::from_config(c["style"].as_str().unwrap()).unwrap();
+            let (text, list) = style.pick(c["light"].as_str().unwrap(), c["structured"].as_str());
+            assert_eq!((text.as_str(), list), (c["want"].as_str().unwrap(), c["list"] == true), "{}", c["case"]);
+        }
     }
 
     /// DictationRememberTests
@@ -402,6 +503,11 @@ mod tests {
         // switched back: gone
         let back = style(Style::Light, 2, Some(&c), "wechat").unwrap();
         assert!(back.get("apps").is_none() && back.get("learned").is_none());
+        // …also when Shift went back to Light where the app's own style is Auto; a Light the user chose is kept
+        assert!(style(Style::Auto, 2, Some(&c), "wechat").unwrap().get("apps").is_none());
+        assert_eq!(style(Style::Light, 1, None, "wechat").unwrap()["apps"]["wechat"], "light");
+        // switched twice within the take, back where it started
+        assert!(style(Style::Auto, 2, None, "wechat").is_none());
         // no switch this take: nothing
         assert!(style(Style::Structured, 0, None, "wechat").is_none());
         // already so: nothing

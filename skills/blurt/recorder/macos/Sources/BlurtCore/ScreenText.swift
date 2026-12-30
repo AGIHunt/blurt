@@ -252,6 +252,59 @@ public enum ScreenText {
         return (out, pieces, ms, second)
     }
 
+    // MARK: - When Vision itself fails (2026-12-11)
+    //
+    // Vision keeps its compiled model in this app's Caches folder. macOS empties that when the disk is nearly full, and Vision in an app
+    // that is running goes on looking for the files: every reading fails within 10 ms (CRImageReaderError 1; E5RT code 13 in the log) until the
+    // app is started again. ⌥C said "No text found" to that, eight times in a row. Measured with the cache taken away under a running process:
+    // asking again never helps; with the remains gone, one reading by the older model (revision 2, 1–2 s) has the usual one working again, once in a
+    // process's life; after that only another process can read, which also puts the files back for this one.
+
+    public struct Reading: Codable, Equatable {
+        public var text: String, ms: Int, secondRan: Bool, secondKept: Bool
+        /// nil: read as always; "healed", "apart": how it was read after Vision had failed
+        public var recovered: String?
+        public init(text: String, ms: Int, secondRan: Bool = false, secondKept: Bool = false, recovered: String? = nil) {
+            self.text = text; self.ms = ms; self.secondRan = secondRan; self.secondKept = secondKept; self.recovered = recovered
+        }
+    }
+
+    /// `text(in:)`, got past a Vision that fails. `apart`: the same reading in a process of its own. Throws when nothing could read it, which is
+    /// not the same as a picture without text.
+    public static func reading(of image: CGImage, words: [String] = [], apart: ((CGImage, [String]) -> Reading?)? = nil) throws -> Reading {
+        try recovering({
+            let r = try text(in: image, words: words)
+            return Reading(text: r.text, ms: r.ms, secondRan: r.second.ran, secondKept: r.second.kept)
+        }, heal: { heal(image) }, apart: { apart?(image, words) })
+    }
+
+    static func recovering(_ read: () throws -> Reading, heal: () -> Void, apart: () -> Reading?) throws -> Reading {
+        let t0 = Date()
+        func after(_ r: Reading, _ how: String) -> Reading {
+            var r = r
+            r.ms = Int(Date().timeIntervalSince(t0) * 1000)
+            r.recovered = how
+            return r
+        }
+        do { return try read() } catch {
+            heal()
+            if let r = try? read() { return after(r, "healed") }
+            if let r = apart() { return after(r, "apart") }
+            throw error
+        }
+    }
+
+    private static func heal(_ image: CGImage) {
+        if let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first {
+            let own = Bundle.main.bundleIdentifier ?? ProcessInfo.processInfo.processName
+            try? FileManager.default.removeItem(at: caches.appendingPathComponent(own).appendingPathComponent("com.apple.e5rt.e5bundlecache"))
+        }
+        let req = VNRecognizeTextRequest()
+        req.revision = VNRecognizeTextRequestRevision2
+        req.recognitionLevel = .accurate
+        try? VNImageRequestHandler(cgImage: image).perform([req])
+    }
+
     // MARK: - Layout
 
     static func isCJK(_ c: Character) -> Bool {

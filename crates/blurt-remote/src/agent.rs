@@ -5,7 +5,8 @@
 //! is tested on every OS (a socket pair); on Windows the stream is a named pipe (platform/windows/pipe.rs).
 //!
 //! On the stream: [u32 LE length][u8 kind][u32 LE id][payload]. Kinds: 1 a request (JSON `Req`, id > 0 when it wants an answer),
-//! 2 its answer (JSON `Rep`, same id), 3 an encoded frame (binary, `frame_bytes`), 4 the agent's hello (JSON `Hello`, first).
+//! 2 its answer (JSON `Rep`, same id), 3 an encoded frame (binary, `frame_bytes`), 4 the agent's hello (JSON `Hello`, first), 5 the
+//! stream that request `id` started is over.
 //! Frames cross encoded, so the pipe carries kilobytes, not pixels.
 
 use std::collections::HashMap;
@@ -25,6 +26,8 @@ const REQ: u8 = 1;
 const REP: u8 = 2;
 const FRAME: u8 = 3;
 const HELLO: u8 = 4;
+/// agent → host: the stream that request `id` (a `Start`) began is over, by itself or stopped. A host from before 1.4.1 ignores it.
+const ENDED: u8 = 5;
 /// a message larger than this ends the connection (a keyframe at 4K is well under it)
 const MAX: usize = 32 << 20;
 /// an answer that takes longer than this is given up (the agent is gone or stuck)
@@ -194,7 +197,7 @@ pub fn serve(reader: &mut dyn Read, writer: Box<dyn Write + Send>, backend: &mut
             }
             continue;
         }
-        let rep = answer(backend, req, &writer);
+        let rep = answer(backend, req, id, &writer);
         if id != 0 {
             let b = serde_json::to_vec(&rep).unwrap_or_default();
             if write_msg(&mut **writer.lock().unwrap(), REP, id, &b).is_err() {
@@ -208,7 +211,19 @@ pub fn serve(reader: &mut dyn Read, writer: Box<dyn Write + Send>, backend: &mut
     backend.input().release_all();
 }
 
-fn answer(b: &mut dyn Backend, req: Req, writer: &Arc<Mutex<Box<dyn Write + Send>>>) -> Rep {
+/// Held by a stream's sink: the backend lets go of the sink when the stream is over, whoever ended it, and then the host hears.
+struct Over {
+    writer: Arc<Mutex<Box<dyn Write + Send>>>,
+    id: u32,
+}
+
+impl Drop for Over {
+    fn drop(&mut self) {
+        let _ = write_msg(&mut **self.writer.lock().unwrap_or_else(|e| e.into_inner()), ENDED, self.id, &[]);
+    }
+}
+
+fn answer(b: &mut dyn Backend, req: Req, id: u32, writer: &Arc<Mutex<Box<dyn Write + Send>>>) -> Rep {
     match req {
         Req::CanControl => Rep::Bool(b.input().can_control()),
         Req::Key { name, mods, down } => {
@@ -264,9 +279,9 @@ fn answer(b: &mut dyn Backend, req: Req, writer: &Arc<Mutex<Box<dyn Write + Send
         Req::HasBattery => Rep::Bool(b.has_battery()),
         Req::Start(cfg) => {
             let Some(s) = b.screen() else { return Rep::Started(Err("no screen".into())) };
-            let w = writer.clone();
+            let over = Over { writer: writer.clone(), id };
             let sink: FrameSink = Arc::new(move |f: EncodedFrame| {
-                let _ = write_msg(&mut **w.lock().unwrap(), FRAME, 0, &frame_bytes(&f));
+                let _ = write_msg(&mut **over.writer.lock().unwrap(), FRAME, 0, &frame_bytes(&f));
             });
             // a screen that needs a slow step first (a portal dialog, an encoder's warm-up) takes it here, on the agent
             if let Some(prep) = s.prepare() {
@@ -303,6 +318,9 @@ struct Link {
     next: AtomicU32,
     waiting: Mutex<HashMap<u32, mpsc::Sender<Rep>>>,
     sink: Mutex<Option<FrameSink>>,
+    /// the `Start` request of the stream that runs (0: none), and whether the agent said it's over
+    stream: AtomicU32,
+    over: std::sync::atomic::AtomicBool,
     alive: std::sync::atomic::AtomicBool,
 }
 
@@ -320,6 +338,10 @@ impl Link {
             return None;
         }
         let id = self.next.fetch_add(1, SeqCst).max(1);
+        if matches!(r, Req::Start(_)) {
+            self.stream.store(id, SeqCst);
+            self.over.store(false, SeqCst);
+        }
         let (tx, rx) = mpsc::channel();
         self.waiting.lock().unwrap().insert(id, tx);
         let b = serde_json::to_vec(&r).ok()?;
@@ -372,6 +394,8 @@ impl Proxy {
             next: AtomicU32::new(1),
             waiting: Mutex::new(HashMap::new()),
             sink: Mutex::new(None),
+            stream: AtomicU32::new(0),
+            over: std::sync::atomic::AtomicBool::new(false),
             alive: std::sync::atomic::AtomicBool::new(true),
         });
         let l = link.clone();
@@ -392,6 +416,7 @@ impl Proxy {
                                 sink(f);
                             }
                         }
+                        ENDED if id == l.stream.load(SeqCst) => l.over.store(true, SeqCst),
                         _ => {}
                     }
                 }
@@ -497,7 +522,7 @@ impl Screen for ProxyScreen {
         *self.link.sink.lock().unwrap() = Some(sink);
         match self.link.ask(Req::Start(config.clone())) {
             Some(Rep::Started(r)) => r,
-            _ => Err("the agent didn't answer".into()),
+            _ => Err("The screen didn't start in time.".into()),
         }
     }
     fn set_crop(&mut self, crop: Crop) {
@@ -522,9 +547,15 @@ impl Screen for ProxyScreen {
         self.link.tell(Req::Sharpen(max_qp));
     }
     fn stop(&mut self) {
+        self.link.stream.store(0, SeqCst);
+        self.link.over.store(false, SeqCst);
         // answered, so no frame of this stream reaches the next one's sink
         self.link.ask(Req::Stop);
         *self.link.sink.lock().unwrap() = None;
+    }
+    /// The agent said so, or is gone itself (its streams with it).
+    fn ended(&self) -> bool {
+        self.link.stream.load(SeqCst) != 0 && (self.link.over.load(SeqCst) || !self.link.alive.load(SeqCst))
     }
     fn supports_recovery(&self) -> bool {
         self.hello.supports_recovery
@@ -744,8 +775,17 @@ mod tests {
         assert_eq!(got.len(), 3);
         assert!(got[0].keyframe && got[0].parameter_sets.len() == 2);
         assert_eq!(got[2].reference, Some(7));
+        // the agent's stream ended by itself after those three (its thread let go of the sink): the host hears
+        for _ in 0..100 {
+            if p.screen().unwrap().ended() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(p.screen().unwrap().ended());
         p.screen().unwrap().set_rate(1_000_000, 20);
         p.screen().unwrap().stop();
+        assert!(!p.screen().unwrap().ended(), "stopped isn't ended");
         drop(p);
         agent.join().unwrap();
         let said = said.lock().unwrap().clone();

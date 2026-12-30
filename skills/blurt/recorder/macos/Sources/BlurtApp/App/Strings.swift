@@ -21,4 +21,7 @@ func table(of key: String) -> String {
 
 func T(_ key: String, _ args: CVarArg...) -> String { Loc.format(Loc.string(key, table: table(of: key)), args) }
 
+/// A line with the dictation key in it: "按一下 fn", and without the space where the key's own name is Chinese ("按一下右 Option").
+func T(_ key: String, pressing name: String) -> String { Loc.tightened(T(key, name), at: name) }
+
 func TP(_ key: String, _ count: Int, _ args: CVarArg...) -> String { Loc.format(Loc.string(key, table: table(of: key)), [count] + args) }

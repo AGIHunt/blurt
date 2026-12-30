@@ -8,8 +8,8 @@
 // macOS Speech 6.72 %; Gemma 4 E2B as local polish within ±0.2 points (it does fillers and punctuation, not words);
 // cloud polish (DeepSeek V4.1 Flash) with macOS's transcript as "Also heard" 2.20 % on the 1.7B, 2.84 % on the 0.6B.
 // The 1.7B needs ~3.1 GB and its last 30 s window decoded at key-up: it goes to 16 GB+ Macs fast enough for it —
-// measured (`transcribe.py bench`: rtf ≤ rtfLimit), or, not measured, any chip but a base M1 / M2 (7–10 GPU cores
-// against the reference M5 Max's 40: over a second at key-up on long takes). Where the 1.7B doesn't go (8 GB, slow chips)
+// as dictation itself measured it here (seenLimit), else `transcribe.py bench` (rtf ≤ rtfLimit), else by the chip:
+// over 200 GB/s of memory bandwidth (an M1 Pro took 2.5–9 s a take, 2026-12). Where the 1.7B doesn't go (8 GB, slow chips)
 // Fun-ASR-Nano runs for people who speak only Chinese, English and Japanese (2.92 %, 0.07–0.17 s at key-up, 2.6 GB:
 // it fits 8 GB), else the 0.6B (30 languages); 8 GB Macs get no local polish (it doesn't fit beside them). Until the
 // recogniser is downloaded, macOS's own runs (`first`).
@@ -18,6 +18,8 @@ import Foundation
 public enum DictationTier {
     /// The 1.7B's real-time factor at most this (decode seconds per second of speech, `transcribe.py bench`)
     public static let rtfLimit = 0.05
+    /// …and as dictation's own requests measured it on this Mac (transcribe.py seen_rtf)
+    public static let seenLimit = 0.12
     public static let large = "qwen3-asr-1.7b-mlx"
     public static let small = "qwen3-asr-0.6b-mlx"
     /// Fun-ASR-Nano: the small recogniser for people who speak only its languages
@@ -26,9 +28,6 @@ public enum DictationTier {
     public static let funLanguages: Set<String> = ["zh", "en", "ja"]
     public static let polishModel = "gemma4-e2b"
     public static let firstMinutes = "apple-speech"
-    /// The base chips the 1.7B is too slow on when nothing was measured (not Pro, Max or Ultra)
-    public static let slowChips: Set<String> = ["Apple M1", "Apple M2"]
-
     public enum Size: String { case minimal, light, standard, pro }
     /// Why this recogniser: the memory (8 GB and under), fast enough, the measured rtf, or the chip's name
     public enum Reason: String { case ram, fast, rtf, chip }
@@ -54,9 +53,11 @@ public enum DictationTier {
         public var why: Reason
     }
 
-    /// A base M1 / M2 by the chip's name ("Apple M1"; "Apple M1 Pro" is not one).
+    /// 200 GB/s of memory bandwidth or less, by the chip's name: every base chip, and the Pro up to the M3.
     public static func slowChip(_ chip: String?) -> Bool {
-        slowChips.contains((chip ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " "))
+        let w = (chip ?? "").split(whereSeparator: \.isWhitespace).map(String.init)
+        guard (2...3).contains(w.count), w[0] == "Apple", w[1].hasPrefix("M"), let n = Int(w[1].dropFirst()) else { return false }
+        return w.count == 2 || (w[2] == "Pro" && n <= 3)
     }
 
     /// "zh-Hans-CN" → "zh", "en_US" → "en" (the scripts' user_languages are these already)
@@ -79,14 +80,15 @@ public enum DictationTier {
 
     /// The defaults for a Mac with `ramGB` of memory. `rtf`: the 1.7B's measured real-time factor here (nil: not
     /// measured — `slowChip` decides); `hasCloudKey`: a cloud service that can polish is connected; `languages`: the
-    /// user's (the scripts' user_languages), which decide between Fun-ASR-Nano and the 0.6B.
+    /// user's (the scripts' user_languages), which decide between Fun-ASR-Nano and the 0.6B; `seen`: the 1.7B's
+    /// factor in dictation's own requests here (before `rtf`).
     public static func recommended(ramGB: Double, rtf: Double?, hasCloudKey: Bool, slowChip: Bool = false,
-                                   languages: [String] = []) -> Choice {
+                                   languages: [String] = [], seen: Double? = nil) -> Choice {
         let tier: Size = ramGB < 7.5 ? .minimal : ramGB < 15 ? .light : ramGB < 30 ? .standard : .pro
-        let fast = rtf.map { $0 <= rtfLimit } ?? !slowChip
+        let fast = seen.map { $0 <= seenLimit } ?? rtf.map { $0 <= rtfLimit } ?? !slowChip
         let big = (tier == .standard || tier == .pro) && fast
         let rec: String? = big ? large : tier == .minimal ? nil : smallRecognizer(languages)
-        let why: Reason = tier == .minimal || tier == .light ? .ram : big ? .fast : rtf != nil ? .rtf : .chip
+        let why: Reason = tier == .minimal || tier == .light ? .ram : big ? .fast : rtf != nil || seen != nil ? .rtf : .chip
         return Choice(tier: tier, recognizer: rec, window: rec.map(window), fieldContext: big,
                       localPolish: tier == .standard || tier == .pro ? polishModel : nil,
                       cloudPolish: hasCloudKey, secondTranscript: hasCloudKey, first: firstMinutes, why: why)

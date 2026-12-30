@@ -3,8 +3,8 @@
 ⌘	-	Command
 ⇧	-	Shift
 sf:arrow.right.to.line	-	Autocomplete
-sf:space	-	Space
 esc	-	Stop
+sf:space	-	Space
 sf:delete.left	-	Delete
 sf:return	-	Send
 sf:doc.on.doc	⌘C	Copy
@@ -212,6 +212,7 @@ sf:waveform	Voice Note	Voice Note
 sf:text.viewfinder	Copy Text	Copy Text
 sf:character.bubble	Translate	Translate
 sf:rectangle.stack	Cards	Cards
+mark:edit	Edit	Edit
 Letters	-	Letters
 1	-	1
 2	-	2

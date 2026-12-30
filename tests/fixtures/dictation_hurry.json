@@ -1,0 +1,20 @@
+{
+  "what": "How long a dictation's text may keep the user waiting after the stop (BlurtCore DictationHurry, the desktop app's dictation/hurry.rs). limits: when the text is typed (s after the stop). waits: t = seconds since the stop, words_in = seconds since the last of the words came (null: not yet), no standby.",
+  "limits": [
+    {"case": "the default", "list_asked": false, "cloud": false, "seconds": 10, "type": 3.0},
+    {"case": "a list asked for by hand", "list_asked": true, "cloud": false, "seconds": 10, "type": 4.5},
+    {"case": "a service, a short dictation", "list_asked": false, "cloud": true, "seconds": 10, "type": 3.0},
+    {"case": "a service, 100 s", "list_asked": false, "cloud": true, "seconds": 100, "type": 3.8},
+    {"case": "a service, 5 minutes: at most this much more", "list_asked": false, "cloud": true, "seconds": 300, "type": 4.5},
+    {"case": "both", "list_asked": true, "cloud": true, "seconds": 1800, "type": 6.0},
+    {"case": "set by hand", "limit": 1, "list_asked": false, "cloud": false, "seconds": 5, "type": 1.0}
+  ],
+  "waits": [
+    {"case": "polish is waited for three seconds", "t": 2.9, "words_in": 2, "want": "wait"},
+    {"case": "then the text is typed", "t": 3.0, "words_in": 2, "want": "type"},
+    {"case": "words that came late still get a second of polish", "t": 4.0, "words_in": 0.5, "want": "wait"},
+    {"case": "and no more", "t": 4.6, "words_in": 1.0, "want": "type"},
+    {"case": "without the words there is nothing to type", "t": 30, "words_in": null, "want": "wait"},
+    {"case": "a limit under the second: the words don't get more than it", "limit": 0.5, "t": 2.0, "words_in": 0.5, "want": "type"}
+  ]
+}

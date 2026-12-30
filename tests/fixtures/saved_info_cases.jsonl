@@ -1,0 +1,20 @@
+{"before": "可以发送到", "name": "谷歌邮箱", "after": "。", "want": "insert"}
+{"before": "填一下我的", "name": "谷歌邮箱", "after": "。", "want": "insert"}
+{"before": "设置好", "name": "谷歌邮箱", "after": "。", "want": "keep"}
+{"before": "我在常用信息里想添加", "name": "公司地址", "after": "的时候，我语音输入了公司地址的内容，被识别成了", "want": "keep"}
+{"before": "我在常用信息里想添加公司地址的时候，我语音输入了", "name": "公司地址", "after": "的内容，被识别成了", "want": "keep"}
+{"before": "", "name": "公司地址", "after": "的内容被识别错了", "want": "keep"}
+{"before": "把", "name": "谷歌邮箱", "after": "加到常用信息里", "want": "keep"}
+{"before": "常用信息里的", "name": "谷歌邮箱", "after": "要改一下", "want": "keep"}
+{"before": "快递寄到", "name": "公司地址", "after": "就行", "want": "insert"}
+{"before": "我的邮箱是", "name": "谷歌邮箱", "after": "，有问题发邮件给我", "want": "insert"}
+{"before": "发票抬头的邮寄地址写", "name": "公司地址", "after": "", "want": "insert"}
+{"before": "", "name": "谷歌邮箱", "after": "的密码我忘了", "want": "keep"}
+{"before": "我想把", "name": "谷歌邮箱", "after": "换成工作邮箱", "want": "keep"}
+{"before": "你把报告发我", "name": "谷歌邮箱", "after": "吧", "want": "insert"}
+{"before": "明天我从", "name": "公司地址", "after": "出发去机场", "want": "keep"}
+{"before": "会议地点：", "name": "公司地址", "after": "", "want": "insert"}
+{"before": "测试一下", "name": "谷歌邮箱", "after": "能不能替换", "want": "keep"}
+{"before": "Send the invoice to", "name": "my email", "after": ".", "want": "insert"}
+{"before": "I need to update", "name": "my email", "after": "in settings.", "want": "keep"}
+{"before": "帮我在表单里填上", "name": "手机号", "after": "", "want": "insert"}

@@ -140,6 +140,8 @@ def test_all_tools_over_stdio(env):
                                             "output": str(env["tmp"] / "bundles" / "x.zip")}],  # the name an agent guessed
         ["bundle_two", "bundle_items", {"uids": ["$uid"], "out_dir": str(env["tmp"]), "path": str(env["tmp"] / "y.zip")}],
         ["bundle_none", "bundle_items", {}],
+        ["words_add", "add_words", {"words": ["Kubernetes", {"term": "豆包", "sounds_like": ["豆宝"]}]}],
+        ["words", "list_words", {"query": "豆"}],
         ["bundle_bad", "bundle_items", {"uids": ["nope"]}],
     ]
     r = run_client(env, calls)
@@ -153,10 +155,12 @@ def test_all_tools_over_stdio(env):
                                 "update_item", "mark_fixed", "bundle_items",
                                 # model setup (agent-setup.md §5; tests/test_setup.py)
                                 "setup_status", "setup_recommend", "setup_connect", "setup_test", "setup_use",
-                                "setup_download", "setup_verify"}
+                                "setup_download", "setup_verify", "list_words", "add_words"}
     assert r["_tools"]["bundle_items"]["params"] == ["kind", "lang", "out_dir", "output", "path", "project", "state",
                                                      "title", "uids"]
     assert "once per group" in r["_tools"]["bundle_items"]["description"]
+    assert text_json(r["words_add"]) == {"ok": True, "added": ["Kubernetes", "豆包"], "existing": []}
+    assert text_json(r["words"])["words"] == [{"term": "豆包", "sounds_like": ["豆宝"], "source": "manual"}]
     b = text_json(r["bundle"])
     assert b["uids"] == [r["_uid"]] and b["title"] == "Login issues" and b["name"].endswith("-1-item.zip")
     assert Path(b["path"]).parent == (env["tmp"] / "bundles").resolve() and Path(b["path"]).is_file()

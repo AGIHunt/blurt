@@ -22,7 +22,7 @@ enum Scope: Hashable {
     case inbox, inProgress, unassigned, all
     /// the Dictation page (DictationPage.swift): no item rows
     case dictation
-    /// Home (HomePage.swift): what Blurt does, each with its switch and key, and what you made lately
+    /// Home (HomePage.swift): what Blurt does, a card each, and what you made lately
     case home
     /// the cards under the notch and the used ones (CardsPage.swift)
     case cards
@@ -30,6 +30,8 @@ enum Scope: Hashable {
     case phone
     /// what ⌥C and ⌥T read and translated (ScreenTextPage.swift)
     case screenText
+    /// Settings (Settings/SettingsScreen.swift): what is global; a feature's options are on its own page
+    case settings
     case project(String)
     case session(String)
 
@@ -44,6 +46,7 @@ enum Scope: Hashable {
         case .cards: return "cards"
         case .phone: return "phone"
         case .screenText: return "screen_text"
+        case .settings: return "settings"
         case .project(let p): return "project:" + p
         case .session(let s): return "session:" + s
         }
@@ -60,6 +63,7 @@ enum Scope: Hashable {
         case "cards": self = .cards
         case "phone": self = .phone
         case "screen_text": self = .screenText
+        case "settings": self = .settings
         default:
             if key.hasPrefix("project:") { self = .project(String(key.dropFirst(8))) }
             else if key.hasPrefix("session:") { self = .session(String(key.dropFirst(8))) }
@@ -70,13 +74,13 @@ enum Scope: Hashable {
     /// A page of its own in place of the items' list and detail: nothing of the items (rows, filters, the Item menu)
     /// applies there.
     var isPage: Bool {
-        switch self { case .dictation, .home, .cards, .phone, .screenText: return true; default: return false }
+        switch self { case .dictation, .home, .cards, .phone, .screenText, .settings: return true; default: return false }
     }
-    /// The capability a place belongs to (nil: Home, always there): with it off the place is not in the sidebar, and
+    /// The capability a place belongs to (nil: Home and Settings, always there): with it off the place is not in the sidebar, and
     /// a window that remembers being there opens on Home.
     var capability: Capability? {
         switch self {
-        case .home: return nil
+        case .home, .settings: return nil
         case .dictation: return .dictation
         case .cards: return .cards
         case .phone: return .phone
@@ -340,7 +344,7 @@ final class MainModel {
         case .unassigned: q.project = "inbox"; q.bySuggestion = true     // each suggested project's items together
         case .project(let p): q.project = p
         case .session(let s): q.session = s; if sort == "updated" && !ascending { q.sort = "t_start" }
-        case .all, .dictation, .home, .cards, .phone, .screenText: break
+        case .all, .dictation, .home, .cards, .phone, .screenText, .settings: break
         }
         return q
     }
@@ -554,6 +558,7 @@ final class MainModel {
         case .cards: return T("cards.title")
         case .phone: return T("feature.phone")
         case .screenText: return T("feature.screen_text")
+        case .settings: return T("settings.window.title")
         case .project(let p): return project(id: p)?.name ?? ProjectStore.shared.project(id: p)?.name ?? T("main.place.project")
         case .session(let s): return sessionRow(id: s).map(MainModel.title(of:)) ?? T("main.place.session")
         }

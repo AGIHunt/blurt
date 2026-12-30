@@ -105,7 +105,7 @@ InkFit / InkStyle / InkHint / BubbleDock）、`CaptureRules.swift`（NoteEsc / N
 6.4 的细节（Windows / Linux）：
 
 - 方向：`screen_text/direction.rs`，语种用 whatlang（文字系统 + 三元组统计，不是词表）。whatlang 的 confidence 是「领先第二名的幅度 / 这么长的文字算确定的幅度」，不是概率：一句普通英文常是 0.35–0.5。实测 30 句（10 种拉丁字母语言 + 西里尔 + 其他）：≥ 0.6 没有判错，判错的最高 0.32（一句英文判成法文）。所以 `SURE = 0.6` 照用，另加一条「肯定不是」：文字里每个字母的文字系统（whatlang 自己的表）都不写某种语言，就肯定不是它——英文、泰文肯定不是中文，这样「自动」的英文都直接发 `zh`。whatlang 只看字母最多的那种文字系统，「用 Claude Code 跑一下测试」被读成罗马尼亚文：拉丁字母的答案、但别的文字系统占 ≥ 10 % 字母时不算数，交给模型（`auto:zh|en`，和以前一样）。日文的假名 + 汉字照常判成日文。
-- 「自动」按用户自己的语言（`direction::Pair::of`，照 Mac 的 `TranslateAutoPair.of`）：home = 口喷鸡里选的界面语言，否则系统首选语言里第一个在列表里的（都没有就 English）；other = home 不是英语时是 English，是英语时是系统里下一个在列表里的语言，没有就没有配对（「自动：译成English」，行下面说「English 的文字会原样保留；要翻译它，请选一种语言」）。系统语言用 sys-locale 读：Windows 是 GetUserPreferredUILanguages，Linux 是 LANGUAGE / LC_ALL / LC_MESSAGES / LANG。设置里的标签由 `translate_auto_pair` 给出（「自动：简体中文 ↔ English」「Auto: English ↔ 日本語」），⌥T 行下面「其他语言译成{home}」。听写的「自动」（engine.rs）用同一个配对和同一个 `plan`：语种用 whatlang 读识别出的文字（Windows 的语音模型不报语种），说的已经是固定目标语言就按原话输入；Ctrl 打开翻译时的提示也说这对语言。测试：日本用户 ja ↔ en（韩文 → ja，日文 → en）、只有英语的用户没有配对。
+- 「自动」按用户自己的语言（`direction::Pair::of`，照 Mac 的 `TranslateAutoPair.of`）：home = Blurt 里选的界面语言，否则系统首选语言里第一个在列表里的（都没有就 English）；other = home 不是英语时是 English，是英语时是系统里下一个在列表里的语言，没有就没有配对（「自动：译成English」，行下面说「English 的文字会原样保留；要翻译它，请选一种语言」）。系统语言用 sys-locale 读：Windows 是 GetUserPreferredUILanguages，Linux 是 LANGUAGE / LC_ALL / LC_MESSAGES / LANG。设置里的标签由 `translate_auto_pair` 给出（「自动：简体中文 ↔ English」「Auto: English ↔ 日本語」），⌥T 行下面「其他语言译成{home}」。听写的「自动」（engine.rs）用同一个配对和同一个 `plan`：语种用 whatlang 读识别出的文字（Windows 的语音模型不报语种），说的已经是固定目标语言就按原话输入；Ctrl 打开翻译时的提示也说这对语言。测试：日本用户 ja ↔ en（韩文 → ja，日文 → en）、只有英语的用户没有配对。
 - 卡片的规则：`paste_policy::screen_text::shows_card`（只在 `Copied` 时）。卡片左下 ×（`textcard.close {why: close_button}`），右下「复制」；一行的卡片 × 和「复制」并排在行尾。
 - 「正在翻译…」挂 30 秒的 bug：Windows 的取字 / 翻译那一行走 `kind: capture`，从不进 ear，同 key 的完成行直接替换它，所以没有这个 bug。听写那条路（短的完成行进 ear）有同样的缺口，补了：进 ear 时去掉同 key 的提示（`island.ts dropToasts`）。
 - 记录：`screen_text/history.rs`，和 Mac 同一个文件格式（键排序、`t` 毫秒 UTC、`/` 转成 `\/`，测试里拿 Mac 写的一行读回再写出逐字节相同），0600；保留 `record.screen_text.history_days`，读的时候（页面、主页、设置）先按它清理。`bundle` 存 exe 名。
@@ -266,7 +266,7 @@ strokes、flash、lw、selW、g）。
 | 14.2 | 暗色页面上角标、读数、说明条的玻璃看不出边 | 暗色系统下玻璃亮一级（rgb 44 44 46 / .92），内线白 20 %，阴影 35 % | `picker.css` |
 | 14.3 | 复制文字的放大镜在指针左上，挡住要瞄准的那一行上面的字（Total €162.14） | 和 Mac Loupe.frame 一样放在右下，出了工作区才翻；拖动时仍放在远离选区的一侧。更正 13.3 里「复制文字放左上」 | `picker.ts` drawLoupe |
 | 14.4 | 白页面上放大镜像一块空白方块，像素格看不见 | 像素格线改为中灰 34 %（原 22 %），白底上也看得出是放大镜 | `picker.ts` |
-| 14.5 | Tab 采用的字停在半句（被切开的段），接着打一个大写开头的新句子，连成「…border of Also the…」 | `joined`：采用的字以字母 / 数字结尾、打的字以大写字母开头时中间加「. 」；中文照旧什么都不加（「。」后面不加空格） | `notecore.ts`、`tests/notecore.test.ts` |
+| 14.5 | Tab 采用的字停在半句（被切开的段），接着打一个大写开头的新句子，连成「…border of Also the…」 | `settle`（原 `joined`）：采用的字以字母 / 数字结尾、打的字以大写字母开头时中间加「. 」；中文照旧什么都不加（「。」后面不加空格） | `notecore.ts`、`tests/notecore.test.ts` |
 | 14.6 | 删除一张卡片：英文「Deleted」，中文「已删除 1 张卡片」，两种语言说的不一样 | 中文的复数规则永远是 other，`_one` 从来用不上。`plural()` 在 n = 1 时一律取 `_one`；中文 `_one` 改成「这张卡片」的说法（复制这张卡片 / 删除这张卡片 / 把这张卡片移到 / 已复制…），不再出现「复制全部 1 张卡片」 | `host.ts`、`locales/zh-Hans.json` |
 | 14.7 | 翻译 Key 失败中文用逗号连成一句，没有英文那样的主次 | 「翻译服务 Key 无效 · 已复制原文」，和听写的同类提示一致 | `locales/zh-Hans.json` |
 | 14.8 | 录屏红点截图时是暗红，像停了 | 按 system.md：呼吸 1.6 s、最暗 80 %，去掉外圈晕（Mac 的点没有） | `island.css` |
@@ -303,3 +303,25 @@ strokes、flash、lw、selW、g）。
   截图里会有它。Tk 录屏条同理：2004 之前不设 display affinity。
 - 只有 Windows Server 2019 VM（17763）能证明的：静帧不黑（岛不再是黑块）、截图 PNG 与定格画面逐像素一致、录屏中截图、取字、
   录制视频里没有黑块；多显示器负坐标和 150 % 缩放下切的位置。日志里找 `snap came out black` / `picker still is black`。
+
+## 16. 备注和图片连成一块（2026-12-25）
+
+对应 Mac 的 `NoteJoin`（BlurtCore/NoteKeys.swift）。新截图的备注不再是旁边一个带尖角的气泡：它接在图片下面，和图片一样宽，同一圈 2 px 的线，接口处
+是直角；下面放不下接上面，都放不下就压在图片底部。图片窄于 320 px 时卡片比图片宽，隔 8 px 单独站着，这时才有自己的阴影。（阴影不落在图片上）规则和测试在
+`notecore.ts NoteJoin`。上面 §2.1、§2.22 说的停靠和尖角只剩 Edit Note 在用。
+
+- **字是主角**：17 px 中等粗细、正文色；还没定的那一截淡一点。
+- **说完直接打字就接着写**：任何能打出字的键、退格、方向键，都先把听到的字变成可编辑的字，再做它自己的事（`goesOnFromWords`）。单按 Shift、Ctrl 不算。
+  - 没有按键的输入也一样（2026-12-26）：表情面板、Win+H、拖进来的文字走 `beforeinput`，死键和没有先按键的输入法各有自己的入口；万一哪种都没赶上，
+    文字进来以后再把听到的字放到它前面（`joinWords`）。以前这几种情况下听到的字会消失，录音也不留。
+  - 字还没显示出来时：打字照样算接着写，字来了放在前面，已经打的一个字符都不动（末尾的空格也在），光标留在原处（`settle`）。退格和方向键这时没有东西可改，不停止听。
+  - Ctrl+Z 撤销一笔时继续听。类型列表开着时打字也接着写。
+  - 时间每秒重画一次备注，以前连 chip 也重写：指针停在 chip 上时，下一次点击会丢，输入框还会失去键盘（Chromium 147 和更新的版本上都重现）。现在内容变了才写。
+  把听到的字全部删掉 = 不要这段话，录音也不留，后到的识别结果不会再冒出来（`erased`）。
+  粘贴也一样，先接上听到的字。
+- **输入法正在组字时，识别结果先等着**（`late`），选好字再放进去：组字时改输入框的值会打断它，拼音会原样留下。Mac 的 `lateWords` 同理。
+- **没选项目时写“项目”**，和旁边的“种类”一样是个名字；“未归类”只在列表里当一个选项。
+- 列表打开而原来那一侧放不下时，卡片只往图片上挪到放得下为止，不跳到图片中间去。
+- **图片和备注只有一个阴影**：备注不宽过图片时，阴影由图片的框（`.hole.noted::before`）画在两者外面，长度由 `note.ts` 告诉它；各画各的，接缝两侧会有一道台阶。
+  备注比图片宽时才用自己的阴影。
+- 备注的字用 400：Segoe UI 没有 500，英文和数字会变成半粗，和旁边的中文不一样重。提示文字用 `--b-fg2`（原来对比度只有 1.9:1）。

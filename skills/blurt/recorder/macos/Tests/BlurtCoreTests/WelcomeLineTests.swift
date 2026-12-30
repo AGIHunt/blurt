@@ -143,8 +143,8 @@ final class WelcomeLineWidthTests: XCTestCase {
         for lang in ["en", "zh-Hans"] {
             let main = table(lang, "Main"), capture = table(lang, "Capture"), dictation = table(lang, "Dictation")
             func f(_ key: String, _ args: [String]) -> String { String(format: main[key] ?? key, arguments: args.map { $0 as CVarArg }) }
-            let keyNames = ["fn", "right_option", "either_option"].compactMap { dictation["dictation.key.\($0).short"] }
-            XCTAssertEqual(keyNames.count, 3, lang)
+            let keyNames = ["fn", "right_option", "either_option", "right_command", "right_control"].compactMap { dictation["dictation.key.\($0).short"] }
+            XCTAssertEqual(keyNames.count, 5, lang)
             var lines: [(String, String?)] = []
             func add(_ l: WelcomeLine.Line) {
                 let button: String? = switch l.action {

@@ -67,7 +67,7 @@ final class ScreenTextCopy {
         guard let d = drag else { return }
         d.close()
         drag = nil
-        if app?.picker == nil { unregisterHotkey(.pickEsc) }     // shared with the area picker: never take its Esc
+        unregisterHotkey(.textEsc)
     }
 
     /// ⌥C / ⌥T's crosshair is up. One screen picker at a time: ⌥A and ⌥R wait until it is done, as this one waits for
@@ -92,13 +92,13 @@ final class ScreenTextCopy {
         DictationField.wakeWebAccessibility(NSWorkspace.shared.frontmostApplication)
         let target = Self.target()
         let p = TextDragPicker(use: translate ? .translate : .text) { [weak self] r, crop in
-            if self?.app?.picker == nil { unregisterHotkey(.pickEsc) }     // shared with the area picker: never take its Esc
+            unregisterHotkey(.textEsc)
             self?.drag = nil
             guard let r = r else { return }
             self?.read(r, via: via, translate: translate, target: target, still: crop)
         }
         drag = p
-        registerHotkey(.pickEsc, key: kVK_Escape, mods: 0)
+        registerHotkey(.textEsc, key: kVK_Escape, mods: 0, over: true)      // (the 3-2-1's, a voice note's: theirs again after)
         p.show()
     }
 
@@ -114,17 +114,35 @@ final class ScreenTextCopy {
             guard let img = img else { return snapper.snapFailed(use: translate ? .translate : .text) }
             let words = Array(DictationVocabulary.shared.active().prefix(100).map(\.term))
             let shot = CACurrentMediaTime()
+            // a busy Mac can take half a minute (measured 35 s at a load of 600): said once it's longer than a moment
+            var done = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+                guard !done else { return }
+                var t = Island.Toast(text: Loc.t("capture.text.reading", table: "Capture"), actionTitle: nil, action: nil)
+                t.key = Self.toastKey
+                t.working = true
+                t.seconds = Self.translateBudget
+                island.toast(t)
+            }
             DispatchQueue.global(qos: .userInitiated).async {
-                let r = try? ScreenText.text(in: img, words: words)
+                let got = Result { try ScreenText.reading(of: img, words: words, apart: ScreenTextApart.read) }
                 DispatchQueue.main.async {
+                    done = true
+                    let r = try? got.get()
                     let text = r?.text ?? ""
                     var ev: [String: Any] = ["event": "screen_text", "via": via, "chars": text.count, "lines": text.split(separator: "\n").count,
                                              "capture_ms": Int((shot - t0) * 1000), "vision_ms": r?.ms ?? 0,
-                                             "second_read": r?.second.ran ?? false, "second_kept": r?.second.kept ?? false,
+                                             "second_read": r?.secondRan ?? false, "second_kept": r?.secondKept ?? false,
                                              "ms": Int((CACurrentMediaTime() - t0) * 1000), "translate": translate,
                                              "target": target != nil]
                     if ProcessInfo.processInfo.environment["BLURT_TEST_COMMANDS"] == "1" { ev["text"] = text }   // never in a real run's log
+                    if let how = r?.recovered { ev["recovered"] = how }
+                    if case .failure(let e) = got { ev["error"] = "\((e as NSError).domain) \((e as NSError).code)" }
                     emit(ev)
+                    guard r != nil else {
+                        island.toast(Loc.t("capture.text.read_failed", table: "Capture"), key: Self.toastKey, icon: .warning)
+                        return
+                    }
                     guard !text.isEmpty else {
                         island.toast(Loc.t("capture.text.none", table: "Capture"), key: Self.toastKey, seconds: 3)
                         return
@@ -270,6 +288,8 @@ final class ScreenTextCopy {
     }
     /// The cloud model ⌥T translates with: the Translate job's (Settings → Models), nil when it runs on this Mac.
     static var translateCloud: [String: Any]? { CloudStore.payload(.translate) }
+    /// Something can translate: a cloud model or a local one (else ⌥T says what it needs; Home and the first run say it first).
+    static var canTranslate: Bool { translateCloud != nil || Dictation.shared.polishModel != nil }
 
     static func warmTranslator() {
         guard translateCloud == nil, !WarmServer.running("polish-serve") else { return }

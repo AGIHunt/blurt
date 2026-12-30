@@ -1,11 +1,10 @@
 // Where a running model download is said (docs/design/desktop-app.md §2.2 "Models"), its pure parts — the app side
-// is BlurtApp/App/ModelDownloads.swift (the island), Onboarding.swift (the assistant's line), MainWindow/HomePage.swift
-// (Home's Dictation row). Nothing downloads unasked (the founder, 2026-11-21): the setup assistant offers this Mac's
+// is BlurtApp/App/ModelDownloads.swift (the island), Onboarding.swift (the assistant's line). Nothing downloads unasked (the founder, 2026-11-21): the setup assistant offers this Mac's
 // recogniser with its size and the free space, and once a download runs it is said wherever the user is — with the
 // same words and numbers ("Downloading speech models · 1.2 of 2.5 GB") and a Stop.
 // Unit-tested in Tests/BlurtCoreTests/ModelDownloadNoticeTests.
 //
-//   free space  before any model download (the assistant, Settings, Home, the dictation key, a resume at launch):
+//   free space  before any model download (the assistant, Settings, the dictation key, a resume at launch):
 //               what is still to fetch plus 2 GB must be free, else it doesn't start and says "4.5 GB needed,
 //               3.1 GB free · Show Storage"; a setup that hit a full disk anyway (`disk_full`, ENOSPC) says the same
 //   island      a batch nobody asked for (`install`, no longer started by the app) says once as it starts
@@ -14,13 +13,6 @@
 //   assistant   every step but the models step (its own bar) and a Try-it step whose notice shows the recogniser's bar:
 //               one quiet line under the step, "… · 1.2 of 5.9 GB · Stop"; what it is for ("more accurate, knows your
 //               words; works now") only while macOS's recogniser really dictates on this Mac
-//   Home        Dictation's row, while dictation works: the download with Stop instead of what the capability does;
-//               after a Stop (or never fetched) one offer at a time, each with its own size: "Download a more accurate
-//               speech model · 2.5 GB" while this Mac's recommended recogniser is missing and dictation picks its model
-//               by itself, then — the recogniser in — "Download the polish model · 3.4 GB" while this Mac's polish
-//               model is missing and polish picks its model by itself with no cloud key (the setup assistant brings
-//               only the recogniser: the founder, 2026-11-21); a download that broke off: the assistant's "Model
-//               download interrupted · Try Again"
 import Foundation
 
 public enum ModelDownloadNotice {
@@ -63,39 +55,6 @@ public enum ModelDownloadNotice {
     /// on macOS's own recogniser (its language files in) — never a promise on a Mac that is waiting for the download.
     public static func saysPurpose(systemReady: Bool, dictationReady: Bool?) -> Bool {
         systemReady && dictationReady != false
-    }
-
-    // MARK: Home
-
-    /// Dictation's line on Home while dictation itself can run (nothing stands in its way: SpeechSetup.menuRow nil).
-    public enum HomeLine: Equatable {
-        /// what the capability does
-        case usual
-        /// "Downloading more accurate speech models · 1.2 of 5.9 GB · Stop" (the batch's one bar)
-        case downloading(done: Double, total: Double)
-        /// "Unpacking speech models… · Stop"
-        case unpacking
-        /// "Model download interrupted · Try Again"
-        case interrupted
-        /// "Download a more accurate speech model · 2.5 GB" (the recogniser alone)
-        case offer(mb: Double)
-        /// "Download the polish model · 3.4 GB" (once the recogniser is in)
-        case offerPolish(mb: Double)
-    }
-
-    /// `ready`: dictation has its recogniser. `automatic`: dictation picks its model by itself (nothing chosen by
-    /// hand — one chosen by hand is the user's call, not an upsell). `betterMissing`: this Mac's recommended
-    /// recogniser isn't here; `missingMB`: its size. `polishMB`: this Mac's polish model, when it is missing and
-    /// polish picks by itself with no cloud key (0: nothing to offer). `failed`: the last download of what is
-    /// offered broke off (in memory: a relaunch offers it again).
-    public static func home(ready: Bool?, downloading: Bool, unpacking: Bool, progress: (done: Double, total: Double),
-                            automatic: Bool, betterMissing: Bool, missingMB: Double, polishMB: Double = 0,
-                            failed: Bool) -> HomeLine {
-        guard ready == true else { return .usual }       // dictation waits for its model: the row's own words
-        if downloading { return unpacking ? .unpacking : .downloading(done: progress.done, total: progress.total) }
-        if automatic, betterMissing, missingMB >= 1 { return failed ? .interrupted : .offer(mb: missingMB) }
-        if polishMB >= 1 { return failed ? .interrupted : .offerPolish(mb: polishMB) }
-        return .usual
     }
 }
 

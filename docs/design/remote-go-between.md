@@ -215,7 +215,7 @@ that takes many networks, which no per-client limit stops (the relay's 2,000 con
 | A send over 20 MB on this path (title; the limit line below is its message) | Send 35 MB over the public connection service? | 通过公共连接服务发送 35 MB？ |
 | The message under the question above, and Get Copied Items' `clipboardNone("limit")` (the user asked for files; nothing of theirs was refused) | Files over the public connection service are limited to 50 MB a day. | 通过公共连接服务每天最多可传输 50 MB 文件。 |
 | A send refused past 50 MB today: led by "Not sent:" like the other refusals | Not sent: files over the public connection service are limited to 50 MB a day. | 未发送：通过公共连接服务每天最多可传输 50 MB 文件。 |
-| Voice when the host can't hear Opus | To use this, update Blurt on %@. (existing) | 若要使用此功能，请更新 %@ 上的口喷鸡。（已有） |
+| Voice when the host can't hear Opus | To use this, update Blurt on %@. (existing) | 若要使用此功能，请更新 %@ 上的 Blurt。（已有） |
 | Voice when this phone can't make Opus | iPhone microphone unavailable · Phone microphone unavailable (existing) | iPhone 麦克风不可用 · 手机麦克风不可用（已有） |
 
 ### The box (deployed 2026-11-26)

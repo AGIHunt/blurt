@@ -1,7 +1,7 @@
 // src/cards.ts: the Mac's BlurtCore CardRow / CardShape rules (CardRowTests.swift, IslandLayoutTests.swift) and the
 // Windows placement of the row under the island at any display scale.
 import { describe, expect, it } from 'vitest';
-import { CardReveal, DeferredClick, cardRow, cardShape, fills, rowBounds, rowCentre, stepAside, threadX, visibleIn, MAX_WIDTH, MAX_HUNG } from '../src/cards';
+import { CardReveal, DeferredClick, cardRow, cardShape, fills, rowBounds, rowCentre, stepAside, threadX, visibleIn, MAX_WIDTH, MAX_HUNG, wordless } from '../src/cards';
 
 const shot = 112;
 const voice = 168;
@@ -189,4 +189,22 @@ describe('the Cards panel (CardsPanelKeys, CardGrid)', () => {
     expect(cardAgo(3 * 86400)).toEqual({ k: 'days', n: 3 });
     expect(daysLeft(0, 6.5 * 86400)).toBe(1);
   });
+});
+
+describe('a spoken note without words', () => {
+  it('says why, and never "Transcribing…" for one nobody is hearing', () => {
+    expect(wordless('waiting')).toEqual({ key: 'island.card.transcribing', attn: false });
+    expect(wordless('failed')).toEqual({ key: 'island.card.transcribe_failed', attn: true });
+    expect(wordless('none')).toEqual({ key: 'island.card.no_words', attn: true });
+    expect(wordless(null)).toBeNull();
+    expect(wordless(undefined)).toBeNull();
+  });
+});
+
+it('the chosen tile stays the same card when the cards change under the open panel', () => {
+  const follow = R.follow;
+  expect(follow(['c', 'b', 'a'], ['d', 'c', 'b', 'a'], 1)).toBe(2); // a new one came in before it
+  expect(follow(['c', 'b', 'a'], ['b', 'a'], 1)).toBe(0); // one before it left
+  expect(follow(['c', 'b', 'a'], ['c', 'a'], 1)).toBe(null); // it left: Delete never takes the next one
+  expect(follow(['c'], ['c'], null)).toBe(null);
 });

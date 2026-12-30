@@ -6,6 +6,7 @@
 // middle, the whole path its tooltip; `busy` puts the spinner where the buttons go.
 import type { ReactNode } from 'react';
 import { Mascot } from '@blurt/icons';
+import { cjkBreaks } from '../cjk';
 
 export function EmptyState({ title, body, testId, children, tone = 'friendly', icon, path, busy }: {
   title: string;
@@ -22,7 +23,7 @@ export function EmptyState({ title, body, testId, children, tone = 'friendly', i
     <div className={`hero-empty tone-${tone}`} data-testid={testId} role="group" aria-label={[title, body, path].filter(Boolean).join('. ')}>
       {tone === 'friendly' ? <Mascot clip={busy ? 'thinking' : 'idle'} size={80} className="mark" /> : icon && <span className="hero-empty-ic">{icon}</span>}
       <h2>{title}</h2>
-      {body && <p>{body}</p>}
+      {body && <p>{cjkBreaks(body)}</p>}
       {path && <p className="hero-empty-path" title={path}>{path}</p>}
       {busy && <span className="mw-spinner" aria-hidden="true" />}
       {children && <div className="acts">{children}</div>}

@@ -1,0 +1,169 @@
+/* Settings → Dictation's Style by app and Saved info (AppStyles.tsx, SavedInfo.tsx), and the Dictation page's player
+   (DictationPlayer.tsx), on the settings' grid (settings.css) and the detail's (styles.css) */
+
+/* the user's own rows: one line each, cut at its end */
+.da-app {
+  gap: 10px;
+}
+.da-app > .dict-icon,
+.da-app > .dict-tile {
+  flex: none;
+}
+.da-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.da-none {
+  margin: 0;
+  padding: 12px 0;
+  font-size: 13px;
+  color: var(--mute);
+}
+.app .da-more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0;
+  border: none;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--mute);
+  font-size: 12px;
+  font-weight: 400;
+  justify-content: flex-start;
+}
+.app .da-more:hover {
+  color: var(--ink);
+}
+.da-gone {
+  gap: 12px;
+  justify-content: flex-start;
+}
+.da-gone .st-detail {
+  margin: 0;
+}
+.app .da-gone .st-link {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+/* the only one was removed: nothing above the line to part it from */
+.app .st-set:empty + .da-gone {
+  border-top: none;
+}
+.da-form {
+  grid-template-columns: max-content 1fr;
+  margin-top: 16px;
+}
+.app textarea.st-field.da-text {
+  padding: 6px 8px;
+  line-height: 1.45;
+  resize: none;
+}
+
+/* the player: Play, the bar, the time, the speed */
+.dict-player {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 28px;
+  margin: 0 0 16px;
+}
+.app .dict-player .dict-play {
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  flex: none;
+  border-radius: 50%;
+  background: var(--chip);
+  color: var(--ink);
+}
+.app .dict-player .dict-play:hover:not(:disabled) {
+  background: var(--hover);
+}
+.dict-player .dict-play:disabled {
+  opacity: 0.4;
+}
+.app .dict-scrub {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  min-width: 60px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  cursor: default;
+}
+.dict-scrub::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(to right, var(--brand-ink) var(--at), var(--chip) var(--at));
+}
+.dict-scrub::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -4px;
+  border-radius: 50%;
+  border: 0.5px solid rgb(0 0 0 / 0.14);
+  background: #fff;
+  box-shadow: 0 0.5px 2px rgb(0 0 0 / 0.3);
+}
+.dict-scrub:focus-visible {
+  outline: none;
+}
+.dict-scrub:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-ink) 45%, transparent);
+}
+.dict-at {
+  flex: none;
+  font-size: 12px;
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+.app .dict-player .dict-speed {
+  flex: none;
+  width: 40px;
+  min-height: 0;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: var(--chip);
+  box-shadow: none;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  justify-content: center;
+}
+.app .dict-player .dict-speed:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+/* "Style in this app" among the facts: the pop-up on the facts' edge, at their size */
+.dict-info .st-popup {
+  margin: -5px 0 -5px -11px;
+  width: auto;
+  max-width: 100%;
+}
+.app .dict-info .st-popup-btn {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  font-size: 13px;
+}
+.app .dict-info .st-popup-btn:hover {
+  background: var(--hover);
+}

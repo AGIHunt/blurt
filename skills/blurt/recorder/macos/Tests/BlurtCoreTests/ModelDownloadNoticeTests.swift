@@ -53,37 +53,6 @@ final class ModelDownloadNoticeTests: XCTestCase {
         XCTAssertFalse(ModelDownloadNotice.saysPurpose(systemReady: true, dictationReady: false))
     }
 
-    func testHomesDictationLine() {
-        func home(ready: Bool? = true, downloading: Bool = false, unpacking: Bool = false, automatic: Bool = true,
-                  betterMissing: Bool = true, missingMB: Double = 5883, failed: Bool = false) -> ModelDownloadNotice.HomeLine {
-            ModelDownloadNotice.home(ready: ready, downloading: downloading, unpacking: unpacking, progress: (1200, 5883),
-                                     automatic: automatic, betterMissing: betterMissing, missingMB: missingMB, failed: failed)
-        }
-        // running: the batch's own numbers (the menu row's), Stop
-        XCTAssertEqual(home(downloading: true), .downloading(done: 1200, total: 5883))
-        XCTAssertEqual(home(downloading: true, unpacking: true), .unpacking)
-        // stopped (or never fetched): the offer, with what is left to fetch
-        XCTAssertEqual(home(), .offer(mb: 5883))
-        // broke off: the retry wording
-        XCTAssertEqual(home(failed: true), .interrupted)
-        // the recommended recogniser is in, a model chosen by hand, nothing left: what dictation does
-        XCTAssertEqual(home(betterMissing: false), .usual)
-        XCTAssertEqual(home(automatic: false), .usual)
-        XCTAssertEqual(home(missingMB: 0), .usual)
-        // dictation itself waits for its model (or isn't read yet): the row's own words, not "more accurate"
-        XCTAssertEqual(home(ready: false, downloading: true), .usual)
-        XCTAssertEqual(home(ready: nil), .usual)
-        // the polish model comes later, on its own, with its own size: once the recogniser is in
-        func polish(_ mb: Double, betterMissing: Bool = false, failed: Bool = false) -> ModelDownloadNotice.HomeLine {
-            ModelDownloadNotice.home(ready: true, downloading: false, unpacking: false, progress: (0, 0), automatic: true,
-                                     betterMissing: betterMissing, missingMB: 2468, polishMB: mb, failed: failed)
-        }
-        XCTAssertEqual(polish(3415), .offerPolish(mb: 3415))
-        XCTAssertEqual(polish(3415, betterMissing: true), .offer(mb: 2468), "the recogniser first, alone")
-        XCTAssertEqual(polish(0), .usual)
-        XCTAssertEqual(polish(3415, failed: true), .interrupted)
-    }
-
     func testAStopIsRememberedAtOnceAndAQuitStillResumes() throws {
         let u = FileManager.default.temporaryDirectory.appendingPathComponent("notice-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: u) }

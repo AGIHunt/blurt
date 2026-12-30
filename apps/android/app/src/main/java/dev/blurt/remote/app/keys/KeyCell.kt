@@ -12,6 +12,8 @@
 //   keyboard; held a moment and lifted with nothing else, it's pressed on its own, the way a lone ⇧ switches a Chinese or Japanese input
 //   method between its own letters and English.
 //
+//   the Edit key (voice edit) is a second talk key: down and up go to the computer as they happen, and it's mint while it listens.
+//
 //   In the list a thumb may land on any of these meaning to scroll. So there, the keys that act at once wait to be sure: a moment held, or a
 //   slide sideways, or a lift. Until then the list may take the touch and nothing has happened. In the dock they act at once.
 package dev.blurt.remote.app.keys
@@ -19,7 +21,6 @@ package dev.blurt.remote.app.keys
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Handler
@@ -28,11 +29,14 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.view.ViewCompat
 import dev.blurt.remote.app.Fonts
 import dev.blurt.remote.app.Haptics
+import dev.blurt.remote.app.R
 import dev.blurt.remote.app.Remote
 import dev.blurt.remote.app.Theme
 import dev.blurt.remote.app.dp
+import dev.blurt.remote.app.talk.TalkPress
 import dev.blurt.remote.core.KeyAction
 import dev.blurt.remote.core.KeySlot
 import dev.blurt.remote.core.RemoteChord
@@ -40,6 +44,7 @@ import dev.blurt.remote.core.RemoteHost
 import dev.blurt.remote.core.RemoteModifiers
 import dev.blurt.remote.core.RemoteStep
 import dev.blurt.remote.core.ToMac
+import dev.blurt.remote.core.VoiceEdit
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
@@ -67,6 +72,9 @@ class KeyCell(c: Context) : View(c) {
     private var wentAlone = false
     private var beganAt = 0.0
     private var lonePending = false
+    /** the Edit key is down on the computer (TalkPress) */
+    private var talking = false
+    private var level = 0f
     private var flash = 0     // 1 latched flash while a modifier goes alone
 
     private data class Cycle(val hold: Int, val forward: RemoteChord, val back: RemoteChord, var steps: Int = 0, var carried: Int = 0)
@@ -85,6 +93,7 @@ class KeyCell(c: Context) : View(c) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private val rect = RectF()
+    private val cap = KeyPress(this)
 
     init {
         isClickable = true
@@ -94,6 +103,26 @@ class KeyCell(c: Context) : View(c) {
 
     fun refresh() {
         contentDescription = slot?.let { DeckText.tr(it.title(host)) } ?: context.getString(dev.blurt.remote.app.R.string.empty)
+        if (slot?.action == KeyAction.Edit) showEdit()
+        invalidate()
+    }
+
+    /** The Edit key follows the take: listening, working, or a dictation in its way; and the computer, which may not have it. */
+    fun showEdit() {
+        if (slot?.action != KeyAction.Edit) return
+        val e = Remote.link.edit.value
+        if (e.stage != VoiceEdit.Stage.LISTENING) level = 0f
+        ViewCompat.setStateDescription(this, when (e.stage) {
+            VoiceEdit.Stage.LISTENING -> context.getString(R.string.talk_listening)
+            VoiceEdit.Stage.WORKING -> context.getString(R.string.edit_working)
+            else -> null
+        })
+        invalidate()
+    }
+
+    fun level(l: Float) {
+        if (slot?.action != KeyAction.Edit || Remote.link.edit.value.stage != VoiceEdit.Stage.LISTENING) return
+        level = l.coerceIn(0f, 1f)
         invalidate()
     }
 
@@ -110,9 +139,10 @@ class KeyCell(c: Context) : View(c) {
         val s = slot
         val w = width.toFloat()
         val h = height.toFloat()
-        rect.set(0f, 0f, w, h)
-        val r = Theme.KEY_RADIUS.dp
         if (s == null) {
+            val r = Theme.KEY_RADIUS.dp
+            rect.set(0f, 0f, w, h)
+            paint.shader = null
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 1.dp
             paint.color = Theme.hairline
@@ -120,33 +150,28 @@ class KeyCell(c: Context) : View(c) {
             canvas.drawRoundRect(rect, r, r, paint)
             return
         }
+        val a = s.action
+        if (a is KeyAction.Edit) return drawEdit(canvas, s, w, h - KeyCap.wall(h))
         val held = Remote.sticky
         var latched = false
         var once = false
-        val a = s.action
         if (a is KeyAction.Sticky) {
             latched = (held.locked and a.mods) == a.mods
             once = ((held.once or held.chord) and a.mods) == a.mods && !latched
         }
-        val strong = a is KeyAction.Chord && a.chord.mods == 0 && a.chord.key == "Return"
-        paint.style = Paint.Style.FILL
-        paint.color = when {
-            flash == 1 || latched -> Theme.slabLatched
-            pressed0 -> Theme.slabPressed
-            strong -> Theme.slabStrong
-            else -> Theme.slab
-        }
-        canvas.drawRoundRect(rect, r, r, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = if (once) 1.5f.dp else 0.5f.dp
-        paint.color = if (once) Theme.slabLatched else Theme.edge
-        val inset = paint.strokeWidth / 2
-        rect.inset(inset, inset)
-        canvas.drawRoundRect(rect, r, r, paint)
+        // held for the next key: outlined. Locked: filled. The computer has both down, so both stay down here
+        val tone = if (flash == 1 || latched) KeyTone.LATCHED else s.tone
+        cap.set(pressed0 || latched || once, still = !isLaidOut)
+        canvas.save()
+        canvas.translate(0f, KeyCap.draw(canvas, 0f, 0f, w, h, tone, paint, down = cap.at, pressed = pressed0 && flash == 0, outline = if (once) 1.5f.dp else 0f))
+        drawFace(canvas, s, tone, w, h - KeyCap.wall(h))
+        canvas.restore()
+    }
 
-        val dark = latched || flash == 1
-        val markColor = if (dark) Color.BLACK else Theme.mark
-        if (a is KeyAction.Arrows) {
+    /** What's written on it, in the middle of the face: `h` is the face's height. */
+    private fun drawFace(canvas: Canvas, s: KeySlot, tone: KeyTone, w: Float, h: Float) {
+        val markColor = tone.ink
+        if (s.action is KeyAction.Arrows) {
             // four marked edges
             val mid = w / 2
             val midY = h / 2
@@ -176,13 +201,43 @@ class KeyCell(c: Context) : View(c) {
         if (hasCaption) {
             text.typeface = Fonts.text
             text.textSize = 10.dp
-            text.color = if (dark) Color.argb(153, 0, 0, 0) else Theme.caption
+            text.color = tone.small
             var size = 10.dp
             while (text.measureText(detail) > w - 4.dp && size > 7.dp) { size *= 0.93f; text.textSize = size }
             val fm = text.fontMetrics
             canvas.drawText(detail!!, w / 2, top + 23.dp + 6.5f.dp - (fm.ascent + fm.descent) / 2, text)
         }
         canvas.restore()
+    }
+
+    /** Blurt's own key at rest; mint and down while it listens, as the talk key. */
+    private fun drawEdit(canvas: Canvas, s: KeySlot, w: Float, h: Float) {
+        val e = Remote.link.edit.value
+        val on = e.stage == VoiceEdit.Stage.LISTENING
+        val working = e.stage == VoiceEdit.Stage.WORKING
+        val waits = e.dictating || !Remote.link.canEdit.value
+        val tone = if (on) KeyTone.MINT else s.tone
+        val under = pressed0 && !on && !waits
+        val saved = if (waits) canvas.saveLayerAlpha(0f, 0f, w, height.toFloat(), WAITS_ALPHA) else canvas.save()
+        cap.set(on || under, still = !isLaidOut)
+        canvas.translate(0f, KeyCap.draw(canvas, 0f, 0f, w, height.toFloat(), tone, paint, down = cap.at, pressed = under))
+        if (on) TalkPress.drawLevel(canvas, w, h, level, paint)
+        val line = when {
+            on -> context.getString(R.string.done)
+            working -> context.getString(R.string.edit_working)
+            else -> s.detail(host)?.let { DeckText.tr(it) }.orEmpty()
+        }
+        val top = if (line.isEmpty()) (h - 22.dp) / 2 else (h - 36.dp) / 2
+        if (working) TalkPress.drawBusy(this, canvas, w / 2, top + 11.dp, paint, tone.ink)
+        else Face.draw(canvas, context, s.face(host), w / 2, top + 11.dp, tone.ink, text)
+        text.typeface = if (on) Fonts.medium else Fonts.text
+        text.color = tone.small
+        var size = 10.dp
+        text.textSize = size
+        while (text.measureText(line) > w - 4.dp && size > 7.dp) { size *= 0.93f; text.textSize = size }
+        val fm = text.fontMetrics
+        canvas.drawText(line, w / 2, top + 23.dp + 6.5f.dp - (fm.ascent + fm.descent) / 2, text)
+        canvas.restoreToCount(saved)
     }
 
     private fun press(on: Boolean) {
@@ -224,7 +279,9 @@ class KeyCell(c: Context) : View(c) {
         wentAlone = false
         val a = s.action
         beganAt = now()
-        if (a !is KeyAction.Sticky) {
+        if (a is KeyAction.Edit) {
+            // what's held for the next key stays held, as under the talk key
+        } else if (a !is KeyAction.Sticky) {
             Remote.sticky.engage()
             if (!actsAtOnce(s)) Remote.sticky.wait(this) {
                 if (armed && !cancelled) { armed = false; Remote.sticky.engage(beganAt); tapped(s) }
@@ -242,7 +299,7 @@ class KeyCell(c: Context) : View(c) {
     private fun actsAtOnce(s: KeySlot): Boolean = when (val r = resolved(s.action)) {
         is Resolved.Chord -> r.cycle || repeats(r.chord)
         is Resolved.NextTerminalTab, Resolved.Arrows -> true
-        else -> false
+        is Resolved.Other -> r.a is KeyAction.Edit
     }
 
     /** May the list's scroll take this touch? Yes until the key has done something the scroll couldn't undo. */
@@ -291,7 +348,11 @@ class KeyCell(c: Context) : View(c) {
                 Haptics.step()
                 startRepeat(RemoteChord(0, key), 0.35, 0.08)
             }
-            else -> {}
+            is Resolved.Other -> if (r.a is KeyAction.Edit) {
+                talking = TalkPress.down(context, edit = true)
+                press(talking)
+                parent?.requestDisallowInterceptTouchEvent(true)
+            }
         }
     }
 
@@ -343,7 +404,8 @@ class KeyCell(c: Context) : View(c) {
             setEdge(if (x > w - EDGE.dp) 1 else if (x < EDGE.dp) -1 else 0)
             return
         }
-        if (!armed) return
+        // the Edit key is held wherever the thumb goes, as the talk key is
+        if (!armed || slot?.action is KeyAction.Edit) return
         if (slot?.action is KeyAction.Arrows) { if (committed && moved) arrows(e); return }
         // slid off the key: nothing happens, and what was repeating stops
         val inside = e.x >= -14.dp && e.y >= -14.dp && e.x <= width + 14.dp && e.y <= height + 14.dp
@@ -359,6 +421,7 @@ class KeyCell(c: Context) : View(c) {
         stopLone()
         press(false)
         val s = slot ?: return
+        if (s.action is KeyAction.Edit) { armed = false; return stopTalking() }
         val mod = s.action as? KeyAction.Sticky
         if (mod != null && Remote.sticky.lift(mod.mods)) { wentAlone = false; flash = 0; invalidate(); return }     // held with another key: that was it
         if (wentAlone) {
@@ -395,12 +458,20 @@ class KeyCell(c: Context) : View(c) {
         letGo()     // taken away mid-press, with the deck reloaded under it: nothing stays held on the computer
     }
 
+    private fun stopTalking() {
+        if (!talking) return
+        talking = false
+        TalkPress.up(edit = true)
+    }
+
     fun letGo() {
+        stopTalking()
         Remote.sticky.done(this)
         stopLone()
         wentAlone = false
         (slot?.action as? KeyAction.Sticky)?.let { Remote.sticky.lift(it.mods) }
         flash = 0
+        pressed0 = false
         main.removeCallbacks(commitTimer)
         committed = true
         armed = false
@@ -461,6 +532,8 @@ class KeyCell(c: Context) : View(c) {
             is KeyAction.Sticky -> { Haptics.grab(); Remote.sticky.tap(a.mods, now()) }
             is KeyAction.Blurt -> { Haptics.tick(); l.send(ToMac.Blurt(a.command)) }
             is KeyAction.System -> { Haptics.tick(); l.send(ToMac.System(a.move)) }
+            // TalkBack's double tap: a tap starts, a tap ends
+            KeyAction.Edit -> if (TalkPress.down(context, edit = true)) TalkPress.up(edit = true)
             KeyAction.Arrows, KeyAction.NextTab -> {}
         }
     }
@@ -538,6 +611,8 @@ class KeyCell(c: Context) : View(c) {
 
     companion object {
         const val COMMIT_DELAY = 0.12
+        /** of 255: a voice key while the other one listens, as the keys are with no computer */
+        const val WAITS_ALPHA = 89
         const val LONE_AFTER = 0.45
         const val CYCLE_STEP = 22f
         const val EDGE = 36f

@@ -158,5 +158,41 @@ final class CardsPageRulesTests: XCTestCase {
         XCTAssertTrue(CardsPageRules.matches("cafe", fields: ["Café menu"]))
         XCTAssertTrue(CardsPageRules.matches("ＡＢＣ", fields: ["abc.pdf"]))
         XCTAssertEqual(CardsPageRules.terms("  Grey  CHECKOUT "), ["grey", "checkout"])
+        // an accent typed or stored as a letter and a mark of its own is the same letter
+        XCTAssertTrue(CardsPageRules.matches("한글", fields: ["한글 메모".decomposedStringWithCanonicalMapping]))
+        XCTAssertFalse(CardsPageRules.matches("greycheckout", fields: ["grey", "checkout"]), "never across two fields")
+    }
+
+    // MARK: the search of a long list (PageSearch, SearchedTexts)
+
+    func testResultsFollowAMomentAfterTypingAndAtOnceWhenEmptied() {
+        XCTAssertEqual(PageSearch("grey").wait, 0.12)
+        XCTAssertEqual(PageSearch("").wait, 0)
+        XCTAssertEqual(PageSearch("  \n").wait, 0, "only spaces: nothing is searched")
+        // a space typed after the word asks for nothing new
+        XCTAssertEqual(PageSearch("grey "), PageSearch("grey"))
+        XCTAssertNotEqual(PageSearch("grey b"), PageSearch("grey"))
+        XCTAssertEqual(PageSearch(" Grey  Button ").text, "Grey  Button")
+        XCTAssertEqual(PageSearch(" Grey  Button ").terms, ["grey", "button"])
+    }
+
+    func testAListsTextsAreFoundAsOneCardIsAndFollowTheirChanges() {
+        var texts = SearchedTexts()
+        let entries: [(id: String, fields: [String?])] = [("a", ["The CHECKOUT button", nil, "Slack"]), ("b", ["发票金额不对", "invoice", "微信"]),
+                                                          ("c", ["Café menu", "", nil]), ("d", [nil, nil])]
+        for q in ["", "checkout", "button slack", "金额", "微信 INVOICE", "cafe", "nothing", "ＣＡＦＥ", "checkout 微信"] {
+            let s = PageSearch(q)
+            for _ in 0..<2 {            // (the second time from what was kept)
+                XCTAssertEqual(entries.filter { texts.matches($0.id, $0.fields, s) }.map(\.id),
+                               entries.filter { CardsPageRules.matches(q, fields: $0.fields) }.map(\.id), q)
+            }
+        }
+        XCTAssertEqual(texts.count, 4)
+        // corrected since: what it says now is what is found
+        XCTAssertTrue(texts.matches("a", ["The payment button"], PageSearch("payment")))
+        XCTAssertFalse(texts.matches("a", ["The payment button"], PageSearch("checkout")))
+        // deleted: forgotten
+        texts.keep(only: ["a", "c"], of: 2)
+        XCTAssertEqual(texts.count, 2)
     }
 }

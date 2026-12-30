@@ -86,6 +86,8 @@ public struct DictationEntry: Identifiable, Hashable {
     /// only my voice (docs/design/voiceprint.md): the spans of the take another speaker said, left out of the text —
     /// in seconds of the kept audio, which is the take as recorded (nil: nothing left out, or the switch off)
     public var voiceDropped: [[Double]]?
+    /// the Mac as the take found it: memory, load, whether the models were up (nil: an older entry)
+    public var machine: DictationMachine?
 
     public init(id: String, time: Date, app: String?, bundle: String?, duration: Double, raw: String, polished: String?,
                 text: String, model: String?, fellBack: Bool, reason: String?, insert: String, audio: String? = nil,
@@ -106,6 +108,36 @@ public struct DictationEntry: Identifiable, Hashable {
         f.timeZone = .current
         return f
     }()
+
+    /// "2026-12-12T12:45:17+08:00" (what `iso` writes; "Z" too) read by hand: ISO8601DateFormatter goes through ICU
+    /// and was two thirds of reading the founder's 2,900-entry history (~70 ms). Anything else: the formatter.
+    static func date(_ s: String) -> Date? {
+        let u = Array(s.utf8)
+        func num(_ i: Int, _ n: Int) -> Int? {
+            guard i + n <= u.count else { return nil }
+            var v = 0
+            for k in i..<(i + n) { let c = u[k]; guard c >= 48, c <= 57 else { return nil }; v = v * 10 + Int(c - 48) }
+            return v
+        }
+        guard u.count >= 20, u[4] == 45, u[7] == 45, u[10] == 84, u[13] == 58, u[16] == 58,
+              let y = num(0, 4), let mo = num(5, 2), let d = num(8, 2), let h = num(11, 2), let mi = num(14, 2), let se = num(17, 2),
+              (1...12).contains(mo), (1...31).contains(d), h < 24, mi < 60, se < 61 else { return iso.date(from: s) }
+        let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
+        guard d <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1], se < 60 else { return iso.date(from: s) }
+        var offset = 0
+        if u.count == 20, u[19] == 90 { offset = 0 }                                   // Z
+        else if u.count == 25, u[19] == 43 || u[19] == 45, u[22] == 58, let oh = num(20, 2), let om = num(23, 2) {
+            offset = (oh * 3600 + om * 60) * (u[19] == 45 ? -1 : 1)
+        } else { return iso.date(from: s) }
+        // days from 1970-01-01 (Howard Hinnant's days_from_civil)
+        let yy = mo <= 2 ? y - 1 : y
+        let era = (yy >= 0 ? yy : yy - 399) / 400
+        let yoe = yy - era * 400
+        let doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + d - 1
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        let days = era * 146097 + doe - 719468
+        return Date(timeIntervalSince1970: TimeInterval(days * 86400 + h * 3600 + mi * 60 + se - offset))
+    }
 
     public var json: [String: Any] {
         var o: [String: Any] = ["id": id, "t": DictationEntry.iso.string(from: time), "duration": (duration * 100).rounded() / 100,
@@ -130,6 +162,7 @@ public struct DictationEntry: Identifiable, Hashable {
         if let p = pieces, !p.isEmpty { o["pieces"] = p.map(\.json) }
         if let w = windows, !w.isEmpty { o["windows"] = w.map(\.json) }
         if let v = voiceDropped, !v.isEmpty { o["voice_dropped"] = v }
+        if let m = machine?.json, !m.isEmpty { o["machine"] = m }
         style?.write(into: &o)
         if let t = translate { o["translate"] = t.json }
         return o
@@ -138,7 +171,7 @@ public struct DictationEntry: Identifiable, Hashable {
     init?(json o: [String: Any]) {
         guard let id = o["id"] as? String, let raw = o["raw"] as? String else { return nil }
         self.id = id
-        time = (o["t"] as? String).flatMap { DictationEntry.iso.date(from: $0) } ?? Date(timeIntervalSince1970: 0)
+        time = (o["t"] as? String).flatMap(DictationEntry.date) ?? Date(timeIntervalSince1970: 0)
         app = o["app"] as? String
         bundle = o["bundle"] as? String
         duration = o["duration"] as? Double ?? 0
@@ -166,6 +199,7 @@ public struct DictationEntry: Identifiable, Hashable {
         pieces = (o["pieces"] as? [[String: Any]])?.compactMap(DictationPieceRecord.init(json:))
         windows = (o["windows"] as? [[String: Any]])?.compactMap(DictationWindowRecord.init(json:))
         voiceDropped = o["voice_dropped"] as? [[Double]]
+        machine = DictationMachine(json: o["machine"] as? [String: Any])
         style = DictationStyleRecord(json: o)
         translate = (o["translate"] as? [String: Any]).flatMap(DictationTranslateRecord.init(json:))
     }
@@ -486,11 +520,55 @@ public final class DictationHistory {
 
     // MARK: reading
 
-    /// The entries, newest first, with the edits applied.
-    public func load() -> [DictationEntry] {
-        guard let d = try? Data(contentsOf: url) else { return [] }
+    /// What `load()` read last: the file's identity and how far into it, the state its lines built, and the answer —
+    /// the next read takes only the lines appended since (every write appends; `prune` and `clear` replace the file,
+    /// a new inode). The founder's 10 MB / 2,900 entries took ~100 ms to parse on every visit to Home or Dictation
+    /// and on several of a take's own steps (2026-12-12).
+    private struct ReadState {
+        var inode: UInt64 = 0, device: Int32 = 0, offset = 0
         var order: [String] = []
         var byID: [String: DictationEntry] = [:]
+        var sorted: [DictationEntry]?
+    }
+    private var read = ReadState()
+    private let readLock = NSLock()
+
+    /// Changes whenever `load()` would answer differently (what it has read of which file): a reader that holds on to
+    /// an answer compares this before doing its own work again (the Dictation page's extras, its grouping).
+    public var readVersion: String {
+        readLock.lock(); defer { readLock.unlock() }
+        return "\(read.device):\(read.inode):\(read.offset)"
+    }
+
+    /// The entries, newest first, with the edits applied.
+    public func load() -> [DictationEntry] {
+        readLock.lock(); defer { readLock.unlock() }
+        var st = stat()
+        guard stat(url.path, &st) == 0 else { read = ReadState(); return [] }
+        if UInt64(st.st_ino) != read.inode || st.st_dev != read.device || Int(st.st_size) < read.offset {
+            read = ReadState(inode: UInt64(st.st_ino), device: st.st_dev)
+        }
+        if Int(st.st_size) > read.offset, let h = try? FileHandle(forReadingFrom: url) {
+            defer { try? h.close() }
+            try? h.seek(toOffset: UInt64(read.offset))
+            let d = (try? h.readToEnd()) ?? Data()
+            // whole lines only: a line still being written is read next time
+            if let last = d.lastIndex(of: 0x0A) {
+                var order = read.order, byID = read.byID
+                read.order = []; read.byID = [:]          // (one copy: the appends below don't copy the arrays again)
+                apply(d[d.startIndex...last], to: &order, &byID)
+                read.order = order; read.byID = byID
+                read.offset += d.distance(from: d.startIndex, to: last) + 1
+                read.sorted = nil
+            }
+        }
+        if let s = read.sorted { return s }
+        let s = read.order.compactMap { read.byID[$0] }.sorted { $0.time > $1.time }
+        read.sorted = s
+        return s
+    }
+
+    private func apply(_ d: Data, to order: inout [String], _ byID: inout [String: DictationEntry]) {
         for line in d.split(separator: 0x0A) {
             guard let o = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any] else { continue }
             switch o["op"] as? String {
@@ -522,7 +600,6 @@ public final class DictationHistory {
                 }
             }
         }
-        return order.compactMap { byID[$0] }.sorted { $0.time > $1.time }
     }
 
     /// Rewrites the file without entries older than `days` (and without the edit lines), removing their audio — and
@@ -638,7 +715,7 @@ public final class DictationHistory {
     /// A take's audio (dictation/audio/<id>.wav, and its streamed pieces <id>-pN.wav) is kept only when its entry
     /// says so (record.dictation.keep_audio, the Lab's "keep the next N"). A take that was dropped, cancelled, or cut
     /// short by a quit or a crash left its recording behind with no entry pointing at it: those go once they are
-    /// older than `minAge` (no take still running is that old — dictation stops at 5 minutes). The Lab's own
+    /// older than `minAge` since their last write (a take still running is written every second). The Lab's own
     /// recordings live in dictation/lab/ and are never touched. Returns the files removed.
     @discardableResult
     public func pruneOrphanAudio(keeping entries: [DictationEntry]? = nil, minAge: TimeInterval = 3600, now: Date = Date()) -> [String] {

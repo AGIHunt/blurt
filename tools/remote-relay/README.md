@@ -27,7 +27,7 @@ Whichever you pick, finish with:
 node test.mjs wss://relay.example.com/<secret>    # Node 22 or later, from anywhere
 ```
 
-Then paste the address into Blurt → Settings → Remote Control → Relay Address. A phone gets it from the computer the next time it connects
+Then paste the address into Blurt → Remote Control → Options → Relay Address. A phone gets it from the computer the next time it connects
 on the same network, and from then on connects from anywhere. Copy Instructions next to it gives you a prompt for Claude Code or
 Codex that does all of this.
 

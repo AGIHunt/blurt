@@ -3,7 +3,7 @@
 // between rows, rows with a title and a one-line description on the left and one control on the right, every pop-up
 // the same width so the controls share one column, a switch in the brand accent, a longer explanation behind ⓘ.
 // Titles and descriptions come from the catalog (catalog.ts) so search and page can't drift apart.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon, type IconName } from '@blurt/icons';
 import { i18n, t } from '../i18n';
 import { entry, onLinux, pane, SECTIONS, setDesk, textIn, type Key, type Lang, type PaneId } from './catalog';
@@ -21,20 +21,31 @@ export function S(key: Key, ...args: (string | number)[]): string {
 export const lang = () => i18n().lang as Lang;
 const T = (k: Key | undefined) => (k ? textIn(k, lang()) : undefined);
 
-/** The row a search hit, a link or the tray asked for: scrolled to and flashed in the brand tint. */
+/** The row a search hit, a link or the tray asked for: scrolled to and flashed in the brand tint. (An element that holds
+ *  several — a menu — names them all in its data-setting, a space between.) */
 let flashListener: ((id: string) => void) | null = null;
 let pendingFlash: string | null = null;
+const asked = new Set<(id: string) => void>();
 export function requestFlash(id: string) {
   pendingFlash = id;
+  asked.forEach((f) => f(id));
   flashListener?.(id);
 }
-function useFlash(root: React.RefObject<HTMLDivElement | null>) {
+/** A row asked for may be folded away: `f` hears of it and unfolds it. */
+export function useAsked(f: (id: string) => void) {
+  useEffect(() => {
+    if (pendingFlash) f(pendingFlash);
+    asked.add(f);
+    return () => void asked.delete(f);
+  }, []);
+}
+export function useFlash(root: React.RefObject<HTMLDivElement | null>) {
   useEffect(() => {
     const go = (id: string) => {
       // a page lays itself out over a few frames (and loads into it): try until the row is there
       let n = 0;
       const tick = () => {
-        const el = root.current?.querySelector<HTMLElement>(`[data-setting="${CSS.escape(id)}"]`);
+        const el = root.current?.querySelector<HTMLElement>(`[data-setting~="${CSS.escape(id)}"]`);
         if (el) {
           el.scrollIntoView({ block: el.dataset.kind === 'section' ? 'start' : 'center' });
           el.classList.remove('st-flash');
@@ -53,13 +64,17 @@ function useFlash(root: React.RefObject<HTMLDivElement | null>) {
   }, [root]);
 }
 
+/** A feature's options are a tab of its page: the page's head (PageHead.tsx) stands where the pane's name would. */
+export const PageHeadContext = createContext<ReactNode>(null);
+
 export function Page({ id, lead, children }: { id: PaneId; lead?: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const head = useContext(PageHeadContext);
   useFlash(ref);
   return (
     <div className="st-page" ref={ref} data-testid={`settings-pane-${id}`}>
       <div className="st-col">
-        <h1 className="st-title">{T(pane(id)!.title)}</h1>
+        {head ?? <h1 className="st-title">{T(pane(id)!.title)}</h1>}
         {lead && <div className="st-lead">{lead}</div>}
         {children}
       </div>

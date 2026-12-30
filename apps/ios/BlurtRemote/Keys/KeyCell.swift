@@ -13,6 +13,9 @@
 //   any keyboard; held a moment and lifted with nothing else, it's pressed on its own, the way a lone ⇧ switches a Chinese or Japanese
 //   input method between its own letters and English.
 //
+//   Edit listens, as the talk key does: down and up both count (the computer tells a tap from a hold), mint while it listens, and a thumb that
+//   drifts off it while held is still talking.
+//
 //   In the list a thumb may land on any of these meaning to scroll. So there, the keys that act at once wait to be sure: a moment held,
 //   or a slide sideways, or a lift. Until then a scroll may take the touch and nothing has happened. In the dock they act at once.
 import BlurtRemoteKit
@@ -29,12 +32,23 @@ final class KeyCell: UIView {
     private var commitTimer: Timer?
     private static let commitDelay = 0.12
 
+    private let cap = KeyCapView()
+    /// a finger is on it
+    private var under = false
     private let glyph = UILabel()
     private let icon = UIImageView()
     private let caption = UILabel()
     private let arrowMarks = ["chevron.up", "chevron.down", "chevron.left", "chevron.right"].map { n in
         UIImageView(image: UIImage(systemName: n, withConfiguration: UIImage.SymbolConfiguration(pointSize: 12, weight: .semibold)))
     }
+    /// Edit: the voice's level, and work under way
+    private lazy var levelLayer = LevelLayer()
+    private lazy var spinner: UIActivityIndicatorView = {
+        let s = UIActivityIndicatorView(style: .medium)
+        cap.face.addSubview(s)
+        return s
+    }()
+    private var voiceDown = false
     private var cycle: Cycle?
     private var start = CGPoint.zero
     private var moved = false
@@ -73,27 +87,23 @@ final class KeyCell: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        backgroundColor = Theme.slab
         layer.cornerRadius = Theme.keyRadius
         layer.cornerCurve = .continuous
         isMultipleTouchEnabled = false
-        for v in [glyph, icon, caption] as [UIView] { addSubview(v) }
+        addSubview(cap)
+        for v in [glyph, icon, caption] as [UIView] { cap.face.addSubview(v) }
         for m in arrowMarks {
-            m.tintColor = Theme.mark
             m.isHidden = true
-            addSubview(m)
+            cap.face.addSubview(m)
         }
         glyph.textAlignment = .center
-        glyph.textColor = Theme.mark
         glyph.adjustsFontSizeToFitWidth = true
         glyph.minimumScaleFactor = 0.6
         caption.textAlignment = .center
-        caption.textColor = Theme.caption
         caption.font = .systemFont(ofSize: 10, weight: .regular)
         caption.adjustsFontSizeToFitWidth = true
         caption.minimumScaleFactor = 0.7
         icon.contentMode = .center
-        icon.tintColor = Theme.mark
         isAccessibilityElement = true
         accessibilityTraits = .button
     }
@@ -102,14 +112,17 @@ final class KeyCell: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let w = bounds.width, h = bounds.height
-        // the face and its small line sit together in the middle, however tall the key
+        cap.frame = bounds
+        cap.layoutIfNeeded()
+        let w = bounds.width, h = cap.face.bounds.height
+        // the glyph and its small line sit together in the middle of the face, however tall the key
         captionFits()
         modifierWordsFit()
         let hasCaption = !(caption.text ?? "").isEmpty
         let top = hasCaption ? (h - 36) / 2 : (h - 22) / 2
         glyph.frame = CGRect(x: 1, y: top, width: w - 2, height: 22)
         icon.frame = glyph.frame
+        if isEdit { spinner.center = icon.center }
         caption.frame = CGRect(x: 1, y: top + 23, width: w - 2, height: 13)
         // a key with room both ways (a big screen's) has its marks further in, where each edge's zone is
         let roomy = w >= 80 && h >= 80
@@ -123,7 +136,7 @@ final class KeyCell: UIView {
     func refresh() {
         guard let s = slot else {
             glyph.text = nil; icon.image = nil; caption.text = nil
-            backgroundColor = .clear
+            cap.isHidden = true
             layer.borderWidth = 1
             layer.borderColor = Theme.hairline.cgColor
             accessibilityLabel = String(localized: "Empty")
@@ -135,17 +148,14 @@ final class KeyCell: UIView {
             latched = held.locked.isSuperset(of: m)
             once = held.once.union(held.chord).isSuperset(of: m) && !latched
         }
-        var strong = false
-        if case let .chord(c, _) = s.action, c.mods.isEmpty, c.key == "Return" { strong = true }
-        backgroundColor = latched ? Theme.slabLatched : strong ? Theme.slabStrong : Theme.slab
-        layer.borderWidth = once ? 1.5 : 0.5
-        layer.borderColor = once ? Theme.slabLatched.cgColor : Theme.edge.cgColor
-        glyph.textColor = latched ? .black : Theme.mark
-        icon.tintColor = latched ? .black : Theme.mark
-        caption.textColor = latched ? UIColor(white: 0, alpha: 0.6) : Theme.caption
+        cap.isHidden = false
+        layer.borderWidth = 0
+        // held for the next key: outlined. Locked: filled. The computer has both down, so both stay down here
+        show(latched ? .latched : s.tone, held: latched || once, outlined: once)
         var isArrows = false
         if case .arrows = s.action { isArrows = true }
         arrowMarks.forEach { $0.isHidden = !isArrows }
+        icon.isHidden = false
         accessibilityLabel = s.title
         let f = s.face
         if isArrows {
@@ -167,8 +177,47 @@ final class KeyCell: UIView {
             glyph.font = .systemFont(ofSize: Self.faceSize(f, on: .shown), weight: .regular)
         }
         caption.text = s.detail
+        if isEdit { refreshEdit() }
         captionFits()
         setNeedsLayout()
+    }
+
+    /// The key as it is now, and what's written on it in that face's ink.
+    private func show(_ tone: KeyTone, held: Bool = false, outlined: Bool = false) {
+        cap.show(tone, pressed: under, held: held, outlined: outlined)
+        let p = tone.paint
+        glyph.textColor = p.ink
+        icon.tintColor = p.ink
+        caption.textColor = p.small
+        arrowMarks.forEach { $0.tintColor = p.ink }
+    }
+
+    var isEdit: Bool { slot?.action == .edit }
+
+    /// Where a voice edit is: mint and down while it listens, as the talk key; a plain key, faint, while there's nothing to start (a dictation
+    /// listens).
+    private func refreshEdit() {
+        let l = Link.shared, on = l.edit.step == .listening, working = l.edit.step == .working, off = !on && !working && !l.canPress(.edit)
+        show(on ? .mint : off ? .plain : .blurt, held: on)
+        if !on { levelLayer.show(0, in: cap.face.bounds) }
+        if on, levelLayer.superlayer == nil { cap.face.layer.insertSublayer(levelLayer, at: 0) }
+        icon.isHidden = working
+        spinner.color = icon.tintColor
+        if working { spinner.startAnimating() } else { spinner.stopAnimating() }
+        if off {
+            icon.tintColor = Theme.faint
+            caption.textColor = Theme.faint
+        }
+        if on { caption.text = String(localized: "Listening") }
+        if working { caption.text = EditCard.working }
+        accessibilityValue = on || working ? caption.text : nil
+        accessibilityHint = EditCard.hint
+        accessibilityTraits = off || working ? [.button, .notEnabled] : .button
+    }
+
+    func level(_ l: Float) {
+        guard isEdit, Link.shared.edit.step == .listening else { return }
+        levelLayer.show(l, in: cap.face.bounds)
     }
 
     /// Ctrl+Shift+Tab is three words where a Mac has three glyphs: a long small line goes narrower before it goes smaller.
@@ -212,7 +261,10 @@ final class KeyCell: UIView {
 
     private func press(_ on: Bool) {
         guard slot != nil else { return }
-        if on { backgroundColor = Theme.slabPressed } else { refresh() }
+        if on && under { return }
+        // while it listens it's down already, and mint
+        under = on && !(isEdit && Link.shared.edit.step == .listening)
+        refresh()
     }
 
     private var isModifier: Bool { if case .sticky? = slot?.action { true } else { false } }
@@ -224,6 +276,7 @@ final class KeyCell: UIView {
         cancelled = false
         armed = true
         guard let s = slot else { return }
+        if isEdit, !Link.shared.canPress(.edit) { armed = false; return }
         press(true)
         committed = true
         wentAlone = false
@@ -250,7 +303,7 @@ final class KeyCell: UIView {
 
     private func actsAtOnce(_ s: KeySlot) -> Bool {
         switch resolved(s.action) {
-        case .chord(_, cycle: true), .nextTerminalTab, .arrows: true
+        case .chord(_, cycle: true), .nextTerminalTab, .arrows, .other(.edit): true
         case let .chord(c, cycle: false): Self.repeats(c)
         default: false
         }
@@ -267,6 +320,7 @@ final class KeyCell: UIView {
         commitTimer = nil
         guard !committed, let s = slot else { return }
         committed = true
+        if isEdit, cancelled { return }     // slid off before it counted
         act(s, at: start)
     }
 
@@ -291,6 +345,9 @@ final class KeyCell: UIView {
             guard let key = ArrowStroke.tapKey(p, in: bounds.size) else { return }
             Haptics.step()
             startRepeat(RemoteChord([], key), after: 0.35, every: 0.08)
+        case .other(.edit):
+            voiceDown = VoicePress.down(.edit)
+            if !voiceDown { refresh() }
         default: break
         }
     }
@@ -346,7 +403,8 @@ final class KeyCell: UIView {
         guard let p = t.first?.location(in: self) else { return }
         let dx = p.x - start.x, dy = p.y - start.y
         if hypot(dx, dy) > 8 { moved = true }
-        if !committed, abs(dx) > 8, abs(dx) > abs(dy) { commit() }
+        if voiceDown { return }
+        if !committed, !isEdit, abs(dx) > 8, abs(dx) > abs(dy) { commit() }
         if cycle != nil {
             cycleTo(Int((dx / Self.cycleStep).rounded(.towardZero)))
             let x = t.first?.location(in: nil).x ?? 0, w = window?.bounds.width ?? bounds.width
@@ -367,6 +425,10 @@ final class KeyCell: UIView {
         commit()
         stopRepeat()
         stopLone()
+        if isEdit {
+            voiceUp()
+            return press(false)
+        }
         press(false)
         guard let s = slot else { return }
         if case let .sticky(m) = s.action, Sticky.shared.lift(m) { wentAlone = false; return }    // held with another key: that was it
@@ -407,8 +469,16 @@ final class KeyCell: UIView {
         if window == nil { letGo() }
     }
 
+    private func voiceUp() {
+        guard voiceDown else { return }
+        voiceDown = false
+        VoicePress.up(.edit)
+    }
+
     private func letGo() {
+        under = false
         Sticky.shared.done(self)
+        voiceUp()
         stopLone()
         wentAlone = false
         if case let .sticky(m)? = slot?.action { Sticky.shared.lift(m) }
@@ -478,7 +548,7 @@ final class KeyCell: UIView {
         case let .system(m):
             Haptics.tick()
             l.send(.system(m))
-        case .arrows, .nextTab: break
+        case .arrows, .nextTab, .edit: break
         }
     }
 
@@ -489,9 +559,9 @@ final class KeyCell: UIView {
         guard armed, !cancelled, !Sticky.shared.chord.isSuperset(of: m) else { return }
         wentAlone = true
         Haptics.grab()
-        UIView.animate(withDuration: 0.12, animations: { self.backgroundColor = Theme.slabLatched }) { _ in
+        UIView.animate(withDuration: 0.12, animations: { self.cap.show(.latched, held: true) }) { _ in
             guard self.wentAlone else { return self.refresh() }     // lifted meanwhile
-            UIView.animate(withDuration: 0.2) { self.backgroundColor = Theme.slabPressed }
+            UIView.animate(withDuration: 0.2) { self.cap.show(self.slot?.tone ?? .plain, pressed: true) }
         }
     }
 

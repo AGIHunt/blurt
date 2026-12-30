@@ -82,6 +82,7 @@ object Icons {
         "bookmark" to "bookmark",
         "tag" to "sell",
         "pin" to "push_pin",
+        "pencil.line" to "edit",
         "paperclip" to "attach_file",
         "doc" to "description",
         "command" to "keyboard_command_key",

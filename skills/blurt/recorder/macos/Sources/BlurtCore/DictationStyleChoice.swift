@@ -5,7 +5,8 @@
 // nothing new: record.dictation.polish ("off" = no polish at all: no model loaded, no context read) and the styles'
 // global default (record.dictation.styles "default"). Verbatim stores both (polish off, default verbatim), so a take
 // typed in it says Verbatim in the history; the others store polish unset and their style as the default (Light =
-// unset). The per-category styles stay as they are (they only apply while polish is on).
+// unset). The styles of categories and apps stay as they are and stay in effect: while one of them polishes, Verbatim
+// is only the default and polish is left on (the router and each take's `polishes` do the rest).
 import Foundation
 
 public enum DictationStyleChoice {
@@ -18,7 +19,8 @@ public enum DictationStyleChoice {
     public static func apply(_ s: DictationStyle, to config: DictationStyleConfig) -> (config: DictationStyleConfig, polish: String?) {
         var c = config
         c.fallback = s == DictationStyleConfig.smartDefault ? nil : s
-        return (c, s == .verbatim ? "off" : nil)
+        // an app or a category with a style of its own keeps it under Verbatim: polish stays on for those
+        return (c, s == .verbatim && !c.polishesSomewhere ? "off" : nil)
     }
 }
 

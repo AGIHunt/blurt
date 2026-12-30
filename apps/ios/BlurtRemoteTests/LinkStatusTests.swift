@@ -259,7 +259,7 @@ final class LinkStatusTests: XCTestCase {
         guard let data = try? Data(contentsOf: url) else { throw XCTSkip("no catalog beside the tests") }
         let all = (try JSONSerialization.jsonObject(with: data) as? [String: Any])?["strings"] as? [String: Any] ?? [:]
         for k in ["Connecting to %@…", "Reconnecting to %@…", "Can’t reach %@",
-                  "Check that Blurt is running and both are on the same network. To connect from anywhere, set a relay in Blurt’s Settings → Remote Control on the computer.",
+                  "Check that Blurt is running and both are on the same network. To connect from anywhere, set up your own relay on the computer.",
                   "Check that the computer isn’t asleep and Blurt is running.", "Needs pairing again", "Another phone is connected", "Take Over", "Reconnect", "OK", "Open Settings",
                   "Connecting directly to %@…", "No network", "Turn on Wi-Fi or mobile data to reconnect.",
                   "Asleep since %@. Wake the computer to reconnect.", "%@ is locked", "The picture comes back once it’s unlocked.",

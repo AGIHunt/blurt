@@ -309,6 +309,65 @@ class PartialFilesAreContinued(unittest.TestCase):
         with mock.patch.object(urllib.request, "urlopen", mock.Mock(side_effect=AssertionError("fetched"))):
             self.assertEqual(C.fetch("https://x/model.safetensors", tmp, len(data)), len(data))
 
+    def test_fetch_resumable_recovers_from_midstream_drops_and_stops_on_fatal_errors(self):
+        import errno
+        tmp = Path(tempfile.mkdtemp()) / "model.safetensors.part"
+        data = bytes(range(256)) * 40
+        chunks = [data[:1500], data[1500:4000], data[4000:7500], data[7500:]]
+        calls = []
+
+        def flaky(req, timeout=None):
+            rng = req.get_header("Range")
+            calls.append(rng)
+            idx = len(calls) - 1
+            start = int(rng.split("=")[1].rstrip("-")) if rng else 0
+            # simulate a mid-stream drop returning a partial slice for the first 3 attempts
+            piece = chunks[idx]
+            return FakeResponse(piece, status=206 if start else 200, length=len(data) - start)
+
+        with mock.patch.object(urllib.request, "urlopen", flaky):
+            got = C.fetch_resumable("https://x/model.safetensors", tmp, len(data), retries=2, retry_delay=0)
+        self.assertEqual(got, len(data))
+        self.assertEqual(tmp.read_bytes(), data)
+        # progressed across 4 drops even with retries=2 because each drop made forward byte progress
+        self.assertEqual(calls, [None, "bytes=1500-", "bytes=4000-", "bytes=7500-"])
+
+        # HTTP 404 is not retried
+        not_found = mock.Mock(side_effect=urllib.error.HTTPError("https://x/missing", 404, "Not Found", {}, None))
+        tmp2 = Path(tempfile.mkdtemp()) / "missing.part"
+        with mock.patch.object(urllib.request, "urlopen", not_found):
+            with self.assertRaises(urllib.error.HTTPError):
+                C.fetch_resumable("https://x/missing", tmp2, 100, retries=3, retry_delay=0)
+        self.assertEqual(not_found.call_count, 1)
+
+        # disk-full (ENOSPC) is not retried
+        full = mock.Mock(side_effect=OSError(errno.ENOSPC, "No space left on device"))
+        with mock.patch.object(urllib.request, "urlopen", full):
+            with self.assertRaises(OSError):
+                C.fetch_resumable("https://x/full", tmp2, 100, retries=3, retry_delay=0)
+        self.assertEqual(full.call_count, 1)
+
+    def test_polish_modelscope_resumes_dropped_weights_in_one_run(self):
+        name = f"Test-Polish-Resume-{os.getpid()}-{time.time_ns()}"
+        m = {"id": "test-polish-resume", "repo": f"mlx-community/{name}", "size_mb": 1}
+        dest = P.POLISH_DIR / name
+        self.addCleanup(lambda: __import__("shutil").rmtree(dest, ignore_errors=True))
+        real = FakeModelScope(FILES)
+        dropped_once = [False]
+
+        def flaky(req, timeout=None):
+            url = req.full_url if hasattr(req, "full_url") else req
+            if url.endswith("/model.safetensors") and not dropped_once[0]:
+                dropped_once[0] = True
+                return FakeResponse(FILES["model.safetensors"][:1200], status=200, length=len(FILES["model.safetensors"]))
+            return real(req, timeout=timeout)
+
+        with mock.patch.object(urllib.request, "urlopen", flaky), contextlib.redirect_stderr(io.StringIO()):
+            out = P._modelscope(m)
+        self.assertEqual(out, dest)
+        self.assertEqual((dest / "model.safetensors").read_bytes(), FILES["model.safetensors"])
+        self.assertIn(("model.safetensors", "bytes=1200-"), real.opened)
+
 
 class OneDownloadOfAModelAtATime(unittest.TestCase):
     def test_a_second_setup_waits_and_finds_it_installed(self):
@@ -363,6 +422,59 @@ class SetupEndsWithItsApp(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AnArchiveUnpacks(unittest.TestCase):
+    """The app shows "Installing · 40%" from these lines (dictation/commands.rs `unpacked`): a 799 MB archive takes over a
+    minute, and stood at "799 of 950 MB" for it."""
+
+    def test_it_says_how_far_it_is_and_keeps_only_what_the_model_needs(self):
+        import tarfile
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+
+            def fetch(_urls, dest, _label, aux=None):
+                with tarfile.open(dest, "w:bz2") as tar:
+                    for name, data in (("m/model.onnx", os.urandom(300_000)), ("m/tok/vocab.json", b"{}"), ("m/README.md", b"x"), ("m/../../out", b"x")):
+                        info = tarfile.TarInfo(name)
+                        info.size = len(data)
+                        tar.addfile(info, io.BytesIO(data))
+                return dest
+
+            err = io.StringIO()
+            with mock.patch.object(T, "MODELS_DIR", root), mock.patch.object(T, "_download_url", side_effect=fetch), contextlib.redirect_stderr(err):
+                T._install_archive({"id": "m", "install": {"dir": "m", "archive": "https://x/m.tar.bz2", "keep": ["model.onnx", "tok/"]}})
+            self.assertEqual(sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()), ["m/model.onnx", "m/tok/vocab.json"])
+            self.assertRegex(err.getvalue(), r"(?m)^  unpacking \d+%$")
+
+    def test_an_archive_packed_in_parallel_is_read_to_its_end(self):
+        # pbzip2 writes several streams one after the other
+        import bz2
+        import tarfile
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+
+            def fetch(_urls, dest, _label, aux=None):
+                whole = io.BytesIO()
+                with tarfile.open(fileobj=whole, mode="w") as tar:
+                    info = tarfile.TarInfo("m/model.onnx")
+                    info.size = 200_000
+                    tar.addfile(info, io.BytesIO(b"y" * info.size))
+                b = whole.getvalue()
+                Path(dest).write_bytes(bz2.compress(b[:90_000]) + bz2.compress(b[90_000:]))
+                return dest
+
+            with mock.patch.object(T, "MODELS_DIR", root), mock.patch.object(T, "_download_url", side_effect=fetch), contextlib.redirect_stderr(io.StringIO()):
+                T._install_archive({"id": "m", "install": {"dir": "m", "archive": "https://x/m.tar.bz2"}})
+            self.assertEqual((root / "m/model.onnx").stat().st_size, 200_000)
+
+    def test_one_big_file_moves_too(self):
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            f = T._Told(io.BytesIO(b"x" * 100), 100, every=0)
+            while f.read(25):
+                pass
+        self.assertEqual(err.getvalue().split(), "unpacking 0% unpacking 25% unpacking 50% unpacking 75% unpacking 100%".split())
 
 
 class AFullDiskSaysSo(unittest.TestCase):

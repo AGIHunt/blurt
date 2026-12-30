@@ -145,7 +145,7 @@ T = {
     "zh": {
         "title_one": "{project} · {id}", "title_many": "{project} 的 {n} 个事项", "title_bare": "{n} 个事项",
         "folder": "项目文件夹：{path}",
-        "mcp": "边做边在口喷鸡里报告每一条：用它的 uid 调用 blurt MCP 工具 `mark_fixed`，开始时 state 填 \"fixing\"，"
+        "mcp": "边做边在 Blurt 里报告每一条：用它的 uid 调用 blurt MCP 工具 `mark_fixed`，开始时 state 填 \"fixing\"，"
                "做完时填 \"fixed\" 或 \"wontfix\"，附一句说明。",
         "nomcp": "如果没有这个工具，或者调用失败（比如需要批准），改为运行下面的命令。开始时：`{start}`。做完时：`{end}`"
                  "（不修就用 `--claim wontfix`）。--agent 后面填你自己的名字（codex、claude…）。",

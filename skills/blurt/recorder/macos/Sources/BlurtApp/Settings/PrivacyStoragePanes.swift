@@ -679,9 +679,11 @@ final class StorageHover: ObservableObject {
     @Published var forced: String?
 }
 
-/// One thing a row's ⋯ menu (and its right-click menu) can do; with children, a submenu.
+/// One thing a row's ⋯ menu (and its right-click menu) can do; with children, they are listed under its title.
 struct StorageAction: Identifiable {
-    let id = UUID()
+    /// the same action on the next redraw is the same item: with a new id each time, a page that redraws (sizes coming in, the pointer
+    /// leaving the row) had its open menu rebuilt, and AppKit closes a menu that is
+    var id: String { title }
     var title: String
     var disabled = false
     var dividerBefore = false
@@ -689,6 +691,8 @@ struct StorageAction: Identifiable {
     var run: () -> Void = {}
 }
 
+/// One level, no submenus: one step fewer, and a submenu closed as the pointer went to it (feedback on 1.4.0: a folder in it could
+/// not be chosen).
 struct StorageMenuItems: View {
     var actions: [StorageAction]
     var body: some View {
@@ -697,7 +701,7 @@ struct StorageMenuItems: View {
             if a.children.isEmpty {
                 Button(a.title, action: a.run).disabled(a.disabled)
             } else {
-                Menu(a.title) {
+                Section(a.title) {
                     ForEach(a.children) { c in
                         if c.dividerBefore { Divider() }
                         Button(c.title, action: c.run).disabled(c.disabled)
@@ -899,7 +903,7 @@ struct StoragePane: View {
         }
     }
 
-    /// Move to Trash ▸ Older Than 30 Days (1.2 GB) … / All Videos (2.3 GB), each with Undo.
+    /// Move to Trash: Older Than 30 Days (1.2 GB) … / All Videos (2.3 GB), each with Undo.
     var videoActions: StorageAction {
         var older = VideoRetention.choices.map { d -> StorageAction in
             let c = m.videos(olderThan: d)
@@ -967,7 +971,7 @@ struct StoragePane: View {
 
     // MARK: actions
 
-    /// Show in Finder: one place selects it; several (recordings in more than one store) are a submenu by name.
+    /// Show in Finder: one place selects it; several (recordings in more than one store) are listed by name.
     func reveal(_ rows: [StorageModel.Row]) -> StorageAction {
         let title = T("action.reveal_in_finder")
         if rows.count == 1, let r = rows.first { return StorageAction(title: title) { NSWorkspace.shared.activateFileViewerSelecting(r.items) } }

@@ -6,6 +6,7 @@ model. A fake API on 127.0.0.1: nothing leaves the machine.
 """
 from __future__ import annotations
 
+import io
 import json
 import sys
 import threading
@@ -99,6 +100,8 @@ def test_errors_have_codes_and_never_the_key(api):
     api.status = 401
     r = C.check(cloud(api))
     assert r == {"ok": False, "code": "auth", "error": "HTTP 401"}
+    api.status = 402                                                    # DeepSeek with no balance: the key is fine
+    assert C.check(cloud(api))["code"] == "balance"
     api.status = 429
     assert C.check(cloud(api))["code"] == "rate_limited"
     r = C.check({**cloud(api), "base_url": "http://127.0.0.1:9/v1"})     # nothing listens
@@ -214,6 +217,32 @@ def test_the_cloud_guard_allows_a_misheard_word_in_the_other_script():
     assert polish.guard(raw, out, cloud=True)["pass"]
 
 
+def test_what_the_second_recognizer_heard_was_said_too(api):
+    api.reply = "用 Zustand 做状态管理，再通过 persist middleware 持久化。"
+    raw = "用 Zustand 做状态管理，再通过 persist middleware 实时优化。"
+    ctx = {"second": "用 Zustand 做状态管理再通过 persist middleware 持久化"}
+    assert polish.cloud_polish(raw, [], ctx, None, cloud(api), "auto")["text"] == api.reply
+    assert polish.cloud_polish(raw, [], {}, None, cloud(api), "auto")["reason"] == "cloud_chatty"
+
+
+def test_auto_asks_for_the_layout_and_the_chat_gets_no_list(api):
+    api.reply = "第一段。\n\n第二段。"
+    r = polish.cloud_polish("第一段 第二段", [], {"app": "Notes"}, None, cloud(api), "auto")
+    assert (r["text"], r["list"]) == (api.reply, False)
+    system = api.seen[-1]["body"]["messages"][0]["content"]
+    assert C.AUTO_LAYOUT in system and C.AUTO_CHAT not in system
+    polish.cloud_polish("第一段 第二段", [], {}, "chat", cloud(api), "auto")
+    assert C.AUTO_CHAT in api.seen[-1]["body"]["messages"][0]["content"]
+
+
+def test_a_short_terminal_command_is_written_as_one(api):
+    api.reply = "git status"
+    r = polish.cloud_polish("Git status.", [], {"title": "app — -zsh", "before": "% "}, "terminal", cloud(api))
+    assert r["text"] == "git status" and "Window: app" in api.seen[-1]["body"]["messages"][-1]["content"]
+    api.reply = "git status --short"                                # an option nobody said
+    assert polish.cloud_polish("Git status.", [], {}, "terminal", cloud(api))["fell_back"]
+
+
 def test_a_failed_cloud_call_falls_back_to_the_local_model(api, monkeypatch):
     api.status = 500
     eng = polish.Engine()
@@ -221,6 +250,19 @@ def test_a_failed_cloud_call_falls_back_to_the_local_model(api, monkeypatch):
     monkeypatch.setattr(eng, "cased", lambda res, *a: res)
     r = eng.polish("我们明天下午开会讨论一下方案", terms=[], cloud=cloud(api))
     assert r["text"] == "本机的" and r["cloud_error"] == "cloud_server"
+
+
+def test_a_failed_cloud_call_without_local_model_preserves_cloud_error(api, monkeypatch):
+    api.status = 402
+    eng = polish.Engine()
+    monkeypatch.setattr(polish, "selected", lambda: None)
+    text = "我们明天下午开会讨论一下方案"
+    r = eng.polish(text, terms=[], cloud=cloud(api))
+    assert r["ok"] and r["fell_back"] and r["reason"] == "cloud_auth" and r["cloud_error"] == "cloud_auth"
+    assert r["text"] == text
+    s = eng.structure(text, terms=[], cloud=cloud(api), light=True, layout="auto")
+    assert s["ok"] and s["fell_back"] and s["reason"] == "cloud_auth" and s["cloud_error"] == "cloud_auth"
+    assert s["text"] == text
 
 
 def test_structure_uses_the_structuring_prompt(api):
@@ -242,11 +284,11 @@ def test_structure_uses_the_structuring_prompt(api):
     ("我们公司现在在用一点云来租电脑，但它资源太少了，经常选不到合适的配置。", "Our company rents computers.", "en", "short"),
     ("帮我看一下这个报错是什么意思？", "This error means the port is already in use by another process, so the server "
      "can't bind to it. To fix it, find the process with lsof and kill it, then start the server again.", "en", "grew"),
-    ("口喷鸡的菜单栏图标要改一下", "Blurt's menu bar icon needs to change", "en", None),   # a Chinese name may change
+    ("泡泡机的菜单栏图标要改一下", "Blurt's menu bar icon needs to change", "en", None),   # a Chinese name may change
     ("用 tmux 开两个窗口跑一下测试", "Open two windows in a terminal multiplexer and run the tests", "en", "term"),
 ])
 def test_the_translate_guard_catches_what_is_plainly_not_a_translation(src, out, target, why):
-    terms = ["口喷鸡", "tmux"]
+    terms = ["泡泡机", "tmux"]
     assert polish.translate_guard(src, out, target, terms) == why
 
 
@@ -298,11 +340,11 @@ def test_screen_translate_sends_the_fixed_language_as_asked(api):
 
 def test_dictation_sends_its_words_and_says_it_was_spoken(api):
     api.reply = "Blurt's menu bar icon needs to change"
-    r = polish.Engine().translate("口喷鸡的菜单栏图标要改一下", "en", cloud=cloud(api), terms=[{"term": "口喷鸡"}, {"term": "tmux"}],
+    r = polish.Engine().translate("泡泡机的菜单栏图标要改一下", "en", cloud=cloud(api), terms=[{"term": "泡泡机"}, {"term": "tmux"}],
                                   spoken=True, check=True)
     assert r["text"] == "Blurt's menu bar icon needs to change" and not r["fell_back"]
     sys_, user = api.seen[-1]["body"]["messages"]
-    assert user["content"] == "Words: 口喷鸡\nText: 口喷鸡的菜单栏图标要改一下"      # only the words in it
+    assert user["content"] == "Words: 泡泡机\nText: 泡泡机的菜单栏图标要改一下"      # only the words in it
     assert "Words:" in sys_["content"] and "hesitations" in sys_["content"]
     # ⌥⇧T's prompt is untouched: no Words line, no hesitations
     assert polish.translate_messages("x", "auto") == [{"role": "system", "content": polish.translate_system("auto")},
@@ -348,6 +390,26 @@ def test_thinking_is_turned_off_where_the_service_allows_it(base, field, value):
     assert url == base + "/chat/completions" and body[field] == value and body["max_tokens"] == 50
 
 
+@pytest.mark.parametrize("provider, field, value", [
+    ("deepseek", "thinking", {"type": "disabled"}),
+    ("dashscope", "enable_thinking", False),
+    ("volcengine", "thinking", {"type": "disabled"}),
+    ("zhipu", "thinking", {"type": "disabled"}),
+    ("xiaomi", "thinking", {"type": "disabled"}),
+    ("openrouter", "reasoning", {"enabled": False}),
+])
+def test_thinking_is_turned_off_for_presets_on_custom_relay_urls(provider, field, value):
+    cfg = {"provider": provider, "base_url": "https://relay.example.com/v1", "model": "m", "protocol": "openai", "key": "k"}
+    url, body, _ = C.request(cfg, [], 50)
+    assert url == "https://relay.example.com/v1/chat/completions" and body[field] == value
+    # host match still takes precedence when a custom host isn't used
+    _, host_body, _ = C.request({**cfg, "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1"}, [], 50)
+    assert host_body["enable_thinking"] is False and ("thinking" not in host_body)
+    # a preset pointed at this computer gets the local servers' fields, not the preset's as well
+    _, local_body, _ = C.request({**cfg, "base_url": "http://localhost:8080/v1"}, [], 50)
+    assert local_body["reasoning_effort"] == "none" and "thinking" not in local_body and "enable_thinking" not in local_body
+
+
 def test_openai_and_fixed_temperature_services_get_no_temperature():
     _, body, _ = C.request({"base_url": "https://api.openai.com/v1", "model": "m", "protocol": "openai", "key": "k"}, [], 50)
     assert "temperature" not in body and body["max_completion_tokens"] == 50 and "max_tokens" not in body
@@ -358,14 +420,15 @@ def test_openai_and_fixed_temperature_services_get_no_temperature():
     assert "temperature" not in body and h["x-api-key"] == "k"
 
 
-def test_a_refused_field_is_dropped_once_and_remembered(api):
+@pytest.mark.parametrize("code", [400, 422])
+def test_a_refused_field_is_dropped_once_and_remembered(api, code):
     calls = []
     orig = C._send
 
     def send(url, body, headers, timeout):
         calls.append(dict(body))
         if "temperature" in body:
-            raise C.urllib.error.HTTPError(url, 400, "bad", {}, None)
+            raise C.urllib.error.HTTPError(url, code, "bad", {}, None)
         return orig(url, body, headers, timeout)
     C._send = send
     try:
@@ -379,6 +442,36 @@ def test_a_refused_field_is_dropped_once_and_remembered(api):
         C._bare.clear()
 
 
+def test_a_relay_that_refuses_the_thinking_field_with_422_still_answers(monkeypatch):
+    calls = []
+
+    def send(url, body, headers, timeout):
+        calls.append(dict(body))
+        if "thinking" in body or "response_format" in body:
+            raise C.urllib.error.HTTPError(url, 422, "extra fields not permitted", {}, None)
+        return {"choices": [{"message": {"content": "OK"}}]}
+    monkeypatch.setattr(C, "_send", send)
+    monkeypatch.setattr(C, "_bare", set())
+    monkeypatch.setattr(C, "_no_json", set())
+    cfg = {"provider": "deepseek", "base_url": "https://relay.example.com/v1", "model": "m", "protocol": "openai", "key": "k"}
+    assert C.complete(cfg, [{"role": "user", "content": "u"}], 5, 50, json_object=True)["text"] == "OK"
+    # JSON mode is given up first, then the optional fields; the last one has neither
+    assert [("response_format" in b, "thinking" in b) for b in calls] == [(True, True), (False, True), (False, False)]
+
+
+def test_a_second_refusal_says_what_was_wrong_and_drops_nothing_for_good(monkeypatch):
+    def send(url, body, headers, timeout):
+        first = "temperature" in body
+        raise C.urllib.error.HTTPError(url, 422 if first else 401, "refused", {}, io.BytesIO(b"{}"))
+    monkeypatch.setattr(C, "_send", send)
+    monkeypatch.setattr(C, "_bare", set())
+    cfg = {"provider": "deepseek", "base_url": "https://relay.example.com/v1", "model": "m", "protocol": "openai", "key": "k"}
+    with pytest.raises(C.CloudError) as e:
+        C.complete(cfg, [{"role": "user", "content": "u"}], 5, 50)
+    assert e.value.code == "auth"           # the second answer's, not the first one's
+    assert not C._bare                      # the fields weren't what was wrong: the next request has them
+
+
 def test_check_counts_an_answer_that_only_thought(api):
     api.reply = ""
     assert C.check(cloud(api))["ok"] is True
@@ -390,3 +483,117 @@ def test_a_key_no_header_can_carry_is_an_auth_failure_that_never_shows_the_key(a
     # the founder's key ended in two "ç" as ⌥C types them: c + U+0327, which no header can carry
     r = C.check({**cloud(api), "key": "sk-test" + "c\u0327" * 2})
     assert r["ok"] is False and r["code"] == "auth" and "sk-test" not in json.dumps(r)
+
+
+def test_a_server_without_a_model_waits_for_the_service_beside_its_loop(api, tmp_path, monkeypatch):
+    """Windows, Linux, an Intel Mac: the polish server only passes on what a service answers. While it waits, it answers the
+    app's ping (a server that doesn't is taken for a stuck one) and asks for another text (a long dictation's part, then its
+    end)."""
+    import socket
+    import time
+    gate = threading.Event()
+    post = api.srv.RequestHandlerClass.do_POST
+
+    def slow(self):
+        gate.wait(10)
+        post(self)
+    monkeypatch.setattr(api.srv.RequestHandlerClass, "do_POST", slow)
+    monkeypatch.setattr(api.srv, "process_request", lambda r, a: threading.Thread(
+        target=lambda: (api.srv.finish_request(r, a), api.srv.shutdown_request(r)), daemon=True).start())
+    api.reply = "把登录页的按钮改成紫色。"
+    monkeypatch.setattr(polish, "RUN_DIR", tmp_path / "run")
+    monkeypatch.setattr(polish, "SERVE_FILE", tmp_path / "run" / "polish-serve.json")
+    monkeypatch.setattr(polish, "supported", lambda: False)
+    a = polish.argparse.Namespace(model_id=None, priority="normal", parent=None, preload=False, idle=600.0, exit_after=600.0)
+    server = threading.Thread(target=polish.cmd_serve, args=(a,), daemon=True)
+    server.start()
+    until = time.time() + 10
+    while not polish.SERVE_FILE.exists() and time.time() < until:
+        time.sleep(0.02)
+    info = json.loads(polish.SERVE_FILE.read_text())
+
+    def send(req):
+        c = socket.create_connection(("127.0.0.1", info["port"]), timeout=10)
+        c.sendall((json.dumps({"token": info["token"], **req}) + "\n").encode())
+        return c
+
+    def answer(c):
+        with c, c.makefile() as f:
+            return json.loads(f.readline())
+    req = {"cmd": "structure", "text": "嗯把登录页的那个按钮改成紫色", "light": True, "layout": "auto", "local_fallback": False,
+           "cloud": cloud(api), "vocab": []}
+    first, second = send(req), send({**req, "cmd": "polish"})
+    t0 = time.time()
+    assert answer(send({"cmd": "ping"}))["ok"] and time.time() - t0 < 2
+    gate.set()
+    r = answer(first)
+    assert (r["text"], r["layout"], r["fell_back"]) == (api.reply, "auto", False)
+    assert answer(second)["text"] == api.reply
+    assert answer(send({"cmd": "exit"}))["ok"]
+    server.join(5)
+    assert not server.is_alive()
+
+
+def test_memory_pressure_exit_keeps_a_cloud_only_polish_server(tmp_path, monkeypatch):
+    """MemoryPressure asks idle servers to give back 1–4 GB of MLX weights; a server holding no local model stays up."""
+    import socket
+    import threading
+    import time
+
+    monkeypatch.setattr(polish, "RUN_DIR", tmp_path / "run")
+    monkeypatch.setattr(polish, "SERVE_FILE", tmp_path / "run" / "polish-serve.json")
+    monkeypatch.setattr(polish, "supported", lambda: False)
+    a = polish.argparse.Namespace(model_id=None, priority="normal", parent=None, preload=False, idle=600.0, exit_after=600.0)
+    server = threading.Thread(target=polish.cmd_serve, args=(a,), daemon=True)
+    server.start()
+    until = time.time() + 10
+    while not polish.SERVE_FILE.exists() and time.time() < until:
+        time.sleep(0.02)
+    info = json.loads(polish.SERVE_FILE.read_text())
+
+    def call(req):
+        with socket.create_connection(("127.0.0.1", info["port"]), timeout=5) as c:
+            c.sendall((json.dumps({"token": info["token"], **req}) + "\n").encode())
+            with c.makefile() as f:
+                return json.loads(f.readline())
+
+    kept = call({"cmd": "exit", "reason": "memory_pressure"})
+    assert (kept["ok"], kept.get("ended")) == (True, False)
+    assert call({"cmd": "ping"})["ok"] is True
+
+    ended = call({"cmd": "exit"})
+    assert (ended["ok"], ended.get("ended")) == (True, True)
+    server.join(5)
+    assert not server.is_alive()
+
+
+def test_frontmost_app_name_is_not_injected_into_words_on_unrelated_dictation(api):
+    """App: Antigravity alone must not pull Antigravity into Words: when raw has no match,
+    otherwise cloud polish gets double-primed and overwrites unrelated nouns (e.g. 蓝卡 → Antigravity)."""
+    terms = [{"term": "Antigravity", "sounds_like": ["反重力"]}, {"term": "Claude Code"}]
+    api.reply = "蓝卡我到时候登录一下。"
+    r = polish.cloud_polish(
+        "蓝卡我到时候登录一下。", terms, {"app": "Antigravity"}, None, cloud(api), mode="auto"
+    )
+    assert not r["fell_back"] and r["text"] == "蓝卡我到时候登录一下。"
+    user_msg = api.seen[-1]["body"]["messages"][-1]["content"]
+    assert "App: Antigravity" in user_msg
+    assert "Words:" not in user_msg
+
+
+def test_vocab_still_selected_via_alias_field_text_title_or_second_transcript(api):
+    terms = [{"term": "Antigravity", "sounds_like": ["反重力"]}]
+    api.reply = "看一下 Antigravity 的配置。"
+    # 1. Alias in raw still selects Antigravity
+    polish.cloud_polish("看一下反重力的配置。", terms, {"app": "Antigravity"}, None, cloud(api), mode="auto")
+    assert "Words: Antigravity" in api.seen[-1]["body"]["messages"][-1]["content"]
+    # 2. Mention in second transcript (Also heard) still selects Antigravity
+    polish.cloud_polish(
+        "看一下配置。", terms, {"app": "Antigravity", "second": "看一下 Antigravity 配置"}, None, cloud(api), mode="auto"
+    )
+    assert "Words: Antigravity" in api.seen[-1]["body"]["messages"][-1]["content"]
+    # 3. Mention in field text before cursor still selects Antigravity
+    polish.cloud_polish(
+        "再看下配置。", terms, {"app": "Antigravity", "before": "打开 Antigravity "}, None, cloud(api), mode="auto"
+    )
+    assert "Words: Antigravity" in api.seen[-1]["body"]["messages"][-1]["content"]

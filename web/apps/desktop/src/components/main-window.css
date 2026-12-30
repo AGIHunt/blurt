@@ -192,34 +192,36 @@ body.mw-resizing * {
   font-weight: 600;
   color: var(--faint);
 }
+/* the foot: + Open Folder… and Settings, rows like the places above */
 .mw-side-foot {
   display: flex;
-  align-items: center;
-  padding: 6px 10px 10px 12px;
+  flex-direction: column;
+  gap: 1px;
+  padding: 6px 10px 10px;
 }
-.app .mw-side-open {
-  background: none;
-  border: none;
-  box-shadow: none;
-  padding: 0 4px;
-  color: var(--mute);
+.app button.mw-side-row {
+  width: 100%;
+  min-height: 0;
+  padding: 0 6px 0 4px;
+  gap: 6px;
+  justify-content: flex-start;
   font-size: 13px;
-  gap: 5px;
+  border: none;
+  background: none;
+  box-shadow: none;
+  font-weight: inherit;
+  text-align: start;
 }
-.app .mw-side-open:hover:not(:disabled),
-.app .mw-side-gear:hover:not(:disabled) {
-  color: var(--ink);
+.app button.mw-side-row:hover:not(:disabled) {
   background: var(--hover);
 }
-.app .mw-side-gear {
-  background: none;
-  border: none;
-  box-shadow: none;
-  width: 28px;
-  min-height: 26px;
-  padding: 0;
-  justify-content: center;
-  color: var(--mute);
+.app button.mw-side-row.sel,
+.app button.mw-side-row.sel:hover:not(:disabled) {
+  background: var(--brand-tint);
+}
+.app button.mw-side-row:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--focus);
 }
 .app input:where(:not(.rv-root *)).mw-rename {
   flex: 1;
@@ -379,7 +381,7 @@ body.mw-resizing * {
 }
 /* the field's clear button: a quiet ⊗ in the faint ink that darkens when pointed at (the WebView's own was a bold
    navy × in light and a white one in dark — the loudest mark in the column) */
-.mw-search input::-webkit-search-cancel-button {
+:is(.mw-search, .hm-search) input::-webkit-search-cancel-button {
   -webkit-appearance: none;
   appearance: none;
   width: 14px;
@@ -390,7 +392,7 @@ body.mw-resizing * {
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M8 1a7 7 0 100 14A7 7 0 008 1zm2.03 4.97a.75.75 0 010 1.06L9.06 8l.97.97a.75.75 0 11-1.06 1.06L8 9.06l-.97.97a.75.75 0 01-1.06-1.06L6.94 8l-.97-.97a.75.75 0 011.06-1.06l.97.97.97-.97a.75.75 0 011.06 0z'/%3E%3C/svg%3E") center / contain no-repeat;
   cursor: default;
 }
-.mw-search input::-webkit-search-cancel-button:hover {
+:is(.mw-search, .hm-search) input::-webkit-search-cancel-button:hover {
   background: var(--mute);
 }
 
@@ -592,7 +594,16 @@ body.mw-resizing * {
   min-width: 7em;
 }
 .mw-rec .mw-hit {
-  flex: none;
+  flex: 0 1 auto;
+}
+/* a narrow list has no room for the state beside its button ("Organize" was cut to "Org"): the button says it */
+.mw-recs {
+  container-type: inline-size;
+}
+@container (max-width: 500px) {
+  .mw-rec:has(.mw-linkbtn) .mw-hit {
+    display: none;
+  }
 }
 .mw-rec .mw-hit.attn {
   color: var(--attn-ink);
@@ -1384,19 +1395,6 @@ body.mw-resizing * {
   align-items: center;
   gap: 4px;
 }
-/* keycaps: one quiet filled chip per key (the Mac's sheet), no outline or heavy bottom edge; the palette uses the same */
-.app .mw-keycaps kbd,
-.app .mw-pal-foot kbd {
-  font: 500 12px var(--font);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-2);
-  background: var(--chip);
-  border: none;
-  border-radius: 4px;
-  padding: 2px 6px;
-  min-width: 22px;
-  text-align: center;
-}
 .mw-or {
   margin: 0 2px;
 }
@@ -1973,8 +1971,8 @@ body.mw-resizing * {
   white-space: nowrap;
 }
 .app .mw-sheet .mw-sheet-foot button.primary:disabled {
-  background: var(--brand-button);
-  color: var(--on-brand-button);
+  background: var(--key-face);
+  color: var(--key-ink);
   opacity: 0.4;
 }
 
@@ -2095,8 +2093,8 @@ body.mw-resizing * {
   opacity: 0.45;
 }
 .app .mw-sel-acts button.primary:disabled {
-  background: var(--brand-button);
-  color: var(--on-brand-button);
+  background: var(--key-face);
+  color: var(--key-ink);
 }
 .app .mw-sel-acts .mw-icon-btn {
   background: none !important;
@@ -2274,12 +2272,14 @@ body.mw-resizing * {
   background: var(--bg-2);
   border-right: 1px solid var(--line);
   box-shadow: 8px 0 24px rgb(0 0 0 / 0.14);
+  /* none of it up over the title bar */
+  clip-path: inset(0 -40px 0 0);
 }
 .mw-peek-scrim {
   position: absolute;
   inset: 44px 0 0 0;
   z-index: 44;
-  background: rgb(0 0 0 / 0.06);
+  background: var(--scrim-peek, rgb(0 0 0 / 0.06));
 }
 .app .mw-tool.on {
   background: var(--hover);
@@ -2440,8 +2440,8 @@ body.mw-resizing * {
 }
 .mw-side-alert {
   position: absolute;
-  left: -5px;
-  top: -3px;
+  right: -3px;
+  top: -2px;
   width: 6px;
   height: 6px;
   border-radius: 50%;

@@ -38,6 +38,12 @@ pub struct WatchState {
     jobs: Mutex<HashMap<String, Value>>,
 }
 
+/// A file changed, not only opened or closed. Linux tells of every file opened too, our own reads among them: projects.json read because
+/// projects.json was opened, over and over, kept one core busy and the memory growing for as long as Blurt ran (found 2026-12-11).
+fn changes(kind: &notify::EventKind) -> bool {
+    !matches!(kind, notify::EventKind::Access(_))
+}
+
 /// What a changed path means for the index: an item file, a session dir, or nothing (noise).
 pub fn index_target(stores: &[PathBuf], p: &Path) -> Option<PathBuf> {
     let store = stores.iter().filter(|s| p.starts_with(s)).max_by_key(|s| s.components().count())?;
@@ -100,6 +106,7 @@ pub fn start(app: &AppHandle) {
         let jobs_dir = paths::jobs_dir();
         loop {
             match rx.recv_timeout(Duration::from_millis(50)) {
+                Ok(Ok(ev)) if !changes(&ev.kind) => {}
                 Ok(Ok(ev)) => {
                     let stores = app.state::<WatchState>().stores.lock().unwrap().clone();
                     for p in ev.paths {
@@ -242,6 +249,33 @@ pub fn initial_scan(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The real watcher: reading a file is no change, writing it and replacing it are.
+    #[test]
+    fn reading_a_file_is_no_change() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("projects.json");
+        std::fs::write(&f, "{}").unwrap();
+        let (tx, rx) = channel::<notify::Result<notify::Event>>();
+        let mut w = notify::recommended_watcher(tx).unwrap();
+        w.watch(d.path(), RecursiveMode::NonRecursive).unwrap();
+        let count = |ms: u64| {
+            let until = Instant::now() + Duration::from_millis(ms);
+            let mut n = 0;
+            while let Ok(e) = rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
+                n += e.is_ok_and(|e| changes(&e.kind)) as usize;
+            }
+            n
+        };
+        count(700); // what was written before (the Mac tells late)
+        for _ in 0..20 {
+            std::fs::read(&f).unwrap();
+        }
+        assert_eq!(count(500), 0);
+        std::fs::write(d.path().join("new"), "{\"a\": 1}").unwrap();
+        std::fs::rename(d.path().join("new"), &f).unwrap();
+        assert!(count(1500) > 0);
+    }
 
     #[test]
     fn maps_paths_to_index_targets() {

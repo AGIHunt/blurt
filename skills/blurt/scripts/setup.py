@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # ///
 """Set up Blurt's models from an agent (docs/design/agent-setup.md; the flow: reference/setup-models.md). The running
-Blurt app does the work — it tests each key, keeps it in the login Keychain and changes Settings → Models as the user
+Blurt app does the work — it tests each key, keeps it in the login Keychain and changes Settings → Models & API as the user
 would — over its local control endpoint (macOS: the Unix socket $BLURT_HOME/run/control.sock, this user only; Windows and
 Linux: 127.0.0.1 on the port and with the secret in $BLURT_HOME/run/control.json, a file only this user can read). This
 CLI never writes a key to a file, never takes one as an argument and never prints one.
@@ -464,7 +464,7 @@ def download(model: str = "recommended", wait: bool = False, limit: float = 3600
             return st
         if want & set(st.get("download_failed") or []):
             return {"ok": False, "code": "download_failed", "error": "the download stopped with an error; "
-                    "Settings → Models shows why", "models": sorted(want)}
+                    "Settings → Models & API shows why", "models": sorted(want)}
         if not want & {d["id"] for d in st.get("downloads") or []}:
             return {"ok": True, "installed": sorted(want), "seconds": int(time.time() - t0)}
     return {"ok": False, "code": "timeout", "error": "still downloading; run status to follow it", "models": sorted(want)}

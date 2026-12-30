@@ -229,8 +229,8 @@ data class Deck(val dock: List<KeySlot>, val sections: List<KeySection>) {
     fun add(slot: KeySlot, section: String, index: Int? = null): Deck; fun addSection(name: String): Deck
     fun renameSection(id: String, name: String): Deck; fun removeSection(id: String): Deck; fun toJson(): String
     companion { const val COLUMNS = 6; const val DOCK_COUNT = 9; const val MAX_SECTIONS = 6
-        fun storeKey(host: RemoteHost): String; fun fromJson(json: String): Deck?; fun restore(json: String?, host: RemoteHost): Deck
-        val spaceBar: KeySlot; fun standard(host: RemoteHost = MAC): Deck; fun catalogue(host: RemoteHost = MAC): List<KeyGroup>; val icons: List<String> }
+        fun storeKey(host: RemoteHost): String; fun fromJson(json: String): Deck?; fun restore(json: String?, host: RemoteHost, tablet: Boolean = false): Deck
+        val spaceBar: KeySlot; fun standard(host: RemoteHost = MAC, tablet: Boolean = false): Deck; fun catalogue(host: RemoteHost = MAC): List<KeyGroup>; val icons: List<String> }
 }
 ```
 
@@ -243,7 +243,8 @@ Services, Firebase or ML Kit: QR codes are ZXing on CameraX frames, so it runs o
 | Part | Files | What it does, and where it differs from the iPhone |
 |---|---|---|
 | Connection | `net/Link.kt`, `Channel.kt`, `Transport.kt`, `Discovery.kt`, `NetWatch.kt`, `KeyVault.kt` | Link.swift one for one: last addresses and DNS-SD (`NsdManager`, Android 14's `registerServiceInfoCallback`, one-at-a-time `resolveService` before) at once, the relay 1.2 s later (OkHttp WebSocket, wss:// or ws://), reconnect on resume with no prompt, keys dropped while disconnected, `releaseAll` on leaving. The channel (RemoteChannel.swift's phone side) runs on one `HandlerThread`, the only thread that touches the sealer. UDP is a `DatagramSocket` (DSCP EF) probed six times; over the relay one socket does STUN and the knocking, so what STUN saw is what the computer's packets meet. Paired keys: an AES-256-GCM key in the Android Keystore wraps each one in app-private prefs that backups leave out. |
-| Main screen | `pad/PadScreen.kt`, `PadLayout.kt`, `Controls.kt` | Plain Views laid out by hand from PadLayout (dp = the iPhone's pt): phone portrait and landscape as on the iPhone; the cutout's end plays the Dynamic Island's part, with no cutout the end away from the thumb. One activity handles rotation, folding and resizing itself (`configChanges`), so none of them ends the session. Immersive with transient bars; the keys at the screen's sides get their edge strips back (`systemGestureExclusionRects`, lower 200 dp a side); orientation is locked while a finger is down; screen on while open, dimmed after 5 min. |
+| Main screen | `pad/PadScreen.kt`, `PadLayout.kt`, `Controls.kt` | Plain Views laid out by hand from PadLayout (dp = the iPhone's pt): phone portrait and landscape as on the iPhone; the cutout's end plays the Dynamic Island's part, with no cutout the end away from the thumb. One activity handles rotation, folding and resizing itself (`configChanges`), so none of them ends the session. Immersive with transient bars; the keys at the screen's sides get their edge strips back (`systemGestureExclusionRects`, 200 dp a side); orientation is locked while a finger is down; screen on while open, dimmed after 5 min. |
+| Upright keys | `PadLayout.upright`, `core/Deck.kt` | The iPhone's sizes in dp ([remote.md](remote.md) §Layout, since 2026-12-10): the dock in two rows, ⌃ ⌥ ⌘ ⇧ ⇥ over esc, space, ⌫, ↩, Talk beside both. At 412 dp the first five and esc are 56 wide, space 86, ⌫ 61, ↩ 76, Talk 93×101; at 360 dp 48, 48, 71, 53, 68 and 80×101. Android's 48 dp for a touch target isn't reached by the pages' keys (44 high, 5 apart; 47 wide in 320 dp) nor, under 360 dp, by ⌃ ⌥ ⌘ ⇧ ⇥ and esc (42 wide in 320 dp) or ⌫ (46). A window under 505 dp tall (split screen): the keys give up a little, down to 36 dp, then the dock is one row again. **Saved docks**: `Deck.updated` moves one only if it is exactly an order that shipped before, and only if it was saved before 2026-12-10: since then a deck is saved with `dockOrder`, so space put back before esc by hand stays. A tablet keeps space before esc and its one row (`isTablet`; a foldable is a phone, open or shut). The edge strips lie where the sliding keys now are: 200 dp down from the top of the arrow key, or of the pages on the side without it (the lowest 200 dp missed ⌘Tab and ⌃Tab once the dock had two rows). |
 | What the pad says | `core/LinkStatus.kt`, `pad/StatusCard.kt` | The card in the middle of the pad when the connection isn't simply there (remote.md §What the pad says): the same table of states and words as the iPhone, in core so it's tested without Android. The marks are drawn (the icon font has only the keys' symbols); the spinner is a steady three-quarter ring, since the system's shrinks to a dot every turn. Font scale up to 1.5; a live region for TalkBack. |
 | Big screens | `PadLayout` modes `SPLIT`, `STACK` | Width ≥ 600 and height ≥ 480 dp: a large stage plus a 402 dp panel of the phone's keys, never stretched, with a trackpad of its own above them (beside the stage when wide, under it when tall). Foldables through Jetpack WindowManager: tabletop (fold across, half open) = picture above the fold, pad and keys below; book (fold down the middle) = picture on one half, pad and keys on the thumb's half; nothing is laid across the fold. |
 | Pad | `pad/TrackpadView.kt` | Raw `MotionEvent`s into core's PadEngine in dp, `requestUnbufferedDispatch`, palms by touch major (88 dp) or `TOOL_TYPE_PALM`/`FLAG_CANCELED`. A mouse on a tablet: first click takes pointer capture; relative moves, buttons and wheel go across; a touch gives it back. |
@@ -269,7 +270,11 @@ Decisions made here, beyond the iPhone's:
   is asked for its new size.
 - **Modifier faces** (⌃ ⌥ ⇧ ⌘) are Material Symbols, not text: Android's fallback glyphs for ⌃ and ⇧ are thin and small beside ⌘. A PC's
   modifier words share one size. Tabs shrink to 9 dp (the iPhone's 70 %), then show the current page with dots.
-- **Mint stays "listening"**: the sheets use Blurt's teal (#1AA487), as the iPhone's do.
+- **Mint stays "dictation"**: the talk key, and what listens. The sheets use Blurt's teal (#1AA487), as the iPhone's do.
+- **Keys** are drawn by `keys/KeyCap.kt`, one drawing for every view and for the key editor's Compose tiles; the colours, the press and what stays down
+  are the iPhone's ([remote.md](remote.md) §What a key looks like, 2026-12-25). `KeyPress` runs the 60 / 110 ms and stands still when
+  `ValueAnimator.areAnimatorsEnabled()` is false. The wall is rounded to whole pixels. The screen button while the picture is on was white here; it's the
+  iPhone's grey patch now, and at the side a lighter key that stays down.
 - **A display switcher** (core's `Displays`) sits beside Find Pointer only while the picture shows and there are two or more.
 - **The screen's surface exists only while the picture shows**: a SurfaceView clears the glass under it.
 - **Hardware keyboards** send every key down and up under its own name; Ctrl stays Ctrl on every host.
@@ -355,7 +360,7 @@ The product and its words: [remote-files.md](remote-files.md); the wire: [remote
   permission prompt there. **Save to Gallery** copies into Pictures/Blurt or Movies/Blurt only when tapped, Android 10 and later (below, it
   isn't offered).
 - **The Transfer button** sits next to the screen button on every layout (portrait, the computer keyboard, landscape's rail, big screens). It
-  is drawn (two arrows), as the icon font has no such symbol. On a phone held upright the four buttons by the arrow key are 4 dp narrower
+  is drawn (`KeyMarks`: a page with an arrow up and down on it, two bare arrows until 2026-12-25), as the icon font has no such symbol. On a phone held upright the four buttons by the arrow key are 4 dp narrower
   each since it came, as on the iPhone, so the tabs lose 16–20 dp, not a whole button: at 412 dp wide they keep 146 dp and the four names
   still show in both languages (`PadLayoutTest.theTransferButtonLeavesTheTabsTheirRoom`).
 - **The sheet** (`sheets/TransferSheet.kt`): Send Photos… is Android's photo picker (`PickMultipleVisualMedia`; on phones without it, the

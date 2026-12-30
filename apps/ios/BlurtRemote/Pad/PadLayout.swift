@@ -4,8 +4,9 @@
 // iPhone Duo opening and a phone turning all go through the same arithmetic, and the tests run it at every size.
 //
 //  Portrait (a phone, a narrow window): the pad on top. Below it a top row with settings, the tabs, the screen controls and the arrow
-//  key, four rows of keys six across, and the dock: the modifiers, the keys that end things, space, and the talk key in the corner by
-//  the thumb. One screen of keys, big enough to hit without looking. A wider window doesn't stretch them: the block stays phone-sized.
+//  key, four rows of keys six across, and the dock in two rows: the modifiers and ⇥ over esc, space, ⌫ and ↩, the talk key beside both
+//  in the corner by the thumb. One screen of keys, big enough to hit without looking. A wider window doesn't stretch them: the block
+//  stays phone-sized.
 //
 //  Landscape (a phone on its side, a short window): the black edges the Dynamic Island leaves are put to use. The island's end holds
 //  what's rarely needed: settings, find the pointer, the screen, the system keyboard, around the island. The other end holds what's
@@ -121,11 +122,11 @@ struct PadLayout {
     static let visibleRows = 4
     /// a little over the system keyboard's; the width comes from six across
     static let keyHeight: CGFloat = 48
+    /// portrait: the pages give 4 pt a row to a dock of two rows
+    static let uprightKeyHeight: CGFloat = 44
     /// landscape keys grow to fill the height, up to this, and no taller than this much of their width: a key twice as tall as wide looks odd
     static let wideKeyHeight: CGFloat = 72
     static let wideKeyShape: CGFloat = 1.25
-    /// portrait with the picture: keys grow a little into the room it leaves, no more (taller, they look empty and toy-like)
-    static let pictureKeyHeight: CGFloat = 56
     /// wide enough to find with a thumb that isn't looked at (26 was the first value: a slide begun a little inside was the pointer)
     static func scrollEdgeWidth(_ pad: CGFloat) -> CGFloat { min(44, max(32, pad * 0.09)) }
     /// the computer keyboard's keys, upright on a phone
@@ -149,6 +150,21 @@ struct PadLayout {
     static var thumbSlots = Deck.thumbSlots(Deck.standard.dock)
     /// big screens: the modifiers and ⇥ under one thumb, the rest of the dock and the talk key under the other
     static let bigSplit = 5
+    /// Upright, the dock is two rows of keys `keyHeight` tall, the modifiers and ⇥ over the rest, and the talk key stands beside both,
+    /// this many of the pages' keys wide (docs/design/remote.md §Layout: one row of nine was 30 pt a key, and mis-hit)
+    static let talkColumns: CGFloat = 1.5
+    /// … and no key there narrower than this where the room allows it: on a 320 pt phone the talk key gives up a little
+    static let uprightDockKeyMin: CGFloat = 42
+    /// a slip from the talk key onto the key above it, or from ⌫ onto ↩, which sends: these stand this far apart
+    static let slipGap: CGFloat = 10
+    /// What decides a dock key's width upright. It goes with the key, wherever its owner has put it: ↩ is wide, space takes what's left
+    enum DockKey { case plain, space, delete, enter }
+    static var dockKeys = Deck.dockKeys(Deck.standard.dock)
+    /// Under the computer keyboard the dock is one row, and the talk key the widest there is: this many of the dock's keys
+    static let talkSpan: CGFloat = 2.2
+    /// … and where that would squeeze the rest of the dock below this (a 320 pt slide-over), it takes what they leave, though never less
+    /// than a key of the pages
+    static let dockKeyMin: CGFloat = 23
 
     static func staysOut(_ i: Int) -> Bool { i == thumbSlots.esc || i == thumbSlots.delete || i == thumbSlots.enter }
 
@@ -181,7 +197,7 @@ struct PadLayout {
             var frame = CGRect(x: max(8, known ? 0 : safe.left), y: max(safe.top - 6, 16), width: 0, height: 0)
             frame.size = CGSize(width: size.width - frame.minX - max(8, known ? 0 : safe.right), height: size.height - frame.minY - max(safe.bottom - 6, 12))
             for o in surround.occlusions where o.intersects(frame) && o.minY <= frame.minY + 1 { frame = frame.divided(atDistance: o.maxY + 4 - frame.minY, from: .minYEdge).remainder }
-            let p = Parts.portrait(in: frame, lefty: lefty, picture: showing ? aspect : nil, board: board)
+            let p = Parts.portrait(in: frame, lefty: lefty, picture: showing, board: board)
             self.init(p, mode: mode, lefty: lefty, fold: surround.fold)
         case .big:
             let p = Parts.big(size: size, safe: safe, lefty: lefty, drawerOpen: drawerOpen, surround: surround, aspect: aspect, board: board)
@@ -270,31 +286,26 @@ private struct Parts {
     // MARK: portrait
 
     /// `frame`: the room, margins taken off. The block of keys at its bottom, the pad above.
-    /// `picture`: the computer's screen is showing, this wide for its height. Across a phone it's far shorter than the pad: the keys take
-    /// a little of the room, as taller keys rather than more of them, and the picture sits in the middle of what's left, so the black
-    /// is split above and below it instead of one band over it.
-    static func portrait(in frame: CGRect, lefty: Bool, picture: CGFloat? = nil, board: Bool = false) -> Parts {
+    /// `picture`: the computer's screen is showing. Across a phone it's shorter than the pad: it sits in the middle, so the black is split
+    /// above and below it instead of one band over it. The keys are the same either way.
+    static func portrait(in frame: CGRect, lefty: Bool, picture: Bool = false, board: Bool = false) -> Parts {
         var p = Parts()
         let width = min(frame.width, PadLayout.blockWidth)
         let rows = CGFloat(PadLayout.visibleRows)
-        let t = PadLayout.stripHeight, drop: CGFloat = 6
-        func total(_ h: CGFloat) -> CGFloat { t + rows * h + (rows - 1) * gap + drop + h }
-        var h = PadLayout.keyHeight
-        if let a = picture, a > 0 {
-            let spare = frame.height - total(h) - Self.padGap - frame.width / a
-            let most = min(PadLayout.pictureKeyHeight, keys(width) * PadLayout.wideKeyShape)
-            if spare > 0 { h = max(h, min(most, h + spare / (rows + 1))) }
-        }
-        // the computer keyboard: five rows of ten in the list's place, the keys a little lower, the dock as it is
+        // the top row's keys, then the same gap as between any two
+        let top = PadLayout.stripHeight - 2, t = top + gap
+        let dockH = PadLayout.keyHeight
+        // the computer keyboard: five rows of ten in the list's place, the dock under it in one row
+        let drop: CGFloat = board ? 6 : PadLayout.slipGap, under = board ? dockH : dockH * 2 + gap
         var heights: [CGFloat] = []
         if board {
-            h = PadLayout.keyHeight
-            let rest = t + drop + h + 4 * gap
+            let rest = t + drop + under + 4 * gap
             let key = min(PadLayout.boardKeyHeight, max(36, floor((frame.height - rest - 140) / 5)))
             heights = Array(repeating: key, count: 5)
         }
+        let h = PadLayout.uprightKeyHeight
         let listH = board ? FullKeys.height(heights) : rows * h + (rows - 1) * gap
-        let total = t + listH + drop + h
+        let total = t + listH + drop + under
         let block = CGRect(x: frame.midX - width / 2, y: frame.maxY - total, width: width, height: total)
         p.drawer = block
         p.pad = CGRect(x: frame.minX, y: frame.minY, width: frame.width, height: block.minY - frame.minY - Self.padGap)
@@ -308,26 +319,70 @@ private struct Parts {
         let settingsW: CGFloat = width < 374 ? 32 : 36, arrowW: CGFloat = 82
         let room = width - settingsW - arrowW - 4
         let iconW = min(44, max(32, floor((room - 4 * PadLayout.tabRoom) / 3)))
-        p.settingsButton = CGRect(x: block.minX, y: block.minY, width: settingsW, height: t - 2)
-        p.arrowKey = CGRect(x: lefty ? p.settingsButton.maxX + 4 : block.maxX - arrowW, y: block.minY, width: arrowW, height: t - 2)
+        p.settingsButton = CGRect(x: block.minX, y: block.minY, width: settingsW, height: top)
+        p.arrowKey = CGRect(x: lefty ? p.settingsButton.maxX + 4 : block.maxX - arrowW, y: block.minY, width: arrowW, height: top)
         let rowEnd = lefty ? block.maxX : p.arrowKey.minX - 4
-        p.keyboardButton = CGRect(x: rowEnd - iconW, y: block.minY, width: iconW, height: t - 2)
-        p.screenButton = CGRect(x: rowEnd - iconW * 2, y: block.minY, width: iconW, height: t - 2)
-        p.transferButton = CGRect(x: rowEnd - iconW * 3, y: block.minY, width: iconW, height: t - 2)
+        p.keyboardButton = CGRect(x: rowEnd - iconW, y: block.minY, width: iconW, height: top)
+        p.screenButton = CGRect(x: rowEnd - iconW * 2, y: block.minY, width: iconW, height: top)
+        p.transferButton = CGRect(x: rowEnd - iconW * 3, y: block.minY, width: iconW, height: top)
         let stripX = lefty ? p.arrowKey.maxX : p.settingsButton.maxX
-        p.strip = CGRect(x: stripX, y: block.minY, width: p.transferButton.minX - stripX, height: t - 2)
+        p.strip = CGRect(x: stripX, y: block.minY, width: p.transferButton.minX - stripX, height: top)
         p.list = CGRect(x: block.minX, y: block.minY + t, width: width, height: listH)
         if board { p.board = PadLayout.Board(frame: p.list, tier: .ten, heights: heights) }
 
-        // the dock: ten even parts, the last the talk key
-        let dockY = block.maxY - h, n = Deck.dockCount + 1
-        let unit = (width - gap * CGFloat(n - 1)) / CGFloat(n)
-        func spot(_ c: Int) -> CGRect { CGRect(x: block.minX + CGFloat(c) * (unit + gap), y: dockY, width: unit, height: h) }
-        p.talk = spot(lefty ? 0 : n - 1)
-        // left-handed it's a mirror, so the same keys are by the thumb
-        p.dock = (0..<Deck.dockCount).map { spot(lefty ? Deck.dockCount - $0 : $0) }
-        p.stageAlignY = picture == nil ? 1 : 0.5
+        // left-handed the dock is a mirror, so the same keys are by the thumb
+        func x(_ r: CGRect) -> CGRect { lefty ? CGRect(x: block.minX + block.maxX - r.maxX, y: r.minY, width: r.width, height: r.height) : r }
+        let dockY = block.maxY - under
+        if board {
+            // even keys, and the talk key about `talkSpan` of them wide, gap included
+            let n = CGFloat(Deck.dockCount), span = PadLayout.talkSpan
+            let unit = min(max((width - gap * (n + span - 1)) / (n + span), PadLayout.dockKeyMin), (width - keys(width)) / n - gap)
+            let talkW = width - n * (unit + gap)
+            p.talk = x(CGRect(x: block.maxX - talkW, y: dockY, width: talkW, height: dockH))
+            p.dock = (0..<Deck.dockCount).map { x(CGRect(x: block.minX + CGFloat($0) * (unit + gap), y: dockY, width: unit, height: dockH)) }
+        } else {
+            let n = CGFloat(PadLayout.bigSplit)
+            let talkW = max(keys(width), min(keys(width) * PadLayout.talkColumns, width - n * (PadLayout.uprightDockKeyMin + gap)))
+            p.talk = x(CGRect(x: block.maxX - talkW, y: dockY, width: talkW, height: under))
+            let all = PadLayout.dockKeys, beside = width - talkW - gap, unit = (beside - (n - 1) * gap) / n
+            for (row, kinds) in [all.prefix(PadLayout.bigSplit), all.dropFirst(PadLayout.bigSplit)].enumerated() {
+                p.dock += dockRow(Array(kinds), width: beside, unit: unit).map {
+                    x(CGRect(x: block.minX + $0.x, y: dockY + CGFloat(row) * (dockH + gap), width: $0.width, height: dockH))
+                }
+            }
+        }
+        p.stageAlignY = picture ? 0.5 : 1
         return p
+    }
+
+    /// One row of the upright dock, from the outer edge in. `unit`: what a key has in a row of five even ones.
+    private static func dockRow(_ kinds: [PadLayout.DockKey], width: CGFloat, unit: CGFloat) -> [(x: CGFloat, width: CGFloat)] {
+        let n = CGFloat(kinds.count), least = PadLayout.uprightDockKeyMin
+        // the wide gap, after this one: between ↩ and ⌫, or the key on the side away from the talk key
+        let slip = kinds.firstIndex(of: .enter).map { i in i == 0 || (i + 1 < kinds.count && kinds[i + 1] == .delete) ? i : i - 1 }
+        let room = width - (n - 1) * gap - (slip == nil ? 0 : PadLayout.slipGap - gap)
+        let more = kinds.map { k -> CGFloat in
+            switch k {
+            case .enter: max(20, 64 - unit)
+            case .delete: unit * 0.1
+            case .plain, .space: 0
+            }
+        }
+        let extra = more.reduce(0, +)
+        var widths = more.map { unit + $0 }
+        let left = room - (n - 1) * unit - extra
+        if let i = kinds.firstIndex(of: .space), left >= unit {
+            widths[i] = left
+        } else {
+            // no space bar here, or no room for one: even keys, ↩ and ⌫ wider by as much as leaves the others wide enough
+            let part = extra > 0 ? min(1, max(0, (room - n * least) / extra)) : 0
+            widths = more.map { (room - extra * part) / n + $0 * part }
+        }
+        var x: CGFloat = 0
+        return widths.enumerated().map { i, w in
+            defer { x += w + (i == slip ? PadLayout.slipGap : gap) }
+            return (x, w)
+        }
     }
 
     // MARK: landscape
@@ -374,10 +429,23 @@ private struct Parts {
         // the thumb's end: clear of the round corners, the talk key where the thumb rests, a little taller than the keys above it
         // (a phone with an island has round corners; one without has square ones and less height)
         let round = margin > 0
-        let far: CGFloat = round ? 12 : 8, thumbW: CGFloat = 56, top: CGFloat = round ? 18 : 8
+        let far: CGFloat = round ? 12 : 8, top: CGFloat = round ? 18 : 8
         let tall = size.height - top * 2
         let arrow: CGFloat = 74, toggle: CGFloat = 30, talkExtra: CGFloat = 8
+
+        // the keys beside it: pages, then the rest of the dock, as tall as the screen allows
+        let narrow: CGFloat = 56
+        let w = min(PadLayout.wideKeysWidth, floor((size.width - ctrlEnd - far - narrow - 6) * 0.5))
+        let tabs: CGFloat = 30, drop: CGFloat = 6, edge: CGFloat = 8
+        let rows = CGFloat(PadLayout.visibleRows)
+        let h = min(PadLayout.wideKeyHeight, floor(keys(w) * PadLayout.wideKeyShape), floor((size.height - edge * 2 - tabs - drop - gap * rows) / (rows + 1)))
+
         let unit = floor((tall - toggle - arrow - talkExtra - gap * 6) / 5)
+        // … and the talk key no smaller than one of those: it's the biggest key this way up too. The column gets wider for it (6 pt on an
+        // iPhone 17 Pro); taller, it would take the others below what a thumb can hit
+        let talkH = tall - toggle - arrow - unit * 4 - gap * 6
+        let thumbW = min(68, max(narrow, ceil(keys(w) * h / talkH)))
+        let inner = far + thumbW + 6
         var y = top
         func next(_ h: CGFloat) -> CGRect {
             defer { y += h + gap }
@@ -391,12 +459,6 @@ private struct Parts {
         let enter = next(unit)
         p.talk = fromFar(far, thumbW, y, top + tall - y)
 
-        // the keys, beside that: pages, then the rest of the dock, as tall as the screen allows
-        let inner = far + thumbW + 6
-        let w = min(PadLayout.wideKeysWidth, floor((size.width - ctrlEnd - inner) * 0.5))
-        let tabs: CGFloat = 30, drop: CGFloat = 6, edge: CGFloat = 8
-        let rows = CGFloat(PadLayout.visibleRows)
-        let h = min(PadLayout.wideKeyHeight, floor(keys(w) * PadLayout.wideKeyShape), floor((size.height - edge * 2 - tabs - drop - gap * rows) / (rows + 1)))
         let listH = rows * h + (rows - 1) * gap
         let total = tabs + listH + drop + h
         let blockY = (size.height - total) / 2
@@ -545,14 +607,18 @@ private struct Parts {
         p.keySize = CGSize(width: pageKeyW, height: rowH)
 
         // the dock: the modifiers and ⇥ under one thumb, what ends things and the talk key in the other's corner
+        // … as wide as the pages' keys over it: no key of theirs is bigger, here as on a phone (founder, 2026-12-10; it was a fifth of the
+        // half, 43 pt under keys of 75)
         let dockY = deck.maxY - h
-        let leftCount = PadLayout.bigSplit, rightCount = Deck.dockCount - leftCount + 1
-        func spot(_ r: CGRect, _ c: Int, of count: Int) -> CGRect {
-            let w = keys(r.width, count)
-            return CGRect(x: r.minX + CGFloat(c) * (w + gap), y: dockY, width: w, height: h)
+        let leftCount = PadLayout.bigSplit, rightCount = Deck.dockCount - leftCount
+        func spot(_ minX: CGFloat, _ width: CGFloat, _ c: Int, of count: Int) -> CGRect {
+            let w = keys(width, count)
+            return CGRect(x: minX + CGFloat(c) * (w + gap), y: dockY, width: w, height: h)
         }
-        p.dock = (0..<Deck.dockCount).map { i in x(i < leftCount ? spot(leftHalf, i, of: leftCount) : spot(rightHalf, i - leftCount, of: rightCount)) }
-        p.talk = x(spot(rightHalf, rightCount - 1, of: rightCount))
+        p.dock = (0..<Deck.dockCount).map { i in
+            x(i < leftCount ? spot(leftHalf.minX, half, i, of: leftCount) : spot(rightHalf.minX, half - pageKeyW - gap, i - leftCount, of: rightCount))
+        }
+        p.talk = x(CGRect(x: rightHalf.maxX - pageKeyW, y: dockY, width: pageKeyW, height: h))
         return p
     }
 

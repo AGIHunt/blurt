@@ -13,6 +13,10 @@
 //!   VoiceDiscard       a discarded note's wav waits for its Undo as NNN.discarded.wav: a quit or a crash then never
 //!                      brings it back as a note
 
+/// A voice note lasts at most this long (seconds; record.voice.max_seconds). 10 minutes until 2026-12-11. (A snap's
+/// spoken note keeps its 2 minutes: snap_voice.rs.)
+pub const MAX_SECONDS: f64 = 3600.0;
+
 use super::trigger::{vk, DictationTrigger, ModifierTap};
 
 /// Shift alone, for a voice note's Structured toggle.

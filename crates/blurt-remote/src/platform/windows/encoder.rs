@@ -508,6 +508,18 @@ impl<T> Encoder<T> {
         Ok(outs)
     }
 
+    /// Frames went in that haven't come out: `encode` waits 100 ms for each.
+    pub fn owes(&self) -> bool {
+        self.events.is_some() && !self.tags.is_empty()
+    }
+
+    /// What has come out since, without waiting.
+    pub fn late(&mut self) -> Result<Vec<Output<T>>, String> {
+        let mut outs = Vec::new();
+        while self.pump(Instant::now(), &mut outs)? {}
+        Ok(outs)
+    }
+
     /// One event from the asynchronous encoder, until `deadline`. false: none came in time.
     fn pump(&mut self, deadline: Instant, outs: &mut Vec<Output<T>>) -> Result<bool, String> {
         let left = deadline.saturating_duration_since(Instant::now());

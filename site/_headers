@@ -6,11 +6,10 @@
   Cache-Control: public, max-age=31536000, immutable
 /style.css
   Cache-Control: public, max-age=31536000, immutable
-# peep.js and main.js are inlined into the pages; the files stay as their source
 /main.js
-  Cache-Control: public, max-age=0, must-revalidate
-/peep.js
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: public, max-age=31536000, immutable
+/page.js
+  Cache-Control: public, max-age=31536000, immutable
 /llms.txt
   Content-Type: text/plain; charset=utf-8
 # the app's curated model list (skills/blurt/scripts/curated_models.json; the app checks it at most once a day)

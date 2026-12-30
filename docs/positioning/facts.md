@@ -40,7 +40,7 @@ rebuild integrations your agent already has.
 - Recognition and polish both run on the Mac: Qwen3-ASR (1.7B on Macs with 32 GB or more, 0.6B on 16–24 GB) and
   Gemma 4 E2B for polish, through MLX. (`docs/design/dictation.md` §Recognition model, §Defaults by hardware tier)
 - The default style, Light, removes fillers and stutters and adds punctuation. It doesn't rewrite, summarize,
-  translate or turn speech into a list. Press `⇧` while talking for Structured, a list when you listed things. `⌥⇧L`
+  translate or turn speech into a list. Double-tap `⇧` while talking for Structured, a list when you listed things, or `⌘` to type a translation. `⌥L`
   reformats the last dictation. (`docs/guide.md` §7)
 - The words show under the notch while you talk, about a second behind you, so you can decide whether to send or fix
   before the text goes in. (`docs/design/dictation.md` §Live text)
@@ -50,12 +50,12 @@ rebuild integrations your agent already has.
 **2. Snaps and voice notes as cards.** A snap or a voice note stays as a card under the notch until you use it, and
 you drag or paste it into any app.
 
-- `⌥⇧A` snap: drag an area, say or type what's wrong, and stop talking for about 2 s to save it. Drag on the picture to
-  circle the spot. `⌥⇧V` voice note: talk for up to 10 minutes. (`docs/guide.md` §1)
+- `⌥A` snap: drag an area, say or type what's wrong, and stop talking for about 2 s to save it. Drag on the picture to
+  circle the spot. `⌥V` voice note: talk for up to 1 hour. (`docs/guide.md` §1)
 - Drag a card into Claude, ChatGPT, Slack, Notion, Feishu/Lark or WeChat: the picture goes in as an attachment, then
   Blurt pastes the note into the same message box. Drop it into Terminal, iTerm2, Ghostty or Warp: Claude Code or Codex
   gets one line, the picture's path and then the note, so each picture keeps its own words. (`docs/guide.md` §3)
-- Click a card to copy it, then `⌘V`. `⌘`-click several cards to copy them as one. `⌥⇧H` brings the cards down for the
+- Click a card to copy it, then `⌘V`. `⌘`-click several cards to copy them as one. `⌥H` brings the cards down for the
   keyboard. (`docs/guide.md` §3)
 - Cards you dragged out stay findable for 7 days. A deleted card can be brought back with Undo for 5 seconds.
   (`docs/guide.md` §3)
@@ -63,7 +63,7 @@ you drag or paste it into any app.
 **3. Screen recording into items, and hand-off to agents.** Record your screen while you talk, and get back a list of
 items your agent can work on.
 
-- `⌥⇧R` starts and stops a recording of an area, a window or the full screen. Hold `⌃` and drag to circle something;
+- `⌥R` starts and stops a recording of an area, a window or the full screen. Hold `⌃` and drag to circle something;
   the ink fades after 3 s. (`README.md` §How it feels)
 - Your agent splits the recording into items (issues, ideas, notes, tasks), picks a frame for each, marks the
   spot, and writes actual vs. expected, repro steps and suspected code. (`README.md`)
@@ -138,12 +138,31 @@ What polish keeps (Blurt, synthetic eval sets):
 | Price | Free, MIT licence, no word limit. Turning recordings into items uses your own coding agent; three real sessions of 7–20 min cost about $2–2.6 each at API prices (`README.md` FAQ). | Free with a weekly limit; Pro $12/month billed yearly, $30 monthly ([pricing](https://www.typeless.com/pricing)). App Store reviewers report the free limit went from 8,000 to 2,000 words a week. | Free 2,000 words/week on desktop; Pro $15/month, $12/month yearly ([pricing](https://wisprflow.ai/pricing)) | Free with local Whisper models; Pro $8.49/month ([superwhisper.com](https://superwhisper.com/)); $84.99/year and $249.99 lifetime per third-party guides ([Voibe](https://www.getvoibe.com/resources/superwhisper-pricing/), a competitor) | Free 1,000 words; Pro $12/month, $10/month yearly; Max $24/month ([pricing](https://aquavoice.com/pricing)) |
 | Where speech is processed | On your computer. Optional: your own Groq, OpenAI or DashScope key for recordings. Item writing is done by the agent you choose, which sends the transcript text and a few frames to that agent's provider. | Cloud: "Transcription is performed on the cloud" ([data controls](https://typeless.com/data-controls), updated 2026-10-13) | Cloud: "Transcription always occurs on the cloud" ([data controls](https://wisprflow.ai/data-controls), updated 2026-08-18) | Local models or cloud models, your choice ([docs](https://superwhisper.com/docs/llms-full.txt)) | Cloud: "dictation runs in the cloud" ([Aqua blog](https://aquavoice.com/blog/wispr-flow-alternatives)) |
 | Platforms | Dictation and cards: macOS. Recording → items: macOS, Windows, Linux (X11). | macOS, Windows, Linux, iOS, Android ([home](https://www.typeless.com/)) | Mac, Windows, iOS, Android | Mac, Windows, iOS, Android | Mac, Windows, iOS, Android |
-| Offline | Dictation needs no network once the models are downloaded; not yet tested with the network switched off. | No (transcription is in the cloud) | No (transcription is in the cloud) | Yes, with local models ("works offline") | No (cloud) |
-| Styles | Verbatim, Light, Structured, Auto; a style per kind of app (chat, code and terminals, mail, notes, other); `⇧` during a take; `⌥⇧L` afterwards | No style picker; tone adapts per app automatically ([home](https://www.typeless.com/)) | Styles per category, English only; cleanup levels None to High ([docs](https://docs.wisprflow.ai/articles/2368263928-how-to-setup-flow-styles)) | Modes with your own prompts, switchable during a take ([docs](https://superwhisper.com/docs/modes)) | Custom instructions (Pro) |
+| Offline | Dictation needs no network once the models are downloaded; tested with all network access blocked for the speech and polish models, not for the whole app (2026-12-24). | No (transcription is in the cloud) | No (transcription is in the cloud) | Yes, with local models ("works offline") | No (cloud) |
+| Styles | Verbatim, Light, Structured, Auto; a style per kind of app (chat, code and terminals, mail, notes, other); double-tap `⇧` during a take; `⌥L` afterwards | No style picker; tone adapts per app automatically ([home](https://www.typeless.com/)) | Styles per category, English only; cleanup levels None to High ([docs](https://docs.wisprflow.ai/articles/2368263928-how-to-setup-flow-styles)) | Modes with your own prompts, switchable during a take ([docs](https://superwhisper.com/docs/modes)) | Custom instructions (Pro) |
 | Custom words | Words (a list of names and terms), learned from your corrections (with Undo), plus the text around the cursor; words are hints, never replacements | Personal dictionary | Dictionary | Vocabulary and replacements | Personal dictionary (Pro) |
 | Snap and voice-note cards for agents | Yes | No | No | No | No |
 | Screen recording → items with frames and code pointers | Yes | No | No | No | No |
 | Hand-off to coding agents, status back through MCP | Yes (any agent you paste the instruction into; it reports back through the MCP) | No | No | No | Lists "MCP/CLI" on its free plan; not examined |
+
+### 2.5 Checked again on 2026-12-24 (the site's comparison uses these)
+
+Each maker's own pages. "Not mentioned" is what those pages don't say, not a stated no. None of the seven mentions turning screen recordings into
+items or controlling the computer from a phone. Correction to 2026-10-25: a screenshot with a note is no longer Blurt's alone.
+
+| App | Platforms | Speech | Price | Translates as you talk | Screenshot with a note | Source |
+|---|---|---|---|---|---|---|
+| Typeless | Mac, Windows, Linux, iOS, Android | cloud | free with a weekly limit; Pro $12/month yearly, $30 monthly; Ultra $200/month | yes | not mentioned | [pricing](https://www.typeless.com/pricing), [data controls](https://typeless.com/data-controls), [translate](https://www.typeless.com/help/quickstart/translate) |
+| Wispr Flow | Mac, Windows, Linux, iPhone, iPad, Android | cloud | free about 2,000 words a week on Mac and Windows; Pro $15/month, $12 yearly | not mentioned (selected text only, Command Mode) | not mentioned | [pricing](https://wisprflow.ai/pricing), [data controls](https://wisprflow.ai/data-controls), [free tier](https://docs.wisprflow.ai/articles/4760791189-free-tier-weekly-word-cap-and-bonus-words-remove-desktop-trial-experiment) |
+| Superwhisper | Mac, Windows, Linux, iOS, Android | local or cloud | unlimited with local Whisper; Pro $8.49/month, $84.99/year, $249.99 once | into English (Pro) | yes: Draw, Mac 3.9.0 (2026-12-16) | [plans](https://superwhisper.com/docs/billing/plans.md), [changelog](https://superwhisper.com/changelog) |
+| Aqua Voice | Mac, Windows, iOS, Android; Linux command line only | cloud | 2,000 words in total; Pro $12/month, $10 yearly; Max $24, $19 yearly | not mentioned (selected text only, Edit Mode) | yes: Aqua Pen, Mac and Windows (2026-11-14) | [pricing](https://aquavoice.com/pricing), [Aqua Pen](https://aquavoice.com/pen) |
+| Handy 0.10.3 | Mac, Windows, Linux | local (cloud only for optional post-processing) | free, MIT | some models, into English | not mentioned | [GitHub](https://github.com/cjpais/Handy), [docs](https://handy.computer/docs/models) |
+| VoiceInk 2.31 | macOS 15 or later; iPhone and iPad | local or cloud | $25, $39 or $49 once, free if you build it; GPL-3.0 | custom prompt | not mentioned (screen context as text only) | [site](https://tryvoiceink.com), [GitHub](https://github.com/Beingpax/VoiceInk) |
+| OpenWhispr 1.12.7 | Mac, Windows, Linux, iOS, Android | local or cloud | free with local recognition, 2,000 cloud words a week; Pro $8/month, $80/year; desktop app MIT | yes | not mentioned | [pricing](https://openwhispr.com/pricing), [GitHub](https://github.com/OpenWhispr/openwhispr) |
+
+Two other projects share the name: [AssemblyAI's Blurt](https://www.assemblyai.com/blurt) (open-source dictation in AssemblyAI's cloud) and the
+[`blurt` package on PyPI](https://pypi.org/project/blurt/) (command-line dictation on Apple silicon). In a search tool on this day, "Blurt dictation" and four
+similar queries returned those first and blurt.work not at all.
 
 ---
 
@@ -157,7 +176,7 @@ Blurt is a Mac app, so some themes don't carry over. The rest of the research (r
 
 | Complaint | How common (rough) | Blurt's answer | Status |
 |---|---|---|---|
-| **Rewrites what I said**: paraphrases, summarizes, turns speech into lists. "now it just writes what it thinks I said" (akmeds301, Typeless iOS, 2026-10-22) | Ranked first in `dictation-styles.md`; 4 of 57 low Typeless ratings; Wispr's own changelog added cleanup levels after the same complaint | Light is the default and never restructures or summarizes. If polish drops or adds content, the raw transcript is typed instead. Verbatim types exactly what the speech model heard. Structured happens only when you press `⇧`, and `⌥⇧L` switches the last dictation back. | Done |
+| **Rewrites what I said**: paraphrases, summarizes, turns speech into lists. "now it just writes what it thinks I said" (akmeds301, Typeless iOS, 2026-10-22) | Ranked first in `dictation-styles.md`; 4 of 57 low Typeless ratings; Wispr's own changelog added cleanup levels after the same complaint | Light is the default and never restructures or summarizes. If polish drops or adds content, the raw transcript is typed instead. Verbatim types exactly what the speech model heard. Structured happens only when you press `⇧`, and `⌥L` switches the last dictation back. | Done |
 | **Takes lost or cut off**. "It keeps stopping mid-sentence and missing what I said" (er ep er, Typeless iOS, 2026-07-12); "everything i said was just eaten" (nerdhappy, Wispr Flow iOS, 2026-10-11) | 5 of 57 low Typeless ratings; 5 of 29 low Wispr ratings | Live text shows what was heard while you talk. Every dictation is kept in Dictation History for 30 days, with Copy. The mic opens on the key-down, so the first words aren't cut off (measured: audio from 5–6 ms after the key with a mic that starts at once). Keeping the audio until the paste is confirmed is planned, not built. | Partial |
 | **Price and word limits**. "2000 is way too low" (Yeahyea588, Typeless iOS, 2026-09-28) | About 11 of 57 low Typeless ratings; 3 of 29 for Wispr | Free and open source, no word limit, no account. Recordings use your own agent's tokens. | Done |
 | **Names, languages and scripts**. "I spoke in Cantonese, but it showed the simplified Chinese" (plchan, Typeless iOS) | About 6 of 57 low Typeless ratings; also V2EX and 极客公园 on names and mixed Chinese–English | Words, a list of names and terms the speech model listens for; learning from your fixes (it learns a word, never a replacement); the text around the cursor. Simplified-Chinese users get simplified characters; Traditional users keep what the model wrote. Cantonese was not measured. A setting to limit dictation to your languages: not yet. | Partial |
@@ -180,10 +199,10 @@ Each moment comes with the number or file that backs it.
    the notch from 0.6 s on. Before interim decoding they appeared after 20 s. (`summary-r3.txt`)
 2. **Release, and it's there.** A 60 s dictation goes in 0.39 s after you let go of `Fn`; a 3-minute one in 0.58 s.
    (`dictation.md` §Streaming; dogfood D46)
-3. **It types what you said.** Say 「周三，不对，周四」 in Light: both stay. Press `⇧`: only 周四. (dogfood D30)
+3. **It types what you said.** Say 「周三，不对，周四」 in Light: both stay. Double-tap `⇧`: only 周四. (dogfood D30)
 4. **Insert into the middle of a sentence.** Cursor in 「我知道你就是▮的。」, say 「就是从老家回来的」, get
    「我知道你就是从老家回来的。」. (dogfood D23)
-5. **A snap card dragged into Claude.** `⌥⇧A`, circle the broken button, say one sentence, drag the card into the
+5. **A snap card dragged into Claude.** `⌥A`, circle the broken button, say one sentence, drag the card into the
    Claude desktop app: the picture goes in, then the note in the same message box.
 6. **The same card dropped into a terminal.** Claude Code gets the picture's path with the note on the same line, and
    nothing runs in the shell.
@@ -221,8 +240,8 @@ the capital letter was kept ("I think The new layout is fine").
 - **No cloud service.** There is no Blurt server and no account. Speech is transcribed on your computer. The only
   network traffic is the model downloads, update checks, a cloud speech key if you add one, and whatever your own
   agent sends to its provider.
-- **No rewriting in dictation.** It doesn't summarize, translate, answer or change your tone. A tidier version is one
-  key away (`⇧`, `⌥⇧L`).
+- **No rewriting in dictation by default.** It doesn't summarize, answer or change your tone. A tidier version or a translation is a
+  double tap away (`⇧`, `⌘`), and `⌥L` reformats the last one.
 - **No spoken commands.** 「帮我列个清单」 or "make a list" is typed as words, because you are often dictating an
   instruction for an agent.
 - **No silent learning.** When Blurt notices you switch styles the same way in one app, it asks once. It changes
@@ -284,6 +303,6 @@ These came up and have no source we could verify. Don't publish them.
   user reviews.
 - Superwhisper yearly and lifetime prices: third-party guides only.
 - Blurt on 8 GB and 16 GB Macs, on real microphones and with accents: not measured.
-- Blurt dictation with the network off: not tested.
+- Blurt dictation with the network off: the speech model (Qwen3-ASR 1.7B, `transcribe.py note --dictation --no-server --no-download`) typed a 4 s sentence correctly with all network access blocked (`sandbox-exec`, M5 Max, 2026-12-24). The whole app with Wi-Fi off: not tested.
 - Blurt live-text lag on Macs under 16 GB: not applicable (live grey text is off there); Blurt's Cantonese accuracy:
   not measured.

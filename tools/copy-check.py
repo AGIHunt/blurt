@@ -18,11 +18,12 @@ FILES = ["*.strings", "*.stringsdict", "*/locales/*.json", "*strings.xml", "*.xc
 # being shown, so PHONE_OK lifts that one there.
 BANNED = ["牵线", "一键", "赋能", "丝滑", "随手", "递给", "就出字", "这台 Mac", "这台Mac",
           "seamless", "supercharge", "unleash", "magic", "go-between", "Go-between",
-          "那边", "这边", "那里", "Someone at"]
-# product name inside a status or error line: allowed in names like 欢迎使用口喷鸡, so only flagged next to these words
+          "那边", "这边", "那里", "Someone at",
+          "口喷"]   # the old Chinese name: the app is Blurt in every language (founder, 2026-12-11)
+# product name inside a status or error line: allowed in names like 欢迎使用 Blurt, so only flagged next to these words
 PHONE_OK = {"这台 Mac", "这台Mac"}
 PHONE_PATHS = ("apps/ios/", "apps/android/")
-PRODUCT_IN_STATUS = re.compile(r"(未经|已被|无法|不能|正在)[^\"<]{0,6}(口喷鸡|Blurt)(?!技能| MCP| ?Remote| Test|之外)")
+PRODUCT_IN_STATUS = re.compile(r"(未经|已被|无法|不能|正在)[^\"<]{0,6}Blurt(?! ?技能| MCP| ?Remote| Test|之外)")
 
 # zh-Hans quotes (founder, 2026-12-01, for both products): “设置”, nested ‘…’; never 「」 or 『』; no space between a quote
 # mark and the Chinese next to it: 在“设置”中.

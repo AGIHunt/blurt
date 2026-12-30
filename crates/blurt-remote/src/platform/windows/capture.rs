@@ -5,7 +5,7 @@
 //!   Windows 11 24H2 (GraphicsCaptureDirtyRegionMode::ReportOnly). The compositor only hands over a frame when something on the
 //!   monitor changed, so a still screen costs nothing.
 //! * DXGI Desktop Duplication when WGC isn't there (Windows 10 before 1903, some remote sessions): dirty and move rectangles
-//!   always, and a frame that is only the pointer moving is skipped.
+//!   always, and a frame that is only the pointer moving is skipped. It gives a turned monitor's picture not turned: turn.rs does.
 //! * A synthetic source (text-like rows scrolling) for measuring the encoder where there's no desktop (a service, an SSH
 //!   session, CI): examples/win_smoke.rs --synthetic.
 
@@ -34,7 +34,8 @@ use ::windows::Win32::Graphics::Gdi::HMONITOR;
 use ::windows::Win32::System::WinRT::Direct3D11::{CreateDirect3D11DeviceFromDXGIDevice, IDirect3DDxgiInterfaceAccess};
 use ::windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
 
-use super::geometry::Rect;
+use super::geometry::{self, Rect, Turn};
+use super::turn::Turner;
 
 /// Wakes the screen's worker: a frame arrived, or a command did.
 #[derive(Clone, Default)]
@@ -167,6 +168,20 @@ impl Wgc {
         Ok(Wgc { pool, session, device: d3d, size, dirty_regions, arrived })
     }
 
+    /// What changed in a frame since the one before it; None: it doesn't say.
+    fn dirty(&self, frame: &Direct3D11CaptureFrame) -> Option<Vec<Rect>> {
+        if !self.dirty_regions {
+            return None;
+        }
+        let v = frame.DirtyRegions().ok()?;
+        let rects: Vec<Rect> = (0..v.Size().ok()?)
+            .filter_map(|i| v.GetAt(i).ok())
+            .map(|r| Rect { left: r.X, top: r.Y, right: r.X + r.Width, bottom: r.Y + r.Height })
+            .collect();
+        // an empty list says nothing for sure: compare instead
+        (!rects.is_empty()).then_some(rects)
+    }
+
     fn next(&mut self, timeout: Duration, signal: &Signal) -> Option<Frame> {
         let mut frame = self.pool.TryGetNextFrame().ok();
         if frame.is_none() {
@@ -174,8 +189,10 @@ impl Wgc {
             frame = self.pool.TryGetNextFrame().ok();
         }
         let mut frame = frame?;
-        // only the newest: older ones are worth nothing now
+        // only the newest: older pictures are worth nothing now, but what changed in them did change, and the newest doesn't say it again
+        let mut dirty = self.dirty(&frame);
         while let Ok(newer) = self.pool.TryGetNextFrame() {
+            dirty = geometry::both(dirty, self.dirty(&newer));
             let _ = frame.Close();
             frame = newer;
         }
@@ -193,19 +210,6 @@ impl Wgc {
         let mut desc = D3D11_TEXTURE2D_DESC::default();
         unsafe { texture.GetDesc(&mut desc) };
         let time = frame.SystemRelativeTime().map(|t| t.Duration as f64 / 1e7).unwrap_or_else(|_| super::monitors::now());
-        let dirty = if self.dirty_regions {
-            frame.DirtyRegions().ok().and_then(|v| {
-                let n = v.Size().ok()?;
-                let rects: Vec<Rect> = (0..n)
-                    .filter_map(|i| v.GetAt(i).ok())
-                    .map(|r| Rect { left: r.X, top: r.Y, right: r.X + r.Width, bottom: r.Y + r.Height })
-                    .collect();
-                // an empty list says nothing for sure: compare instead
-                (!rects.is_empty()).then_some(rects)
-            })
-        } else {
-            None
-        };
         Some(Frame { texture, width: desc.Width, height: desc.Height, dirty, time, _wgc: Some(frame) })
     }
 }
@@ -226,13 +230,15 @@ pub struct Dup {
     output: IDXGIOutput1,
     dup: Option<IDXGIOutputDuplication>,
     holding: bool,
+    /// a monitor turned in the display settings
+    turner: Option<Turner>,
 }
 
 impl Dup {
     fn new(device: &ID3D11Device, output: &IDXGIOutput1) -> Result<Dup, String> {
         super::desktop::follow_input();
         let dup = unsafe { output.DuplicateOutput(device) }.map_err(|e| e.to_string())?;
-        Ok(Dup { device: device.clone(), output: output.clone(), dup: Some(dup), holding: false })
+        Ok(Dup { device: device.clone(), output: output.clone(), dup: Some(dup), holding: false, turner: None })
     }
 
     fn release(&mut self) {
@@ -283,7 +289,13 @@ impl Dup {
                 self.dup = None;
                 return None;
             }
-            Err(_) => return None,
+            Err(e) => {
+                // anything else (a duplication no longer valid) never mends itself: made again, as when it's lost
+                super::desktop::note(&format!("AcquireNextFrame: {e}"));
+                self.dup = None;
+                signal.wait(Duration::from_millis(50));
+                return None;
+            }
         }
         // only the pointer moved: nothing for us (it isn't in the picture)
         if info.LastPresentTime == 0 || info.AccumulatedFrames == 0 {
@@ -292,11 +304,25 @@ impl Dup {
         let texture: ID3D11Texture2D = res?.cast().ok()?;
         let mut desc = D3D11_TEXTURE2D_DESC::default();
         unsafe { texture.GetDesc(&mut desc) };
-        let dirty = Self::rects(&dup, info.TotalMetadataBufferSize);
+        let mut dirty = Self::rects(&dup, info.TotalMetadataBufferSize);
+        let (mut texture, mut width, mut height) = (texture, desc.Width, desc.Height);
+        let turn = Turn::from_dxgi(unsafe { dup.GetDesc() }.Rotation.0);
+        if turn == Turn::No {
+            self.turner = None;
+        } else {
+            if self.turner.as_ref().is_none_or(|t| t.turn != turn || t.from != (width, height)) {
+                self.turner = Turner::new(&self.device, turn, width, height).map_err(|e| super::screen::log(&e)).ok();
+            }
+            let t = self.turner.as_ref()?;
+            texture = t.upright(&texture).map_err(|e| super::screen::log(&e)).ok()?;
+            let (w, h) = (width as i32, height as i32);
+            dirty = dirty.map(|d| d.iter().map(|r| turn.rect(r, w, h)).collect());
+            (width, height) = t.to;
+        }
         Some(Frame {
             texture,
-            width: desc.Width,
-            height: desc.Height,
+            width,
+            height,
             dirty,
             time: super::monitors::qpc_seconds(info.LastPresentTime),
             _wgc: None,

@@ -10,7 +10,13 @@ import ScreenCaptureKit
 final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var picker: PickerController?
     /// The recording under way. Its own shortcuts (Pause, Draw, Finish) are global keys only while it is.
-    var rec: Recorder? { didSet { if (rec == nil) != (oldValue == nil) { applyCapabilityHotkeys() } } }
+    var rec: Recorder? {
+        didSet {
+            guard (rec == nil) != (oldValue == nil) else { return }
+            applyCapabilityHotkeys()
+            NotificationCenter.default.post(name: MicUse.changed, object: nil)
+        }
+    }
     var countdownWin: NSWindow?
     /// Ends a running countdown without starting the take (Finish or Discard pressed during it).
     var countdownCancel: (() -> Void)?
@@ -114,10 +120,12 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .toggleRec: rec != nil ? command("stop") : (busy ? nil : startRecording(useLast: false))
         case .menu: popMenu()
         case .pickEnter: picker?.finish(true)
-        case .pickEsc: picker?.finish(false); ScreenTextCopy.shared.cancel()
+        case .pickEsc: picker?.finish(false)
+        case .textEsc: ScreenTextCopy.shared.cancel()
+        case .countdownEsc: if countdownCancel != nil { command("discard") }
         case .pickFull: picker?.fullScreen()
         case .pickLast: picker?.useLast()
-        case .voice, .project, .voiceEsc, .cards, .cardsEsc, .dictationEsc, .reformat, .text, .translateText, .translateEsc: captureHotkey(k)     // K7 (P5, SnapApp.swift)
+        case .voice, .project, .voiceEsc, .cards, .cardsEsc, .dictationEsc, .reformat, .edit, .editApply, .editDiscard, .text, .translateText, .translateEsc: captureHotkey(k)     // K7 (P5, SnapApp.swift)
         }
         // voice input started or stopped: the menu-bar Peep follows now, not at the idle timer's next tick
         if k == .voice || k == .voiceEsc { DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.refreshStatus() } }
@@ -128,10 +136,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // was recorded, so the take just ends — no "Recording not saved" (no frames), and the countdown's timer can't
         // start the stopped take afterwards. Start Over begins the countdown again (2026-11-27; Windows does the same,
         // windows-parity/recording.md §3.8).
-        if ["stop", "discard", "videoonly", "restart"].contains(c), let cancel = countdownCancel, let r = rec {
+        if ["stop", "discard", "videoonly", "restart"].contains(c), let cancel = countdownCancel {
             cancel()
             emit(["event": "countdown_cancelled", "by": c])
-            r.stop(discard: true, restart: c == "restart")
+            rec?.stop(discard: true, restart: c == "restart")
             return
         }
         switch c {
@@ -156,16 +164,15 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let p = PickerController()
         p.onDone = { [weak self] r in
             guard let self = self else { return }
-            unregisterHotkey(.pickEnter); unregisterHotkey(.pickFull); unregisterHotkey(.pickLast)
-            if !ScreenTextCopy.shared.picking { unregisterHotkey(.pickEsc) }     // shared with ⌥C's crosshair
+            unregisterHotkey(.pickEnter); unregisterHotkey(.pickEsc); unregisterHotkey(.pickFull); unregisterHotkey(.pickLast)
             self.picker = nil
             guard let r = r else { self.busy = false; sessionEnded(2, ["event": "cancelled"]); return }
             self.begin(r)
         }
         picker = p
         // Esc / Enter / F must work even if macOS refuses to make us the active app
-        registerHotkey(.pickEnter, key: kVK_Return, mods: 0)
-        registerHotkey(.pickEsc, key: kVK_Escape, mods: 0)
+        registerHotkey(.pickEnter, key: kVK_Return, mods: 0, over: true)
+        registerHotkey(.pickEsc, key: kVK_Escape, mods: 0, over: true)
         registerHotkey(.pickFull, key: kVK_ANSI_F, mods: 0)
         p.show(preselect: opts.preselect)
     }
@@ -202,13 +209,16 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let v = CountdownView()
         v.total = max(n, total ?? n)
         let r = toNS(region)
-        let screen = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: r.midX, y: r.midY)) })?.frame
-        let w = overlayWindow(OverlayFit.frame(region: r, panel: v.panelSize, margin: CountdownView.panelMargin, screen: screen),
-                              view: v)
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: r.midX, y: r.midY)) }) ?? NSScreen.main else { return then() }
+        // hung from the island, over none of what is about to be recorded but the screen's top (CountdownView)
+        let w = overlayWindow(v.place(on: screen), view: v)
         w.ignoresMouseEvents = false
+        w.hasShadow = true
         OwnWindows.mark(w, .countdown)          // never in the video (the take starts once it is gone, and it is left out)
         w.orderFrontRegardless()
         countdownWin = w
+        island.wake()                   // as wide as the strip, its lower corners square
+        if v.joined { island.orderFront() }
         MenuGlyph.shared.countdown = true            // Peep listens in the menu bar too
         var left = n
         var fired = false
@@ -220,11 +230,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             fired = true
             timer?.invalidate()
             w.orderOut(nil)
+            v.closed()
             MenuGlyph.shared.countdown = false
             self?.countdownCancel = nil
+            unregisterHotkey(.countdownEsc)
             if self?.countdownWin === w { self?.countdownWin = nil }
         }
         countdownCancel = close
+        registerHotkey(.countdownEsc, key: kVK_Escape, mods: 0, over: true)      // nothing is recorded yet: Esc calls it off
         let go = {
             guard !fired else { return }
             close()                      // a short beat after hiding so the countdown never lands in frame 1

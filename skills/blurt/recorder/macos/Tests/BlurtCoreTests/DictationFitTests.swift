@@ -117,4 +117,27 @@ final class DictationFitTests: XCTestCase {
         XCTAssertFalse(DictationFit.endsInListItem(before: "3. 更新", after: "文档"))                // mid-item
         XCTAssertFalse(DictationFit.endsInListItem(before: "版本 1.2 已经发布", after: ""))
     }
+
+    /// A one-line field holds a value: one sentence loses its final full stop; two sentences, an abbreviation, a
+    /// number's dot keep theirs (2026-12-12: "谷歌邮箱。" in Saved Info's name field).
+    func testAOneLineFieldTakesAValue() {
+        XCTAssertEqual(DictationFit.asValue("谷歌邮箱。"), "谷歌邮箱")
+        XCTAssertEqual(DictationFit.asValue("中关村软件园互联网创新中心 5 号楼 603-1。"), "中关村软件园互联网创新中心 5 号楼 603-1")
+        XCTAssertEqual(DictationFit.asValue("Pelican riding a bicycle."), "Pelican riding a bicycle")
+        XCTAssertNil(DictationFit.asValue("谷歌邮箱"))
+        XCTAssertNil(DictationFit.asValue("到了。明天见。"))
+        XCTAssertNil(DictationFit.asValue("你好吗？"))
+        XCTAssertNil(DictationFit.asValue("Apple Inc."))
+        XCTAssertNil(DictationFit.asValue("第一行。\n第二行。"))
+    }
+
+    /// The paragraph break after a list is the caller's call (Dictation.fit's `afterOwnList`): a line the user began
+    /// with "1." or "•" and is still writing is only a list item here, nothing more (the founder's 18 stray blank
+    /// lines, 2026-12-12) — these are the contexts they had.
+    func testTheUsersOwnListLineIsStillAListItem() {
+        XCTAssertTrue(DictationFit.endsInListItem(before: "• 听写上：常用信息；", after: ""))
+        XCTAssertTrue(DictationFit.endsInListItem(before: "1. 速度——", after: ""))
+        // what decides is whose list it is: fitting into the user's line adds no break
+        XCTAssertFalse(DictationFit.fit("开头多了两个换行", before: "• 听写上：", after: "").text.hasPrefix("\n"))
+    }
 }

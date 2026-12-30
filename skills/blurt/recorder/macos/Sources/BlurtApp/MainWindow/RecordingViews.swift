@@ -26,8 +26,8 @@ enum RecordingLook {
     /// The take being recorded now: not a recording yet.
     nonisolated static var live: URL? { JobStore.shared.active.first { $0.type == .record }?.session }
 
-    /// The newest recordings with their state.
-    static func rows(_ reader: IndexReader?, limit: Int = 40) -> [Recordings.Row] {
+    /// The newest recordings with their state (nil: every one).
+    static func rows(_ reader: IndexReader?, limit: Int? = 40) -> [Recordings.Row] {
         guard Capability.recording.isOn, let reader else { return [] }
         return Recordings.rows(Recordings.load(reader, live: live, limit: limit), jobs: JobStore.shared.jobs)
     }
@@ -138,13 +138,6 @@ enum RecordingLook {
     static func failureText(_ j: Job) -> String? {
         if j.error?.code == "no_agent", agent == true { return T("main.rec.why.no_agent_then") }
         return JobLook.errorText(j)
-    }
-
-    /// A click on Home's row: a failure opens its detail (the run's words and its way forward, Play Video, Show in
-    /// Finder) in its place — never Settings; the rest do their first action.
-    static func homeAction(_ r: Recordings.Row, agent: Bool?) -> Recordings.Action? {
-        if case .failed = r.state { return .progress }
-        return Recordings.actions(r, agent: agent).first
     }
 
     /// Does an action (a row's click, its button, its menu).

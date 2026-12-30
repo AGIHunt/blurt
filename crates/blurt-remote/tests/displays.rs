@@ -199,6 +199,15 @@ async fn follow_pin_unpin_and_a_display_going() {
     w.at(2000.0, 100.0);
     assert_eq!(view(&mut phone, Duration::from_secs(2)).await, Some((Some("B".into()), 2560.0)));
 
+    // B is turned on its side in the display settings while it shows: its picture again, in the new shape
+    {
+        let mut d = w.displays.lock().unwrap();
+        let b = d.iter_mut().find(|d| d.id == "B").unwrap();
+        (b.width, b.height) = (b.height, b.width);
+    }
+    phone.wait(Duration::from_secs(4), |m| matches!(m, ToPhone::Displays(_)).then_some(())).await.expect("B turned");
+    assert_eq!(view(&mut phone, Duration::from_secs(2)).await, Some((Some("B".into()), 1440.0)));
+
     // the phone leaves: the stream stops
     w.log.lock().unwrap().clear();
     drop(phone);

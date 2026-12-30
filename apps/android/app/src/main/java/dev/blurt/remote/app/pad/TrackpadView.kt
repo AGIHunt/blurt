@@ -137,6 +137,7 @@ class TrackpadView(c: Context) : FrameLayout(c) {
                 val id = e.getPointerId(i)
                 if (isPalm(e, i)) { palms += id; return true }
                 known += id
+                if (isStage && showing) Remote.link.editGlanced()
                 light(e, i)
                 // zoomed in, with the glass as the screen, the picture is a photo under one finger; a touch anywhere stops it coasting
                 engine.panView = isStage && showing && engine.touchMode && !Remote.screen.port.isWhole

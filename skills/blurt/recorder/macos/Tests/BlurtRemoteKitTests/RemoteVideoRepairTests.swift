@@ -119,6 +119,32 @@ final class RemoteVideoRepairTests: XCTestCase {
         XCTAssertEqual(frames(frame(n + 2).flatMap { r.add($0, now: t + 0.03) }), [n + 2])
     }
 
+    /// The recovery frame itself loses a piece, and frames go on arriving behind it. They were thrown away, and then every one of them was
+    /// asked for whole, all at once.
+    func testFramesBehindARecoveryFrameAreKept() {
+        for ltr in [true, false] {
+            var r = RemoteVideoReceiver(nack: true, ltr: ltr)
+            r.rtt = 0.06
+            for p in frame(1, key: true) { _ = r.add(p, now: 0) }
+            // frame 2 never comes, whatever is asked
+            var now = 0.016, id: UInt32 = 3
+            while !r.broken {
+                for p in frame(id) { _ = r.add(p, now: now) }
+                for _ in 0..<4 { now += 0.004; _ = r.tick(now: now) }
+                id += 1
+            }
+            for p in frame(id) { XCTAssertTrue(r.add(p, now: now).isEmpty) }        // nothing to end the wait yet: nothing kept
+            let start = id + 1
+            var recovery = frame(start, key: !ltr, refresh: ltr)
+            let hole = recovery.remove(at: 1)
+            for p in recovery { _ = r.add(p, now: now) }
+            for next in start + 1..<start + 5 { for p in frame(next) { XCTAssertTrue(r.add(p, now: now).isEmpty) } }
+            let asked = feedback(r.tick(now: now + 0.004)).filter { if case .nack = $0 { true } else { false } }
+            XCTAssertEqual(asked, [.nack([.init(frame: start, pieces: [1])])], "only the piece that's missing")
+            XCTAssertEqual(frames(r.add(hole, now: now + 0.06)), Array(start..<start + 5), "ltr \(ltr)")
+        }
+    }
+
     func testAStallIsWaitedOutNotGivenUp() {
         var r = RemoteVideoReceiver(nack: true, ltr: true)
         r.rtt = 0.004

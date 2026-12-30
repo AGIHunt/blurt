@@ -295,6 +295,7 @@ final class InkToolStrip: NSView {
         super.init(frame: frame)
         wantsLayer = true
         CaptureGlass.apply(layer, radius: InkToolStrip.height / 2)
+        layer?.backgroundColor = NSColor.black.cgColor      // (over a page's own words: they read through the glyphs)
         for t in InkPick.allCases {
             let b = StripButton(.tool(t.symbol), tip: t.tip, size: NSSize(width: 30, height: 30))
             b.onClick = { [weak self] in self?.onPick?(t) }

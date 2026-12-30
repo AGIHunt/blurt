@@ -1,0 +1,9 @@
+[Desktop Entry]
+# Esc's own name for GNOME (hotkeys/portal.rs `esc`): an app's shortcuts are held all together, and Esc must be Blurt's only
+# while it cancels something. Never in the menu.
+Type=Application
+Name=Blurt
+Exec=blurt
+Icon=blurt
+Terminal=false
+NoDisplay=true

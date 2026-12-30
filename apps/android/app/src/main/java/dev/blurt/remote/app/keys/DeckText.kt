@@ -7,7 +7,7 @@ import java.util.Locale
 object DeckText {
     private val zh = mapOf(
         "Main" to "常用", "Letters" to "字母", "Symbols" to "符号", "More" to "更多", "Vibe Coding" to "Vibe Coding", "Switch" to "切换",
-        "Edit" to "编辑", "Modifiers" to "修饰键", "Browser" to "浏览器", "Blurt" to "Blurt", "New Section" to "新分组",
+        "Edit" to "修改", "Modifiers" to "修饰键", "Browser" to "浏览器", "Blurt" to "Blurt", "New Section" to "新分组",
         "Accept" to "接受", "Activities" to "活动", "Address" to "地址栏", "All Windows" to "所有窗口", "App Windows" to "App 窗口",
         "Apps" to "切换 App", "Arrows" to "方向键", "Back a Field" to "上一个输入框", "Previous Field" to "上一个输入框", "Back" to "后退", "Background" to "转入后台", "Cards" to "卡片",
         "Clear Screen" to "清屏", "Close Tab" to "关闭标签页", "Close Window" to "关闭窗口", "Command Palette" to "命令面板",
@@ -41,6 +41,9 @@ object DeckText {
 
     private val chinese: Boolean get() = Locale.getDefault().language == "zh" && Locale.getDefault().script != "Hant" &&
         Locale.getDefault().country !in setOf("TW", "HK", "MO")
+
+    /** A group in the key picker. "Edit" there is what one does with keys; on a key it's voice edit. */
+    fun group(english: String): String = if (chinese && english == "Edit") "编辑" else tr(english)
 
     fun tr(english: String): String = if (chinese) zh[english] ?: english else english
 }

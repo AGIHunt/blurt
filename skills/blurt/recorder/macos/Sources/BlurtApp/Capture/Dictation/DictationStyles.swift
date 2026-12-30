@@ -57,13 +57,14 @@ final class DictationLastPaste {
 
     /// The text of `style` (nil: it has none yet — light or the structured pass not made).
     func version(_ style: DictationStyle) -> String? {
+        let terminal = DictationAppCategory.isTerminal(bundle: bundle)
         switch style {
-        case .verbatim: return DictationStyleVariant.apply(raw, category: category, structured: false).text
-        case .light: return light.map { DictationStyleVariant.apply($0, category: category, structured: false).text }
+        case .verbatim: return DictationStyleVariant.apply(raw, category: category, structured: false, terminal: terminal).text
+        case .light: return light.map { DictationStyleVariant.apply($0, category: category, structured: false, terminal: terminal).text }
         case .structured, .auto:
             guard let s = structured else { return nil }
             let p = style.pick(light: light ?? raw, structured: s)
-            return DictationStyleVariant.apply(p.text, category: category, structured: p.list).text
+            return DictationStyleVariant.apply(p.text, category: category, structured: p.list, terminal: terminal).text
         }
     }
 
@@ -114,7 +115,7 @@ extension Dictation {
 
     /// ⇧ double-tapped / a click on the island while listening: Structured for this take, or back.
     func toggleStyle(via: DictationStyleSource) {
-        guard phase == .listening, let d = styleDecision else { return }
+        guard phase == .listening, !editTake, let d = styleDecision else { return }
         if stylesNeedModel { return sayStylesNeedModel(via: via.rawValue) }
         let to = DictationStyleRouter.toggled(d.style, base: d.base)
         explicitStyle = (to, via)
@@ -158,7 +159,8 @@ extension Dictation {
         let d = take.style ?? DictationStyleRouter.decide(config: Dictation.styleConfig, bundle: take.bundle)
         let pick = d.style.pick(light: r.text, structured: r.structured)
         // translated: the same text in the other language, its layout kept (DictationTranslating.swift)
-        let v = DictationStyleVariant.apply(r.translated ?? pick.text, category: d.category, structured: pick.list)
+        let v = DictationStyleVariant.apply(r.translated ?? pick.text, category: d.category, structured: pick.list,
+                                            terminal: DictationAppCategory.isTerminal(bundle: take.bundle))
         let rec = DictationStyleRecord(style: d.style.rawValue, source: d.source.rawValue, category: d.category.rawValue,
                                        base: d.base.rawValue, explicit: take.explicit?.style.rawValue,
                                        toggles: take.toggles, rendered: pick.list, variant: v.changes)
@@ -166,15 +168,31 @@ extension Dictation {
     }
 
     /// The fit at the cursor (DictationFit), or for a list: it starts on a line of its own.
-    static func fit(_ text: String, before: String, after: String, list: Bool) -> (text: String, changes: [String]) {
+    /// `afterOwnList`: the cursor is at the end of the list Blurt's previous take typed here.
+    /// `oneLine`: the field holds one line (DictationField.kind): a value, so one sentence loses its final full stop.
+    static func fit(_ text: String, before: String, after: String, list: Bool, afterOwnList: Bool = false,
+                    oneLine: Bool = false) -> (text: String, changes: [String]) {
+        if oneLine, !list, let t = DictationFit.asValue(text) {
+            let fit = DictationFit.fit(t, before: before, after: after)
+            return (fit.trimmed ? fit.text : t, ["one_line"] + fit.changes)
+        }
         if list {
             let b = before.trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
             return !b.isEmpty && !b.hasSuffix("\n") ? ("\n" + text, ["list_line"]) : (text, [])
         }
-        // right after a list item: the take starts a paragraph of its own
-        if DictationFit.endsInListItem(before: before, after: after) { return ("\n\n" + text, ["after_list"]) }
+        // right after a list Blurt just typed: the take starts a paragraph of its own. Only that list — a line the user
+        // started with "1." or "•" and is still writing goes on ("• 听写上：▮"; the founder's 18 stray blank lines,
+        // all after their own list lines, 2026-12-12)
+        if afterOwnList, DictationFit.endsInListItem(before: before, after: after) { return ("\n\n" + text, ["after_list"]) }
         let fit = DictationFit.fit(text, before: before, after: after)
         return fit.trimmed ? (fit.text, fit.changes) : (text, [])
+    }
+
+    /// The text before the cursor ends with the list `lp` typed (its last line, as typed: nothing written after it).
+    static func endsWithList(_ lp: DictationLastPaste, before: String) -> Bool {
+        let typed = lp.typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard DictationStitch.listLines(typed) >= 2, let last = typed.components(separatedBy: "\n").last, !last.isEmpty else { return false }
+        return before.trimmingCharacters(in: .whitespaces).hasSuffix(last)
     }
 
     /// After the paste: what reformat-last needs, the ≡ suggestion for a take the model finds a list in, and the

@@ -1,6 +1,5 @@
-// The app's side of the capability switches (BlurtCore Capabilities.swift). A switch is written in three ways — Home's
-// tiles and Settings → General (Capability.set), Settings → Dictation's own switch, and config.json edited by hand or
-// by an agent — and whichever it was, this posts `Capability.didChange` once and makes the app follow: the shortcuts
+// The app's side of the capability switches (BlurtCore Capabilities.swift). A switch is written in two ways —
+// Settings → General (SettingsFeatures.set), and config.json edited by hand or by an agent — and whichever it was, this posts `Capability.didChange` once and makes the app follow: the shortcuts
 // are registered again (App.applyCapabilityHotkeys), dictation starts or stops listening, the phone server starts or
 // stops, and the surfaces that list capabilities (the main window's sidebar, toolbar and menus; Settings; the island)
 // rebuild from their own observers.
@@ -17,7 +16,7 @@ final class CapabilityWatch {
         started = true
         last = Capability.off
         NotificationCenter.default.addObserver(forName: Capability.didChange, object: nil, queue: .main) { [weak self] _ in self?.changed() }
-        // Settings → Dictation's switch (and a hand edit Dictation picked up first) is the Dictation capability
+        // Dictation's switch is record.dictation.enabled: it says so by a notification of its own
         NotificationCenter.default.addObserver(forName: Dictation.settingsChanged, object: nil, queue: .main) { [weak self] _ in self?.look() }
     }
 
@@ -38,7 +37,7 @@ final class CapabilityWatch {
             if flipped.contains(.dictation) {
                 _ = Dictation.shared.reloadIfChanged()
                 // dictation turned off: the speech models it was fetching stop with it (a stop the queue remembers,
-                // so nothing resumes at the next launch); turning it back on offers them again on Home
+                // so nothing resumes at the next launch)
                 if now.contains(.dictation), ModelDownloads.shared.active { ModelDownloads.shared.stop() }
             }
             if flipped.contains(.phone) { RemoteServer.shared.capabilityChanged() }

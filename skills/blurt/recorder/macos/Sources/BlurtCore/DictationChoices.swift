@@ -219,12 +219,15 @@ public enum DictationChoices {
         public var volcengineKey: Bool
         /// `transcribe.py bench` real-time factor of the 1.7B here (nil: not measured)
         public var rtf: Double?
-        /// a base M1 / M2 (DictationTier.slowChip): the 1.7B is too slow there when nothing was measured
+        /// …and as dictation's own requests measured it (DictationTier.seenLimit)
+        public var seen: Double?
+        /// a chip with slow memory (DictationTier.slowChip): the 1.7B is too slow there when nothing was measured
         public var slowChip: Bool
         /// the languages the user speaks (the scripts' user_languages, else the Mac's): Fun-ASR-Nano or the 0.6B
         public var languages: [String]
         public init(ramGB: Double, appleSilicon: Bool, macOSSpeech: Bool, textKey: Bool, speechKey: Bool, rtf: Double? = nil,
-                    slowChip: Bool = false, languages: [String] = [], volcengineKey: Bool = false) {
+                    slowChip: Bool = false, languages: [String] = [], volcengineKey: Bool = false, seen: Double? = nil) {
+            self.seen = seen
             self.ramGB = ramGB; self.appleSilicon = appleSilicon; self.macOSSpeech = macOSSpeech
             self.textKey = textKey; self.speechKey = speechKey; self.rtf = rtf; self.slowChip = slowChip
             self.languages = languages; self.volcengineKey = volcengineKey
@@ -257,13 +260,13 @@ public enum DictationChoices {
         return l == .macOSSpeech ? .qwenSmall : l
     }
 
-    /// The best choice on this Mac without the cloud (§6.2): the 1.7B from 16 GB; on 8 GB and on a slow GPU (rtf over
-    /// ~0.05: base M1 / M2 — §6.2 says pick by measured speed, not by chip name) Fun-ASR-Nano for Chinese, English and
+    /// The best choice on this Mac without the cloud (§6.2): the 1.7B from 16 GB; on 8 GB and on a slow Mac (measured,
+    /// else by the chip: DictationTier) Fun-ASR-Nano for Chinese, English and
     /// Japanese speakers, else the 0.6B; macOS Speech where none runs (Intel).
     public static func recommendedLocal(_ mac: Mac) -> DictationChoice {
         guard mac.appleSilicon else { return .macOSSpeech }
         let t = DictationTier.recommended(ramGB: mac.ramGB, rtf: mac.rtf, hasCloudKey: false, slowChip: mac.slowChip,
-                                          languages: mac.languages)
+                                          languages: mac.languages, seen: mac.seen)
         return t.recognizer.flatMap(DictationChoice.init(rawValue:)) ?? .macOSSpeech
     }
 

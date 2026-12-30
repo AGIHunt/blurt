@@ -71,5 +71,6 @@ export function setSystemAccent(color: string | null, el: HTMLElement = document
 
 export * from "./casing";
 export * from "./contrast";
+export * from "./key";
 export * from "./kinds";
 export * from "./lifecycle";

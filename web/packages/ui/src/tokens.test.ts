@@ -110,6 +110,8 @@ describe.each(PLATFORMS.flatMap((p) => (["light", "dark"] as const).map((t) => [
     // the button gradient carries white text along all of it
     for (const stop of k["--brand-button"].match(/#[0-9a-f]{6}/gi)!)
       expect(contrast(k["--on-brand-button"], stop), `white on ${stop}`).toBeGreaterThanOrEqual(4.5);
+    // the primary button, a key: its words on its face
+    expect(contrast(k["--key-ink"], k["--key-face"]), "key-ink").toBeGreaterThanOrEqual(7);
     // brand ink on the selection tint (a selected row keeps its icons)
     expect(contrast(k["--brand-ink"], parseRgbaOver(k["--brand-tint"], k["--panel"])), "ink on tint").toBeGreaterThanOrEqual(4.5);
     // the AI-working hairline: one quiet colour, still visible on every surface

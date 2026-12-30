@@ -2,27 +2,34 @@
 // three groups. Devices That Can Control This Computer: each paired phone and computer, its icon by kind, its state, Remove,
 // and Add Device… (the code to scan, its digits, Copy Link for a computer). Computers You Can Control: the computers this one
 // drives (ComputersGroup.tsx) and Add Computer…. This Computer: only what stands in a device's way (all well is one line,
-// never a wall of checks). Then what to try when a phone won't connect. Settings → Remote Control keeps the options and
-// away from home.
+// never a wall of checks). Then what to try when a phone won't connect. The page's Options tab has the options and away
+// from home (settings/PhonePane.tsx).
 import { useEffect, useRef, useState } from 'react';
 import { api, type AppStatus, type RemoteConnection, type RemoteStatus } from '../api';
 import { phoneProblems, phoneTips, type PhoneProblem } from '../capabilities';
 import { i18n, plural, t } from '../i18n';
 import { apply, useRemoteStatus } from '../settings/phone';
+import { useFlash } from '../settings/kit';
+import { openSettings } from '../settings/open';
 import { Confirm, PairPanel } from '../settings/PhonePane';
 import { ComputersGroup } from '../viewer/ComputersGroup';
 import { AddLine, DeviceRow, EmptyLine, renameEntry, RowMore, StateLine, type Rename } from './DeviceRows';
+import { PageHead } from './PageHead';
 import { StatusDot } from './StatusDot';
 import './pages.css';
 
 type Device = RemoteStatus['devices'][number];
 
-export function PhonePage({ status, onSettings }: { status: AppStatus; onSettings: (pane: string) => void }) {
+export function PhonePage({ status, onTab }: { status: AppStatus; onTab: (tab: string) => void }) {
+  const root = useRef<HTMLDivElement>(null);
+  useFlash(root);
   const r = useRemoteStatus();
   const [adding, setAddingState] = useState(false);
   const [removing, setRemoving] = useState<Device | null>(null);
   const [checking, setChecking] = useState(false);
   const [allowing, setAllowing] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const [updateFailed, setUpdateFailed] = useState(false);
   const addingRef = useRef(false);
   const setAdding = (on: boolean) => {
     addingRef.current = on;
@@ -41,7 +48,8 @@ export function PhonePage({ status, onSettings }: { status: AppStatus; onSetting
     count.current = r.devices.length;
   }, [r?.devices.length]);
 
-  if (!r) return <div className="pg" data-testid="phone-page" />;
+  const head = <PageHead page="phone" tab="devices" onTab={onTab} />;
+  if (!r) return <div className="pg" data-testid="phone-page" ref={root}><div className="pg-col">{head}</div></div>;
   const win = status.platform === 'win';
   const problems = phoneProblems(r);
   const tips = phoneTips(r);
@@ -60,6 +68,17 @@ export function PhonePage({ status, onSettings }: { status: AppStatus; onSetting
             }}>{t('phone.firewall.allow')}</button>
           </Check>
         );
+      case 'service':
+        return (
+          <Check key={p} bad title={t('phone.service.old')} detail={t(updateFailed ? 'phone.service.failed' : 'phone.firewall.detail')}>
+            <button className="primary ph-act" disabled={updating} data-testid="phone-service-update" onClick={() => {
+              setUpdating(true);
+              setUpdateFailed(false);
+              // a declined prompt is the user's answer, not a failure
+              void apply(api.remoteSetService(true)).catch((e) => setUpdateFailed(String(e) !== 'declined')).finally(() => setUpdating(false));
+            }}>{t('phone.service.update')}</button>
+          </Check>
+        );
       case 'listen':
         return <Check key={p} bad title={t('phonepage.listen')} detail={r.problem ?? ''} />;
       case 'relay':
@@ -69,7 +88,7 @@ export function PhonePage({ status, onSettings }: { status: AppStatus; onSetting
               setChecking(true);
               void api.remoteCheckRelay(r.relay.address ?? '').finally(() => setChecking(false));
             }}>{t('phonepage.relay.again')}</button>
-            <button className="ph-act" onClick={() => onSettings('phone/phone.relay.address')}>{t('phonepage.relay_settings')}</button>
+            <button className="ph-act" onClick={() => openSettings('phone/phone.relay.address')}>{t('phonepage.relay_settings')}</button>
           </Check>
         );
     }
@@ -90,23 +109,16 @@ export function PhonePage({ status, onSettings }: { status: AppStatus; onSetting
   );
 
   return (
-    <div className="pg" data-testid="phone-page">
+    <div className="pg" data-testid="phone-page" ref={root}>
       <div className="pg-col">
-        <header className="pg-head">
-          <div className="pg-head-text">
-            <h1 className="pg-title">{t('feature.phone')}</h1>
-          </div>
-          <div className="pg-head-acts">
-            <button onClick={() => onSettings('phone')} title={t('phonepage.settings.tip')} data-testid="phone-settings">{t('phonepage.settings')}</button>
-          </div>
-        </header>
+        {head}
 
         {/* something in a device's way here: said first, with its fix (the sidebar's mark points at it) */}
         {problems.length > 0 && thisComputer}
 
         {/* what can control this computer: phones and computers, then the way to add one */}
         <h2 className="pg-h2">{t('phonepage.paired')}</h2>
-        <section className="pg-box" data-testid="phone-paired">
+        <section className="pg-box" data-testid="phone-paired" data-setting="phone.devices">
           {none && !adding && (
             <EmptyLine icon="devices" title={t('phonepage.head.none')} detail={t('phonepage.head.none.detail')}>
               <button className="primary ph-act" disabled={!!r.asking} onClick={() => setAdding(true)} data-testid="phone-page-add">{t('phone.add')}</button>
@@ -137,7 +149,7 @@ export function PhonePage({ status, onSettings }: { status: AppStatus; onSetting
             <ol className="pg-box ph-tips" data-testid="phone-tips">
               {tips.map((k) => (
                 <li key={k}>{t(k === 'vpn' && !win ? 'phonepage.tips.vpn.linux' : k === 'away_none' ? 'phonepage.tips.away.none' : k === 'away_ok' ? 'phonepage.tips.away.ok' : k === 'away_go_between' ? 'phonepage.tips.away.go_between' : `phonepage.tips.${k}`)}
-                  {(k === 'away_none' || k === 'away_go_between') && <button className="pg-link" onClick={() => onSettings('phone/phone.relay.address')}>{t('phonepage.relay_settings')}</button>}
+                  {(k === 'away_none' || k === 'away_go_between') && <button className="pg-link" onClick={() => openSettings('phone/phone.relay.address')}>{t('phonepage.relay_settings')}</button>}
                 </li>
               ))}
             </ol>

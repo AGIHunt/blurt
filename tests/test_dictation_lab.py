@@ -84,8 +84,8 @@ def test_wer_and_cer_by_hand():
 
 
 def test_term_accuracy_wants_the_spelling():
-    hit, miss = L.term_hits(["Claude Code", "tmux", "口喷鸡"], "用 claude code 开 T mux，口喷鸡")
-    assert hit == ["Claude Code", "口喷鸡"] and miss == ["tmux"]
+    hit, miss = L.term_hits(["Claude Code", "tmux", "泡泡机"], "用 claude code 开 T mux，泡泡机")
+    assert hit == ["Claude Code", "泡泡机"] and miss == ["tmux"]
     assert L.expected_terms("在 Claude Code 里用 Claude", ["Claude", "Claude Code", "Codex"]) == ["Claude Code", "Claude"]
 
 

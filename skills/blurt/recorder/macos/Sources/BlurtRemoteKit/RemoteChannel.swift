@@ -441,10 +441,19 @@ public final class RemoteChannel {
 
     private func receiveUDP(_ c: NWConnection) {
         c.receiveMessage { [weak self] data, _, _, err in
-            guard let self, err == nil else { return }
+            guard let self else { return }
+            if err != nil {
+                // an error isn't the end: a connected socket reports what a router or the computer once said of an earlier packet ("port
+                // unreachable"), and goes on working. A path that's really gone is asked about and opened again (holdLocal, holdDirect)
+                guard !self.closed, c === self.udp || self.trying.contains(where: { $0 === c }), c.state == .ready else { return }
+                return self.queue.asyncAfter(deadline: .now() + 0.02) { [weak self] in self?.receiveUDP(c) }
+            }
             if let data, let plain = self.sealer?.openPacket(data) {
                 if self.trying.contains(where: { $0 === c }) { self.chose(c) }
-                if c === self.udp { self.directHeard = CACurrentMediaTime() }
+                if c === self.udp {
+                    self.directHeard = CACurrentMediaTime()
+                    if !self.isRelay { self.localHeard() }
+                }
                 self.deliver(plain, datagram: true)
             }
             self.receiveUDP(c)
@@ -524,26 +533,70 @@ public final class RemoteChannel {
     /// The Mac said where: send it a packet; `udpConfirmed` comes when one got through.
     public func openUDP(port: UInt16, session: UInt32) {
         queue.async {
-            guard case .phone = self.role, self.udp == nil,
-                  let remote = self.connection.currentPath?.remoteEndpoint, case let .hostPort(host, _) = remote,
-                  let p = NWEndpoint.Port(rawValue: port) else { return }
+            guard case .phone = self.role, self.udp == nil else { return }
             self.udpSession = session
-            let params = NWParameters.udp
-            params.includePeerToPeer = Self.peerToPeer
-            params.serviceClass = .interactiveVoice
-            if let i = self.connection.currentPath?.availableInterfaces.first(where: { self.connection.currentPath?.usesInterfaceType($0.type) == true }) {
-                params.requiredInterface = i
-            }
-            let c = NWConnection(host: host, port: p, using: params)
-            self.udp = c
-            c.stateUpdateHandler = { [weak self] s in
-                if case .ready = s {
-                    self?.probeUDP(attempts: 6)
-                    self?.receiveUDP(c)
-                }
-            }
-            c.start(queue: self.queue)
+            self.udpPort = port
+            self.openLocal()
         }
+    }
+
+    private var udpPort: UInt16 = 0
+
+    private func openLocal() {
+        guard let remote = connection.currentPath?.remoteEndpoint, case let .hostPort(host, _) = remote,
+              let p = NWEndpoint.Port(rawValue: udpPort) else { return }
+        let params = NWParameters.udp
+        params.includePeerToPeer = Self.peerToPeer
+        params.serviceClass = .interactiveVoice
+        if let i = connection.currentPath?.availableInterfaces.first(where: { connection.currentPath?.usesInterfaceType($0.type) == true }) {
+            params.requiredInterface = i
+        }
+        let c = NWConnection(host: host, port: p, using: params)
+        let old = udp
+        udp = c
+        old?.stateUpdateHandler = nil
+        old?.cancel()
+        c.stateUpdateHandler = { [weak self] s in
+            if case .ready = s {
+                self?.probeUDP(attempts: 6)
+                self?.receiveUDP(c)
+                self?.localProbe()
+            }
+        }
+        c.start(queue: queue)
+    }
+
+    private var localPath = RemoteLocalPath()
+    private var holding = false
+
+    /// The local path is asked now and then whether it's there, as the direct one over a relay is (holdDirect): the computer answers on the
+    /// address it last heard. Nothing back for a while, with the session itself alive: the pointer goes in the stream meanwhile, and a new
+    /// socket knocks (a firewall, a VPN or the router may have let go of the old one's path), less and less often, until one is heard.
+    private func holdLocal() {
+        guard !closed, udp != nil else { return }
+        switch localPath.tick(now: CACurrentMediaTime()) {
+        case .wait: break
+        case .ask: localProbe()
+        case .reopen:
+            udpOK = false
+            setPath(false)
+            openLocal()
+        }
+        queue.asyncAfter(deadline: .now() + 1) { [weak self] in self?.holdLocal() }
+    }
+
+    /// Whether `udpOK` or not: this is how a path that came back is found.
+    private func localProbe() {
+        guard !closed, let sealer, let udp, let d = try? sealer.sealPacket(Data([RemoteFrameKind.probe.rawValue]) + Data(count: 8), session: udpSession) else { return }
+        udp.send(content: d, completion: .idempotent)
+    }
+
+    private func localHeard() {
+        localPath.heard(now: CACurrentMediaTime())
+        guard localPath.lost else { return }
+        localPath.lost = false
+        udpOK = true
+        setPath(true)
     }
 
     private func probeUDP(attempts: Int) {
@@ -564,6 +617,10 @@ public final class RemoteChannel {
             }
             self.udpOK = true
             self.setPath(true)
+            self.localPath.heard(now: CACurrentMediaTime())
+            guard !self.holding else { return }
+            self.holding = true
+            self.queue.asyncAfter(deadline: .now() + 1) { [weak self] in self?.holdLocal() }
         }
     }
 

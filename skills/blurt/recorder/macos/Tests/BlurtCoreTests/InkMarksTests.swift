@@ -213,26 +213,26 @@ final class InkMarksTests: XCTestCase {
 
     // MARK: the strip
 
-    func testTheStripGoesUnderTheSelectionRightAligned() {
-        let screen = CGRect(x: 0, y: 0, width: 1512, height: 944)
+    private let strip = CGSize(width: 366, height: 36), screen = CGRect(x: 0, y: 0, width: 1512, height: 944)
+
+    func testTheStripStandsOverTheSelectionFromItsLeftEdge() {
         let sel = CGRect(x: 300, y: 300, width: 500, height: 300)
-        let o = StripDock.place(strip: CGSize(width: 320, height: 40), selection: sel, screen: screen)
-        XCTAssertEqual(o, CGPoint(x: 480, y: 252))
+        XCTAssertEqual(StripDock.place(strip: strip, selection: sel, screen: screen), CGPoint(x: 300, y: 608))
+        // the note above the picture (no room under it): over the note
+        let note = CGRect(x: 298, y: 600, width: 504, height: 78)
+        XCTAssertEqual(StripDock.place(strip: strip, selection: sel, screen: screen, avoid: note), CGPoint(x: 300, y: 686))
     }
 
-    func testTheStripNeverCoversTheBubbleOrLeavesTheScreen() {
-        let screen = CGRect(x: 0, y: 0, width: 1512, height: 944)
-        let sel = CGRect(x: 300, y: 300, width: 200, height: 300)
-        // a strip wider than the selection, a bubble on the left hanging below the selection: left-aligned instead
-        let bubble = CGRect(x: 0, y: 150, width: 288, height: 450)
-        let o = StripDock.place(strip: CGSize(width: 320, height: 40), selection: sel, screen: screen, avoid: bubble)
-        XCTAssertFalse(CGRect(origin: o, size: CGSize(width: 320, height: 40)).intersects(bubble))
-        XCTAssertEqual(o.y, 252)
-        // no room under it: above it
-        let low = CGRect(x: 300, y: 20, width: 500, height: 300)
-        XCTAssertEqual(StripDock.place(strip: CGSize(width: 320, height: 40), selection: low, screen: screen).y, 328)
-        // the whole screen: inside, along its bottom
-        let all = StripDock.place(strip: CGSize(width: 320, height: 40), selection: screen, screen: screen)
-        XCTAssertTrue(screen.contains(CGRect(origin: all, size: CGSize(width: 320, height: 40))))
+    func testTheStripNeverCoversTheNoteOrLeavesTheScreen() {
+        // no room over it: under the note that hangs from the picture
+        let high = CGRect(x: 300, y: 400, width: 500, height: 530), note = CGRect(x: 298, y: 322, width: 504, height: 78)
+        let o = StripDock.place(strip: strip, selection: high, screen: screen, avoid: note)
+        XCTAssertEqual(o, CGPoint(x: 300, y: 278))
+        // near the right edge: pushed back in
+        XCTAssertEqual(StripDock.place(strip: strip, selection: CGRect(x: 1400, y: 300, width: 100, height: 100), screen: screen).x, 1138)
+        // the whole screen: inside, along its top
+        let all = StripDock.place(strip: strip, selection: screen, screen: screen)
+        XCTAssertTrue(screen.contains(CGRect(origin: all, size: strip)))
+        XCTAssertGreaterThan(all.y, screen.midY)
     }
 }

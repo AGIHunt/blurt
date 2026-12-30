@@ -238,13 +238,13 @@ function when(created: number | null): string {
   return new Intl.DateTimeFormat(i18n().locale, same ? { hour: 'numeric', minute: '2-digit' } : { month: 'numeric', day: 'numeric' }).format(d);
 }
 
-/** The recordings with their state, reloaded with the window's tick. */
-export function useRecordingInfos(on: boolean, tick: number) {
+/** The newest `limit` recordings with their state, reloaded with the window's tick. */
+export function useRecordingInfos(on: boolean, tick: number, limit?: number) {
   const [infos, setInfos] = useState<Awaited<ReturnType<typeof api.recordings>>>([]);
   useEffect(() => {
     if (!on) return setInfos([]);
     let alive = true;
-    api.recordings().then((l) => alive && setInfos(l), () => {});
+    api.recordings(limit).then((l) => alive && setInfos(l), () => {});
     return () => {
       alive = false;
     };

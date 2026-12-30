@@ -46,17 +46,20 @@ export function Menu({ at, onClose, children }: { at: { x: number; y: number; ri
 
 /** One item: `keys` its accelerator, right-aligned and dim (Windows 11's context menus: Copy Ctrl+C, Delete Del);
  *  `checked` a choice that is the current one (a tick in the leading column). */
-export function MenuItem({ label, onClick, disabled, danger, keys, checked, testId }: {
+export function MenuItem({ label, onClick, disabled, danger, keys, checked, check, title, testId }: {
   label: string;
   onClick: () => void;
   disabled?: boolean;
   danger?: boolean;
   keys?: string;
   checked?: boolean;
+  /** a switch of its own, not one of several choices */
+  check?: boolean;
+  title?: string;
   testId?: string;
 }) {
   return (
-    <button role={checked === undefined ? 'menuitem' : 'menuitemradio'} aria-checked={checked} className={`smenu-i ${danger ? 'dict-danger' : ''}`} disabled={disabled} onClick={onClick} data-testid={testId}>
+    <button role={checked === undefined ? 'menuitem' : check ? 'menuitemcheckbox' : 'menuitemradio'} title={title} aria-checked={checked} className={`smenu-i ${danger ? 'dict-danger' : ''}`} disabled={disabled} onClick={onClick} data-testid={testId}>
       {checked !== undefined && <span className="dict-mk" aria-hidden="true">{checked ? <Icon name="check" size={12} /> : null}</span>}
       <span className="dict-ml">{label}</span>
       {keys && <span className="dict-mkeys">{keys}</span>}

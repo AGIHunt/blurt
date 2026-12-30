@@ -5,7 +5,7 @@
 // on word prefixes ("cop ins" → Copy Instruction), never a loose subsequence. The footer says the chosen row's hint.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@blurt/icons';
-import { KindIcon, StatusRing } from '@blurt/ui/react';
+import { Keys, KindIcon, StatusRing } from '@blurt/ui/react';
 import { api, type ItemRow } from '../api';
 import { t } from '../i18n';
 import { isImeKey } from '../ime';
@@ -167,7 +167,7 @@ export function Palette({ entries, chip, onClose, onItem }: {
                   <>
                     <span className="mw-pal-ic">{r.entry.icon}</span>
                     <span className="mw-pal-title"><Marked text={r.entry.title} q={q} /></span>
-                    {r.entry.keys && <kbd>{r.entry.keys}</kbd>}
+                    {r.entry.keys && <Keys label={r.entry.keys} />}
                   </>
                 )}
               </li>
@@ -177,8 +177,8 @@ export function Palette({ entries, chip, onClose, onItem }: {
         </ul>
         <div className="mw-pal-foot">
           <span className="dim small mw-pal-hint">{hint}</span>
-          <span className="dim small"><kbd>Enter</kbd> {chosen && 'item' in chosen ? t('main.palette.footer.open') : t('main.palette.footer.run')}</span>
-          <span className="dim small"><kbd>Esc</kbd> {t('main.palette.footer.close')}</span>
+          <span className="dim small"><Keys label="Enter" /> {chosen && 'item' in chosen ? t('main.palette.footer.open') : t('main.palette.footer.run')}</span>
+          <span className="dim small"><Keys label="Esc" /> {t('main.palette.footer.close')}</span>
         </div>
       </div>
     </div>

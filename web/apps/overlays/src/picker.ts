@@ -8,9 +8,10 @@
 //    TextDragPicker); letting go reads it.
 // Keys: Esc cancels (Shift+Esc clears the selection), Enter / Space confirm, F, L, ? the key legend, arrows nudge 1 px
 // (Shift 10). Double-click inside the selection confirms.
+import { keysHtml } from '@blurt/ui/key';
 import { iconSvg } from '@blurt/icons/core';
 import { contains, parseRect } from './geom';
-import { EV, connect, params, ready, t, type CssRect } from './host';
+import { EV, connect, params, platform, ready, t, type CssRect } from './host';
 
 const host = await connect('picker');
 const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
@@ -76,7 +77,6 @@ const clampTo = (r: CssRect): CssRect => {
 };
 const fills = (r: CssRect) => r.w >= W() - 1 && r.h >= H() - 1;
 const radius = () => (document.documentElement.dataset.platform === 'win' ? 8 : 12);
-const keycap = (k: string, cls = '') => `<kbd${cls ? ` class="${cls}"` : ''}>${k}</kbd>`;
 /** CSS px → this monitor's physical px (what the loupe's readout and the size badge count) */
 const phys = (v: number) => Math.round(v * (devicePixelRatio || 1));
 
@@ -106,17 +106,30 @@ function handlePoints(r: CssRect) {
   ];
 }
 
+/** Linux (Wayland): the keyboard stays with the app in front, so F, L and ? would be typed there. Esc comes through
+ *  GNOME's own shortcut, once the user has allowed it (`esc`); without it the right button leaves. */
+const linux = platform() === 'gnome';
+const hasKeys = () => !linux || document.hasFocus();
+const hasEsc = () => hasKeys() || params.get('esc') !== '0';
+if (linux) {
+  for (const e of ['focus', 'blur']) addEventListener(e, () => render());
+  addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    if (!done) finish(null);
+  });
+}
+
 function hintHtml() {
   const keys: [string, string][] = [];
-  if (legend) {
+  if (legend && hasKeys()) {
     keys.push(['F', t('picker.full_screen')]);
     if (last) keys.push(['L', t('picker.last_area')]);
   }
-  keys.push(['Esc', t('picker.cancel')]);
+  keys.push([hasEsc() ? 'Esc' : t('picker.right_click'), t('picker.cancel')]);
   // the legend off: a faint ? after Esc says how to bring it back
-  const back = legend ? '' : `<span class="kv q" title="${t('picker.legend_tip')}">${keycap('?', 'faint')}</span>`;
-  return `${iconSvg(snapMode ? 'snap' : 'record', { size: 15, className: 'ic' })}<span class="lead">${t(snapMode ? 'picker.lead_snap' : 'picker.lead_record')}</span><i class="rule"></i>${keys
-    .map(([k, w]) => `<span class="kv">${keycap(k)}<span>${w}</span></span>`)
+  const back = legend || !hasKeys() ? '' : `<span class="kv q" title="${t('picker.legend_tip')}">${keysHtml(['?'])}</span>`;
+  return `${iconSvg(snapMode ? 'snap' : 'record', { size: 15, className: 'ic' })}<span class="lead">${t(`picker.lead_${snapMode ? 'snap' : 'record'}${wins ? '' : '.no_windows'}`)}</span><i class="rule"></i>${keys
+    .map(([k, w]) => `<span class="kv">${keysHtml([k])}<span>${w}</span></span>`)
     .join('')}${back}`;
 }
 
@@ -128,7 +141,7 @@ function barHtml() {
   const ok = snapMode ? t('picker.snap') : t('picker.start');
   parts.push(
     '<i class="rule"></i>',
-    `<button data-a="ok" class="primary" title="${t('picker.tip_key', { what: ok, key: '↩' })}">${iconSvg(snapMode ? 'snap' : 'record', { size: 15, className: 'ic' })}<span>${ok}</span><span class="key">↩</span></button>`,
+    `<button data-a="ok" class="primary key-btn" title="${t('picker.tip_key', { what: ok, key: '↩' })}">${iconSvg(snapMode ? 'snap' : 'record', { size: 15, className: 'ic' })}<span>${ok}</span><span class="key">↩</span></button>`,
   );
   return parts.join('');
 }

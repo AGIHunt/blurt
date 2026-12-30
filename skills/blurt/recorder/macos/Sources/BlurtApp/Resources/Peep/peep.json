@@ -1,12 +1,12 @@
 {
  "version": 1,
- "source": "~/workspace/blurt-media/logo/peep/release; the app clips rendered again without the contact shadow (work/job-app-noshadow.json → out/anim/{paper,dark}-noshadow, v1.0.6)",
- "manifest": "**Status: COMPLETE** (draft 3, 2026-10-27 12:00). This line is written last; if it is missing, the package is still being built.",
+ "source": "blurt-media/logo/peep/release",
+ "manifest": "**Status: COMPLETE** (draft 3, 2026-12-25 03:13). This line is written last; if it is missing, the package is still being built.",
  "sets": {
   "dark": {
-   "square": 160,
-   "cell": 188,
-   "bleed": 0.0875,
+   "square": 104,
+   "cell": 122,
+   "bleed": 0.0865,
    "cols": 10,
    "clips": {
     "idle": {
@@ -25,48 +25,48 @@
      "frames": 42,
      "fps": 30,
      "open": [
-      1.27,
-      1.46,
-      1.945,
-      2.372,
-      2.558,
-      2.338,
-      1.998,
-      1.65,
-      1.491,
-      1.688,
-      2.15,
-      2.531,
-      2.735,
-      2.504,
-      1.98,
-      1.734,
-      1.793,
-      1.998,
-      2.197,
-      2.311,
-      2.176,
-      1.789,
-      1.461,
-      1.27,
-      1.487,
-      1.961,
-      2.429,
-      2.642,
-      2.493,
-      2.15,
-      1.738,
-      1.58,
-      1.698,
-      1.903,
-      2.104,
-      2.159,
-      2.048,
-      1.717,
-      1.437,
-      1.27,
-      1.27,
-      1.27
+      0.0,
+      0.131,
+      0.42,
+      0.709,
+      0.84,
+      0.728,
+      0.48,
+      0.233,
+      0.12,
+      0.258,
+      0.56,
+      0.863,
+      1.0,
+      0.813,
+      0.467,
+      0.28,
+      0.343,
+      0.48,
+      0.618,
+      0.68,
+      0.574,
+      0.34,
+      0.106,
+      0.0,
+      0.144,
+      0.46,
+      0.776,
+      0.92,
+      0.807,
+      0.56,
+      0.312,
+      0.2,
+      0.263,
+      0.4,
+      0.537,
+      0.6,
+      0.506,
+      0.3,
+      0.094,
+      0.0,
+      0.0,
+      0.0
      ]
     },
     "thinking": {
@@ -78,6 +78,30 @@
      "fps": 30
     },
     "error": {
+     "frames": 45,
+     "fps": 30
+    }
+   }
+  },
+  "dark-l": {
+   "square": 216,
+   "cell": 254,
+   "bleed": 0.088,
+   "cols": 10,
+   "clips": {
+    "idle": {
+     "frames": 45,
+     "fps": 15
+    },
+    "hello": {
+     "frames": 45,
+     "fps": 30
+    },
+    "done": {
+     "frames": 42,
+     "fps": 30
+    },
+    "thinking": {
      "frames": 45,
      "fps": 30
     }

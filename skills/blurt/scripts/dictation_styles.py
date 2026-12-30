@@ -98,7 +98,7 @@ _EXACT = {
                      "com.microsoft.vscodeinsiders", "com.todesktop.230313mzl4w4u92", "com.apple.dt.xcode",
                      "com.mitchellh.ghostty", "net.kovidgoyal.kitty", "org.alacritty", "io.alacritty", "co.zeit.hyper",
                      "dev.zed.zed", "com.exafunction.windsurf", "com.sublimetext.4", "com.github.wez.wezterm",
-                     "com.panic.nova", "com.barebones.bbedit"], "code"),
+                     "com.panic.nova", "com.barebones.bbedit", "dev.herdr.app"], "code"),
     **dict.fromkeys(["com.apple.mail", "com.microsoft.outlook", "com.readdle.smartemail-mac", "com.superhuman.electron",
                      "it.bloop.airmail2", "com.mimestream.mimestream", "com.netease.mailmaster"], "mail"),
     **dict.fromkeys(["com.apple.notes", "md.obsidian", "notion.id", "net.shinyfrog.bear", "com.apple.iwork.pages",
@@ -109,15 +109,16 @@ _PARTS = [
     ("chat", {"wechat", "xinwechat", "feishu", "lark", "dingtalk", "slack", "telegram", "discord", "whatsapp", "signal",
               "teams", "wework", "messenger"}),
     ("code", {"terminal", "iterm2", "warp", "vscode", "jetbrains", "xcode", "ghostty", "kitty", "alacritty", "zed",
-              "windsurf", "sublimetext", "wezterm"}),
+              "windsurf", "sublimetext", "wezterm", "herdr"}),
     ("mail", {"mail", "outlook", "mailmaster", "airmail", "spark", "superhuman"}),
     ("notes", {"notes", "obsidian", "notion", "bear", "logseq", "typora", "ulysses", "evernote", "craft"}),
 ]
 
 
 _TERMINALS = {"com.apple.terminal", "com.googlecode.iterm2", "dev.warp.warp-stable", "com.mitchellh.ghostty",
-              "net.kovidgoyal.kitty", "org.alacritty", "io.alacritty", "co.zeit.hyper", "com.github.wez.wezterm"}
-_TERMINAL_PARTS = {"terminal", "iterm2", "warp", "ghostty", "kitty", "alacritty", "wezterm"}
+              "net.kovidgoyal.kitty", "org.alacritty", "io.alacritty", "co.zeit.hyper", "com.github.wez.wezterm",
+              "dev.herdr.app"}
+_TERMINAL_PARTS = {"terminal", "iterm2", "warp", "ghostty", "kitty", "alacritty", "wezterm", "herdr"}
 
 
 def is_terminal(bundle: str | None) -> bool:

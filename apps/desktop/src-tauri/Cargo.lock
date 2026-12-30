@@ -438,6 +438,7 @@ dependencies = [
 name = "blurt-capture"
 version = "0.1.0"
 dependencies = [
+ "gdkx11",
  "gtk",
  "serde",
  "serde_json",
@@ -446,7 +447,7 @@ dependencies = [
 
 [[package]]
 name = "blurt-desktop"
-version = "1.2.2"
+version = "1.5.2"
 dependencies = [
  "arboard",
  "ashpd",
@@ -481,6 +482,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tempfile",
  "tokio",
+ "unicode-segmentation",
  "wayland-client",
  "webview2-com",
  "whatlang",

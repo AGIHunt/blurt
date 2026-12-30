@@ -42,7 +42,7 @@ pub fn picker_still(mon: Region) -> Option<Grab> {
     let app = APP.get()?;
     let t0 = Instant::now();
     let parent = crate::mainwin::x11_id_off_main(app, "blurt-overlay-island").or_else(|| crate::mainwin::x11_id_off_main(app, "main"));
-    let (still, out) = match shoot(parent) {
+    let (still, out) = match shoot(app, parent) {
         Ok(shot) => {
             let desk = desktop(app).unwrap_or((0, 0, shot.w, shot.h));
             let m = crop(&shot, desk, (mon.x, mon.y, mon.w, mon.h));
@@ -70,8 +70,18 @@ pub fn allowed() -> bool {
     flag().is_file()
 }
 
-/// One screenshot of the whole desktop through the portal; its file removed.
-fn shoot(parent: Option<u64>) -> Result<Grab, Failure> {
+/// One screenshot of the whole desktop through the portal; its file removed. GNOME's answer, given now or taken back, goes to
+/// the pages that say whether screenshots are allowed (Home, Settings).
+fn shoot(app: &AppHandle, parent: Option<u64>) -> Result<Grab, Failure> {
+    let was = allowed();
+    let r = take(parent);
+    if allowed() != was {
+        let _ = tauri::Emitter::emit(app, "screen-text://allowed", !was);
+    }
+    r
+}
+
+fn take(parent: Option<u64>) -> Result<Grab, Failure> {
     let uri = block(Duration::from_secs(120), async move {
         crate::hotkeys::portal::register_host_app().await;
         let parent = parent.map(|x| ashpd::WindowIdentifier::from_xid(x as std::os::raw::c_ulong));
@@ -114,7 +124,7 @@ fn desktop(app: &AppHandle) -> Option<(i32, i32, u32, u32)> {
         x1 = x1.max(p.x + s.width as i32);
         y1 = y1.max(p.y + s.height as i32);
     }
-    (x1 > x0 && y1 > y0).then(|| (x0, y0, (x1 - x0) as u32, (y1 - y0) as u32))
+    (x1 > x0 && y1 > y0).then_some((x0, y0, (x1 - x0) as u32, (y1 - y0) as u32))
 }
 
 /// The picked area (desktop px), out of the picker's picture when it has one. Otherwise shot now; the portal's dialog,
@@ -129,7 +139,7 @@ pub fn grab(app: &AppHandle, x: i32, y: i32, w: u32, h: u32) -> Result<Grab, Fai
         Some(Still::Failed) | None => {}
     }
     let parent = crate::mainwin::x11_id_off_main(app, "blurt-overlay-island").or_else(|| crate::mainwin::x11_id_off_main(app, "main"));
-    let shot = shoot(parent)?;
+    let shot = shoot(app, parent)?;
     let desk = desktop(app).unwrap_or((0, 0, shot.w, shot.h));
     crop(&shot, desk, (x, y, w, h)).ok_or_else(|| Failure::Other("the area is off the screen".into()))
 }
@@ -138,7 +148,7 @@ pub fn grab(app: &AppHandle, x: i32, y: i32, w: u32, h: u32) -> Result<Grab, Fai
 /// thrown away. Ok: allowed.
 pub fn allow(app: &AppHandle) -> Result<(), String> {
     let parent = crate::mainwin::x11_id_off_main(app, "main");
-    match shoot(parent) {
+    match shoot(app, parent) {
         Ok(_) => Ok(()),
         Err(Failure::Permission) => Err("denied".into()),
         Err(Failure::Other(e)) => Err(e),

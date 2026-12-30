@@ -59,6 +59,11 @@ final class LayoutLintTests: XCTestCase {
         XCTAssertEqual(p.map(\.kind), ["overlap"])
         XCTAssertEqual(p.first?.other, "AXButton Cancel")
         XCTAssertEqual(p.first?.bounds, b.frame)
+        // two drawn at a slant, clicked only inside their outlines: their frames cross, they don't — with a plain one they do
+        var (c, d) = (a, b)
+        c.shaped = true; d.shaped = true
+        XCTAssertEqual(LayoutLint.check([c, d], window: size), [])
+        XCTAssertEqual(LayoutLint.check([c, b], window: size).map(\.kind), ["overlap"])
         // a button inside a row-like control, or touching by a hairline: not an overlap
         let row = LayoutNode(role: "AXButton", label: "Row", frame: CGRect(x: 0, y: 200, width: 400, height: 40))
         let inner = LayoutNode(role: "AXButton", label: "More", frame: CGRect(x: 360, y: 208, width: 24, height: 24), parent: 0)

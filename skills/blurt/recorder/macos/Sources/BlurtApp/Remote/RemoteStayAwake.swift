@@ -1,9 +1,10 @@
 // 保持可连接 / Stay awake for remote access (docs/design/remote-1.1.md §1): while devices can connect to this Mac it doesn't idle-sleep,
 // so it's there when someone reaches for it from the office. Only the computer stays awake; the display still turns off on its own timer,
 // so nothing stays lit. A laptop does this only while plugged in (on battery it sleeps as usual), and a closed lid sleeps it whatever this
-// says: macOS decides that. On by default; Settings → Remote Control turns it off.
+// says: macOS decides that. On by default; Remote Control → Settings turns it off.
 import Foundation
 import BlurtCore
+import CoreGraphics
 import IOKit.ps
 import IOKit.pwr_mgt
 
@@ -69,5 +70,18 @@ final class RemoteStayAwake {
         }, me)?.takeRetainedValue() else { return }
         CFRunLoopAddSource(CFRunLoopGetMain(), s, .defaultMode)
         watching = s
+    }
+}
+
+/// The display at the lock screen while a device watches it (remote-1.1.md §1): Esc there, or the display's own sleep, turns it dark and
+/// there's nothing to capture (2026-12-08: ScreenCaptureKit stopped with "no display", and the phone could only say the picture stopped).
+/// Someone is there to unlock it, as with UU Remote: the display is woken as a key press at the Mac would, and stays on its own timer.
+enum RemoteWake {
+    static var displayAsleep: Bool { CGDisplayIsAsleep(CGMainDisplayID()) != 0 }
+
+    static func display(_ why: String) {
+        var id: IOPMAssertionID = 0
+        let r = IOPMAssertionDeclareUserActivity("Blurt: a device is at the lock screen" as CFString, kIOPMUserActiveLocal, &id)
+        emit(["event": "remote_screen", "state": "wake_display", "why": why, "ok": r == kIOReturnSuccess])
     }
 }

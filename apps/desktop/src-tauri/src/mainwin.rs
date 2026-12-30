@@ -148,10 +148,10 @@ fn clear_of_island(w: &WebviewWindow) {
 
 static GEN: AtomicU64 = AtomicU64::new(0);
 
-/// The setup assistant shows: the window is the assistant's own size (the Mac's is a window of its own, 840×560;
-/// here 880×600 with Windows' larger text), not resizable, and its frame isn't saved meanwhile.
+/// The setup assistant shows: the window is the assistant's own size (the Mac's, 960×596, is a window of its own), not
+/// resizable, and its frame isn't saved meanwhile.
 static WELCOME: AtomicBool = AtomicBool::new(false);
-const WELCOME_SIZE: (f64, f64) = (880.0, 600.0);
+const WELCOME_SIZE: (f64, f64) = (960.0, 600.0);
 
 /// The assistant's size, no larger than the screen's work area (logical px).
 fn welcome_size(w: &WebviewWindow) -> LogicalSize<f64> {
@@ -314,6 +314,46 @@ fn start(_: &AppHandle, _: Vec<PathBuf>) -> Result<bool, String> {
     Ok(false)
 }
 
+/// The main window is the one in front. On Windows the system is asked: the window's own `is_focused` turns false when
+/// the web view inside it takes the keyboard (tauri #11323), which it does as soon as it shows.
+pub fn in_front(app: &AppHandle) -> bool {
+    let Some(w) = app.get_webview_window("main") else { return false };
+    #[cfg(windows)]
+    let front = {
+        let now = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+        w.hwnd().is_ok_and(|h| h.0 as isize == now.0 as isize)
+    };
+    #[cfg(not(windows))]
+    let front = w.is_focused().unwrap_or(false);
+    front
+}
+
+/// A window's X11 id by its label (None: not open, or not an X11 window). The app runs under XWayland on GNOME: a
+/// portal dialog given it as parent opens over that window instead of behind the app in front. Main thread only.
+#[cfg(target_os = "linux")]
+pub fn x11_id_of(app: &AppHandle, label: &str) -> Option<u64> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let w = app.get_webview_window(label)?;
+    let h = w.window_handle().ok()?;
+    match h.as_raw() {
+        RawWindowHandle::Xlib(x) => Some(x.window as u64),
+        RawWindowHandle::Xcb(x) => Some(x.window.get() as u64),
+        _ => None,
+    }
+}
+
+/// `x11_id_of` from any thread but the main one (it asks the main thread, where GTK lives, and waits up to 2 s).
+#[cfg(target_os = "linux")]
+pub fn x11_id_off_main(app: &AppHandle, label: &'static str) -> Option<u64> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let a = app.clone();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(x11_id_of(&a, label));
+    })
+    .ok()?;
+    rx.recv_timeout(std::time::Duration::from_secs(2)).ok().flatten()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -356,30 +396,4 @@ mod tests {
         let f = json!({"x": 150, "y": 120, "w": 1384, "h": 781, "scale": 1.0});
         assert_eq!(place(&f, &s150, (14.0, 37.0)), Some(((0, 0, 1899, 976), true)));
     }
-}
-
-/// A window's X11 id by its label (None: not open, or not an X11 window). The app runs under XWayland on GNOME: a
-/// portal dialog given it as parent opens over that window instead of behind the app in front. Main thread only.
-#[cfg(target_os = "linux")]
-pub fn x11_id_of(app: &AppHandle, label: &str) -> Option<u64> {
-    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-    let w = app.get_webview_window(label)?;
-    let h = w.window_handle().ok()?;
-    match h.as_raw() {
-        RawWindowHandle::Xlib(x) => Some(x.window as u64),
-        RawWindowHandle::Xcb(x) => Some(x.window.get() as u64),
-        _ => None,
-    }
-}
-
-/// `x11_id_of` from any thread but the main one (it asks the main thread, where GTK lives, and waits up to 2 s).
-#[cfg(target_os = "linux")]
-pub fn x11_id_off_main(app: &AppHandle, label: &'static str) -> Option<u64> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    let a = app.clone();
-    app.run_on_main_thread(move || {
-        let _ = tx.send(x11_id_of(&a, label));
-    })
-    .ok()?;
-    rx.recv_timeout(std::time::Duration::from_secs(2)).ok().flatten()
 }

@@ -6,7 +6,7 @@ import XCTest
 final class DictationStyleChoiceTests: XCTestCase {
     func testOneChoiceOverTheTwoKeys() {
         let none = DictationStyleConfig()
-        XCTAssertEqual(DictationStyleChoice.current(polishOff: false, config: none), .light)
+        XCTAssertEqual(DictationStyleChoice.current(polishOff: false, config: none), .auto)
         XCTAssertEqual(DictationStyleChoice.current(polishOff: true, config: none), .verbatim)    // polish off = Verbatim
 
         let v = DictationStyleChoice.apply(.verbatim, to: none)
@@ -21,7 +21,8 @@ final class DictationStyleChoiceTests: XCTestCase {
             XCTAssertEqual(DictationStyleChoice.current(polishOff: false, config: r.config), s)
             XCTAssertEqual(DictationStyleRouter.decide(config: r.config, bundle: nil).style, s)
         }
-        XCTAssertNil(DictationStyleChoice.apply(.light, to: v.config).config.json)   // Light is the default: nothing stored
+        XCTAssertNil(DictationStyleChoice.apply(.auto, to: v.config).config.json)    // Auto is the default: nothing stored
+        XCTAssertEqual(DictationStyleChoice.apply(.light, to: none).config.fallback, .light)
 
         // a category the user set keeps its own style
         var cfg = DictationStyleConfig()

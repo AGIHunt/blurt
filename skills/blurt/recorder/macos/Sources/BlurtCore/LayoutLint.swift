@@ -30,6 +30,9 @@ public struct LayoutNode {
     /// Index of the parent in the same array, nil for the window's own children
     public var parent: Int?
     public var truncated: Bool
+    /// drawn at a slant and clicked only inside its own outline (the first run's keys): two such neighbours' frames cross,
+    /// their click areas don't
+    public var shaped = false
 
     public init(role: String, subrole: String = "", label: String = "", frame: CGRect, clip: CGRect? = nil, parent: Int? = nil,
                 truncated: Bool = false) {
@@ -125,7 +128,7 @@ public enum LayoutLint {
         for a in 0..<controls.count {
             for b in (a + 1)..<max(a + 1, controls.count) {
                 let (i, ri) = controls[a], (j, rj) = controls[b]
-                if related(i, j, nodes) { continue }
+                if related(i, j, nodes) || (nodes[i].shaped && nodes[j].shaped) { continue }
                 let x = ri.intersection(rj)
                 guard !x.isNull, x.width > tolerance / 2, x.height > tolerance / 2 else { continue }
                 // the same control reported twice (identical frame, role and label) is not two controls

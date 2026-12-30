@@ -1,7 +1,7 @@
 /* 设置 → 模型：用户用自己的 API Key 连接的云服务，以及文字类任务各用哪个模型（CloudServicesPane.swift、
    App/CloudStore.swift）。每行最多一句；只写 DeepSeek 的价格。 */
 
-"models.section.services" = "云端服务";
+"models.section.services" = "云端模型 API";
 "models.services.detail" = "使用你的 API Key 连接云端模型。";
 "models.services.add.title" = "添加云端模型";
 "models.services.add" = "添加云端模型…";
@@ -28,8 +28,8 @@
 "models.preset.anthropic" = "Anthropic";
 "models.preset.gemini" = "Google Gemini";
 "models.preset.openrouter" = "OpenRouter";
-"models.preset.custom_openai" = "其他（兼容 OpenAI）";
-"models.preset.custom_anthropic" = "其他（兼容 Anthropic）";
+"models.preset.custom_openai" = "自定义接口（兼容 OpenAI）";
+"models.preset.custom_anthropic" = "自定义接口（兼容 Anthropic）";
 "models.preset.recommended" = "%@（推荐）";
 
 "models.sheet.add_title" = "添加云端模型";
@@ -42,6 +42,7 @@
 "models.sheet.base_url" = "接口地址";
 "models.sheet.key" = "API Key";
 "models.sheet.key.placeholder" = "粘贴 API Key";
+"models.sheet.key.optional" = "可选";
 "models.sheet.key.stored" = "已保存。粘贴新 Key 可替换。";
 "models.sheet.key.get" = "获取 Key";
 "models.sheet.note.pair" = "App ID 和 Access Token 保存在钥匙串中。";
@@ -60,7 +61,9 @@
 "models.remove.confirm" = "移除";
 
 "models.check.ok" = "连接成功 · %@ 毫秒";
-"models.check.auth" = "Key 无效，请检查 Key 和地区。";
+"models.check.auth" = "Key 无效，请重新粘贴。";
+"models.check.balance" = "账户余额不足。";
+"models.check.auth_region" = "Key 无效，请检查 Key 和地区。";
 "models.check.network" = "无法连接服务，请检查网络和接口地址。";
 "models.check.rate" = "请求过多，请稍后再试。";
 "models.check.no_key" = "请输入 API Key。";
@@ -86,6 +89,7 @@
 "models.job.translate" = "翻译";
 "models.job.translate.detail" = "听写翻译（⌘）和截图翻译（⌥T）。";
 "models.job.vision" = "截图取字";
+"models.job.vision.off" = "未开启“精确识别”，只在本机处理。";
 "models.job.vision.detail" = "提高截图取字（⌥C）的准确度。";
 "models.job.goes.text" = "文字会发送到 %@。";
 "models.job.goes.images" = "截图发往 %@。";
@@ -113,7 +117,7 @@
 "models.agent.button" = "通过 Agent 设置…";
 "models.agent.note" = "Agent 首次更改设置时需要你允许。它能看到自己添加的 API Key，这些 Key 保存在钥匙串中。";
 "models.agent.sheet.title" = "通过 Agent 设置模型";
-"models.agent.prompt" = "设置模型（口喷鸡）\n\n帮我设置口喷鸡的语音和 AI 模型，参照 %1$@，命令用 `uv run %2$@ …` 运行。改动之前先问我里面列出的问题，帮我找到或创建各服务的 API Key，不要把任何 Key 写回对话里。口喷鸡第一次收到改动时会请我允许。";
+"models.agent.prompt" = "设置模型（Blurt）\n\n帮我设置 Blurt 的语音和 AI 模型，参照 %1$@，命令用 `uv run %2$@ …` 运行。改动之前先问我里面列出的问题，帮我找到或创建各服务的 API Key，不要把任何 Key 写回对话里。Blurt 第一次收到改动时会请我允许。";
 "models.agent.sheet.copied" = "已拷贝";
 "models.agent.sheet.copy" = "拷贝指令";
 "models.agent.sheet.detail" = "拷贝指令，粘贴到本机上的 Claude Code、Codex 或其他 Agent 中，即可设置模型。";
@@ -143,7 +147,7 @@
 "models.service.unused" = "未使用";
 "models.service.use_dictation" = "用于听写";
 "models.speech.ask.title" = "将 %@ 用于听写？";
-"models.speech.ask.message" = "录音会发送给%@。之后可在“模型”中更改。";
+"models.speech.ask.message" = "录音会发送给%@。之后可在“模型与 API”中更改。";
 "models.speech.ask.use" = "改用";
 "models.speech.ask.later" = "暂不";
 "models.sheet.use_for" = "用于";
@@ -152,7 +156,7 @@
 "models.services.none.title" = "还没有云端服务";
 "models.services.none.detail" = "用你自己的 API Key 润色和翻译。";
 "models.services.more.title" = "其他服务";
-"models.services.more.detail" = "其他服务商，或任何兼容的 API。";
+"models.services.more.detail" = "可选择服务商，或填写自己的接口地址、Key 和模型 ID。";
 "models.services.menu" = "更多添加方式";
 "models.job.unset" = "未设置";
 "models.job.download" = "下载 %@";

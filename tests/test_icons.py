@@ -8,6 +8,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "assets/icons/tools"))
 import iconlib  # noqa: E402
@@ -114,7 +116,7 @@ def test_peep_is_imported_from_its_release_package():
         assert not (brand / gone).exists(), gone
     m = json.loads((PEEP / "peep.json").read_text())
     assert set(m["sets"]["dark"]["clips"]) == set(STATES), "the notch plays every state"
-    assert {"idle", "hello", "done"} <= set(m["sets"]["paper"]["clips"])
+    assert {"idle", "hello", "done"} <= set(m["sets"]["paper"]["clips"]) <= set(m["sets"]["dark-l"]["clips"]), "60 pt and up"
     assert set(m["glyph"]["clips"]) == set(STATES)
     for name, st in m["sets"].items():
         for clip in st["clips"]:
@@ -137,18 +139,21 @@ def test_peep_is_imported_from_its_release_package():
         assert "assets/peep-readme-dark.png" in head and "assets/peep-readme.png" in head, readme
 
 
-def test_app_icon_has_a_dark_appearance_for_macos_26():
-    """The app icon is the paper tile, with the dark tile as the dark appearance: an Icon Composer .icon compiled into
+def test_app_icon_is_the_dark_tile_everywhere():
+    """The app icon is the dark tile in light and in dark mode, on every desktop (founder, 2026-12-11): an Icon Composer .icon compiled into
     Assets.car (Info.plist CFBundleIconName) for macOS 26, where the system draws the shape and the margin, so it fills
     the Dock's grid like every other icon; the .icns (CFBundleIconFile) for macOS 13–15."""
     import json
     ic = json.loads((ROOT / "assets/brand/AppIcon.icon/icon.json").read_text())
     layer = ic["groups"][0]["layers"][0]
-    names = {s.get("appearance", "light"): s["value"] for s in layer["image-name-specializations"]}
-    assert set(names) == {"light", "dark"}
-    for n in names.values():
-        assert (ROOT / "assets/brand/AppIcon.icon/Assets" / n).stat().st_size > 0, n
-    assert any(s.get("appearance") == "dark" for s in ic["fill-specializations"])
+    assert layer["image-name"] == "peep-dark.png" and "image-name-specializations" not in layer and "fill-specializations" not in ic
+    assert (ROOT / "assets/brand/AppIcon.icon/Assets/peep-dark.png").stat().st_size > 0
+    Image = pytest.importorskip("PIL.Image")
+    for f in ("skills/blurt/assets/icon.png", "apps/desktop/src-tauri/icons/icon.png", "apps/desktop/src-tauri/icons/icon.ico",
+              "web/packages/ui/src/assets/app-icon.png"):
+        im = Image.open(ROOT / f).convert("RGBA")
+        px = im.getpixel((im.width // 2, im.height * 85 // 100))         # the tile's ground, under Peep
+        assert px[3] > 200 and max(px[:3]) < 60, (f, px)
     plist = (ROOT / "skills/blurt/recorder/macos/Info.plist").read_text()
     assert re.search(r"<key>CFBundleIconName</key>\s*<string>AppIcon</string>", plist)
     assert re.search(r"<key>CFBundleIconFile</key>\s*<string>AppIcon</string>", plist)
@@ -284,8 +289,8 @@ def test_cards_have_one_look():
 
 
 def test_web_mascot_is_peep():
-    """Windows / Linux show Peep as the Mac does: @blurt/icons/mascot plays the release package's clay sheets (the notch
-    set without the contact shadow, cut per tier by import_peep.py — `s` for the island, `l` for the app window), each
+    """Windows / Linux show Peep as the Mac does: @blurt/icons/mascot plays the release package's clay sheets (the dark
+    sets, cut per tier by import_peep.py — `s` for the island, `l` for the app window), each
     app importing only its tier; the island's ear talks with the voice while you dictate, listens to a voice note and
     thinks while captures are organised; the welcome says hello, the empty states idle. The Tauri app's icons and tray
     are Peep's tiles and flat mark. The 1A chick's strips are gone."""
@@ -306,7 +311,7 @@ def test_web_mascot_is_peep():
         assert gone not in island, gone
     desk = ROOT / "web/apps/desktop/src"
     assert "import '@blurt/icons/peep-l'" in (desk / "main.tsx").read_text()
-    assert "clip={last ? 'done' : 'hello'} then=\"idle\"" in (desk / "components/Welcome.tsx").read_text()
+    assert 'clip="hello" then="idle"' in (desk / "components/Welcome.tsx").read_text()
     empty = (desk / "components/EmptyState.tsx").read_text()
     assert "<Mascot clip={busy ? 'thinking' : 'idle'} size={80}" in empty  # idle at rest, thinking while a place loads
     icons = ROOT / "apps/desktop/src-tauri/icons"
@@ -367,8 +372,7 @@ def test_mac_mascot_is_peep_frames():
     island = (app / "Capture/Island/Island.swift").read_text()
     assert ".peepLevel(.talking, Dictation.shared.levels)" in island and ".peepLevel(.listening" in island
     assert "playChick(ok ? .done : .error)" in ears
-    assert "MascotView(size: 26, backdrop: .dark)" in (app / "Capture/Chrome.swift").read_text()
-    assert ".done : .hello, then: .idle" in (app / "Onboarding/Onboarding.swift").read_text()
+    assert "clip: .hello, then: .idle" in (app / "Onboarding/Onboarding.swift").read_text()
     for gone in ("ChickenArt", "HenView", "HenMood", "drawEgg", "eggImage", "BLURT_MASCOT_DIR"):
         assert gone not in src, gone
 
@@ -392,12 +396,9 @@ WIN_ID = {"remote": "phone"}
 
 def test_windows_settings_panes_use_the_macs_metaphors():
     """Each Settings pane on Windows / Linux shows the glyph drawn for the SF Symbol the Mac's sidebar shows
-    (SettingsCatalog.panes; SettingsWindow overrides Agents with a terminal) — docs/design/windows-parity/icons.md."""
+    (SettingsCatalog.panes) — docs/design/windows-parity/icons.md."""
     cat = (ROOT / "skills/blurt/recorder/macos/Sources/BlurtCore/SettingsCatalog.swift").read_text()
     mac = {WIN_ID.get(k, k): v for k, v in re.findall(r'pane\("(\w+)", "[^"]+", "\w+", "([\w.]+)"', cat)}
-    win_src = (ROOT / "skills/blurt/recorder/macos/Sources/BlurtApp/Settings/SettingsWindow.swift").read_text()
-    if 'self == .agents ? "terminal"' in win_src:
-        mac["agents"] = "terminal"
     ts = (ROOT / "web/apps/desktop/src/settings/catalog.ts").read_text()
     win = dict(re.findall(r"\{ id: '(\w+)', title: '[^']+', icon: '([\w-]+)'", ts))
     assert set(win) == set(mac), (set(win) ^ set(mac))

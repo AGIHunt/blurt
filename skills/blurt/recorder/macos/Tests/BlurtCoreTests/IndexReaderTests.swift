@@ -189,6 +189,11 @@ final class IndexReaderTests: XCTestCase {
         XCTAssertEqual(projects.first?.id, "inbox")
         XCTAssertGreaterThan(projects.map(\.openItems).reduce(0, +), 0)
         XCTAssertFalse(try r.sessions(SessionQuery(project: "p1", limit: 0)).isEmpty)
+        // Home shows the newest recordings; its search looks at every one
+        let videos = try r.sessions(SessionQuery(limit: 0)).filter { $0.mode == "video" }
+        XCTAssertGreaterThan(videos.count, 300)
+        XCTAssertEqual(Recordings.load(r).map(\.dir), videos.prefix(40).map(\.dir))
+        XCTAssertEqual(Recordings.load(r, limit: nil).map(\.dir), videos.map(\.dir))
         let s = try r.sessions(SessionQuery(limit: 1))[0]
         XCTAssertEqual(try r.session(dir: s.dir)?.id, s.id)
     }

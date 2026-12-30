@@ -65,7 +65,7 @@ mod win {
         while t0.elapsed().as_secs_f64() < secs {
             if ticker {
                 n += 1;
-                println!("{n:06} Blurt remote smoke · 口喷鸡 · the quick brown fox jumps over the lazy dog · {:.3}", t0.elapsed().as_secs_f64());
+                println!("{n:06} Blurt remote smoke · 中文 · the quick brown fox jumps over the lazy dog · {:.3}", t0.elapsed().as_secs_f64());
             }
             each(t0.elapsed().as_secs_f64());
             std::thread::sleep(Duration::from_millis(33));

@@ -1287,7 +1287,6 @@ final class ViewerCoverView: NSView {
         quiet.keyHint = "esc"
         quiet.title = T("viewer.disconnect")
         primary.keyHint = "↩"
-        primary.radius = 7
         primary.hPad = 14
         buttons.orientation = .horizontal
         buttons.spacing = 8

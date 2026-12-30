@@ -100,10 +100,10 @@ final class CapabilitiesTests: XCTestCase {
     func testPanesFollowTheirCapability() {
         XCTAssertEqual(SettingsCatalog.capability(ofPane: "dictation"), .dictation)
         XCTAssertEqual(SettingsCatalog.capability(ofPane: "remote"), .phone)
-        XCTAssertEqual(SettingsCatalog.capability(ofPane: "projects"), .recording)
+        XCTAssertEqual(SettingsCatalog.capability(ofPane: "recording"), .recording)
         XCTAssertNil(SettingsCatalog.capability(ofPane: "general"))
-        XCTAssertFalse(SettingsCatalog.paneShown("projects", off: [.recording]))
-        XCTAssertTrue(SettingsCatalog.paneShown("projects", off: [.cards]))
+        XCTAssertFalse(SettingsCatalog.paneShown("recording", off: [.recording]))
+        XCTAssertTrue(SettingsCatalog.paneShown("recording", off: [.cards]))
         XCTAssertTrue(SettingsCatalog.paneShown("general", off: Set(Capability.allCases)))
     }
 }

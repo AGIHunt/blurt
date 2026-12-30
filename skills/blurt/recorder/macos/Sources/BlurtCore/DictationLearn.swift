@@ -115,7 +115,7 @@ public enum DictationLearn {
         return n == 0 ? 1 : 1 - Double(lev(x, y)) / Double(n)
     }
 
-    /// Mandarin → toneless pinyin, no spaces ("口喷鸡" → "koupenji"); Latin stays (lower case).
+    /// Mandarin → toneless pinyin, no spaces ("登机牌" → "dengjipai"); Latin stays (lower case).
     public static func pinyin(_ s: String) -> String {
         let m = NSMutableString(string: s) as CFMutableString
         CFStringTransform(m, nil, kCFStringTransformMandarinLatin, false)
@@ -141,7 +141,7 @@ public enum DictationLearn {
         // pinyin against pinyin, or against the Latin spelling; c and k sound alike across the two (克劳德 → Claude)
         let p = pinyin(heard).replacingOccurrences(of: "c", with: "k"), q = pinyin(fixed).replacingOccurrences(of: "c", with: "k")
         guard !p.isEmpty, !q.isEmpty else { return nil }
-        if p == q || ratio(p, q) >= 0.6 { return .sound }                            // 口喷机 → 口喷鸡, 克劳德 → Claude
+        if p == q || ratio(p, q) >= 0.6 { return .sound }                            // 登鸡牌 → 登机牌, 克劳德 → Claude
         if skeleton(p).count >= 2 && skeleton(p) == skeleton(q) { return .sound }
         return nil
     }
@@ -243,7 +243,7 @@ public enum DictationLearn {
         let words = xs.filter { !$0.cjk }.count, chars = xs.filter(\.cjk).count
         let fwords = ys.filter { !$0.cjk }.count, fchars = ys.filter(\.cjk).count
         if words > maxWords || chars > maxCJK || fwords > maxFixedWords || fchars > maxFixedCJK { return nil }
-        // one Chinese character alone means nothing as a term: take the unchanged characters before it (口喷 + 机→鸡)
+        // one Chinese character alone means nothing as a term: take the unchanged characters before it (体验 + 管→馆)
         if cjk && ys.count < 2 {
             var lo = xi, lj = yi
             while lo > 0, lj > 0, xs.count < 3, a[lo - 1].cjk, b[lj - 1].cjk, a[lo - 1].text == b[lj - 1].text,
@@ -294,6 +294,25 @@ public enum DictationLearn {
         public func end() -> (typed: String, edited: String)? {
             latest != typed && !latest.isEmpty ? (typed, latest) : nil
         }
+    }
+
+    /// How the after-typing watch responds to a key press while it is active (`DictationWatch.keyDown`, issue #183):
+    ///   • Return / keypad Enter (plain or ⌘+Return) may submit and clear a chat or AI input box before the 1.5 s
+    ///     poll runs: read the field at once so the edit is captured before it clears, then re-check shortly after
+    ///     (if the box cleared, the watch finishes and learns; if Return was an IME commit or a newline in a document,
+    ///     the watch keeps going);
+    ///   • other keys (including ⇧+Return / ⌥+Return newlines and typing / IME edits): schedule a short debounced read
+    ///     so quick edits made right before a fast Return are already in `EditWatch.latest`.
+    public enum WatchAction: Equatable {
+        case flushSubmit
+        case sampleSoon
+    }
+
+    /// Carbon virtual key codes: Return = 36 (`kVK_Return`), keypad Enter = 76 (`kVK_ANSI_KeypadEnter`).
+    public static func watchAction(keyCode: Int, command: Bool = false, shift: Bool = false, option: Bool = false,
+                                   control: Bool = false) -> WatchAction {
+        if (keyCode == 36 || keyCode == 76) && !shift && !option && !control { return .flushSubmit }
+        return .sampleSoon
     }
 
     // MARK: finding the typed text again

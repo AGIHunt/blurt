@@ -1,9 +1,9 @@
 // The five things Blurt does, as one list the whole app is arranged by (docs/design/capabilities.md): the main
-// window's sidebar, the Home page's tiles, Settings' panes, the menu-bar menu, the onboarding and the shortcuts all
+// window's sidebar, Home's cards, the pages with their options, the menu-bar menu, the onboarding and the shortcuts all
 // follow it — and each can be turned off as a whole. Off means gone: its shortcuts are given back to the system, its
-// menu rows, sidebar place, Settings pane, island buttons and onboarding rows are not shown, and nothing of it runs
-// or downloads in the background. Home (and Settings → General) lists all five with their switches, so an off one is
-// one click from back.
+// menu rows, sidebar place, card, options, island buttons and onboarding rows are not shown, and nothing of it runs
+// or downloads in the background. Settings → General has the five switches, and only it (2026-12-11; before, Home
+// had them too); Home says in one line what is off, with the way there.
 //
 //   dictation    Fn → text at the cursor                                   record.dictation.enabled (as before)
 //   cards        snap (⌥A) and voice note (⌥V) → cards under the notch      app.capabilities.cards
@@ -45,7 +45,7 @@ public enum Capability: String, CaseIterable, Sendable {
     /// The global shortcuts that are this capability's. Open Menu and Open Blurt are nobody's: always there.
     public var hotkeys: [HotkeyCenter.Action] {
         switch self {
-        case .dictation: return [.reformat]
+        case .dictation: return [.edit, .reformat]
         case .cards: return [.snap, .voice, .cards]
         case .screenText: return [.text, .translateText]
         case .recording: return [.toggleRecord, .pause, .pen, .finish, .project]

@@ -118,7 +118,10 @@ pub fn start(app: &AppHandle, translate: bool) {
         let cfg = capture::overlay_config();
         let purpose = if translate { overlay::Purpose::Translate } else { overlay::Purpose::Text };
         island::busy(&app, true);
-        let Ok(Some(r)) = overlay::pick_region(&app, &cfg, None, purpose) else {
+        let esc = crate::hotkeys::picker_esc(&app);
+        let picked = overlay::pick_region(&app, &cfg, None, purpose);
+        drop(esc);
+        let Ok(Some(r)) = picked else {
             island::busy(&app, false);
             return;
         };
@@ -221,10 +224,7 @@ fn copy(app: &AppHandle, draft: &str, grab: &Grab) {
     }
     let entry = remember(app, Entry { outcome: Some(o.as_str().into()), ..Entry::new(false, draft) });
     // the second reading: over the draft on the clipboard, never over something the user copied since
-    let refine_on = crate::settings::read_config()
-        .pointer("/record/screen_text/refine")
-        .is_some_and(|v| v == &json!("on") || v == &json!(true));
-    let Some(c) = refine_on.then(|| cloud::payload("vision")).flatten() else { return };
+    let Some(c) = super::second_reader(&crate::settings::read_config(), || cloud::payload("vision")) else { return };
     let seq = ins::sequence();
     let png = std::env::temp_dir().join(format!("blurt-screen-{}-{}.png", std::process::id(), seq));
     if write_png(&png, grab).is_err() {
@@ -439,6 +439,13 @@ fn show_card(app: &AppHandle, text: &str) {
     params.insert("text", text.to_string());
     let cfg = capture::overlay_config();
     let Ok(win) = overlay::open(app, Kind::TextCard, &cfg, at, params) else { return };
+    #[cfg(target_os = "linux")]
+    {
+        let a = app.clone();
+        overlay::on_pointer_left(&win, move || {
+            let _ = a.emit_to(Kind::TextCard.label(), overlay::ev::NOTE, json!({"op": "away"}));
+        });
+    }
     let a = app.clone();
     let id = overlay::listen_from(app, overlay::ev::ACTION, label, move |v| card_action(&a, &v));
     static GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -507,6 +514,10 @@ fn hold_esc(app: &AppHandle, on: bool) {
         return;
     }
     c.esc = on;
+    #[cfg(target_os = "linux")]
+    if crate::hotkeys::is_wayland() {
+        return crate::hotkeys::portal::esc::hold(app, "textcardesc", on);
+    }
     let gs = app.global_shortcut();
     if on {
         let _ = gs.on_shortcut("Escape", |app, _sc, ev| {

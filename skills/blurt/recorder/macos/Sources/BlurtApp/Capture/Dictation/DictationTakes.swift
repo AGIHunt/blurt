@@ -52,6 +52,9 @@ final class DictationTake {
     let structure: Bool
     /// translated at the end (DictationTranslating.swift); nil: typed as said
     var translate: DictationStream.TranslateJob?
+    /// its words say what to change (DictationEdit.swift): never typed, never in the history
+    var edit = false
+    var editFromPhone = false
     var stage: Dictation.Phase = .transcribing
     /// a double tap came for it: Return once it is pasted (the island's ears say "sending" meanwhile: Dictation.sendQueued)
     var sendAfterPaste = false { didSet { if sendAfterPaste != oldValue { island.dictationChanged() } } }
@@ -69,6 +72,8 @@ final class DictationTake {
     var mic: String?
     /// what ⇧ / ⌘ switched while it listened: remembered for its app once the text is in (DictationRemembering)
     var switches: DictationSwitches?
+    /// the Mac as the key went down (the history's `machine`)
+    var machine: DictationMachine?
 
     init(id: String, front: NSRunningApplication?, frontKey: String, started: Date, duration: Double, wav: URL,
          context: DictationContext?, polishTried: Bool, keyUp: CFTimeInterval, style: DictationStyleRouter.Decision?,
@@ -86,7 +91,7 @@ extension Dictation {
     // the one showing at once; different keys queue, newest first, and an Undo or Retry pushed out comes back).
     // `Dictation.toastKey` ("dictation") is what the island says about the last take — reformat's Undo, the list chip,
     // "nothing heard", "copied": a new take drops them (Dictation.start), with the tips (`tipToastKey`) and the
-    // 5-minute limit (not the once-a-day notices, `noticeToastKey`); ⇧'s style line goes when the take stops
+    // 30-minute limit (not the once-a-day notices, `noticeToastKey`); ⇧'s style line goes when the take stops
     // listening (BlurtCore DictationToastKeys has the rule).
     // The others are kept across a new take.
     static let toastKey = DictationToastKeys.take
@@ -105,7 +110,7 @@ extension Dictation {
     static let tipToastKey = DictationToastKeys.tip
     /// "Still recognising… Esc to cancel": up while a slow take is on its way, gone when it lands or is cancelled.
     static let slowToastKey = DictationToastKeys.slow
-    /// What a listening take says about itself ("still listening", the 5-minute limit): a new take drops it.
+    /// What a listening take says about itself ("still listening", the 30-minute limit): a new take drops it.
     static let listeningToastKey = DictationToastKeys.listening
 
     // MARK: the line of takes
@@ -127,7 +132,7 @@ extension Dictation {
         }
         updatePhase()
         take.stream.finish(keyUp: take.keyUp, structure: take.structure, onlyForLists: take.style?.style == .auto,
-                           translate: take.translate) { [weak self] r in
+                           translate: take.translate, hurry: hurry(for: take)) { [weak self] r in
             self?.landed(take, r)
         }
         // a take that is slow to come (a model loading, a server that stopped answering) says so after a few seconds,
@@ -140,6 +145,13 @@ extension Dictation {
             if take.stage == .polishing { take.slowSaid = true; self.showSlowPolish() }
             else { self.toast("dictation.toast.slow.asr", Dictation.cancelKey.label, key: Dictation.slowToastKey, seconds: 60) }
         }
+    }
+
+    /// When this take's text is typed with what is there (BlurtCore DictationHurry); nil: record.dictation.type_by_ms is 0.
+    private func hurry(for take: DictationTake) -> DictationHurry? {
+        if let t = Dictation.typeBy, t <= 0 { return nil }
+        return DictationHurry(limit: Dictation.typeBy, listAsked: take.style?.style == .structured,
+                              cloud: take.stream.opt.cloud != nil, seconds: take.duration)
     }
 
     /// How long after the stop a take still on its way says so (and how to cancel it).
@@ -204,13 +216,46 @@ extension Dictation {
             }
             LiveTranscript.shared.end(session: take.liveSession)
             leave(take)
+            if take.edit { editEnded(.nothing, phone: take.editFromPhone) }
             toastNothing(levels: take.levels, mic: .some(take.mic))       // the mic it listened with, and Change Mic…
             emit(["event": "dictation_text", "id": take.id, "ok": false, "asr_ms": r.timing["asr_ms"] ?? 0])
             return
         }
-        take.result = r
-        queue.markReady(take.id)
-        pump()
+        fillSaved(take, r) { [weak self] r in
+            guard let self = self, !take.cancelled, self.takes[take.id] === take else { return }
+            take.result = r
+            self.queue.markReady(take.id)
+            self.pump()
+        }
+    }
+
+    /// Saved info the take names (DictationSavedInfo): its content goes in here, on this Mac, after everything a model or
+    /// a service sees — where the model says the sentence wants it and doesn't only talk about it. Most takes name
+    /// nothing and pass at once. No answer in time: the words stay.
+    private func fillSaved(_ take: DictationTake, _ r: DictationStream.Result, then: @escaping (DictationStream.Result) -> Void) {
+        let items = DictationSavedInfoStore.shared.load()
+        guard !items.isEmpty, !take.edit, r.translated == nil,
+              !DictationSavedInfo.hits(in: r.structured ?? r.text, items).isEmpty || !DictationSavedInfo.hits(in: r.text, items).isEmpty
+        else { return then(r) }
+        let cloud = DictationCloud.payload()
+        DispatchQueue.global(qos: .userInitiated).async {
+            var r = r
+            let t0 = CACurrentMediaTime()
+            func fill(_ text: String) -> String {
+                let hits = DictationSavedInfo.hits(in: text, items)
+                guard !hits.isEmpty else { return text }
+                if DictationSavedInfo.alone(text, hits) { return DictationSavedInfo.filled(text, hits, fill: [true]) }
+                let yes = Dictation.wantsSaved(hits, cloud: cloud)
+                emit(["event": "dictation_saved", "id": take.id, "names": hits.count, "filled": yes.filter { $0 }.count,
+                      "ms": Int((CACurrentMediaTime() - t0) * 1000)])
+                return DictationSavedInfo.filled(text, hits, fill: yes)
+            }
+            let same = r.structured == r.text
+            r.text = fill(r.text)
+            r.structured = same ? r.text : r.structured.map(fill)
+            r.timing["total_ms", default: 0] += Int((CACurrentMediaTime() - t0) * 1000)
+            DispatchQueue.main.async { then(r) }
+        }
     }
 
     /// Out of the line without a paste (a ⌥L meant for it goes too).
@@ -261,6 +306,7 @@ extension Dictation {
             }
             t.cancelled = true
             t.sendAfterPaste = false
+            if t.edit { editEnded(.nothing, phone: t.editFromPhone) }
             t.stream.cancel()
             LiveTranscript.shared.end(session: t.liveSession)
             takes[id] = nil
@@ -321,6 +367,13 @@ extension Dictation {
             emit(["event": "dictation_send", "result": "skipped", "why": "asr_failed", "after": "paste"])
         }
         LiveTranscript.shared.end(session: take.liveSession)
+        if take.edit {          // an instruction isn't kept: said again in less time than a Retry is found
+            try? FileManager.default.removeItem(at: take.wav)
+            leave(take)
+            island.toast(Loc.t("dictation.edit.failed", table: "Dictation"), key: Dictation.toastKey, icon: .warning)
+            emit(["event": "dictation_edit_failed", "id": take.id, "why": "asr_\(f.code)"])
+            return editEnded(.failed, phone: take.editFromPhone, notice: "failed")
+        }
         appendAwaitingRetry(id: take.id, started: take.started, front: take.front, bundle: take.bundle, duration: take.duration,
                             reason: "asr_failed:\(f.code)", wav: take.wav)
         take.failure = f.code
@@ -489,6 +542,7 @@ extension Dictation {
 
     private func deliver(_ take: DictationTake, _ r: DictationStream.Result) {
         let id = take.id
+        if take.edit { return runEdit(take, instruction: r.text) }
         // the words this dictation wrote: by polish, or (when the speech model was told the words) by the model itself
         var terms = r.terms
         if r.biased { for t in DictationVocabulary.shared.active().map(\.term) where r.text.contains(t) && !terms.contains(t) { terms.append(t) } }
@@ -526,7 +580,9 @@ extension Dictation {
             // transcript heard in lower case keeps it (keepCase)
             let cased = !styleRecord.rendered && r.translated == nil && DictationStitch.midSentence(before)
                 ? DictationStitch.keepCase(input: r.raw, output: text) : text
-            var fit = Dictation.fit(cased, before: before, after: after, list: styleRecord.rendered)
+            var fit = Dictation.fit(cased, before: before, after: after, list: styleRecord.rendered,
+                                    afterOwnList: lastPaste.map { Dictation.endsWithList($0, before: before) } ?? false,
+                                    oneLine: field?.kind == "line" || field?.kind == "search")
             if cased != text { fit.changes.append("capital") }
             if fit.changes.count > 0 {
                 emit(["event": "dictation_fit", "id": id, "changes": fit.changes, "from": text.count, "to": fit.text.count])
@@ -590,9 +646,12 @@ extension Dictation {
                 entry.windows = r.windows.compactMap(DictationWindowRecord.init(json:))
             }
             if !r.voiceDropped.isEmpty { entry.voiceDropped = r.voiceDropped }
+            entry.machine = take.machine
             DictationHistory.shared.append(entry, always: labKeep)
             if !terms.isEmpty { DispatchQueue.global(qos: .utility).async { DictationVocabulary.shared.recordHits(terms) } }
-            if result == .pasted, let f = field, let loc = at { DictationWatch.shared.start(field: f, inserted: text, location: loc) }
+            // (a take with saved info in it isn't learned from: an address fixed by hand is no word for the list)
+            let saved = DictationSavedInfoStore.shared.load()
+            if result == .pasted, let f = field, let loc = at, DictationSavedInfo.mask(text, saved) == text { DictationWatch.shared.start(field: f, inserted: text, location: loc) }
             // reformat-last's material: the versions, and where the text went (only while it stays untouched) — the
             // app in front at paste time, also after a switch: ⌥L acts on the text where it is
             self.rememberPaste(id: id, app: app, bundle: bundle, r: r, record: styleRecord, typed: text, result: result,
@@ -600,6 +659,15 @@ extension Dictation {
             DictationHistoryWindow.shared.reloadIfOpen()
             // one line about how it went (DictationDeliveredLine: never two that replace each other in one frame)
             // a double tap soon after a take that was only copied holds its Return (DictationCopiedGuard)
+            // what a voice edit takes "the sentence I just said" to be
+            let before = self.lastTyped.flatMap { !$0.touched && $0.frontKey == self.currentFrontKey ? $0.earlier + $0.text : nil } ?? ""
+            self.lastTyped = result == .pasted ? DictationTyped(text: text, bundle: bundle, frontKey: self.currentFrontKey, touched: sent,
+                                                                earlier: before) : nil
+            self.lastEdit = nil
+            if result == .pasted, !sent {             // sent already: nothing is left there to change
+                RemoteServer.shared.typed(text)       // the phone shows it, with 修改 beside it
+                if !fromHistory { self.offerEdit(session: take.liveSession) }
+            }
             self.copiedAt = result == .copied ? CACurrentMediaTime() : nil
             self.keyAfterCopy = false
             let line = DictationDeliveredLine.line(result: result.rawValue, sendAsked: sendAsked && !sent,
@@ -771,9 +839,13 @@ extension Dictation {
         // the recommended speech model isn't there: a weaker one ran (it may not know the user's words)
         // (not when the model that ran is the one the user chose)
         if let m = speechModels, m.weakerModelRan(r.asrModel), let used = r.asrModel, Dictation.onceADay("asr_fallback") {
-            emit(["event": "dictation_notice", "notice": "asr_fallback", "model": used])
-            return notice("dictation.toast.weaker_asr", button: "dictation.toast.no_model.action", action: { Dictation.getSpeechModel(from: "island") })
+            // the 1.7B where dictation measured it too slow: not weaker, slow (DictationTier.seenLimit)
+            let slow = used == DictationTier.large
+            emit(["event": "dictation_notice", "notice": "asr_fallback", "model": used, "slow": slow])
+            return notice(slow ? "dictation.toast.slow_asr" : "dictation.toast.weaker_asr", button: "dictation.toast.no_model.action", action: { Dictation.getSpeechModel(from: "island") })
         }
+        // once a day the list is read again: what dictation measured may have changed the model this Mac should run
+        if Dictation.onceADay("speed_check") { refreshSpeechModels() }
         let chat = category == DictationAppCategory.chat.rawValue
         guard let tip = DictationTip.next(chat: chat, sendOn: Dictation.doubleTapSend, sent: sent || take.sendAfterPaste, shown: tips),
               tip != .reformat || !hk(.reformat).isEmpty else {

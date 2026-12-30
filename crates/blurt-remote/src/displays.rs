@@ -90,12 +90,19 @@ impl Follow {
         None
     }
 
-    /// The displays changed: Some(id) when the one shown went (back to following, on the one under the pointer).
-    pub fn displays_changed(&mut self, all: &[DisplayInfo], pointer: Option<(f64, f64)>) -> Option<String> {
+    /// The displays changed: Some(id) when the one shown went (back to following, on the one under the pointer), or when it no longer has
+    /// the shape of the picture being sent (`picture`, width ÷ height): turned on its side in the display settings, it would be squeezed
+    /// into the old shape.
+    pub fn displays_changed(&mut self, all: &[DisplayInfo], pointer: Option<(f64, f64)>, picture: f64) -> Option<String> {
         if self.pinned.as_deref().is_some_and(|p| find(all, p).is_none()) {
             self.pinned = None;
         }
-        if self.shown.as_deref().is_some_and(|s| find(all, s).is_some()) || all.is_empty() {
+        if let Some(d) = self.shown.as_deref().and_then(|s| find(all, s)) {
+            // the output's even numbers put it off by a little
+            let off = d.width / d.height.max(1.0) / picture;
+            return (off.is_finite() && !(0.97..=1.03).contains(&off)).then(|| d.id.clone());
+        }
+        if all.is_empty() {
             return None;
         }
         self.candidate = None;
@@ -138,10 +145,22 @@ pub(crate) mod tests {
         assert_eq!(f.pointer(&all, (100.0, 100.0), 0.0), None);
         assert_eq!(f.pointer(&all, (100.0, 100.0), 5.0), None, "pinned: the pointer doesn't move the picture");
         let only_a = vec![all[0].clone()];
-        assert_eq!(f.displays_changed(&only_a, Some((100.0, 100.0))), Some("A".into()));
+        assert_eq!(f.displays_changed(&only_a, Some((100.0, 100.0)), 16.0 / 9.0), Some("A".into()));
         assert_eq!(f.pinned, None, "following again");
         f.shown = Some("A".into());
-        assert_eq!(f.displays_changed(&all, Some((100.0, 100.0))), None, "a display came: nothing moves");
+        assert_eq!(f.displays_changed(&all, Some((100.0, 100.0)), 1512.0 / 982.0), None, "a display came: nothing moves");
+    }
+
+    #[test]
+    fn a_display_turned_while_shown_gets_a_picture_of_its_new_shape() {
+        let mut all = two();
+        let mut f = Follow::new(Some("B".into()), Some("B".into()));
+        // 2560×1440 shown as 1280×718 (even numbers): the same shape
+        assert_eq!(f.displays_changed(&all, None, 1280.0 / 718.0), None);
+        (all[1].width, all[1].height) = (1440.0, 2560.0);
+        assert_eq!(f.displays_changed(&all, None, 1280.0 / 718.0), Some("B".into()));
+        assert_eq!(f.pinned.as_deref(), Some("B"), "still the phone's choice");
+        assert_eq!(f.displays_changed(&all, None, 720.0 / 1280.0), None, "its picture is the new shape now");
     }
 
     #[test]

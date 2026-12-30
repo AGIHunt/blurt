@@ -16,7 +16,9 @@ use ::windows::Win32::Graphics::Gdi::{
     CreateCompatibleDC, DeleteDC, DeleteObject, GetDIBits, GetObjectW, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
     DIB_RGB_COLORS, HBITMAP, HGDIOBJ,
 };
-use ::windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
+use ::windows::Win32::Security::{
+    GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TokenIntegrityLevel, TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
+};
 use ::windows::Win32::System::StationsAndDesktops::{CloseDesktop, OpenInputDesktop, DESKTOP_ACCESS_FLAGS, DESKTOP_CONTROL_FLAGS};
 use ::windows::Win32::System::SystemInformation::GetTickCount;
 use ::windows::Win32::System::Threading::{GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION};
@@ -320,27 +322,28 @@ impl WinInput {
 
     // MARK: UIPI
 
-    fn elevated(process: HANDLE) -> Option<bool> {
+    /// The process's integrity level: its mandatory label's last RID (0x2000 medium, 0x3000 high = elevated, 0x4000 SYSTEM).
+    fn integrity(process: HANDLE) -> Option<u32> {
         unsafe {
             let mut tok = HANDLE::default();
             OpenProcessToken(process, TOKEN_QUERY, &mut tok).ok()?;
-            let mut e = TOKEN_ELEVATION::default();
+            // TOKEN_MANDATORY_LABEL and the SID it points to, aligned for the pointer
+            let mut buf = [0u64; 16];
             let mut len = 0u32;
-            let r = GetTokenInformation(
-                tok,
-                TokenElevation,
-                Some(&mut e as *mut _ as *mut _),
-                std::mem::size_of::<TOKEN_ELEVATION>() as u32,
-                &mut len,
-            );
+            let r = GetTokenInformation(tok, TokenIntegrityLevel, Some(buf.as_mut_ptr().cast()), std::mem::size_of_val(&buf) as u32, &mut len);
             let _ = CloseHandle(tok);
             r.ok()?;
-            Some(e.TokenIsElevated != 0)
+            let sid = (*(buf.as_ptr() as *const TOKEN_MANDATORY_LABEL)).Label.Sid;
+            let n = *GetSidSubAuthorityCount(sid);
+            (n > 0).then(|| *GetSidSubAuthority(sid, n as u32 - 1))
         }
     }
 
-    /// Our input reaches the window in front: not the secure desktop (UAC, the lock screen), and not an elevated window while we
-    /// aren't (UIPI drops our events without a word). A process we can't even query is taken as elevated.
+    /// Our input reaches the window in front: not the secure desktop (UAC, the lock screen), and not a window whose process runs
+    /// at a higher integrity level than ours (UIPI drops our events without a word: SendInput still says they all went in). That's
+    /// an elevated window, and also Windows Security's “Making sure it's you” (CredentialUIBroker.exe: Windows Hello's PIN before
+    /// Chrome fills a saved password, a passkey), which isn't elevated but runs at 0x200A, just above a normal app's 0x2000
+    /// (docs/design/remote-1.1.md §2). A process we can't query is taken as out of reach. The service's agent, as SYSTEM, reaches all.
     fn reachable() -> bool {
         unsafe {
             const DESKTOP_READOBJECTS: u32 = 0x0001;
@@ -349,9 +352,6 @@ impl WinInput {
                     let _ = CloseDesktop(d);
                 }
                 Err(_) => return false,
-            }
-            if Self::elevated(GetCurrentProcess()).unwrap_or(false) {
-                return true;
             }
             let fg: HWND = GetForegroundWindow();
             if fg.0.is_null() {
@@ -362,11 +362,12 @@ impl WinInput {
             if pid == 0 || pid == std::process::id() {
                 return true;
             }
+            let Some(ours) = Self::integrity(GetCurrentProcess()) else { return true };
             match OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
                 Ok(h) => {
-                    let e = Self::elevated(h).unwrap_or(true);
+                    let theirs = Self::integrity(h);
                     let _ = CloseHandle(h);
-                    !e
+                    theirs.is_some_and(|t| t <= ours)
                 }
                 Err(_) => false,
             }

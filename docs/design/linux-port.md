@@ -52,7 +52,11 @@ Portal probes are small Python/Gio scripts that register the host app id `dev.bl
 
 Portal versions on 26.04: GlobalShortcuts 1, RemoteDesktop 2 (device types 7), Clipboard 1, ScreenCast 5,
 Screenshot 2, InputCapture 1. mutter has **no** `ext_data_control` / `wlr_data_control`, so `wl-copy` style
-clipboard tools don't work in the background.
+clipboard tools don't work in the background. On GNOME 48 (Debian 13, xdg-desktop-portal-gnome 48.0) a
+successful `BindShortcuts` answers with code 2 — the backend leaves its `response` variable unset — while
+the accelerators are grabbed and the shortcut list is in the payload. `hotkeys.rs::portal::start` treats 2
+as a successful bind when `ListShortcuts` returns shortcuts, then goes on to receive `Activated`; otherwise
+every global shortcut is silently dead.
 
 ## The dictation key
 
@@ -65,7 +69,7 @@ clipboard tools don't work in the background.
 Portal, measured (F9, Shift+Alt+R, Menu, Escape bound by `dev.blurt.desktop`): `Activated` arrives at the press,
 then again every 30 ms while held (auto-repeat, must be deduplicated), `Deactivated` at the release; event time vs the
 key's own time within 2 ms. The first `BindShortcuts` shows GNOME's "Add Keyboard Shortcuts" dialog listing every
-shortcut with its key (the user can change them there, and later in Settings → Apps → Blurt); later sessions bind in
+shortcut with its key (the user can change them there; later in Blurt's Settings, §The shortcuts); later sessions bind in
 9–150 ms with no dialog. Alt+Space never reaches the portal: it's GNOME's window menu.
 
 evdev, measured: without the `input` group the user can't open any keyboard; with it, every key of every keyboard,
@@ -73,20 +77,60 @@ read < 1 ms after the kernel's timestamp. Devices come and go (USB, Bluetooth, o
 to watch for new ones. It only reads — the key still reaches the app in front. **A lone right-Alt tap opens Firefox's
 menu bar** (checked), the same problem Windows had; the fix is the same idea: when the key is used alone, send a
 harmless key through the RemoteDesktop session while Alt is still down so the app sees "Alt + something". With
-"either Alt" as the dictation key the left Alt gets the same (`EITHER_ALT`; it was the right one only, on Windows too:
-docs/design/windows-parity/dictation.md).
+"either Alt" as the dictation key the left Alt gets the same (`ALT_KEY`; it was the right one only, on Windows too:
+docs/design/windows-parity/dictation.md). Since 2026-12-11 right Ctrl can be the key too, and any key or combination the
+cancel key (which, like Esc, also reaches the app). A combination can't start dictation here: evdev can't keep it from the
+app in front, so Settings has no Custom… for it. In portal mode the key is GNOME's, as before.
 
 **Decision.**
 - Default: a portal shortcut, tap or hold, through the same `DictationTrigger` as the Mac/Windows. Suggested key:
   **Menu** on keyboards that have one (a single key next to right Alt, press/release measured), else Ctrl+Alt+Space;
   the user can pick another in GNOME's dialog. Everything inside a take that needs other keys (double-tap ⇧ / ⌃ to
   switch style, Esc to cancel) comes from evdev when it's on; in portal mode Esc is a second, short-lived portal
-  session bound only to Escape for the length of a take (measured: Escape binds and reports press/release), and the
-  double-tap modifiers are not available — the island's buttons do the same.
+  session bound only to Escape for the length of a take (built 2026-12-27, §The shortcuts), and the
+  double-tap modifiers are not available — the island's buttons do the same, and nothing on screen offers Shift.
 - Opt-in "Use right Alt alone": Settings explains that it lets Blurt read the keyboard, runs
   `pkexec usermod -aG input $USER`, and asks for a log out/in. Then evdev drives the trigger exactly like
   `keys_win.rs` does (sided key codes mapped to the VK codes `trigger.rs` already speaks).
 - `DictationTriggerTests` stay the spec; the Linux key sources only produce `Event::Key` / `Event::Tick`.
+
+## The shortcuts (2026-12-27)
+
+Up to 1.5.0 Blurt named its shortcuts to GNOME once per launch and took the config's keys for GNOME's. So Home listed keys
+after a Cancel, a key changed in Settings changed nothing in GNOME, and Esc was never bound. What GNOME 50 does (read in
+xdg-desktop-portal-gnome and gnome-control-center, then measured on the VM):
+
+| | |
+|---|---|
+| When it asks | only when a shortcut **id** is new to it. An id it knows keeps its keys and its name, whatever is proposed |
+| Its list | exactly the ids of the last bind: one left out is forgotten, and asked about again when it comes back |
+| Cancel | response 2 and no shortcuts, for all of them, the known ones too; binding the old ids again is silent (16–35 ms) |
+| The dialog's place | over the window given as `parent_window`; without one, behind the window in front |
+| The keys it reports | a sentence in the user's language ("Press \<Alt\>\<Shift\>a") |
+| Keys proposed | keysym names: `space`, `slash`. "Space" and "/" come up as Disabled |
+| Changing them later | GNOME Settings › Apps › Blurt doesn't list them, though the dialog says it does |
+| Escape | binds; create + bind 13 ms, close 1 ms |
+
+**Decision.**
+- `~/.blurt/portal/shortcuts.json` (`hotkeys/ledger.rs`) holds what GNOME accepted, what the user refused and the id each
+  action goes by. A key changed in Settings is offered under a new id (`snap`, then `snap-2`), so GNOME asks and its own
+  binding changes. After a Cancel the old ids are bound again, and Settings keeps the old key.
+- Every screen shows the keys GNOME reports, never the config's. None yet: Home and Settings say "Keyboard shortcuts aren't
+  added yet" with Add…. A refusal is remembered: the next launch doesn't ask by itself.
+- A swap, and Restore Defaults, are one question. No swap is offered for a key Blurt can't propose (Menu, Print). A removed key or a feature turned off needs none.
+- A key GNOME has said yes to counts as wanted until the config has it (`PENDING`). Without that the config was read in
+  between, the shortcut looked unwanted and GNOME forgot it (seen once on the VM).
+- **Esc is asked about by itself**, under a second app id (`dev.blurt.desktop.cancel`, a hidden desktop file in the .deb, on its
+  own D-Bus connection): in the main list it would be Blurt's all day, and no other app would get it. It is bound only while
+  something can be cancelled: a dictation, a voice note, the countdown, the pen, a picker, the text card under the pointer. The
+  question comes once, after the others (also on the first start after an update), and the other keys work while it is open. Refused: no line names Esc, the slow lines have a Cancel button, and
+  the right button leaves the area picker.
+- The rpm and the AppImage have no such desktop file, so there Esc isn't offered.
+- The picker names F, L and ? only when it has the keyboard. GNOME often leaves that with the app in front.
+- The pen has no key: it is a recording's only, and a bind for one recording would ask each time.
+
+GNOME's own limits, not worked around: closing Blurt while GNOME's screenshot question is open hangs xdg-desktop-portal until it is
+restarted or the user logs out, and no shortcut works in the meantime; the dialog can't be told which row changed.
 
 ## Putting the text in
 
@@ -176,6 +220,20 @@ A GTK window with the island's settings (undecorated, keep-above, no focus, skip
 | Wayland | (813, 526) — centred by mutter | no |
 | XWayland | (780, 40) | yes, and no focus taken |
 
+**The island and the keyboard (2026-12-27).** The Cards panel, the project switcher and a snap's note need the keyboard while
+another app has it. Three things GNOME does differently, all in overlay.rs and hotkeys/portal.rs:
+
+- **Taking it.** mutter gives a window the keyboard only when it asks with a time newer than the user's last action. Tauri's
+  `set_focus` sends none, so the panel opened deaf (Esc and the arrows went to the app underneath). `take_keys` presents the
+  window with the X server's time.
+- **Not while the shortcut is held.** A window that takes the keyboard with the shortcut's key still down sees it pressed and never
+  let go: the switcher filled with "ooooo…". It waits for the portal's Deactivated (`portal::held`, 3 s at most).
+- **Giving it back.** X11 can't name a Wayland window, and when the island just refuses the keyboard nobody has it: the next words
+  typed are lost. When a window that has the keyboard closes, mutter hands it to the last used one, so an empty window takes it
+  for a moment and closes (`give_keys_back`). Tried first: unmapping the island (it came back without "above" and "not in the
+  dock", and a click on Blurt's dock icon raised it instead of the main window), and `XSetInputFocus(None)` (mutter keeps the
+  focus empty).
+
 **No island at rest (founder, 2026-11-05).** On the Mac the island fills the notch, space the screen doesn't use
 anyway. Ubuntu has no notch: the top-centre spot is GNOME's clock and the top bar, so a resting island covers them.
 On Linux (and, to decide separately, Windows) the island shows only while something is happening: listening,
@@ -249,19 +307,70 @@ Terminal (paths typed), into Chrome's upload box, into Blurt's main window (file
 drag (it comes back); Ctrl+V in the main window with files copied in Files, a screenshot, a LibreOffice copy; the
 passive note doesn't take the keyboard.
 
+## Notes without words (2026-12-27, Windows too)
+
+**The fault.** A voice note made before a speech model was there stayed on "Transcribing…" for good. Reproduced on a fresh 26.04 VM
+with 1.5.0 on the first try: the recording was kept, its line said `said: null`, the job was "done" with `transcribe: skipped`, the
+island said nothing, and the card (only made once hearing is over) had one text for "no words": "Transcribing…". Home said "No
+note" for the same card. Nothing heard it again, not even once the model was in.
+
+**Now** (the Mac's CardNote rules; capture.rs `voice_filed`, `hear`, `hear_left`, `wordless`):
+
+- **A card says which it is:** "Transcribing…" only while it is being heard, "Couldn't transcribe", or "No words recognized", on the
+  cards, the Cards panel, Home and the Cards page. A snap's spoken note too.
+- **The island says why, once:** "Speech model not installed · recording kept · Download", or the reason with Try Again.
+- **It is heard again:** by Retry on the card, and by itself at launch and when a speech model arrives.
+- **A note on its way into a project stays a card** until it has words, said or typed (`intended_project` in shots.jsonl, the Mac's
+  field), then goes into the project. One moved to a project while it is being heard waits the same way. A picture whose note turns
+  out to hold nothing goes as a picture.
+- **What the user did stands:** words typed in Edit Note stay beside the ones heard later (`snap::merged`), and saving Edit Note never
+  empties words that came in meanwhile.
+- **Dictation comes first.** The speech server answers one request at a time, so a note over 30 s is heard piece by piece
+  (`voice::hear_whole`, cut at pauses as dictation is), and no piece starts while someone is talking.
+- **An open Cards panel is redrawn** when a card changes; the chosen tile stays the same card (`CardsPanelRules.follow`).
+
+| On the VM (Ubuntu 26.04, Fun-ASR-Nano CPU, a WAV into a virtual microphone) | |
+|---|---|
+| The note stuck in 1.5.0, first launch of the new build | "明天下午三点开会。", with no step |
+| Three notes without a model (one a snap's), then Download from the island | words in all three once the model was in |
+| 3 s of noise | "No words recognized", Try Again |
+| A note for a project without a model, then with it | a card, then item SHO-2 in the project |
+| A 30 s and a 3 min note (9 and 54 times the same sentence), heard at launch | all 9 and 54; the 30 s one 15 s after launch, model load included |
+| The 3 min note moved to a project while it was being heard | still a card, then one item, with its words |
+| Words typed on a note that couldn't be heard | the note goes on to its project |
+
+![A voice note without a speech model: 1.5.0 and now](linux-port/1227-10-note.png)
+
+**Which captures are cards.** `batch.json` in a batch used to close all of it. captures.py writes that file when *one* card is
+filed into a project, so filing one hid every other card of the batch (nine cards became none on the VM; the files stayed). Now a
+batch is closed only when an agent organized it (`projects::is_organized`: an items file, `agent_at` or `processing`); otherwise each capture is
+judged by itself (no project, not handed to an agent, not in `local`). The projects' own batches are read too, as on the Mac:
+a note waiting for its words lives there.
+
+Every refresh of the cards asks for every batch, and each filed snap leaves one behind, so a batch's lines are kept in memory until
+shots.jsonl or batch.json changes (`unfiled`).
+
+**Left as is:** an agent run on one card still closes its whole batch; after a note is stopped, the island's clock runs on until the
+words are in (seconds while the model loads); with the pointer on GNOME's desktop (its icons window), the first click in a Cards panel
+opened by its shortcut goes to the desktop and closes the panel. 1.5.0 does it too; over an app's window it doesn't happen.
+
+**Dictation into Blurt's own window** was listed as "WebKitWebProcess": the focused field belongs to WebKitGTK's page process.
+`insert_linux.rs` `app_of` goes up to the app that started it. Without Remote Desktop access such a take also said ✓ with nothing
+typed; it asks for the access now, as for any other app.
+
 ## Capabilities (v1.0.23, 2026-11-16)
 
 The five switches of docs/design/capabilities.md hold on Linux as on Windows (`src-tauri/src/capabilities.rs`, the same
-config.json keys). Linux-specific: the GlobalShortcuts portal binds once per launch, so a capability turned off later
-keeps its GNOME binding until the next launch, and the app refuses the action meanwhile; one off at launch isn't bound
-at all. The tray now also shows Copy text / Translate text from screen and the dictation rows on Linux (they were gated
+config.json keys). Linux-specific: a capability turned off gives its keys back to GNOME at once, and turned on again GNOME asks about
+them (§The shortcuts). The tray now also shows Copy text / Translate text from screen and the dictation rows on Linux (they were gated
 on Windows only). Home's Screen Text row says when GNOME hasn't allowed screenshots yet, with Allow…. Not run on the
 26.04 VM yet: the switches, the tray and the Phone page were checked in the browser with the mock only.
 
 ## Onboarding on Linux
 
-Four system dialogs, each asked where it makes sense, with one line of ours before it:
-1. Add Keyboard Shortcuts (first run): the dictation key and the record / snap / voice keys.
+Five system dialogs, each asked where it makes sense, with one line of ours before it:
+1. Add Keyboard Shortcuts (first run, over Blurt’s window as soon as it is up): the dictation key and the
+   record / snap / voice keys; then the same dialog for Esc alone.
 2. Remote Desktop (first run): "turn on Allow Remote Interaction — Blurt only uses it to press paste". Checked.
 3. Screenshot (first run, Blurt's window in front).
 4. Share Screen (first recording).
@@ -281,10 +390,18 @@ What changed from the plan once it ran:
   waits on it: until access is given the text is copied ("Copied · paste with Ctrl+V. Let Blurt type it for you:
   [Allow typing]"), and the first such take of a run asks at once, over the island; the dialog shows only "Allow
   Remote Interaction". The Share Screen dialog is parented to the island the same way.
+  *Since 2026-12-27:* the switch is off by default, so clicking Share alone gave nothing and the reason shown was "no text field". The
+  island now says what to turn on while the dialog is up. When access is given the waiting text is typed at once, so the
+  first dictation isn't left on the clipboard. The token is kept only when the keyboard was allowed (one without it was
+  reused silently and never asked again).
+- **Nothing says that the pointer left the island.** XWayland reports it coming and moving, and nothing when it goes on to a
+  Wayland window: no leave event, and the last position stays (checked with xev). The page took it for still there and an
+  empty pill stayed. `overlay.rs Pointer` asks mutter's IdleMonitor: when the user did something after the last movement seen here, the
+  pointer has gone (within about 0.9 s). The text card uses the same: it never left, and kept Esc from the app in front.
 - **The working directory is `~/.blurt`.** uv reads the directory it runs in (a project's `.venv`, a pyproject);
   started from a terminal inside some project, or a folder it can't read, every script failed.
 - **The portals find the app by a desktop file named after its id.** The .deb ships a hidden
-  `dev.blurt.desktop.desktop` next to `Blurt.desktop`.
+  `dev.blurt.desktop.desktop` next to `Blurt.desktop` (and `dev.blurt.desktop.cancel.desktop` for Esc, §The shortcuts).
 - **The island takes clicks through an X input shape.** Under XWayland an X client learns the pointer's position
   only while it is over one of its windows, so the polling click-through (Windows) never saw the pointer coming. The
   island's drawn rects become its input shape instead (`overlay.rs input_shape`); tao's own click-through must not be
@@ -371,6 +488,27 @@ AT-SPI), `dictation/secret_linux.rs` (Secret Service), `capture/portal_linux.rs`
   - **Translation card:** tested against a stand-in OpenAI-compatible service on the VM, since no real key goes on a
     test machine. "Translation copied" showed, the card appeared under the island, and Esc with the pointer on the
     card closed it.
+- **One name for the dictation key everywhere (2026-12-26, for 1.5.0).** Without the `input` group the key is GNOME's
+  shortcut (Menu, Ctrl+Alt+Space, whatever the user picked in GNOME's question), but the first run, the island's right end,
+  Home, the Dictation page and the notices took it from Blurt's settings: "Press Right Alt to dictate", and right Alt then did
+  nothing. Now all of them go by where the key comes from: `app_status` and `onboarding_get` say the source and the label GNOME
+  bound (`hotkeys::dictate_label`), the pages ask through `dictkey.ts boundKeyName`, the engine through `key_name`.
+  - GNOME binds after the launch, or never. Until it has, no line names a key: the first run says "Dictation / Types what you
+    say at the cursor.", the drawn key has only its name on it, Home leaves the key out of its row, the island has none at its
+    end, and a notice that is about the key alone isn't shown. The pages read it again on `hotkeys://changed`.
+  - The drawn key prints a combination whole ("Ctrl+Alt+Space", made smaller to fit). In the first run it follows GNOME's own
+    press and release; right Alt in Blurt's window neither moves it nor starts a take (`dictation_key_forward`).
+  - No shortcuts portal at all (hotkeys mode `manual`): no letters on the drawn keys, no "hold Alt+Shift and press a letter",
+    no "This shortcut works in any app". Home shows those names dimmed. A click on a key still runs or explains it.
+  - The same while GNOME's "Add Keyboard Shortcuts" isn't answered (`portal-pending`). That question used to open behind the
+    first run's window. 1.5.0 held the window back until the answer; run on the VM (2026-12-27), the question then lay behind
+    whatever else was open, with only a "… is ready" notification. Now the window opens first and is named as the question's parent, so
+    GNOME puts it on top of it (§The shortcuts).
+  - "Blurt stays in the tray when you close this window" is Windows' line alone: GNOME without the AppIndicator extension has
+    no tray.
+  Seen wrong on Ubuntu 26.04 (GNOME, portal, no `input` group, 2026-12-26: the first run and the island said Right Alt, GNOME
+  had Menu). The fix is checked in the browser with the mock (`?platform=gnome&gnomekey=Ctrl%2BAlt%2BSpace`, `&gnomekey=`,
+  `&hotkeys=manual`, `&hotkeys=pending`), not yet there.
 - **Settings on the VM:** the Dictation pane shows GNOME's key ("Menu", the portal's label read again when Settings
   opens or the shortcuts change — app_status was read once at launch, before the user answered GNOME's dialog), and
   the portal's "Press <Shift><Alt>c" reads "Shift+Alt+C" everywhere (`hotkeys::pretty_trigger`). GNOME's own list of
@@ -384,10 +522,9 @@ AT-SPI), `dictation/secret_linux.rs` (Secret Service), `capture/portal_linux.rs`
 - Evdev mode end to end in the app (measured standalone; the app was tested in portal mode), the right-Alt opt-in step
   in Settings, Esc during a take in portal mode.
 - Onboarding: the Remote Desktop / Screenshot steps in the Welcome (today: "Allow typing" on the first take).
-- The Welcome shows "Not set" in portal mode (shortcut labels themselves read "Shift+Alt+A" since 2026-11-11);
-  GNOME's "Add Keyboard Shortcuts" dialog opens behind the Welcome (parent it to the main window).
+- In portal mode two lines still name keys the portal doesn't give: Esc in "Still listening … Esc to cancel" and in the
+  help beside Start and stop.
 - The island's toast button by mouse under XWayland: hovering the toast can open the island before the click lands
   (seen with the test rig's pointer; "Allow typing" is also asked by itself, so dictation doesn't depend on it).
-- Tips that need keys the portal doesn't give ("Double-tap Shift…") still show.
 - No resting island (founder, above): not changed yet.
 - VS Code / Chromium with accessibility on, fractional scaling under XWayland, a real microphone, AltGr layouts, KDE.

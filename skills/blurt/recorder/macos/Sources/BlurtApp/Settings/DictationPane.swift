@@ -1,24 +1,25 @@
-// Settings → Dictation (docs/design/dictation.md), modelled on System Settings → Keyboard → Dictation: a short page of
-// rows (SettingsKit; titles and descriptions from SettingsCatalog), one control each, the popups in one 180 pt column.
+// Dictation → Settings (docs/design/dictation.md; 2026-12-11, before that a pane of Settings), modelled on System Settings →
+// Keyboard → Dictation: a short page of rows (SettingsKit; titles and descriptions from SettingsCatalog), one control each, the popups in one 180 pt column.
 //   (notice)    only while dictation can't work: a permission missing (Allow…, the guide), the key not heard (Turn
 //               On…), macOS's own "Press Globe key to" also reacting to Fn (Fix…), another Blurt holding the key
-//   Dictation   on / off (the master: everything under it dims when off; the listener and when the key was last heard
-//               in another app are its tooltip) · Shortcut: the key, with Fn's "Use Fn only for dictation" in its
-//               menu · Start and stop: tap or hold / tap / hold (Esc and the voice note in its tooltip) · Double-tap to
+//   (untitled)  Shortcut: the key, with Fn's "Use Fn only for dictation" in its menu · Start and stop: tap or hold / tap /
+//               hold (Esc, the voice note, the listener and when the key was last heard in its tooltip) · Double-tap to
 //               send · Structured / Translate trigger: double-tap (default) or single tap, both keys from one choice,
 //               a footnote saying what the gesture is · Microphone: Automatic / this Mac's / the default input · the
 //               start sound
 //   Style and words  Style: Verbatim (no polish) / Light / Structured / Auto (DictationStyleChoice: the polish key
-//               and the styles' default) · By kind of app: per category, apps set on their own, list suggestions,
-//               learning and the polish time limit folded under it (unfolded when a search lands in it) · Names and
-//               terms: Manage… (the Dictation page's Words tab), with reading the context and learning in its menu ·
+//               and the styles' default) · By kind of app: per category, list suggestions, learning and the polish
+//               time limit folded under it (unfolded when a search lands in it) · Names and terms: Manage… (the
+//               Dictation page's Words tab), with reading the context and learning in its menu ·
 //               Translate: Chinese ↔ English / into English / into Chinese (⌘ while talking turns it on), whether the
 //               cloud model translates, the apps where every take is translated (DictationTranslating.swift)
-//   History and models  History: Clear History… (asking in a sheet) and Open History… · Keep dictations for: a
-//               popup (a shorter period asks before it deletes, in the same sheet) · the audio ·
+//   Saved info    an address, a mailbox … under a name, typed when it is said (DictationSavedInfo.swift)
+//   Style by app  the apps dictated into, each with its style (DictationAppStyles.swift)
+//   Audio and models  keeping the audio (how long the history is kept is over the history: MainWindow/DictationKeep.swift) ·
 //               Models: the names in use, or what isn't on this Mac yet, in plain words — and always the one way on,
 //               a link to Settings → Speech, which chooses them and owns the one Download (DictationModels.swift)
 //   Advanced    folded at the foot (open while it is on): Show the Dictation Lab (record.dictation.lab), for developers
+// Dictation's own switch is with the other features', in Settings → General: off, this page isn't there.
 // Everything is record.dictation.* in config.json; Dictation.shared.apply() picks changes up at once.
 // Strings: Resources/*.lproj/Dictation.strings (T("dictation.…")).
 import AppKit
@@ -45,11 +46,6 @@ final class DictationSettings: ObservableObject {
     @Published var fnFiltering = Dictation.shared.fnFiltering
     @Published var fnUsage: FnUsage? = SystemAccess.fnUsage
     @Published var fnApps: [String] = SystemAccess.fnClashApps
-    @Published var historyCount = 0
-    @Published var contextOn = Dictation.contextOn
-    @Published var learnOn = Dictation.learnOn
-    /// the Words summary: the user's own words, suggestions waiting
-    @Published var wordCounts = (mine: 0, suggested: 0)
     private var timer: Timer?
 
     func start() {
@@ -63,6 +59,9 @@ final class DictationSettings: ObservableObject {
     func stop() { timer?.invalidate(); timer = nil }
 
     func refresh() {
+        let k = Dictation.key, ck = Dictation.cancelKey     // recorded, swapped from Shortcuts, changed on the island
+        if k != key { key = k }
+        if ck != cancelKey { cancelKey = ck }
         let tr = Dictation.translateConfig      // an app accepted on the island shows up here
         if tr != translate { translate = tr }
         let im = DictationKeys.inputMonitoring, ax = DictationKeys.accessibility, t = Dictation.shared.tapInstalled
@@ -80,23 +79,18 @@ final class DictationSettings: ObservableObject {
             tap = t
             emit(["event": "dictation_pane", "tap": t])
         }
-        let n = DictationHistory.shared.load().count
-        if n != historyCount { historyCount = n }
+        let saved = DictationHistory.shared.load()
+        if retention != Dictation.retentionDays { retention = Dictation.retentionDays }        // chosen over the history
+        if !appsRanked { usedApps = DictationStyleApps.ranked(saved, where: Dictation.takesStyle); appsRanked = true }
         let st = Dictation.styleConfig          // a learned suggestion accepted on the island shows up here
         if st != styles { styles = st }
+        if polishes != Dictation.polishOn { polishes = Dictation.polishOn }
         let s = DictationStyleChoice.current(polishOff: !Dictation.polishOn, config: st)
         if s != style { style = s }
-        let all = DictationVocabulary.shared.load()
-        // the Words tab's own count (its "Yours" group), so the two places never say different numbers
-        let wc = (mine: DictationVocabulary.groups(all).own.count,
-                  suggested: all.filter { $0.state == .suggested }.count)
-        if wc != wordCounts { wordCounts = wc }
     }
 
     // MARK: words, microphone
 
-    func setContext(_ v: Bool) { contextOn = v; save("context", v ? nil : false) }
-    func setLearn(_ v: Bool) { learnOn = v; save("learn", v ? nil : false) }
     /// nil = Automatic (the Mac's own mic when the default input is Bluetooth), true = always the Mac's, false = always
     /// the default input (DictationMicChoice)
     @Published var micChoice = Dictation.builtInMicSetting
@@ -112,7 +106,7 @@ final class DictationSettings: ObservableObject {
     @Published var onlyMyVoice = Dictation.onlyMyVoice
     func setOnlyMyVoice(_ v: Bool) { onlyMyVoice = v; save("only_my_voice", v ? true : nil) }
     @Published var cancelKey = Dictation.cancelKey
-    func setCancelKey(_ k: Dictation.CancelKey) { cancelKey = k; save("cancel_key", k == .esc ? nil : k.rawValue) }
+    func setCancelKey(_ k: DictationCancelKey) { cancelKey = k; save("cancel_key", k == .esc ? nil : k.rawValue) }
 
     private func save(_ key: String, _ value: Any?) {
         Dictation.set(key, value)
@@ -129,30 +123,6 @@ final class DictationSettings: ObservableObject {
     func setModifierTap(_ v: DictationTrigger.ModifierTap) { modifierTap = v; save("modifier_tap", v == DictationTrigger.shippedModifierTap ? nil : v.rawValue) }
     func setFnCapture(_ v: Bool) { fnCapture = v; save("fn_capture", v ? nil : false); refresh() }
     func setTimeout(_ s: Double) { timeout = s; save("polish_timeout_ms", Int(s * 1000) == 3000 ? nil : Int(s * 1000)) }
-    /// The retention popup: a shorter period, or Don't keep, that would delete saved dictations asks first ("Delete 12
-    /// dictations?", Cancel the default) — before, the choice deleted them at once while Clear History… asked (the
-    /// founder, 2026-11-21). A longer one, or one that deletes nothing, applies at once.
-    func chooseRetention(_ d: Int) {
-        guard d != retention else { return }
-        let n = d < retention || d == 0 ? DictationHistory.shared.wouldPrune(days: d) : 0
-        guard n > 0, question == nil else { return setRetention(d) }
-        emit(["event": "dictation_retention_ask", "days": d, "count": n])
-        ask(DictationQuestion(title: TP("dictation.history.shorten.title", n),
-                              message: Self.paragraph(d == 0 ? T("dictation.history.shorten.off")
-                                                      : T("dictation.history.shorten.days", T("dictation.history.days", d)),
-                                                      T("dictation.history.clear.undo")),
-                              confirm: T("dictation.history.shorten.confirm"))) { [weak self] yes in
-            emit(["event": "dictation_retention", "days": d, "deleted": yes ? n : 0, "answer": yes ? "delete" : "cancel"])
-            if yes { self?.setRetention(d) } else { self?.objectWillChange.send() }      // the popup shows the old period again
-        }
-    }
-
-    func setRetention(_ d: Int) {
-        retention = d
-        save("retention_days", d == 30 ? nil : d)
-        DictationHistory.shared.keepNothing = d == 0
-        DispatchQueue.global(qos: .utility).async { DictationHistory.shared.prune(days: d) }
-    }
     func setKeepAudio(_ v: Bool) { keepAudio = v; save("keep_audio", v ? nil : false) }
 
     // MARK: translate (dictation-translate.md)
@@ -180,6 +150,7 @@ final class DictationSettings: ObservableObject {
         styles = r.config
         style = s
         save("polish", r.polish)
+        polishes = Dictation.polishOn
         emit(["event": "dictation_setting", "key": "style", "value": s.rawValue])
     }
     /// a category's style; nil = the default above
@@ -190,82 +161,29 @@ final class DictationSettings: ObservableObject {
         styles = cfg
         emit(["event": "dictation_setting", "key": "styles.\(c.rawValue)", "value": s?.rawValue ?? "default"])
     }
-    /// an app set on its own (by a learned suggestion) back to its category's style
-    func resetApp(_ bundle: String) {
-        var cfg = Dictation.styleConfig
-        cfg.apps[bundle] = nil
-        cfg.learned.remove(bundle)
-        Dictation.setStyleConfig(cfg)
-        styles = cfg
-        emit(["event": "dictation_setting", "key": "styles.apps", "value": "reset \(bundle)"])
+    /// polish is on: for the default, or (Verbatim) for an app or a category with a style of its own
+    @Published var polishes = Dictation.polishOn
+    var appStyles: DictationStyleConfig { DictationStyleApps.effective(styles, polishOff: !polishes) }
+    /// the apps dictated into, most used first: ranked once a visit, so the rows don't move while the page is open
+    @Published var usedApps: [DictationStyleApps.Used] = []
+    private var appsRanked = false
+    /// this visit's: apps whose style was changed, apps picked with Add App…
+    @Published var keptApps: Set<String> = []
+    @Published var addedApps: [String] = []
+    func setStyle(_ s: DictationStyle?, forApp bundle: String) {
+        keptApps.insert(bundle)
+        Dictation.setAppStyle(s, for: bundle, via: "settings")
+        styles = Dictation.styleConfig
+        polishes = Dictation.polishOn
+    }
+    func addApps(_ bundles: [String]) {
+        for b in bundles where Dictation.takesStyle(b) && !addedApps.contains(b) { addedApps.append(b) }
     }
     func setSuggestLists(_ v: Bool) { suggestLists = v; save("suggest_lists", v ? nil : false) }
     func setLearnStyles(_ v: Bool) { learnStyles = v; save("learn_styles", v ? nil : false) }
     /// an app's name from its bundle id (AppNames: the running or installed app's; else "Unknown app", never the id)
     func appName(_ bundle: String) -> String { AppNames.displayOrUnknown(name: nil, bundle: bundle) }
 
-    func clearHistory() {
-        DictationHistory.shared.clear()
-        DictationHistoryWindow.shared.reloadIfOpen()
-        refresh()
-    }
-
-    /// Saved dictations whose recording is still on disk (Keep the audio, a failed take kept for Retry, the Lab's
-    /// "keep the next N"): the clear question names recordings only when there are some.
-    func savedRecordings() -> Int {
-        let h = DictationHistory.shared, fm = FileManager.default
-        return h.load().filter { e in e.audio.map { fm.fileExists(atPath: h.resolve($0).path) } ?? false }.count
-    }
-
-    /// Clear History…: a sheet on the Settings window — the app icon, the question, then in one
-    /// short paragraph what goes (the count; the recordings only when some are kept) and that it can't be undone.
-    /// Cancel is the default (↩ and Esc both keep the history); Clear History has to be clicked.
-    func askClear() {
-        refresh()
-        let n = historyCount
-        guard n > 0, question == nil else { return }
-        let audio = savedRecordings()
-        emit(["event": "dictation_clear_ask", "count": n, "recordings": audio])
-        ask(DictationQuestion(title: T("dictation.history.clear.title"),
-                              message: Self.paragraph(TP(audio > 0 ? "dictation.history.clear.message_audio" : "dictation.history.clear.message", n),
-                                                      T("dictation.history.clear.undo")),
-                              confirm: T("dictation.history.clear.confirm"))) { [weak self] yes in
-            emit(["event": "dictation_clear", "cleared": yes])
-            if yes { self?.clearHistory() }
-        }
-    }
-
-    // MARK: the page's one question at a time (DictationQuestionSheet)
-
-    /// The question showing (Clear History…, a shorter period), as a sheet on the Settings window.
-    @Published var question: DictationQuestion?
-    private var answered: ((Bool) -> Void)?
-    private var keys: Any?
-
-    /// Two sentences as one paragraph: a space between them in English, none in Chinese.
-    static func paragraph(_ a: String, _ b: String) -> String { a + (Loc.isChinese ? "" : " ") + b }
-
-    func ask(_ q: DictationQuestion, then: @escaping (Bool) -> Void) {
-        answered = then
-        question = q
-        // ↩ and Esc both answer Cancel, wherever the focus is in the sheet (a SwiftUI button takes only one of the two)
-        keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
-            guard [36, 53, 76].contains(e.keyCode), e.modifierFlags.intersection([.command, .option, .control]).isEmpty,
-                  e.window?.sheetParent is SettingsWindow, let self = self, self.question != nil else { return e }
-            self.answer(false)
-            return nil
-        }
-    }
-
-    /// The answer, once: the sheet closes and the asker hears yes (the destructive button) or no (Cancel, ↩, Esc, or
-    /// the sheet closed any other way).
-    func answer(_ yes: Bool) {
-        if let k = keys { NSEvent.removeMonitor(k); keys = nil }
-        let then = answered
-        answered = nil
-        question = nil
-        then?(yes)
-    }
 }
 
 /// What a DictationQuestionSheet asks: the question, one short paragraph (what goes, that it can't be undone) and
@@ -546,7 +464,7 @@ private struct PassageBar: View {
 }
 
 struct DictationPane: View {
-    /// tests: `dictation settings-scroll style|models|words|history|mic|only_my_voice|voiceprint` (a screenshot of a row
+    /// tests: `dictation settings-scroll style|apps|models|words|history|mic|only_my_voice|voiceprint` (a screenshot of a row
     /// further down; voiceprint: Only my voice's sheet)
     static let scrollRequest = Notification.Name("BlurtDictationPaneScroll")
     @StateObject var m = DictationSettings()
@@ -555,6 +473,7 @@ struct DictationPane: View {
     @StateObject var perms = Permissions()
     @ObservedObject var models = DictationModels.shared
     @ObservedObject var guide = PermissionGuide.shared
+    @ObservedObject var keys = HotkeySettings.shared
     @State var showByApp = false
     @State var lab = DictationLabModel.enabled
 
@@ -564,11 +483,15 @@ struct DictationPane: View {
         SettingsPage(.dictation) {
             if guide.finished != nil { PermissionDoneBanner().padding(.top, 12) }   // the permission guide just finished
             notice
-            SettingsGroup("dictation.main") { mainRows }
-            SettingsGroup("dictation.text") { textRows }
+            SettingsGroup("dictation.main") { keyRows.disabled(!m.enabled) }
+            SettingsGroup("dictation.voice") { soundRows.disabled(!m.enabled) }
+            SettingsGroup("dictation.text") {
+                textRows
+                DictationAppStyleRows(m: m)
+            }
+            DictationSavedInfoGroup(enabled: m.enabled)
             SettingsGroup("dictation.translation") { translateRows }
             SettingsGroup("dictation.data") {
-                historyRow
                 // "Don't keep": nothing to keep the audio with — the switch shows off and can't be turned on
                 // one line under the title; the whole story (the text around the cursor, what Off does) is its tooltip
                 SettingToggle("dictation.keep_audio", isOn: Binding(get: { m.keepAudio && m.retention > 0 }, set: { m.setKeepAudio($0) }),
@@ -592,12 +515,12 @@ struct DictationPane: View {
         .onReceive(NotificationCenter.default.publisher(for: DictationPane.scrollRequest)) { n in
             guard let id = n.object as? String else { return }
             if id == "style" { showByApp = true }
-            if id.hasPrefix("retention:"), let d = Int(id.dropFirst("retention:".count)) {   // tests: the popup's choice
-                nav.reveal("dictation.history_keep")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { m.chooseRetention(d) }
+            if id == "clear" || id.hasPrefix("retention:") || id.hasPrefix("answer:") { return }      // the history's line's
+            if id.hasPrefix("appstyle:") {          // tests: appstyle:BUNDLE=STYLE|- (an app's pop-up) | appstyle:add=BUNDLE (Add App…'s panel)
+                let a = id.dropFirst("appstyle:".count).split(separator: "=").map(String.init)
+                if a.count == 2 { if a[0] == "add" { m.addApps([a[1]]) } else { m.setStyle(DictationStyle(rawValue: a[1]), forApp: a[0]) } }
                 return
             }
-            if id.hasPrefix("answer:") { m.answer(id == "answer:yes"); return }    // tests: `dictation clear click clear|cancel`
             if id == "voiceprint-start" { vp.start(); return }     // tests: the sheet's Start Recording / Done
             if id == "voiceprint-done" { vp.finish(); return }
             if id == "voiceprint" {     // tests: `dictation settings-scroll voiceprint` — Only my voice's sheet
@@ -605,12 +528,7 @@ struct DictationPane: View {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { voiceSheet = true }
                 return
             }
-            if id == "clear" {      // tests: `dictation clear ask` — the History section in view, then the question
-                nav.reveal("dictation.history_saved")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { m.askClear() }
-                return
-            }
-            let rows = ["style": "dictation.text", "words": "dictation.word_list", "history": "dictation.history_saved"]
+            let rows = ["style": "dictation.text", "more_apps": "dictation.apps"]
             nav.reveal(rows[id] ?? "dictation.\(id)")
         }
         // a search or a link landing on a row that is folded away: unfold it first
@@ -618,53 +536,53 @@ struct DictationPane: View {
             guard let id = r?.id else { return }
             if id == "dictation.by_app" || SettingsCatalog.entry(id)?.fold == "dictation.by_app" { showByApp = true }
         }
-        // Clear History…, a shorter period: the page's one question, as a sheet on the window
-        .sheet(item: Binding(get: { m.question }, set: { if $0 == nil, m.question != nil { m.answer(false) } })) { q in
-            DictationQuestionSheet(q: q) { m.answer($0) }
-        }
-        .onAppear { m.start(); perms.start(); vp.refresh() }
-        .onDisappear { m.stop(); perms.stop() }
+        .onReceive(NotificationCenter.default.publisher(for: Dictation.settingsChanged)) { _ in m.refresh() }
+        // (Dictation's Settings tab is kept while another tab shows: KeptTabs)
+        .whileShown(start: { m.start(); perms.start(); vp.refresh() }, stop: { m.stop(); perms.stop() })
     }
 
     // MARK: how dictating works
 
-    @ViewBuilder var mainRows: some View {
-        SettingToggle("dictation.enable", isOn: Binding(get: { m.enabled }, set: { m.setEnabled($0) }), help: m.enabled ? listenerLine : nil)
-        Group {
-            SettingRow("dictation.key", detail: keyDetail?.text, help: keyDetail?.help, detailColor: keyDetail?.warn == true ? .brandAttnInk : nil,
-                       hosts: ["dictation.fn_capture"]) {
-                ChoicePopup(label: T("dictation.settings.key"),
-                            choices: DictationTrigger.Key.allCases.map { ($0, Dictation.keyName($0)) },     // Fn first
-                            selection: Binding(get: { m.key }, set: { m.setKey($0) }),
-                            checks: m.key == .fn ? [SettingMenuToggle("dictation.fn_capture", isOn: Binding(get: { m.fnCapture }, set: { m.setFnCapture($0) }))] : [])
-            }
-            SettingRow("dictation.mode", detail: T("dictation.mode.\(m.mode.rawValue).detail", Dictation.keyInline(m.key)),
-                       help: T("dictation.mode.help", m.cancelKey.label, hk(.voice).isEmpty ? T("dictation.settings.voice_note_off") : hk(.voice))) {
-                ChoicePopup(label: T("dictation.settings.mode"), choices: DictationTrigger.Mode.allCases.map { ($0, T("dictation.mode.\($0.rawValue)")) },
-                            selection: Binding(get: { m.mode }, set: { m.setMode($0) }))
-            }
-            SettingRow("dictation.cancel_key", detail: T("dictation.settings.cancel_key.detail")) {
-                ChoicePopup(label: T("dictation.settings.cancel_key"),
-                            choices: Dictation.CancelKey.allCases.map { ($0, $0 == .esc ? T("dictation.settings.cancel_key.default", $0.label) : $0.label) },
-                            selection: Binding(get: { m.cancelKey }, set: { m.setCancelKey($0) }))
-            }
-            SettingToggle("dictation.double_tap", isOn: Binding(get: { m.doubleTap }, set: { m.setDoubleTap($0) }),
-                          detail: T("dictation.settings.double_tap.key", Dictation.keyShort(m.key)), help: T("dictation.settings.double_tap.help"))
-            SettingRow("dictation.modifier_tap", detail: T("dictation.settings.modifier_tap.detail")) {
-                ChoicePopup(label: T("dictation.settings.modifier_tap"),
-                            choices: DictationTrigger.ModifierTap.allCases.map { ($0, T("dictation.mode.modifier.\($0.rawValue)")) },
-                            selection: Binding(get: { m.modifierTap }, set: { m.setModifierTap($0) }))
-            }
-            SettingRow("dictation.mic") {
-                ChoicePopup(label: T("dictation.mic.section"),
-                            choices: [(nil, T("dictation.mic.auto")), (true, T("dictation.mic.mac")), (false, T("dictation.mic.default"))],
-                            selection: Binding(get: { m.micChoice }, set: { m.setMic($0) }))
-            }
-            onlyMyVoiceRow
-            SettingToggle("dictation.sounds", isOn: Binding(get: { m.startSound }, set: { m.setStartSound($0) }))
-            SettingToggle("dictation.stop_sound", isOn: Binding(get: { m.stopSound }, set: { m.setStopSound($0) }))
+    @ViewBuilder var keyRows: some View {
+        SettingRow("dictation.key", detail: keyDetail?.text, help: keyDetail?.help, detailColor: keyDetail?.warn == true ? .brandAttnInk : nil,
+                   hosts: ["dictation.fn_capture"], detailContent: swapLine(.dictationKey)) {
+            KeyPopup(slot: .dictationKey, label: T("dictation.settings.key"),
+                     choices: (DictationTrigger.Key.modifiers + (m.key.combo == nil ? [] : [m.key])).map { ($0, Dictation.keyName($0)) },     // Fn first
+                     selection: Binding(get: { m.key }, set: { m.setKey($0) }),
+                     checks: m.key == .fn ? [SettingMenuToggle("dictation.fn_capture", isOn: Binding(get: { m.fnCapture }, set: { m.setFnCapture($0) }))] : [])
         }
-        .disabled(!m.enabled)
+        SettingRow("dictation.mode", detail: T("dictation.mode.\(m.mode.rawValue).detail", Dictation.keyInline(m.key)),
+                   help: T("dictation.mode.help", m.cancelKey.label, hk(.voice).isEmpty ? T("dictation.settings.voice_note_off") : hk(.voice)) + "\n" + listenerLine) {
+            ChoicePopup(label: T("dictation.settings.mode"), choices: DictationTrigger.Mode.allCases.map { ($0, T("dictation.mode.\($0.rawValue)")) },
+                        selection: Binding(get: { m.mode }, set: { m.setMode($0) }))
+        }
+        let clash = keys.note(.cancelKey).flatMap { $0.line ? $0.text : nil }
+        SettingRow("dictation.cancel_key", detail: clash ?? T("dictation.settings.cancel_key.detail"),
+                   detailColor: clash == nil ? nil : .brandAttnInk, detailContent: swapLine(.cancelKey)) {
+            KeyPopup(slot: .cancelKey, label: T("dictation.settings.cancel_key"),
+                     choices: (DictationCancelKey.presets + (DictationCancelKey.presets.contains(m.cancelKey) ? [] : [m.cancelKey]))
+                        .map { ($0, $0 == .esc ? T("dictation.settings.cancel_key.default", $0.label) : $0.label) },
+                     selection: Binding(get: { m.cancelKey }, set: { m.setCancelKey($0) }))
+        }
+        SettingToggle("dictation.double_tap", isOn: Binding(get: { m.doubleTap }, set: { m.setDoubleTap($0) }),
+                      detail: T("dictation.settings.double_tap.key", Dictation.keyShort(m.key)), help: T("dictation.settings.double_tap.help"))
+        SettingRow("dictation.modifier_tap", detail: T("dictation.settings.modifier_tap.detail")) {
+            ChoicePopup(label: T("dictation.settings.modifier_tap"),
+                        choices: DictationTrigger.ModifierTap.allCases.map { ($0, T("dictation.mode.modifier.\($0.rawValue)")) },
+                        selection: Binding(get: { m.modifierTap }, set: { m.setModifierTap($0) }))
+        }
+    }
+
+    /// What dictation hears, and the chimes it makes.
+    @ViewBuilder var soundRows: some View {
+        SettingRow("dictation.mic") {
+            ChoicePopup(label: T("dictation.mic.section"),
+                        choices: [(nil, T("dictation.mic.auto")), (true, T("dictation.mic.mac")), (false, T("dictation.mic.default"))],
+                        selection: Binding(get: { m.micChoice }, set: { m.setMic($0) }))
+        }
+        onlyMyVoiceRow
+        SettingToggle("dictation.sounds", isOn: Binding(get: { m.startSound }, set: { m.setStartSound($0) }))
+        SettingToggle("dictation.stop_sound", isOn: Binding(get: { m.stopSound }, set: { m.setStopSound($0) }))
     }
 
     /// Only my voice: the switch, and beside it (once a voice is set up) Record Again / Delete. Turning it on without a
@@ -694,9 +612,15 @@ struct DictationPane: View {
         }
     }
 
-    /// The key's one line, only when there is something to say: another Fn dictation app running (attention), or
+    /// The row asks whether to take the recorded keys from what has them.
+    func swapLine(_ slot: Hotkeys.Slot) -> AnyView? {
+        keys.swap.flatMap { $0.slot == slot ? AnyView(SwapLine(m: keys, p: $0)) : nil }
+    }
+
+    /// The key's one line, only when there is something to say: why its keys don't work or were refused, another Fn dictation app running (attention), or
     /// how "either ⌥" counts a tap.
     var keyDetail: (text: String, help: String?, warn: Bool)? {
+        if let n = keys.note(.dictationKey), n.line { return (n.text, nil, true) }
         if m.key == .fn, !m.fnApps.isEmpty {
             return (T("dictation.settings.fn_clash", m.fnApps.joined(separator: T("settings.perm.list_sep"))), T("dictation.settings.fn_clash.help"), true)
         }
@@ -706,7 +630,7 @@ struct DictationPane: View {
 
     /// Which listener runs, and the one thing only the user can prove: the key heard while another app is in front.
     var listenerLine: String {
-        let l = T("dictation.listener.\(m.fnFiltering && m.listener == .tap ? "filter" : m.listener.rawValue)")
+        let l = T("dictation.listener.\(m.fnFiltering && m.listener == .tap ? "filter" : m.key.combo != nil && m.tap ? "tap" : m.listener.rawValue)")
         let h = m.lastOther.map { T("dictation.heard.other", heardTime($0)) } ?? T("dictation.heard.never", Dictation.keyInline(m.key))
         let restart = m.inputMonitoring && m.listener != .tap ? [T("dictation.perm.restart_hint")] : []
         return ([l, h] + restart).joined(separator: Loc.isChinese ? "" : " ")
@@ -744,7 +668,7 @@ struct DictationPane: View {
                         }
                         .buttonStyle(SettingsOutlinedButtonStyle())
                     }
-                } else if !m.tap {
+                } else if !m.tap, m.key.combo == nil {      // a combination that doesn't work: its row says why
                     SettingsNotice(title: T("dictation.status.off", Dictation.keyInline(m.key)), detail: T("dictation.status.off.detail")) {
                         Button(T("dictation.status.fix")) { Dictation.shared.openSetup(from: "dictation") }
                     }
@@ -769,7 +693,7 @@ struct DictationPane: View {
                         selection: Binding(get: { m.style }, set: { m.setStyle($0) }))
         }
         .disabled(!m.enabled)
-        if m.style != .verbatim {
+        if m.polishes {
             SettingRow("dictation.by_app", detail: byAppSummary) {
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
                     .rotationEffect(.degrees(showByApp ? 90 : 0))
@@ -788,7 +712,6 @@ struct DictationPane: View {
                     .disabled(!m.enabled)
             }
         }
-        wordsRow
     }
 
     /// Translate (⌘), its own box (2026-10-30): into what — dictation's own target, not ⌥T's (writing your words in
@@ -829,12 +752,11 @@ struct DictationPane: View {
         }
     }
 
-    /// What is set per kind of app ("Code and terminals: Verbatim · 2 apps on their own"); else what the row is for.
+    /// What is set per kind of app ("Code and terminals: Verbatim"); else what the row is for.
     var byAppSummary: String? {
-        var parts = DictationAppCategory.allCases.compactMap { c in
+        let parts = DictationAppCategory.allCases.compactMap { c in
             m.styles.categories[c].map { T("dictation.style.by_app.pair", T("dictation.style.cat.\(c.rawValue)"), Dictation.styleName($0)) }
         }
-        if !m.styles.apps.isEmpty { parts.append(T("dictation.style.by_app.apps", m.styles.apps.count)) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
@@ -851,21 +773,6 @@ struct DictationPane: View {
         SettingsLine(padding: 8) {
             Hint(hk(.reformat).isEmpty ? T("dictation.style.keys.no_hotkey") : T("dictation.style.keys", hk(.reformat)))
         }
-        if !m.styles.apps.isEmpty {
-            SettingsLine(padding: 8) { Hint(T("dictation.style.apps")) }
-            ForEach(m.styles.apps.keys.sorted(), id: \.self) { b in
-                SettingsLine(padding: 8) {
-                    HStack(spacing: 8) {
-                        Text(m.appName(b)).font(.system(size: SettingsMetrics.titleSize))
-                        if m.styles.learned.contains(b) { Badge(T("dictation.style.learned")) }
-                        Spacer()
-                        Text(Dictation.styleName(m.styles.apps[b] ?? .light)).foregroundStyle(.secondary)
-                        Button(T("dictation.style.reset")) { m.resetApp(b) }.buttonStyle(SettingsOutlinedButtonStyle(compact: true)).help(T("dictation.style.reset.help"))
-                    }
-                    .accessibilityElement(children: .combine)
-                }
-            }
-        }
         SettingToggle("dictation.suggest_lists", isOn: Binding(get: { m.suggestLists }, set: { m.setSuggestLists($0) }))
         SettingToggle("dictation.learn_styles", isOn: Binding(get: { m.learnStyles }, set: { m.setLearnStyles($0) }))
         SettingRow("dictation.polish_timeout") {
@@ -875,58 +782,6 @@ struct DictationPane: View {
                     .labelsHidden()
             }
         }
-    }
-
-    /// "13 of your own · 1 to review" (the count that needs you in attention ink), Manage… with the two learning
-    /// switches in its menu: set once, rarely touched.
-    var wordsRow: some View {
-        var summary = Text(T("dictation.vocab.summary.mine", m.wordCounts.mine))
-        if m.wordCounts.suggested > 0 {
-            summary = summary + Text(" · ") + Text(T("dictation.vocab.summary.suggested", m.wordCounts.suggested)).foregroundColor(.brandAttnInk)
-        }
-        return SettingRow("dictation.word_list", richDetail: summary, hosts: ["dictation.context", "dictation.learn"]) {
-            Menu {
-                SettingMenuToggle("dictation.context", isOn: Binding(get: { m.contextOn }, set: { m.setContext($0) }))
-                SettingMenuToggle("dictation.learn", isOn: Binding(get: { m.learnOn }, set: { m.setLearn($0) }))
-            } label: {
-                Text(T("dictation.vocab.manage"))
-            } primaryAction: { DictationHistoryWindow.shared.showWords() }
-            .fixedSize()
-        }
-    }
-
-    /// "9 saved · deleted after 30 days" with Clear History… and Open History… side by side — both visible at rest (in a
-    /// menu, people looking for the history controls didn't find them; it asks first, in a sheet), and in the row's
-    /// context menu too. Then how long it is kept (or Don't keep, issue #36) as a visible popup — as Settings → Cards → History
-    /// (it was in Open History…'s menu, where people looking for it didn't find it). A period that would delete saved
-    /// dictations asks first (`chooseRetention`). Keeping the audio is the row under it.
-    @ViewBuilder var historyRow: some View {
-        SettingRow("dictation.history_saved", detail: m.retention == 0 ? T("dictation.history.summary.off")
-                       : T("dictation.history.summary", m.historyCount, T("dictation.history.days", m.retention))) {
-            HStack(spacing: 8) {
-                Button(T("dictation.history.clear")) { m.askClear() }
-                    .buttonStyle(SettingsOutlinedButtonStyle())
-                    .disabled(m.historyCount == 0)
-                Button(T("dictation.history.open")) { DictationHistoryWindow.shared.show() }
-                    .buttonStyle(SettingsOutlinedButtonStyle())
-            }
-            .fixedSize()
-        }
-        .contextMenu {
-            Button(T("dictation.history.open")) { DictationHistoryWindow.shared.show() }
-            Divider()
-            historyItems
-        }
-        SettingRow("dictation.history_keep") {
-            ChoicePopup(label: T("dictation.history.keep"),
-                        choices: [7, 30, 90, 365].map { ($0, T("dictation.history.days", $0)) } + [(0, T("dictation.history.dont_keep"))],
-                        selection: Binding(get: { m.retention }, set: { m.chooseRetention($0) }), dividers: [4])
-        }
-    }
-
-    @ViewBuilder var historyItems: some View {
-        Button(T("dictation.history.clear"), role: .destructive) { m.askClear() }
-            .disabled(m.historyCount == 0)
     }
 
     // MARK: models (chosen in Settings → Speech)
@@ -953,7 +808,8 @@ struct DictationPane: View {
                 } else if jobs.contains(where: { $0.kind == .polish }) { parts.append(T("dictation.models.polish_missing")) }
                 let line = parts.joined(separator: " · ")
                 // the recogniser that is here has a measured wait even while polish's model is still to come
-                return DictationSpeedText.withMeasured(line.prefix(1).uppercased(with: Loc.locale) + line.dropFirst(),
+                return DictationSpeedText.withMeasured(asrHere ? line       // a model's name keeps its own case: macOS Speech
+                                                         : line.prefix(1).uppercased(with: Loc.locale) + line.dropFirst(),
                                                        model: asrHere ? models.selectedASR?.id : nil)
             case .ready: return DictationSpeedText.withMeasured(modelNames, model: models.selectedASR?.id)   // + this Mac's usual wait
             }
@@ -976,7 +832,7 @@ struct DictationPane: View {
 
     var modelsState: ModelsState {
         let dl = ModelDownloads.shared
-        let polish = m.style != .verbatim
+        let polish = m.polishes
         if models.asr == nil && models.polish == nil { return .loading }
         let asrJob = models.queuedJob
             ?? dl.queue.pending.first { j in j.kind == .dictation && models.asr?.models.contains { $0.id == j.id } == true }
@@ -989,9 +845,9 @@ struct DictationPane: View {
     var modelNames: String? {
         var names: [String] = []
         if let a = models.selectedASR { names.append(a.name ?? models.asrName(a.id)) }
-        if m.style != .verbatim, let c = CloudStore.cloudModel(.polish) {
+        if m.polishes, let c = CloudStore.cloudModel(.polish) {
             names.append(T("dictation.models.cloud", c.model))
-        } else if m.style != .verbatim, let p = models.selectedPolish, p.installed { names.append(p.name) }
+        } else if m.polishes, let p = models.selectedPolish, p.installed { names.append(p.name) }
         return names.isEmpty ? nil : names.joined(separator: " · ")
     }
 

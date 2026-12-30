@@ -55,6 +55,24 @@ final class RenderTests: XCTestCase {
         return image
     }
 
+    /// A modifier held for the next key and one locked, side by side, in the dock and on the computer keyboard: they must be told apart at a glance.
+    @MainActor
+    func testRenderTheModifiersHeld() throws {
+        let s = Sticky.shared
+        s.tap(.shift, at: 0)
+        s.tap(.control, at: 10)
+        s.tap(.control, at: 10.1)
+        defer { s.tap(.shift, at: 20); s.tap(.control, at: 30) }
+        XCTAssertEqual(s.locked, .control)
+        XCTAssertEqual(s.held, [.control, .shift])
+        for room in Rooms.all where ["iphone17pro-portrait", "iphone17pro-landscape"].contains(room.name) {
+            for board in [false, true] {
+                let i = try render(room, screen: false, board: board, host: .windows)
+                if let d = dir { try i.pngData()?.write(to: d.appendingPathComponent("held-\(room.name)\(board ? "-board" : "").png")) }
+            }
+        }
+    }
+
     @MainActor
     func testRenderTheComputerKeyboard() throws {
         for room in Rooms.all {

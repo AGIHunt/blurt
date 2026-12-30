@@ -100,6 +100,8 @@ enum MainMenu {
         // the sidebar's places, in its order: Home, the capabilities' pages, the items' places, the projects
         var go = [item(T("menu.palette"), #selector(MainWindowController.showPalette), "k"),
                   item(T("menu.find"), #selector(MainWindowController.mFind), "f"), .separator(),
+                  item(T("menu.back"), #selector(MainWindowController.goBack), "["),
+                  item(T("menu.forward"), #selector(MainWindowController.goForward), "]"), .separator(),
                   item(T("home.title"), #selector(MainWindowController.mGo(_:)), "0", obj: "home")]
         if Capability.dictation.isOn {
             go.append(item(T("dictation.history.sidebar"), #selector(MainWindowController.mDictationHistory), "d", [.command, .option]))
@@ -168,7 +170,8 @@ enum MainMenu {
                                     item(T("menu.zoom"), #selector(NSWindow.performZoom(_:)), "", target: nil)])
         // ⌘/ (as Linear and Raycast): AppKit keeps ⇧⌘/ (⌘?) for the Help menu's search field, so that key never
         // reached this item
-        let help = menu(T("menu.help"), [item(T("menu.shortcuts"), #selector(MainWindowController.mShortcuts), "/", [.command]),
+        let help = menu(T("menu.help"), [item(T("onboarding.welcome_blurt"), #selector(MainWindowController.mWelcome)),
+                                         item(T("menu.shortcuts"), #selector(MainWindowController.mShortcuts), "/", [.command]),
                                          item(T("menu.website"), #selector(MainWindowController.mHelp))]
                                         + (Updater.shared.available ? [.separator()] + updates() : []))
         NSApp.helpMenu = help
@@ -178,34 +181,6 @@ enum MainMenu {
             for t in [T("menu.item"), T("menu.project")] { main.items.first { $0.title == t }.map(main.removeItem) }
         }
         return main
-    }
-}
-
-extension MainMenu {
-    /// While only a small window of ours is open (Settings) the app is a menu-bar app without a
-    /// main menu — and without one ⌘C / ⌘V / ⌘A / ⌘Z / ⌘W / ⌘Q do nothing, in its search field too. This gives it the
-    /// Edit keys and Quit (the menu bar itself stays hidden); the main window replaces it with the full menu when it opens.
-    static func ensureEditKeys() {
-        if let m = NSApp.mainMenu, m.items.contains(where: { $0.submenu?.items.contains { $0.action == #selector(NSText.paste(_:)) } == true }) { return }
-        func item(_ t: String, _ sel: Selector, _ key: String, _ mods: NSEvent.ModifierFlags = .command) -> NSMenuItem {
-            let i = NSMenuItem(title: t, action: sel, keyEquivalent: key)
-            i.keyEquivalentModifierMask = mods
-            return i
-        }
-        let edit = NSMenu(title: T("menu.edit"))
-        for i in [item(T("menu.undo"), Selector(("undo:")), "z"), item(T("menu.redo"), Selector(("redo:")), "z", [.command, .shift]), .separator(),
-                  item(T("menu.cut"), #selector(NSText.cut(_:)), "x"), item(T("menu.copy"), #selector(NSText.copy(_:)), "c"),
-                  item(T("menu.paste"), #selector(NSText.paste(_:)), "v"), item(T("menu.select_all"), #selector(NSText.selectAll(_:)), "a"),
-                  .separator(), item(T("menu.close"), #selector(NSWindow.performClose(_:)), "w")] { edit.addItem(i) }
-        let main = NSMenu()
-        let app = NSMenuItem(title: "Blurt", action: nil, keyEquivalent: "")
-        app.submenu = NSMenu(title: "Blurt")
-        app.submenu?.addItem(item(T("menu.quit"), #selector(NSApplication.terminate(_:)), "q"))
-        main.addItem(app)
-        let e = NSMenuItem(title: edit.title, action: nil, keyEquivalent: "")
-        e.submenu = edit
-        main.addItem(e)
-        NSApp.mainMenu = main
     }
 }
 
@@ -224,6 +199,7 @@ extension MainWindowController {
     @objc func mFind() { focusSearch() }
     @objc func mGo(_ i: NSMenuItem) { (i.representedObject as? String).flatMap(Scope.init(key:)).map(go) }
     @objc func mGoProject(_ i: NSMenuItem) { (i.representedObject as? String).map { reveal(project: $0) } }
+    @objc func mWelcome() { Onboarding.shared.show() }       // the first run's keyboard again
     @objc func mShortcuts() { showShortcuts() }
     @objc func mDictationHistory() { showDictation() }
     @objc func mDictationLab() { showDictationLab() }
@@ -384,7 +360,7 @@ final class ShortcutsPanel: NSPanel, NSSearchFieldDelegate {
     func build(sections: [(String, [ShortcutsSheet.Row])], titleBar: CGFloat) {
         let inset = ShortcutsSheet.inset
         let box = NSView()
-        field = NSSearchField()
+        field = SearchField()
         field.placeholderString = T("main.keys.search_field")
         field.delegate = self
         field.sendsSearchStringImmediately = true

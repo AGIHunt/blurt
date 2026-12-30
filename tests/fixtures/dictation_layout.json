@@ -1,0 +1,19 @@
+{
+  "what": "What a style types, given Light's text and the structuring pass's (BlurtCore DictationStyle.pick, the desktop app's dictation/prefs.rs), and a text put on one line for a terminal (DictationStyleVariant.oneLine, dictation/layout.rs).",
+  "pick": [
+    {"case": "Auto types a list", "style": "auto", "light": "a b", "structured": "Two things:\n- a\n- b", "want": "Two things:\n- a\n- b", "list": true},
+    {"case": "Auto keeps prose as Light has it", "style": "auto", "light": "我们周五交，哦不，下周一交。", "structured": "我们下周一交。", "want": "我们周五交，哦不，下周一交。", "list": false},
+    {"case": "one closing line after a list is usual", "style": "auto", "light": "x", "structured": "1. a\n2. b\n就这些。", "want": "1. a\n2. b\n就这些。", "list": true},
+    {"case": "a list that goes on as loose lines: not in Auto", "style": "auto", "light": "x", "structured": "要定的几个地方：\n1. 会话怎么说\n2. 录音还有吗\n那不是会跳 app 吗\n这是不能接受的", "want": "x", "list": false},
+    {"case": "where Structured was asked for, it is typed", "style": "structured", "light": "x", "structured": "要定的几个地方：\n1. 会话怎么说\n2. 录音还有吗\n那不是会跳 app 吗\n这是不能接受的", "want": "要定的几个地方：\n1. 会话怎么说\n2. 录音还有吗\n那不是会跳 app 吗\n这是不能接受的", "list": true},
+    {"case": "the pass refused", "style": "structured", "light": "x", "structured": null, "want": "x", "list": false},
+    {"case": "or said nothing", "style": "structured", "light": "x", "structured": "  ", "want": "x", "list": false},
+    {"case": "Light never takes it", "style": "light", "light": "x", "structured": "- a\n- b", "want": "x", "list": false}
+  ],
+  "one_line": [
+    {"text": "一。\n\n二。", "want": "一。二。"},
+    {"text": "git status\ngit diff", "want": "git status git diff"},
+    {"text": "先看一下\n  README", "want": "先看一下README"},
+    {"text": "cat a.txt", "want": "cat a.txt"}
+  ]
+}

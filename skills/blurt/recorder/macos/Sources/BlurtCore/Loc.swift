@@ -100,6 +100,14 @@ public enum Loc {
         args.isEmpty && !fmt.contains("%") ? fmt : String(format: fmt, locale: locale, arguments: args)
     }
 
+    /// `name` in a sentence, without the space before it where both sides are Chinese ("按一下 右 Option" → "按一下右 Option").
+    public static func tightened(_ sentence: String, at name: String) -> String {
+        func han(_ c: Character?) -> Bool { c?.unicodeScalars.first.map { (0x4E00...0x9FFF).contains($0.value) } ?? false }
+        guard han(name.first), let r = sentence.range(of: " " + name), r.lowerBound > sentence.startIndex,
+              han(sentence[sentence.index(before: r.lowerBound)]) else { return sentence }
+        return sentence.replacingCharacters(in: r, with: name)
+    }
+
     private static let missing = "\u{1}missing\u{1}"
     private static var cache: [String: Bundle] = [:]
     private static let lock = NSLock()
@@ -176,26 +184,29 @@ public extension Loc {
     private static var listFormatters: (key: String, cache: [String: DateFormatter]) = ("", [:])
 
     /// Medium date + short time, "Today" / "Yesterday" where it applies.
-    static func dateTime(_ date: Date) -> String {
+    static func dateTime(_ date: Date) -> String { relative(sentence: false).string(from: date) }
+
+    /// One formatter per locale and time zone (and mid-sentence or not), kept: a new DateFormatter is an ICU set-up of
+    /// ~0.5 ms, and every row of the items' list asked for two (2026-12-12: a fifth of switching to a project's list).
+    private static func relative(sentence: Bool) -> DateFormatter {
+        relativeLock.lock(); defer { relativeLock.unlock() }
+        let key = "\(locale.identifier)|\(TimeZone.current.identifier)|\(sentence)"
+        if let f = relativeCache[key] { return f }
         let f = DateFormatter()
         f.locale = locale
         f.dateStyle = .medium
         f.timeStyle = .short
         f.doesRelativeDateFormatting = true
-        return f.string(from: date)
+        if sentence { f.formattingContext = .middleOfSentence }
+        relativeCache[key] = f
+        return f
     }
+    private static var relativeCache: [String: DateFormatter] = [:]
+    private static let relativeLock = NSLock()
 
     /// dateTime inside a sentence ("Organizing what you captured yesterday at 08:36"): the relative word in its
     /// mid-sentence case, never a capital "Yesterday" after other words.
-    static func dateTimeInSentence(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.locale = locale
-        f.dateStyle = .medium
-        f.timeStyle = .short
-        f.doesRelativeDateFormatting = true
-        f.formattingContext = .middleOfSentence
-        return f.string(from: date)
-    }
+    static func dateTimeInSentence(_ date: Date) -> String { relative(sentence: true).string(from: date) }
 
     /// 0:42, 12:05, 1:02:03 — positional, the way media players show it everywhere.
     static func duration(_ seconds: Double) -> String {

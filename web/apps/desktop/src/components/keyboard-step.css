@@ -1,0 +1,257 @@
+/* The first run's keyboard (KeyboardStep.tsx; docs/design/system.md §3.4): the stage — the website's yellow, its night in
+   dark — from edge to edge, the words on the left, the picture of the six keys on the right and the footer on the same
+   ground. The letters on the keys are set by eye on the render, as on the Mac. */
+.wl-root.on-stage .wl-panel {
+  background: var(--stage-ground);
+  color: var(--stage-ink);
+}
+.wl-root.on-stage .wl-main {
+  position: relative;
+}
+.ks {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.ks-words {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 448px;
+  flex: none;
+  padding: 64px 0 12px 56px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.ks-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 0;
+  color: var(--stage-ink);
+  font-size: 44px;
+  font-weight: 700; /* Segoe has no 800: it would fall to Black */
+  line-height: 1.22;
+  letter-spacing: -0.01em;
+  white-space: pre-line;
+}
+.ks-detail,
+.ks-small {
+  margin: 0;
+  color: var(--stage-soft);
+  white-space: pre-line;
+}
+.ks-detail {
+  margin-top: 16px;
+  font-size: 16px;
+  line-height: 1.65;
+}
+.ks-small {
+  margin-top: 16px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.ks-small + .ks-small {
+  margin-top: 6px;
+}
+.ks-mid {
+  margin-top: 24px;
+}
+/* a key is explained: the field steps back and keeps the keyboard's focus */
+.ks-mid[data-away] {
+  height: 0;
+  margin: 0;
+  overflow: hidden;
+  opacity: 0;
+}
+.ks-field {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 372px;
+  min-height: 64px;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: var(--stage-field);
+  cursor: text;
+}
+.app .ks-field textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 72px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: none;
+  color: var(--stage-ink);
+  font: 400 16px/24px var(--font);
+  resize: none;
+  field-sizing: content;
+}
+/* (the field is the box round it: no line of Windows' under the words) */
+[data-platform='win'].app .ks-field textarea:is(:focus, :hover, :enabled) {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: none;
+}
+.app .ks-field textarea::placeholder {
+  color: var(--stage-soft);
+  opacity: 0.75;
+}
+/* the take's level: six bars at the field's end */
+.ks-level {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+}
+.ks-level i {
+  width: 3px;
+  border-radius: 1.5px;
+  background: var(--brand-ink);
+  transition: height 100ms ease-out;
+}
+/* "Press [Right Alt] to go back to dictation" */
+.app .ks-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: auto;
+  margin-top: 20px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--stage-ink);
+  font-size: 14px;
+}
+.app .ks-back:hover:not(:disabled) {
+  background: none;
+}
+
+/* ---- the picture */
+.ks-board {
+  position: absolute;
+  right: 22px;
+  bottom: 60px;
+  user-select: none;
+}
+.ks-board img {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+.ks-board > img {
+  width: 100%;
+  height: 100%;
+}
+.ks-print,
+.ks-screen {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  display: flex;
+  overflow: hidden;
+  transform-origin: 0 0;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.ks-print {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--key-white-ink);
+  font-weight: 600;
+  line-height: 1.12;
+}
+/* (the flat of a key ends sooner on the right than its picture does) */
+.ks-print:not(.long) {
+  padding-right: 6px;
+}
+.ks-print[data-tone='coral'] {
+  color: var(--key-coral-ink);
+}
+.ks-print.long {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 32px 26px 0;
+}
+.ks-print b {
+  font-weight: 700;
+}
+.ks-screen {
+  flex-direction: column;
+  justify-content: center;
+  padding: 0 40px;
+  color: #fff;
+  font-size: 40px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.ks-screen b {
+  color: var(--key-mint-face);
+  font-size: 26px;
+  font-weight: 700;
+}
+/* the drawn key as a button: only its face is there to click */
+.app .ks-key {
+  position: absolute;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: none;
+  box-shadow: none;
+  cursor: pointer;
+}
+.app .ks-key:hover:not(:disabled),
+.app .ks-key:active:not(:disabled) {
+  background: none;
+}
+.app .ks-key:focus-visible {
+  background: color-mix(in srgb, var(--key-white-ink) 16%, transparent);
+}
+
+/* ---- the footer, on the stage */
+.wl-root.on-stage .wl-footer {
+  position: relative;
+  z-index: 1;
+  padding-left: 56px;
+  border-top: 0;
+}
+.wl-root.on-stage .wl-dots span {
+  background: color-mix(in srgb, var(--stage-ink) 35%, transparent);
+}
+.wl-root.on-stage .wl-dots span.on {
+  background: var(--stage-ink);
+}
+.app .wl-root.on-stage .wl-footer .link {
+  color: var(--stage-soft);
+}
+.wl-login {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: 14px;
+  font-size: 12px;
+}
+.wl-dots + .wl-login {
+  margin-left: 14px;
+}
+.wl-login input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--stage-ink);
+}

@@ -85,14 +85,30 @@ pub fn show_main(app: &AppHandle) {
     }
 }
 
-/// The main window's title in the UI language (口喷鸡 / Blurt), as the Mac's window is named.
+/// The main window's title: the app's name, as the Mac's window is named.
 pub fn retitle(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
-        let _ = w.set_title(&l10n::t("tray.tooltip")); // the app's name: 口喷鸡 / Blurt
+        let _ = w.set_title(&l10n::t("tray.tooltip")); // the app's name
     }
 }
 
 /// One place for what a hotkey / tray item / deep link does.
+/// Blurt listens or records now (the Mac's MicUse): a microphone of its own is open, or a screen recording runs. The
+/// Dictation page's player pauses for it (`mic://use`, and `capture://status` for a recording).
+#[tauri::command]
+fn mic_in_use(app: AppHandle) -> bool {
+    #[cfg(dict)]
+    if dictation::mic::in_use() {
+        return true;
+    }
+    app.state::<AppState>().capture.recording()
+}
+
+#[cfg(dict)]
+pub(crate) fn mic_use_changed(app: &AppHandle) {
+    let _ = app.emit("mic://use", json!({"on": mic_in_use(app.clone())}));
+}
+
 pub fn dispatch(app: &AppHandle, action: &str) {
     let st = app.state::<AppState>();
     let recording = st.capture.recording();
@@ -134,6 +150,12 @@ pub fn dispatch(app: &AppHandle, action: &str) {
             dictation::engine::reformat_last();
             Ok(())
         }
+        // say what to change in the text (Alt+Shift+E); let go: `edit_key(false)` where the key is heard
+        #[cfg(dict)]
+        "edit" => {
+            dictation::engine::edit_key(true);
+            Ok(())
+        }
         #[cfg(any(windows, target_os = "linux"))]
         "text" | "translate" => {
             screen_text::start(app, action == "translate");
@@ -148,6 +170,18 @@ pub fn dispatch(app: &AppHandle, action: &str) {
         // the recording pen latched on / off; Esc while it is on puts it down (recording.md §4.6)
         "pen" if recording => {
             capture::toggle_pen(app);
+            Ok(())
+        }
+        // Esc in the 3-2-1 (capture/chrome.rs)
+        "countdownesc" => st.capture.cancel_countdown(app),
+        // …in the picker (hotkeys.rs `picker_esc`)
+        "pickeresc" => {
+            let _ = app.emit(blurt_capture::overlay::ev::PICKED, json!({"label": blurt_capture::overlay::Kind::Picker.label(), "rect": null}));
+            Ok(())
+        }
+        // …with the pointer over the text card (screen_text/flow.rs)
+        "textcardesc" => {
+            let _ = app.emit_to(blurt_capture::overlay::Kind::TextCard.label(), blurt_capture::overlay::ev::NOTE, json!({"op": "close"}));
             Ok(())
         }
         "penesc" => {
@@ -195,12 +229,14 @@ pub fn handle_url(app: &AppHandle, raw: &str) {
         // confirmFromURL; recording.md §1.2). Linux: Wayland's system shortcuts are these links, so they go straight on
         "record" | "snap"
             if cfg!(windows)
-                && !app.get_webview_window("main").and_then(|w| w.is_focused().ok()).unwrap_or(false)
+                && !mainwin::in_front(app)
                 && !app.state::<AppState>().capture.recording()
                 && capabilities::allows(&host, &capabilities::off_now(), false) =>
         {
             capture::confirm_from_url(app, &host)
         }
+        // (Wayland's system shortcuts are links: with the setup assistant's keyboard in front they say there what they do)
+        other if onboarding::takes(app, other) => {}
         other => dispatch(app, other),
     }
 }
@@ -294,6 +330,9 @@ fn app_status(app: AppHandle, state: tauri::State<'_, AppState>) -> Value {
         // where the dictation key comes from: "hook" (Windows: right / either Alt), "evdev" (Linux, the input group:
         // the same choice), "portal" (Linux otherwise: one shortcut, set in GNOME's dialog)
         "dictation_keys": dictation_keys(),
+        // the key that cancels while Blurt has it (dictation, the countdown); null: the desktop has none for it
+        "esc": hotkeys::esc_name(),
+        "esc_offered": hotkeys::esc_offered(),
         // test hook (smoke screenshots): open on this view — inbox | items | project:<id> | settings | …
         "start_view": std::env::var("BLURT_START_VIEW").ok(),
     })
@@ -576,10 +615,10 @@ fn cards_list() -> Value {
 }
 
 /// A card's action from the Cards page, as the Cards panel does it (island.rs on_action): copy | copy_text | remove |
-/// restore | reveal | putback. `cards://changed` follows a change.
+/// restore | reveal | putback | hear. `cards://changed` follows a change.
 #[tauri::command]
 fn card_action(app: AppHandle, action: String, session: String, n: u64) -> R<()> {
-    if !["copy", "copy_text", "remove", "restore", "reveal", "putback"].contains(&action.as_str()) {
+    if !["copy", "copy_text", "remove", "restore", "reveal", "putback", "hear"].contains(&action.as_str()) {
         return Err(format!("unknown card action {action}"));
     }
     island::on_action(&app, &serde_json::json!({"action": format!("card.{action}"), "session": session, "n": n}));
@@ -757,6 +796,14 @@ fn voice_start(app: AppHandle) {
     capture::voice_start(&app, false);
 }
 
+/// A click on a drawn key (Home's row of keys): what the key does.
+#[tauri::command(async)]
+fn shortcut_press(app: AppHandle, action: String) {
+    if matches!(action.as_str(), "snap" | "voice" | "text" | "translate" | "record") {
+        dispatch(&app, &action);
+    }
+}
+
 #[tauri::command(async)]
 fn voice_stop(app: AppHandle, cancel: Option<bool>) {
     capture::voice_stop(&app, cancel.unwrap_or(false));
@@ -796,9 +843,36 @@ fn settings_set(app: AppHandle, patch: Value) -> R<Value> {
     Ok(cfg)
 }
 
-#[tauri::command]
+/// (Linux: on a thread of its own, it waits for the user's answer to GNOME's dialog.)
+#[cfg_attr(target_os = "linux", tauri::command(async))]
+#[cfg_attr(not(target_os = "linux"), tauri::command)]
 fn shortcut_set(app: AppHandle, action: String, combo: String) -> Value {
     hotkeys::set(&app, &action, &combo)
+}
+
+/// Swap an action's keys with the one that has `combo`, where the desktop holds them: one question for both.
+#[tauri::command(async)]
+fn shortcut_swap(app: AppHandle, action: String, combo: String, other: String) -> Value {
+    #[cfg(target_os = "linux")]
+    return hotkeys::swap(&app, &action, &combo, &other);
+    #[allow(unreachable_code)]
+    {
+        let _ = (app, action, combo, other);
+        json!({"result": "invalid"})
+    }
+}
+
+/// Add… : GNOME's question about the shortcuts, or about Esc alone (`what`: "esc"), over Blurt's window; answered: whether they
+/// are added. Elsewhere there is nothing to ask.
+#[tauri::command(async)]
+fn shortcuts_ask(app: AppHandle, what: Option<String>) -> bool {
+    #[cfg(target_os = "linux")]
+    return hotkeys::portal::add(&app, what.as_deref() == Some("esc"));
+    #[allow(unreachable_code)]
+    {
+        let _ = (app, what);
+        true
+    }
 }
 
 /// A shortcut field starts / stops recording keys: Blurt's own hotkeys stand down meanwhile (hotkeys::suspend).
@@ -808,7 +882,8 @@ fn shortcuts_suspend(app: AppHandle, on: bool) {
 }
 
 /// Restore Defaults: every key back in one write.
-#[tauri::command]
+#[cfg_attr(target_os = "linux", tauri::command(async))]
+#[cfg_attr(not(target_os = "linux"), tauri::command)]
 fn shortcuts_reset(app: AppHandle) -> R<Vec<Value>> {
     hotkeys::reset(&app)
 }
@@ -1011,6 +1086,28 @@ fn test_channel(app: &AppHandle) {
     });
 }
 
+/// Alt pressed alone opens a window's menu. Ours have none, and Windows waited for a choice all the same: the page stood still until a click
+/// (which did nothing else) or Esc (2026-12-11). Alt+Space still opens the window's own menu.
+#[cfg(windows)]
+fn no_alt_menu(hwnd: isize) {
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
+    use windows::Win32::UI::WindowsAndMessaging::{SC_KEYMENU, WM_NCDESTROY, WM_SYSCOMMAND};
+    const ID: usize = 0xB1;
+    unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM, id: usize, _: usize) -> LRESULT {
+        if msg == WM_SYSCOMMAND && (w.0 & 0xFFF0) == SC_KEYMENU as usize && l.0 == 0 {
+            return LRESULT(0);
+        }
+        if msg == WM_NCDESTROY {
+            let _ = RemoveWindowSubclass(h, Some(proc), id);
+        }
+        DefSubclassProc(h, msg, w, l)
+    }
+    unsafe {
+        let _ = SetWindowSubclass(HWND(hwnd as *mut _), Some(proc), ID, 0);
+    }
+}
+
 /// A web page that should feel like the app: WebView2's browser keys (F5 / Ctrl+R reload, Ctrl+P print, Ctrl+F find,
 /// Alt+← back) do nothing — the page still gets the keydown, so the app's own Ctrl+F keeps working — and on the
 /// overlays (picker, island, cards, note) the browser's Back / Refresh menu never opens. The main window keeps its
@@ -1018,6 +1115,10 @@ fn test_channel(app: &AppHandle) {
 #[cfg(windows)]
 fn browser_ui_off(wv: &tauri::Webview) {
     let overlay = wv.label() != "main";
+    if let Ok(h) = wv.window().hwnd() {
+        let h = h.0 as isize;
+        let _ = wv.window().run_on_main_thread(move || no_alt_menu(h));
+    }
     let island = wv.label() == blurt_capture::overlay::Kind::Island.label();
     let _ = wv.with_webview(move |p| unsafe {
         use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Controller4, ICoreWebView2Settings3};
@@ -1065,9 +1166,14 @@ pub fn run() {
                 .with_handler(|app, sc, ev| {
                     let Some(a) = hotkeys::action_for(app, sc) else { return };
                     match ev.state {
+                        // dictation's own key, when it is a combination: its press and release go to the trigger
+                        #[cfg(dict)]
+                        s if a == hotkeys::KEY => dictation::engine::combo_key(s == ShortcutState::Pressed),
                         ShortcutState::Pressed => hotkeys::fire(app, &a),
                         // K7: the voice key held past 0.35 s is push-to-talk — letting go ends the note
                         ShortcutState::Released if a == "voice" => capture::voice_released(app),
+                        #[cfg(dict)]
+                        ShortcutState::Released if a == "edit" => dictation::engine::edit_key(false),
                         ShortcutState::Released => {}
                     }
                 })
@@ -1199,15 +1305,27 @@ pub fn run() {
             screen_text::history::screen_text_history_delete,
             screen_text::history::screen_text_history_clear,
             dictation::commands::dictation_key_forward,
+            dictation::commands::dictation_key_rows,
+            dictation::commands::dictation_apps,
+            dictation::commands::dictation_app_pick,
+            dictation::commands::dictation_saved,
+            dictation::commands::dictation_saved_put,
+            dictation::commands::dictation_saved_remove,
+            mic_in_use,
             dictation::commands::dictation_words,
             dictation::commands::dictation_words_edit,
+            dictation::commands::dictation_words_import,
+            dictation::commands::dictation_words_export,
             dictation::commands::dictation_mics,
             dictation::commands::app_icon,
             dictation::commands::cloud_summary,
             dictation::commands::cloud_connect,
             dictation::commands::cloud_custom_connect,
             dictation::commands::cloud_disconnect,
+            dictation::commands::cloud_edit,
+            dictation::commands::cloud_edit_speech,
             dictation::history::dictation_history,
+            dictation::history::dictation_audio,
             dictation::history::dictation_history_edit,
             dictation::history::dictation_history_item,
             dictation::history::dictation_retry,
@@ -1215,6 +1333,8 @@ pub fn run() {
             onboarding::onboarding_step,
             onboarding::onboarding_finish,
             onboarding::onboarding_retry_setup,
+            onboarding::onboarding_page,
+            onboarding::onboarding_dictation_key,
             onboarding::onboarding_mic,
             onboarding::onboarding_mic_settings,
             onboarding::login_item_get,
@@ -1276,6 +1396,8 @@ pub fn run() {
             settings_get,
             settings_set,
             shortcut_set,
+            shortcut_swap,
+            shortcuts_ask,
             shortcuts_suspend,
             shortcuts_reset,
             asr_models,
@@ -1286,6 +1408,7 @@ pub fn run() {
             clipboard_write,
             capture_start,
             capture_control,
+            shortcut_press,
             capture_state,
             housekeeping::update_check,
             housekeeping::update_install,

@@ -628,7 +628,7 @@ def mux(video: Path, audio: Path | None, offset: float, dest: Path) -> None:
 # ---------------------------------------------------------------- native macOS recorder
 APP_BUNDLE = BLURT_HOME / "Blurt.app"
 ICON = Path(__file__).resolve().parent.parent / "assets" / "icon.png"
-# the app icon as the Peep release package ships it (assets/brand/import_peep.py): the paper tile, every size drawn
+# the app icon as the Peep release package ships it (assets/brand/import_peep.py): the dark tile, every size drawn
 APP_ICNS = ICON.with_name("AppIcon.icns")
 INFO_PLIST = SWIFT_DIR / "Info.plist"
 
@@ -665,6 +665,25 @@ def swift_build(scratch: Path, triple: str | None = None) -> Path | None:
     return exe if exe and exe.exists() else None
 
 
+def stamp_sdk(exe: Path) -> None:
+    """The executable says it was built with the SDK it was built with. SwiftPM's build system (2026, Xcode 27) writes the
+    deployment target as the SDK too ("sdk 13.0"), and macOS then draws the app as an old one: the toolbar and sidebar of
+    macOS 12, whose title bar band started 2 pt left of the sidebar's divider on macOS 27 (the founder's screenshot,
+    2026-12-12; every Blurt up to 1.3.0 had it). vtool rewrites the build version of each architecture; the minimum
+    stays 13.0. Signing comes after."""
+    sdk = run(["xcrun", "--sdk", "macosx", "--show-sdk-version"], check=False).stdout.strip()
+    if not re.fullmatch(r"\d+(\.\d+)*", sdk or ""):
+        print("no macOS SDK version: the app keeps the build's own", file=sys.stderr)
+        return
+    out = exe.with_name(exe.name + ".sdk")
+    r = run(["vtool", "-set-build-version", "macos", "13.0", sdk, "-replace", "-output", str(out), str(exe)], check=False)
+    if r.returncode or not out.exists():
+        print(f"vtool failed: {(r.stderr or r.stdout)[-800:]}", file=sys.stderr)
+        return
+    out.chmod(0o755)
+    out.replace(exe)
+
+
 def native_binary(build: bool = True) -> Path | None:
     """The recorder lives inside ~/.blurt/Blurt.app so it can also be launched as a standalone app.
     Built from recorder/macos (a SwiftPM package) with `swift build`; BLURT_UNIVERSAL=1 → arm64 + x86_64 (lipo);
@@ -690,6 +709,7 @@ def native_binary(build: bool = True) -> Path | None:
         h.update(b"sparkle")
     if test_hooks():
         h.update(b"test-hooks")
+    h.update(b"sdk-stamp")          # stamp_sdk: builds from before it are made again
     digest = h.hexdigest()[:12]
     exe = APP_BUNDLE / "Contents" / "MacOS" / "blurt-recorder"
     stamp = APP_BUNDLE / "Contents" / "Resources" / "source.sha"
@@ -714,7 +734,11 @@ def native_binary(build: bool = True) -> Path | None:
             built = swift_build(scratch, f"{arch}-apple-macosx13.0")
             if not built:
                 return None
-            parts.append(str(built))
+            # kept aside at once: newer SwiftPM (2026-12) puts both architectures' products at the same path, so the second
+            # build overwrote the first and lipo saw x86_64 twice
+            part = tmp.parent / f"blurt-recorder-{arch}"
+            shutil.copy2(built, part)
+            parts.append(str(part))
         r = run(["lipo", "-create", *parts, "-output", str(tmp)], check=False)
         if r.returncode:
             print(f"lipo failed: {r.stderr[-800:]}", file=sys.stderr)
@@ -725,6 +749,7 @@ def native_binary(build: bool = True) -> Path | None:
             return None
         shutil.copy2(built, tmp)
     run(["strip", "-S", "-x", str(tmp)], check=False)   # local symbols / debug notes: ~1.9 → 1.2 MB per arch
+    stamp_sdk(tmp)
     shutil.rmtree(APP_BUNDLE, ignore_errors=True)
     (APP_BUNDLE / "Contents" / "MacOS").mkdir(parents=True)
     (APP_BUNDLE / "Contents" / "Resources").mkdir(parents=True)
@@ -760,6 +785,9 @@ def native_binary(build: bool = True) -> Path | None:
                     dirs_exist_ok=True)
     # the sounds of a take (DictationSound: assets/sounds/build.py)
     shutil.copytree(SWIFT_DIR / "Sources" / "BlurtApp" / "Resources" / "Sounds", APP_BUNDLE / "Contents" / "Resources" / "Sounds",
+                    dirs_exist_ok=True)
+    # the first run's keyboard: the board, its keys going down, where each face is (assets/brand/keyboard)
+    shutil.copytree(SWIFT_DIR / "Sources" / "BlurtApp" / "Resources" / "Keyboard", APP_BUNDLE / "Contents" / "Resources" / "Keyboard",
                     dirs_exist_ok=True)
     if AGENTS_JSON.exists():
         shutil.copy(AGENTS_JSON, APP_BUNDLE / "Contents" / "Resources" / "agents.json")

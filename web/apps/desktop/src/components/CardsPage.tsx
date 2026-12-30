@@ -9,11 +9,15 @@ import { Icon } from '@blurt/icons';
 import { api, listen, type CardInfo, type HotkeyRow } from '../api';
 import { i18n, t } from '../i18n';
 import { useMenu, type MenuEntry } from './Menu';
+import { PageHead } from './PageHead';
 import './pages.css';
 import { revealLabel } from '../reveal';
+import { wordless } from '../cards';
 
 const keyOf = (c: CardInfo) => `${c.session ?? ''}#${c.n}`;
 const when = (c: CardInfo) => c.taken ?? c.wall ?? 0;
+/** there is something in it to copy (a voice note without words has nothing) */
+const copies = (c: CardInfo) => !!(c.text || c.src || c.ref);
 const kindOf = (c: CardInfo) => (c.ref ? 'file' : c.textCard ? 'text' : c.kind === 'voice' || !c.src ? 'voice' : 'shot');
 
 function ago(sec: number): string {
@@ -27,14 +31,17 @@ function ago(sec: number): string {
     : new Intl.DateTimeFormat(loc, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d);
 }
 
-export function CardsPage({ hotkeys, onSnap, onToast }: {
+export function CardsPage({ search: from, hotkeys, onSnap, onToast, onTab }: {
+  /** what it opens searching for (Home's search, by its “Show All …”) */
+  search: string;
   hotkeys: HotkeyRow[];
   platform: string;
   onSnap: () => void;
   onToast: (m: string, undo?: () => void) => void;
+  onTab: (tab: string) => void;
 }) {
   const [data, setData] = useState<{ current: CardInfo[]; history: CardInfo[] } | null>(null);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(from);
   const [sel, setSel] = useState<string | null>(null);
   const menu = useMenu();
   const search = useRef<HTMLInputElement>(null);
@@ -63,7 +70,8 @@ export function CardsPage({ hotkeys, onSnap, onToast }: {
   const all = [...current, ...history];
   const label = (a: string) => hotkeys.find((h) => h.action === a && h.spec !== 'off')?.label ?? '';
 
-  const act = async (c: CardInfo, action: 'copy' | 'copy_text' | 'remove' | 'reveal') => {
+  const act = async (c: CardInfo, action: 'copy' | 'copy_text' | 'remove' | 'reveal' | 'hear') => {
+    if (action === 'copy' && !copies(c)) return;
     if (!c.session) return;
     await api.cardAction(action, c.session, c.n).catch(() => {});
     if (action === 'copy' || action === 'copy_text') onToast(t('cards.copied'));
@@ -73,7 +81,8 @@ export function CardsPage({ hotkeys, onSnap, onToast }: {
     }
   };
   const cardMenu = (c: CardInfo): MenuEntry[] => [
-    { label: t('cards.menu.copy'), keys: 'Enter', run: () => void act(c, 'copy') },
+    ...(wordless(c)?.retry ? [{ label: t('cards.menu.retry_transcribe'), run: () => void act(c, 'hear') }] : []),
+    ...(copies(c) ? [{ label: t('cards.menu.copy'), keys: 'Enter', run: () => void act(c, 'copy') }] : []),
     ...(c.text && kindOf(c) === 'shot' ? [{ label: t('cards.menu.copy_text'), run: () => void act(c, 'copy_text') }] : []),
     ...(kindOf(c) === 'shot' || (kindOf(c) === 'file' && !c.missing) ? [{ label: revealLabel(), run: () => void act(c, 'reveal') }] : []),
     { kind: 'separator' } as MenuEntry,
@@ -102,9 +111,11 @@ export function CardsPage({ hotkeys, onSnap, onToast }: {
     const k = kindOf(c);
     const id = keyOf(c);
     const name = c.ref ? c.ref.split(/[\\/]/).pop() : null;
+    const none = wordless(c);
+    const why = t((none?.key ?? 'cards.no_note') as Parameters<typeof t>[0]);
     return (
       <button key={id} className={`cd-tile ${sel === id ? 'sel' : ''} cd-k-${k}`} data-testid="cards-tile"
-        aria-label={[t(k === 'voice' ? 'home.entry.voice' : k === 'file' ? 'home.entry.file' : k === 'text' ? 'home.entry.text' : 'home.entry.snap'), c.text || '', ago(when(c))].filter(Boolean).join(', ')}
+        aria-label={[t(k === 'voice' ? 'home.entry.voice' : k === 'file' ? 'home.entry.file' : k === 'text' ? 'home.entry.text' : 'home.entry.snap'), c.text || (none ? why : ''), ago(when(c))].filter(Boolean).join(', ')}
         title={t('cards.ax.help')}
         onClick={() => setSel(id)}
         onDoubleClick={() => void act(c, 'copy')}
@@ -123,7 +134,7 @@ export function CardsPage({ hotkeys, onSnap, onToast }: {
         )}
         <span className="cd-text">
           {c.missing ? <span className="cd-note warn"><Icon name="warning" size={12} />{t('cards.missing')}</span>
-            : <span className={`cd-note ${c.text ? '' : 'none'}`}>{c.text || t('cards.no_note')}</span>}
+            : <span className={`cd-note ${c.text ? '' : none?.retry ? 'attn' : 'none'}`}>{c.text || why}</span>}
           <span className="cd-when">{ago(when(c))}</span>
         </span>
       </button>
@@ -135,23 +146,17 @@ export function CardsPage({ hotkeys, onSnap, onToast }: {
   return (
     <div className="pg" data-testid="cards-page">
       <div className="pg-col wide">
-        <header className="pg-head">
-          <div className="pg-head-text">
-            <h1 className="pg-title">{t('cards.title')}</h1>
-            <div className="pg-sub">{t('cards.subtitle')}</div>
-          </div>
-          <div className="pg-head-acts">
-            <button onClick={onSnap} title={[t('cards.action.snap.tip'), snapKey].filter(Boolean).join(' · ')} data-testid="cards-snap">
-              <Icon name="snap" size={14} />{t('cards.action.snap')}
-            </button>
-            <button onClick={() => void api.voice().catch(() => {})} title={[t('cards.action.voice.tip'), label('voice')].filter(Boolean).join(' · ')}>
-              <Icon name="mic" size={14} />{t('cards.action.voice')}
-            </button>
-            {!!data?.current.length && (
-              <button onClick={() => void api.revealCards().catch(() => {})} title={t('cards.action.show_top.tip')}>{t('cards.action.show_top')}</button>
-            )}
-          </div>
-        </header>
+        <PageHead page="cards" tab="all" onTab={onTab} sub={t('cards.subtitle')}>
+          <button onClick={onSnap} title={[t('cards.action.snap.tip'), snapKey].filter(Boolean).join(' · ')} data-testid="cards-snap">
+            <Icon name="snap" size={14} />{t('cards.action.snap')}
+          </button>
+          <button onClick={() => void api.voice().catch(() => {})} title={[t('cards.action.voice.tip'), label('voice')].filter(Boolean).join(' · ')}>
+            <Icon name="mic" size={14} />{t('cards.action.voice')}
+          </button>
+          {!!data?.current.length && (
+            <button onClick={() => void api.revealCards().catch(() => {})} title={t('cards.action.show_top.tip')}>{t('cards.action.show_top')}</button>
+          )}
+        </PageHead>
 
         {none ? (
           <div className="pg-empty big" data-testid="cards-empty">

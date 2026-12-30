@@ -101,6 +101,10 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
     private var heldSince = 0.0
     /// the direct path's pieces are still going out
     private var pacedUntil = 0.0
+    /// datagrams waiting for their turn (RemotePacer), and whether a timer is set to send them
+    private var pacer = RemotePacer(), pacing = false
+    /// the last datagram of the last frame, until it has gone a second time (`sendTail`)
+    private var lastPiece: (at: Double, data: Data)?
     /// NACK, LTR refresh, parity (RemoteScreenRepair.swift, docs/design/remote-realtime.md)
     private let repair = ScreenRepair()
     private var timing = ScreenTiming()
@@ -184,7 +188,10 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
                 } else {
                     // the one the phone chose, or the one the pointer is on
                     let want = q.sync { self.pinned } ?? RemoteDisplayList.at(Self.pointerNow())
-                    guard let d = content.displays.first(where: { $0.displayID == want }) ?? content.displays.first else { return failed("no_display") }
+                    guard let d = content.displays.first(where: { $0.displayID == want }) ?? content.displays.first else {
+                        if RemoteServer.screenLocked { return q.async { self.wakeAndRestart() } }
+                        return failed("no_display")
+                    }
                     filter = SCContentFilter(display: d, excludingWindows: Self.excluded(content))
                     src = CGDisplayBounds(d.displayID)
                     scale = RemoteDisplayList.scale(d.displayID)
@@ -243,6 +250,11 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
                 emit(["event": "remote_screen", "state": "on", "target": r.target, "crop": Double(r.crop.w), "width": w, "height": h, "bitrate": r.bitrate])
             } catch {
                 emit(["event": "remote_screen", "state": "failed", "why": "\(error)"])
+                // asked for, or started again, while the lock screen's display is dark: woken first (wakeAndRestart)
+                if (error as NSError).code == Self.noCaptureSource, RemoteServer.screenLocked {
+                    q.async { self.wakeAndRestart() }
+                    return
+                }
                 // the one the user can do something about
                 failed((error as NSError).code == -3801 ? "permission" : "\(error)")
             }
@@ -526,6 +538,7 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
         }
         if tick % max(1, fps / 4) == 0 { checkShape() }
         followPointer()
+        sendTail()
         refine()
     }
 
@@ -570,7 +583,7 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
             self.repair.adapt(rtt: r.rtt)
             guard changed else { return }
             if let s = self.session { Self.setRate(s, self.rate.bitrate, fps: self.rate.fps); self.encoderRate = self.rate.bitrate }
-            emit(["event": "remote_screen_rate", "bitrate": self.rate.bitrate, "fps": self.rate.fps, "lost": r.lost, "sent": sent])
+            emit(["event": "remote_screen_rate", "bitrate": self.rate.bitrate, "fps": self.rate.fps, "lost": r.lost, "sent": sent, "delivered": delivered, "rtt": ((r.rtt ?? -1) * 1000).rounded() / 1000])
         }
     }
 
@@ -841,7 +854,9 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
             guard self.running else { return }
             switch self.repair.feedback(d, rate: self.rate.bitrate, now: CACurrentMediaTime()) {
             case let .resend(pieces)?:
-                pieces.forEach { self.channel.sendDatagram(.video, $0) }
+                guard !self.relayed || self.channel.hasDatagrams else { return }     // the stream loses nothing: asked for before the path changed
+                self.pacer.pushAgain(pieces)
+                self.sendDue()
             case .refresh?:
                 self.sharpen.again()
                 if self.cropsUnderWay == 0, let i = self.lastImage, CACurrentMediaTime() - self.lastFrameAt > 0.05 {
@@ -871,6 +886,7 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
         let whole = relayed && !channel.hasDatagrams
         if whole != wasWhole {      // a change of path: what went the other way says nothing about this one
             wasWhole = whole
+            pacer.clear()
             sentTotal = receivedTotal
         }
         let token = ScreenRepair.token(b)
@@ -878,19 +894,15 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
                                              captured: captured, payload: whole ? max(body.count, 1) : RemoteVideoPacket.payloadSize)
         let encodedPieces = pieces.map { $0.encoded() }
         pieces += repair.sent(Self.frameID, token: token, pieces: pieces, encoded: encodedPieces, datagrams: !whole, now: CACurrentMediaTime())
-        if relayed, !whole, pieces.count > Self.burst {
-            // a keyframe all at once is what a thin link's queue drops, and one lost piece costs the whole frame: spread out over twice the rate
-            let gap = Double(Self.burst * RemoteVideoPacket.payloadSize) * 8 / Double(rate.bitrate * 2)
-            let batches = stride(from: 0, to: pieces.count, by: Self.burst).map { Array(pieces[$0..<min($0 + Self.burst, pieces.count)]) }
-            pacedUntil = CACurrentMediaTime() + gap * Double(batches.count - 1)
-            for (i, batch) in batches.enumerated() {
-                q.asyncAfter(deadline: .now() + gap * Double(i)) { [weak self] in
-                    guard let self, self.running else { return }
-                    batch.forEach { self.channel.sendDatagram(.video, $0.encoded()) }
-                }
-            }
+        let all = encodedPieces + pieces.dropFirst(encodedPieces.count).map { $0.encoded() }
+        if whole {
+            all.forEach { channel.sendDatagram(.video, $0) }
+            lastPiece = nil
         } else {
-            for (i, p) in pieces.enumerated() { channel.sendDatagram(.video, i < encodedPieces.count ? encodedPieces[i] : p.encoded()) }
+            pacer.push(all)
+            sendDue()
+            // (a phone that can't ask for the rest gains nothing from it)
+            lastPiece = repair.nack ? encodedPieces.last.map { (CACurrentMediaTime(), $0) } : nil
         }
         timing.add(captured: captured, encodeStart: encodeStart, encoded: doneAt > 0 ? doneAt : CACurrentMediaTime(), sent: CACurrentMediaTime())
         if switchBegan > 0 {
@@ -921,7 +933,30 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
         return body.count
     }
 
-    private static let burst = 16
+    /// What may go now goes, and the rest in its turn.
+    private func sendDue() {
+        let now = CACurrentMediaTime()
+        for p in pacer.take(now: now, rate: rate.bitrate) { channel.sendDatagram(.video, p) }
+        pacedUntil = now + pacer.left(rate: rate.bitrate)
+        guard !pacing, let wait = pacer.wait(rate: rate.bitrate) else { return }
+        pacing = true
+        q.asyncAfter(deadline: .now() + wait) { [weak self] in
+            guard let self else { return }
+            self.pacing = false
+            guard self.running else { return self.pacer.clear() }
+            self.sendDue()
+        }
+    }
+
+    /// A frame's last piece goes once more when nothing has followed it for this long. On a still screen nothing follows: lost on the way,
+    /// the phone can't know there was a frame, so it can't ask for it, and shows the picture before it until something moves.
+    private static let tail = 0.12
+
+    private func sendTail() {
+        guard let l = lastPiece, CACurrentMediaTime() - max(l.at, pacedUntil) > Self.tail else { return }
+        lastPiece = nil
+        if !relayed || channel.hasDatagrams { channel.sendDatagram(.video, l.data) }
+    }
 
     private static func sets(_ f: CMFormatDescription) -> [Data] {
         var count = 0
@@ -967,6 +1002,8 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
             self.stopped = true
             self.lastImage = nil
             self.heldImage = nil
+            self.pacer.clear()
+            self.lastPiece = nil
             self.lastRaw = nil
             self.early = nil
             self.cropper.reset()
@@ -1045,6 +1082,7 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
     private func lockFrame(_ image: CVImageBuffer) {
         guard running, lockStream != nil, session != nil else { return }
         lockFrames += 1
+        wakeTries = 0
         if lockFrames == 1 { emit(["event": "remote_screen", "state": "lock_first_frame"]) }
         if let l = lastRaw, Self.same(l, image) { skipped += 1; return }
         let pts = CMTime(seconds: CACurrentMediaTime(), preferredTimescale: 1_000_000_000)
@@ -1062,7 +1100,36 @@ final class RemoteScreen: NSObject, SCStreamOutput, SCStreamDelegate {
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         emit(["event": "remote_screen", "state": "stopped", "why": "\(error)"])
+        // the display went dark at the lock screen (Esc there, or its own sleep): woken, and the picture starts again on it
+        if (error as NSError).code == Self.noCaptureSource, RemoteServer.screenLocked {
+            q.async { self.wakeAndRestart() }
+            return
+        }
         onInfo?(.screenFailed("stopped"))
         onStopped?()
+    }
+
+    /// SCStreamError's "no display or window to capture": what a dark display gives (2026-12-08, the founder's Mac after Esc at its lock screen)
+    private static let noCaptureSource = -3815
+    private var wakeTries = 0
+
+    /// On `q`: the display is woken (RemoteWake) and the stream started again on it once it's back. A few tries a second apart: a display
+    /// takes a moment to come on and be listed again. Past those, the viewer hears that the picture stopped, as before.
+    private func wakeAndRestart() {
+        guard !stopped else { return }
+        let id = shownDisplay != 0 ? shownDisplay : CGMainDisplayID()
+        guard wakeTries < 4 else {
+            wakeTries = 0
+            onInfo?(.screenFailed("stopped"))
+            onStopped?()
+            return
+        }
+        wakeTries += 1
+        stopLockStream()
+        RemoteWake.display("lock_screen_dark")
+        q.asyncAfter(deadline: .now() + 1) {
+            guard !self.stopped else { return }
+            self.restart(on: id)
+        }
     }
 }

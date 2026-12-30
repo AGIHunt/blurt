@@ -132,22 +132,30 @@ public final class ScreenTextHistory {
         return loadUnlocked()
     }
 
+    /// The last answer and the file it was read from (inode, size, modification time): the page, Home and ⌥C each
+    /// read the history on every visit; an unchanged file is not parsed again (2026-12-12: ~15 ms twice a visit).
+    private var cached: (stamp: [Int], entries: [ScreenTextEntry])?
+
     private func loadUnlocked() -> [ScreenTextEntry] {
+        var st = stat()
+        guard stat(url.path, &st) == 0 else { cached = nil; return [] }
+        let stamp = [Int(st.st_ino), Int(st.st_size), st.st_mtimespec.tv_sec, st.st_mtimespec.tv_nsec]
+        if let c = cached, c.stamp == stamp { return c.entries }
         guard let d = try? Data(contentsOf: url) else { return [] }
-        var out: [ScreenTextEntry] = []
+        var byID: [String: ScreenTextEntry] = [:]
         for line in d.split(separator: 0x0A) {
             guard let o = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any] else { continue }
             if o["op"] as? String == "delete" {
-                let gone = Set(o["ids"] as? [String] ?? [])
-                out.removeAll { gone.contains($0.id) }
+                for id in o["ids"] as? [String] ?? [] { byID[id] = nil }
             } else if o["op"] as? String == "text" {
-                if let id = o["id"] as? String, let t = o["text"] as? String, let i = out.firstIndex(where: { $0.id == id }) { out[i].text = t }
+                if let id = o["id"] as? String, let t = o["text"] as? String { byID[id]?.text = t }
             } else if let e = ScreenTextEntry(json: o) {
-                out.removeAll { $0.id == e.id }       // written again (a delete undone): once
-                out.append(e)
+                byID[e.id] = e        // written again (a delete undone): once
             }
         }
-        return out.sorted { $0.time > $1.time }
+        let out = byID.values.sorted { $0.time != $1.time ? $0.time > $1.time : $0.id > $1.id }
+        cached = (stamp, out)
+        return out
     }
 
     /// How many entries a retention of `days` would delete now (Settings asks before it does: "Delete N entries?").

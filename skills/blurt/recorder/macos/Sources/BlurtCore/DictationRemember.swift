@@ -15,7 +15,9 @@ public enum DictationRemember {
         var c = config
         c.apps[bundle] = nil
         let own = DictationStyleRouter.decide(config: c, bundle: bundle).base      // the app's style without one of its own
-        if final == own { c.learned.remove(bundle) } else { c.apps[bundle] = final; c.learned.insert(bundle) }
+        // back from a Structured it had learned: forgotten, also when the app's own style is Auto and ⇧ went to Light
+        let back = final == .light && own == .auto && config.learned.contains(bundle)
+        if final == own || back { c.learned.remove(bundle) } else { c.apps[bundle] = final; c.learned.insert(bundle) }
         return c.apps[bundle] == config.apps[bundle] && c.learned == config.learned ? nil : c
     }
 

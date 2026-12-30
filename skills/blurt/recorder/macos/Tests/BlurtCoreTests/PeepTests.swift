@@ -102,6 +102,8 @@ final class PeepTests: XCTestCase {
         XCTAssertEqual(Set(darkClips.keys), Set(PeepState.allCases.map(\.rawValue)), "the notch plays every state")
         let paperClips = try XCTUnwrap(paper["clips"] as? [String: [String: Any]])
         XCTAssertTrue(Set(["idle", "hello", "done"]).isSubset(of: Set(paperClips.keys)), "onboarding, empty states, About")
+        let large = try XCTUnwrap(sets["dark-l"]?["clips"] as? [String: [String: Any]])
+        XCTAssertTrue(Set(paperClips.keys).isSubset(of: Set(large.keys)), "60 pt and up in dark mode: the plain beak, as on light")
         for (name, set) in sets {
             let cell = try XCTUnwrap(set["cell"] as? Int), square = try XCTUnwrap(set["square"] as? Int)
             let cols = try XCTUnwrap(set["cols"] as? Int)

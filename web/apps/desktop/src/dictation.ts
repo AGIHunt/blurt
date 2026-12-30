@@ -143,7 +143,7 @@ const APP_NAMES_ZH: Record<string, string> = {
   feishu: '飞书', dingtalk: '钉钉', wxwork: '企业微信', qq: 'QQ',
 };
 
-export function appName(e: DictationEntry): string | null {
+export function appName(e: { app?: string | null; bundle?: string | null; app_name?: unknown }): string | null {
   // the apps this page knows by name, in the page's language (Notepad in English, 记事本 in Chinese — the name kept at
   // the take is in the language Windows had then); else Windows' own name kept at the take (the exe's FileDescription)
   const raw = (e.app ?? e.bundle ?? '').replace(/\.exe$/i, '').trim();

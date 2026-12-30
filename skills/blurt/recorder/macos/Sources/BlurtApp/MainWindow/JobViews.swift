@@ -21,8 +21,8 @@ enum JobLook {
         return detail.map { "\(what) · \($0)" } ?? what
     }
 
-    /// The quit alert's title for one organising run: "口喷鸡还在整理“Pricing walkthrough”。", or by when it was
-    /// captured ("口喷鸡还在整理今天 19:40 的内容。") — never the job's own title, which starts with "整理" again.
+    /// The quit alert's title for one organising run: "Blurt 还在整理“Pricing walkthrough”。", or by when it was
+    /// captured ("Blurt 还在整理今天 19:40 的内容。") — never the job's own title, which starts with "整理" again.
     static func quitTitle(_ j: Job) -> String {
         if let s = j.session, let t = batchTitle(s) { return T("app.quit.organizing.title", t) }
         if let s = j.session { return T("app.quit.organizing.title_at", sessionLabel(s, inSentence: true)) }
@@ -856,7 +856,6 @@ final class JobDetailView: NSView {
             b.identifier = .init("retry")
             b.fontSize = 12
             b.hPad = 12
-            b.radius = 6
             controls.addArrangedSubview(b)
             // a signed-out agent: the way to sign in, next to Try Again; Dismiss in sight, not behind ⋯
             if j.state == .failed, j.error?.code == "auth" { controls.addArrangedSubview(plain(T("main.job.sign_in"), "agents")) }
@@ -888,7 +887,6 @@ final class JobDetailView: NSView {
         primary.identifier = .init(can ? "retry" : "setup")
         primary.fontSize = 12
         primary.hPad = 12
-        primary.radius = 6
         var views: [NSView] = [primary]
         if !can { views.append(plain(RecordingLook.label(.copyRequest), "copy_request")) }
         if r.facts.video != nil { views.append(plain(T("main.rec.play"), "play")) }

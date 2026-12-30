@@ -120,7 +120,7 @@ describe('Phone in search', () => {
   it('the Mac’s pane name for it lands here', () => {
     expect(MOVED.remote).toBe('phone');
     // the device lists moved to the page: their old rows land on the row that goes there
-    expect([redirect('phone/phone.add'), redirect('phone/phone.computers.add')]).toEqual(['phone/phone.devices', 'phone/phone.devices']);
+    expect([redirect('phone/phone.add'), redirect('phone/phone.computers.add')]).toEqual(['phone/phone.devices', 'phone/phone.computers']);
     expect(ids('computer')).toContain('phone.devices');
     expect(ids('电脑', 'zh-Hans')).toContain('phone.devices');
   });

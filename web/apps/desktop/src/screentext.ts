@@ -71,9 +71,6 @@ export function copied(entries: ScreenTextEntry[], ids: string[], original = fal
     .join('\n\n');
 }
 
-/** Settings' and the page's line: how many, and how long they are kept (`days` 7, 30, -1 forever, 0 not kept). */
-export function keepLine(days: number, count: number, t: (k: string, p?: Record<string, string | number>) => string): string {
-  if (days === 0) return t('home.screen_text.summary.off');
-  if (days < 0) return t('home.screen_text.summary.forever', { n: count });
-  return t('home.screen_text.summary', { n: count, a: t('home.screen_text.days', { n: days }) });
-}
+/** How many entries a period of `days` would delete (-1: none, 0: all of them). `now`: epoch seconds. */
+export const wouldDelete = (entries: ScreenTextEntry[], days: number, now: number): number =>
+  days < 0 ? 0 : days === 0 ? entries.length : entries.filter((e) => e.time < now - days * 86400).length;

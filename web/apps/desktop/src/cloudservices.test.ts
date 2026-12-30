@@ -2,7 +2,9 @@
 // Model offers, which jobs its 用于 boxes have, what a connected service's row says uses it, and when it offers
 // Use for Dictation.
 import { describe, expect, it } from 'vitest';
-import { addSheetServices, listIn, offersDictation, sheetJobs, usesOf } from './settings/cloudPresets';
+import { api } from './api';
+import { mockInvoke } from './mock';
+import { addSheetServices, editStart, listIn, offersDictation, readsInCloud, regionAddress, sheetJobs, systemRegion, textPreset, usesOf, withReading } from './settings/cloudPresets';
 
 describe('Add Cloud Model lists every service', () => {
   it('the curated ones not added yet, then every other preset, the user’s own last and always', () => {
@@ -69,5 +71,86 @@ describe('Use for Dictation', () => {
     expect(offersDictation('dashscope', true, true, { ...local, cloud_allowed: false })).toBe(false);
     expect(offersDictation('dashscope', true, true, { selected: 'qwen3-asr-flash', selected_cloud: true })).toBe(false);
     expect(offersDictation('dashscope', true, true, null)).toBe(false);
+  });
+});
+
+describe('a connected service’s sheet', () => {
+  const ds = textPreset('dashscope')!;
+  it('starts at the service’s region and address', () => {
+    expect(editStart({ preset: 'dashscope' })).toEqual({ region: 'china', baseUrl: ds.endpoints[0].base });
+    expect(editStart({ preset: 'dashscope', region: 'global' })).toEqual({ region: 'global', baseUrl: ds.endpoints[1].base });
+    // an agent connected it by the international address, with no region
+    expect(editStart({ preset: 'dashscope', base_url: ds.endpoints[1].base }).region).toBe('global');
+    expect(editStart({ preset: 'deepseek' })).toEqual({ region: null, baseUrl: 'https://api.deepseek.com' });
+    expect(editStart({ preset: 'custom-openai', base_url: 'https://llm.example.com/v1' })).toEqual({ region: null, baseUrl: 'https://llm.example.com/v1' });
+  });
+
+  it('another region brings its address, never over one the user typed', () => {
+    expect(regionAddress(ds, ds.endpoints[0].base, 'global')).toBe(ds.endpoints[1].base);
+    expect(regionAddress(ds, '', 'china')).toBe(ds.endpoints[0].base);
+    expect(regionAddress(ds, 'https://proxy.example/v1', 'global')).toBe('https://proxy.example/v1');
+  });
+
+  it('saves to the same service: its jobs stay, a key that fails changes nothing, the key never comes back', async () => {
+    await mockInvoke('cloud_connect', { preset: 'dashscope', key: 'sk-first-key', baseUrl: null });
+    await mockInvoke('cloud_job_set', { job: 'polish', service: 'dashscope', model: 'deepseek-v4.1-flash' });
+    const before: any = await mockInvoke('cloud_summary', {});
+    const edit = (a: object) => mockInvoke('cloud_edit', { id: 'dashscope', region: 'global', baseUrl: ds.endpoints[1].base, name: null, appId: null, key: '', test: false, ...a }) as Promise<any>;
+    expect(await edit({ key: 'sk-bad' })).toEqual({ ok: false, code: 'auth' });
+    expect(await edit({ key: 'sk-empty-account' })).toEqual({ ok: false, code: 'balance' });
+    expect(await mockInvoke('cloud_summary', {})).toEqual(before);
+    expect(await edit({ test: true })).toEqual({ ok: true, ms: 320 });
+    expect(await mockInvoke('cloud_summary', {})).toEqual(before);
+    const { ok, summary } = await edit({ key: 'sk-second-key' });
+    expect(ok).toBe(true);
+    expect(summary.services).toEqual([{ id: 'dashscope', preset: 'dashscope', region: 'global', has_key: true, can_test: true }]);
+    expect(summary.routes).toEqual(before.routes);
+    expect(JSON.stringify(summary)).not.toContain('sk-');
+  });
+});
+
+describe('Add asks a service with two addresses for its region', () => {
+  // both Add sheets (a cloud model, cloud recognition) connect a measured service by this call
+  it('an international key is tried and saved at the international address', async () => {
+    await api.cloudDisconnect('dashscope');
+    expect(await api.cloudConnect('dashscope', 'sk-intl-key', 'china')).toMatchObject({ ok: false, code: 'auth' });
+    expect((await api.cloudSummary()).services.some((s) => s.id === 'dashscope')).toBe(false);
+    const { summary } = await api.cloudConnect('dashscope', 'sk-intl-key', 'global');
+    const s = summary!.services.find((x) => x.id === 'dashscope')!;
+    expect(s.region).toBe('global');
+    expect(editStart(s)).toEqual({ region: 'global', baseUrl: 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1' });
+  });
+  it('starts at the system’s region', () => {
+    expect(systemRegion(['zh-CN'])).toBe('china');
+    expect(systemRegion(['en-US'])).toBe('global');
+  });
+});
+
+describe('Copy Text from Screen asks a model only with its second reading on', () => {
+  it('as screen_text/flow.rs reads the setting: off unless it says on', () => {
+    for (const v of [true, 'on']) expect(readsInCloud({ record: { screen_text: { refine: v } } })).toBe(true);
+    for (const v of [undefined, false, 'off', null]) expect(readsInCloud({ record: { screen_text: { refine: v } } })).toBe(false);
+    expect(readsInCloud(undefined)).toBe(false);
+  });
+
+  const reading = async () => readsInCloud(((await mockInvoke('settings_get', {})) as any).config);
+  const turn = async (on: boolean) => {
+    const st = ((await mockInvoke('settings_get', {})) as any).config.record?.screen_text;
+    await mockInvoke('settings_set', { patch: { record: { screen_text: withReading(st, on) } } });
+  };
+  it('is off by default, and a model picked for it turns nothing on', async () => {
+    expect(await reading()).toBe(false);
+    await mockInvoke('cloud_job_set', { job: 'vision', service: 'dashscope', model: 'qwen3.6-flash' });
+    expect(await reading()).toBe(false);
+  });
+  it('turns on and off, the other settings of Copy Text kept', async () => {
+    await turn(true);
+    expect(await reading()).toBe(true);
+    await turn(false);
+    expect(await reading()).toBe(false);
+    expect(withReading({ history_days: 7 }, true)).toEqual({ history_days: 7, refine: 'on' });
+    expect(withReading({ history_days: 7, refine: 'on' }, false)).toEqual({ history_days: 7 });
+    expect(withReading({ refine: 'on' }, false)).toBeNull();
+    expect(withReading(undefined, true)).toEqual({ refine: 'on' });
   });
 });

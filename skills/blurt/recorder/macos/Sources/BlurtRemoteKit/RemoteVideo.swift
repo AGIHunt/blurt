@@ -88,6 +88,11 @@ public struct RemoteScreenReport: Codable, Hashable, Sendable {
 /// they go half as fast again (`probe`, the encoder's rate with them), and if all of that arrives with no sign of trouble, the network
 /// carries it, and the rate goes to nine tenths of the rate they really went at. If it doesn't, that is the answer too: nothing is cut
 /// for a question, and none is asked again for a while.
+/// Home Wi-Fi's round trip swings too (AirDrop's radio, a phone saving power), and a screen that is read sends next to nothing: a long
+/// round trip then is no queue of the picture's making. What a stall holds back arrives a report later; what a queue holds back doesn't.
+/// So it takes two long ones in a row with less arriving than went over three reports, or four in a row with the rate in use (a queue that
+/// stands still) (2026-12-28, remote-realtime.md §12). A rate that fell climbs fast up to what arrived in the last minute, and slowly
+/// past it.
 /// Each frame must be worth sending: with little to spend there are fewer of them, because on a screen text that can be read matters
 /// more than motion.
 public struct RemoteRate: Equatable, Sendable {
@@ -104,12 +109,18 @@ public struct RemoteRate: Equatable, Sendable {
     private var troubleAt = Int.max, sinceTrouble = 0
     /// the last few reports: frames, lost
     private var recent: [(Int, Int)] = []
+    /// the last three reports: bits a second sent and delivered
+    private var ways: [(sent: Int, delivered: Int)] = []
+    /// what arrived in each calm report of the last minute, bits a second: the network carried that much
+    private var arrived: [Int] = []
     /// reports since resends that went faster than the rate met trouble: none go faster again until `patience`
     private var sinceProbe = RemoteRate.patience + 1
 
     private static let window = 5
     /// reports before trying past where trouble began
     private static let patience = 30
+    /// reports for which what arrived says what the network carries
+    private static let memory = 60
     private static let bitsPerFrame = 30_000
 
     public init(bitrate: Int, fps: Int, away: Bool = false) {
@@ -140,13 +151,23 @@ public struct RemoteRate: Equatable, Sendable {
         recent.append((frames, lost))
         if recent.count > Self.window { recent.removeFirst() }
         let seen = recent.reduce(0) { $0 + $1.0 }, missing = recent.reduce(0) { $0 + $1.1 }
-        // a round trip well over the best counts once it lasts two reports: a phone's hotspot or a relay swings by a few hundred ms on its
+        // a round trip well over the best counts only once it lasts: a phone's hotspot or a relay swings by a few hundred ms on its
         // own, and taking each swing for a queue brought the picture down to 200 kbps at 10 frames with nothing lost (2026-11-20). With
-        // less arriving than went, it is a queue at once (a rate left past what the network carries otherwise stayed there).
+        // less arriving than went it is a queue at the second (a rate left past what the network carries otherwise stayed there), but over
+        // three reports: what a stall held back in one comes in the next. With everything arriving, a queue that stands still takes four, and
+        // only with half the rate in use: less than that doesn't fill a network that carried the rate. With an eighth of it or less going
+        // there is nothing to judge by, and nothing a cut would relieve: a phone whose radio sleeps between two frames answers late, and
+        // Wi-Fi that stands still for a third of a second loses whatever few frames were on their way.
         let longer = rtt.map { $0 > bestRTT * 3 + 0.1 } ?? false
         longRTTs = longer ? longRTTs + 1 : 0
-        let shortfall = sent > 0 && delivered > 0 && delivered * 10 < sent * 9
-        let queued = longRTTs >= 2 || (longer && shortfall)
+        ways.append((sent, delivered))
+        if ways.count > 3 { ways.removeFirst() }
+        let went = ways.reduce(0) { $0 + $1.sent }, came = ways.reduce(0) { $0 + $1.delivered }
+        let enough = went / ways.count >= max(floor, bitrate / 8)
+        let short = delivered * 10 < sent * 9 && came * 10 < went * 9 && enough
+        let queued = longRTTs >= 2 && (short || (longRTTs >= 4 && sent >= bitrate / 2))
+            // a question nothing is cut for: any doubt is a no
+            || probed != nil && longer && (longRTTs >= 2 || delivered * 10 < sent * 9)
         let lossy = missing >= 2 && missing * 20 >= seen + missing
         sinceTrouble += 1
         if sinceTrouble > Self.patience { troubleAt = Int.max }
@@ -158,7 +179,7 @@ public struct RemoteRate: Equatable, Sendable {
             if probed != nil {
                 // more than the rate was sent to see if it would arrive, and this is the answer: the rate stays, and nothing asks again soon
                 sinceProbe = 0
-            } else if wait == 0, delivered == 0 || bitrate * 100 > delivered * 85 {
+            } else if wait == 0, enough || busy >= 3 || backedUp, delivered == 0 || bitrate * 100 > delivered * 85 {
                 // (already under what's arriving: what's queued is draining)
                 troubleAt = bitrate
                 sinceTrouble = 0
@@ -167,12 +188,19 @@ public struct RemoteRate: Equatable, Sendable {
                 bitrate = Swift.max(floor, next)
                 wait = 2
             }
-        } else {
+        } else if !longer {     // (a swing, or a queue not yet known for one: no cut, and no climb)
             calm += 1
+            arrived.append(min(sent, delivered))
+            if arrived.count > Self.memory { arrived.removeFirst() }
+            let carried = min(ceiling, arrived.max() ?? 0)
             if let probed, probed * 9 / 10 > bitrate, bitrate < ceiling, delivered * 10 >= sent * 9 {
                 // faster than the rate, all of it arrived, nothing queued: the network carries that much
                 calm = 0
                 bitrate = min(ceiling, probed * 9 / 10)
+            } else if bitrate < carried, sent * 10 >= bitrate * 6 {
+                // this much got through a moment ago
+                calm = 0
+                bitrate = min(carried, bitrate * 2)
             } else if calm >= 3, bitrate < ceiling, sent * 10 >= bitrate * 6 {
                 calm = 0
                 bitrate = min(ceiling, bitrate * 5 / 4)
