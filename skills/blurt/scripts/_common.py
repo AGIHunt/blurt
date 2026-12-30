@@ -178,14 +178,15 @@ _QUEUE: dict[str, list[str]] = {}
 def ffmpeg_queue_args(ff: str) -> list[str]:
     """`-thread_queue_size 1024` for a live input (a longer queue: no frames dropped while the encoder is busy), or nothing
     when this ffmpeg only takes it for outputs: builds since autumn 2026 refuse it before `-i`, and no recording starts
-    (#185). Its own help says which one it is ("… queued packets from the demuxer"); asked once per ffmpeg."""
+    (#185). Tried on one made-up frame (0.1 s, no device), once per ffmpeg and process: a version number wouldn't say."""
     if ff not in _QUEUE:
+        flag = ["-thread_queue_size", "1024"]
         try:
-            text = run([ff, "-hide_banner", "-h", "full"], check=False).stdout
+            takes = run([ff, "-hide_banner", "-v", "error", *flag, "-f", "lavfi", "-i", "nullsrc=s=16x16:r=1",
+                         "-frames:v", "1", "-f", "null", "-"], check=False).returncode == 0
         except OSError:
-            text = ""
-        takes = any(ln.strip().startswith("-thread_queue_size") and "demuxer" in ln for ln in text.splitlines())
-        _QUEUE[ff] = ["-thread_queue_size", "1024"] if takes else []
+            takes = False
+        _QUEUE[ff] = flag if takes else []
     return list(_QUEUE[ff])
 
 

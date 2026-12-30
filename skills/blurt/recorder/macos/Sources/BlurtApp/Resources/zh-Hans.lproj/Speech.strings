@@ -89,7 +89,7 @@
 "speech.note.qwen3_mlx" = "用 GPU 运行，速度快，支持词库。";
 "speech.note.qwen3_mlx_17" = "专有名词和嘈杂环境下更准确，速度稍慢。";
 "speech.note.fun_asr" = "中文、英文、日文，用 GPU 运行，支持词库。";
-"speech.note.cloud" = "发送给云端语音识别的音频速度。";
+"speech.note.cloud" = "加快音频可降低云端识别的费用，但准确度也会降低。";
 "speech.note.apple" = "macOS 26 自带，无需下载；专有名词不如 Qwen3-ASR 准";
 
 /* Actions */
@@ -148,10 +148,9 @@
 "speech.cloud.speed.1" = "原速（推荐）";
 "speech.cloud.speed.15" = "1.5 倍速";
 "speech.cloud.speed.2" = "2 倍速";
-"speech.cloud.speed.1.hint" = "最准确，按原时长计费";
-"speech.cloud.speed.15.hint" = "费用约减少三分之一";
-"speech.cloud.speed.all" = "对所有云端识别服务生效";
-"speech.cloud.speed.2.hint" = "费用减半，准确度降低";
+"speech.cloud.speed.1.hint" = "最准确，按原时长计费。";
+"speech.cloud.speed.15.hint" = "费用约减少三分之一。";
+"speech.cloud.speed.2.hint" = "费用减半，准确度降低。";
 "speech.cloud.service.openai" = "OpenAI";
 "speech.cloud.service.groq" = "Groq";
 "speech.cloud.service.custom" = "其他兼容 OpenAI 的服务";
@@ -198,7 +197,6 @@
 "speech.tag.qwen3-0.6b" = "适合内存很小的 Mac";
 "speech.tag.qwen3-1.7b" = "适合内存小的 Mac";
 "speech.tag.gemma3-1b" = "适合内存小的 Mac";
-"speech.cloud.speed.line" = "%1$@，%2$@。";
 "speech.auto.plain" = "自动";
 "speech.auto.using" = "%1$@当前：%2$@";
 "speech.cloud.check.ok_silent" = "连接成功 · %@ 秒，但测试音频未识别出文字";

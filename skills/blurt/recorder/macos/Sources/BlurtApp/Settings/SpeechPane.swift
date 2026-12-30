@@ -1048,7 +1048,7 @@ struct SpeechPane: View {
     /// Audio speed: how fast every cloud recogniser is sent the audio — here since it is a matter of the bill, for whoever
     /// looks for it; the model is the recognition menu's.
     var speedRow: some View {
-        SettingRow("speech.cloud", detail: S("speech.cloud.speed.line", S("speech.cloud.speed.\(CloudSpeech.speedKey(speed)).hint"), S("speech.cloud.speed.all"))) {
+        SettingRow("speech.cloud", detail: S("speech.cloud.speed.\(CloudSpeech.speedKey(speed)).hint")) {
             ChoicePopup(label: S("speech.cloud.speed"),
                         choices: CloudSpeech.speeds.map { ($0, S("speech.cloud.speed.\(CloudSpeech.speedKey($0))")) },
                         selection: Binding(get: { speed }, set: { speed = $0; CloudSpeech.setSpeed($0) }))
@@ -1105,7 +1105,7 @@ struct CustomSpeech: Identifiable {
             if !c.contains(where: { $0.id == CloudSpeech.dashScopeRuns }) { c.append(.init(id: CloudSpeech.dashScopeRuns, note: nil)) }
             return c.map { .init(value: x.id + "\t" + $0.id, title: $0.title, note: note($0.note)) }
         case "volcengine": return [.init(value: x.id, title: x.title, note: note("speech.seedasr"))]
-        case "openai": return [.init(value: x.id, title: CloudSpeech.openAIRuns, note: who)]
+        case "openai": return [.init(value: x.id, title: CloudSpeech.openAIRuns, note: note(nil))]
         default: return [.init(value: x.id, title: x.title, note: who)]
         }
     }

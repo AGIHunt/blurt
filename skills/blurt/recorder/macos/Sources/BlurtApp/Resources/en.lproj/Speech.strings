@@ -89,7 +89,7 @@
 "speech.note.qwen3_mlx" = "Fast on the GPU, and it uses your Words.";
 "speech.note.qwen3_mlx_17" = "More accurate on names and in noisy places, a little slower.";
 "speech.note.fun_asr" = "Chinese, English and Japanese on the GPU, and it uses your Words.";
-"speech.note.cloud" = "How fast audio is sent to cloud speech recognition.";
+"speech.note.cloud" = "Faster audio costs less in cloud speech recognition but is less accurate.";
 "speech.note.apple" = "Built into macOS 26, nothing to download; less accurate on names than Qwen3-ASR";
 
 /* Actions */
@@ -148,10 +148,9 @@
 "speech.cloud.speed" = "Audio speed";
 "speech.cloud.speed.15" = "1.5×";
 "speech.cloud.speed.2" = "2×";
-"speech.cloud.speed.1.hint" = "Most accurate; billed at full length";
-"speech.cloud.speed.15.hint" = "About a third cheaper";
-"speech.cloud.speed.all" = "Applies to every cloud speech service";
-"speech.cloud.speed.2.hint" = "Half the cost, less accurate";
+"speech.cloud.speed.1.hint" = "Most accurate, billed at full length.";
+"speech.cloud.speed.15.hint" = "About a third cheaper.";
+"speech.cloud.speed.2.hint" = "Half the cost, less accurate.";
 "speech.cloud.service.openai" = "OpenAI";
 "speech.cloud.service.groq" = "Groq";
 "speech.cloud.service.custom" = "Other OpenAI-compatible service";
@@ -198,7 +197,6 @@
 "speech.tag.qwen3-0.6b" = "For Macs with little memory";
 "speech.tag.qwen3-1.7b" = "For Macs with less memory";
 "speech.tag.gemma3-1b" = "For Macs with less memory";
-"speech.cloud.speed.line" = "%1$@. %2$@.";
 "speech.auto.plain" = "Automatic";
 "speech.auto.using" = "%1$@ Now: %2$@";
 "speech.cloud.check.ok_silent" = "Connected · %@ s, but no text was recognized in the test audio";

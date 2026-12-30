@@ -63,7 +63,7 @@
 "models.check.ok" = "Connected · %@ ms";
 "models.check.auth" = "Invalid key. Paste it again.";
 "models.check.balance" = "The account has no balance left.";
-"models.check.denied" = "The service refused the request. Check the key’s permissions and models.";
+"models.check.denied" = "The service refused the request. This key may not have access to the model, or your network isn’t allowed.";
 "models.check.auth_region" = "Invalid key. Check the key and region.";
 "models.check.network" = "Can’t connect. Check your network and the base URL.";
 "models.check.rate" = "Too many requests. Try again later.";
