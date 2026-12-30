@@ -432,9 +432,9 @@ final class CloudServiceSheetModel: ObservableObject {
                             name: info.custom ? name.trimmingCharacters(in: .whitespaces) : "")
     }
 
-    /// A new service's key as typed — none is needed for a server on this Mac.
+    /// A new service's key as typed, or a new address's — none is needed for a server on this Mac.
     var typedKey: String {
-        editing == nil ? CloudCustom.key(typed: key, baseURL: service.effectiveBaseURL) : key.trimmingCharacters(in: .whitespacesAndNewlines)
+        editing == nil || !info.pairCredential && !keyFits ? CloudCustom.key(typed: key, baseURL: service.effectiveBaseURL) : key.trimmingCharacters(in: .whitespacesAndNewlines)
     }
     var keyOptional: Bool { CloudCustom.onThisMac(service.effectiveBaseURL) }
 

@@ -29,6 +29,7 @@ import { OkMark } from './Welcome';
 import '../settings/settings.css';
 import { AgentsPane } from './AgentsSettings';
 import { ModelsPane } from './DictationSettings';
+import { useDictationChanged } from './CloudSpeechAsk';
 import { StoragePane } from './StorageSettings';
 import { revealLabel } from '../reveal';
 
@@ -56,6 +57,7 @@ export function useSettings(given: AppStatus, onToast: (m: string) => void) {
       api.status().then(setStatus, () => {});
     });
   }, []);
+  useDictationChanged(reload);
   const save: Save = async (patch) => {
     await api.setSettings(patch);
     await reload();

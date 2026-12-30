@@ -26,6 +26,7 @@ import { S, useFlash } from '../settings/kit';
 import { openSettings } from '../settings/open';
 import { FeedbackSheet } from './FeedbackSheet';
 import { EmptyState } from './EmptyState';
+import { useDictationChanged } from './CloudSpeechAsk';
 import { Menu, MenuItem } from './DictMenu';
 import { DictationWords } from './DictationWords';
 import { PageHead } from './PageHead';
@@ -190,6 +191,7 @@ export function DictationView({ status, search, tab, onTab, project, onShowItem,
   const searchRef = useRef<HTMLInputElement>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  useDictationChanged(() => void api.settings().then((s) => setCfg(s.config ?? {}), () => {}));
   const reload = useCallback(() => api.dictationHistory().then(setData, (e) => setError(String(e))), []);
   useEffect(() => {
     reload();

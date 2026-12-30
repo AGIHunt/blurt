@@ -452,8 +452,10 @@ pub fn cloud_edit(
     let setup = cloud::setup();
     let old = setup["services"].as_array().into_iter().flatten().find(|s| s["id"] == json!(id)).cloned().ok_or("no such service")?;
     let new = cloud::edited(&old, region.as_deref(), base_url.as_deref(), name.as_deref());
-    let typed = key.trim();
     let saved = cloud::key(&id).filter(|_| cloud::key_fits(&old, &new));
+    // a local server at another address needs no key either
+    let typed = if saved.is_none() && old["preset"] != json!(pair::VOLC_SPEECH) { cloud::typed_key(&key, &cloud::address(&new).0) } else { key.trim().to_string() };
+    let typed = typed.as_str();
     let refused = |code: &str| Ok(json!({"ok": false, "code": code}));
     // the key to try, and whether it is a new one
     let secret = if old["preset"] == json!(pair::VOLC_SPEECH) {

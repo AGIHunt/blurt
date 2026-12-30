@@ -1,7 +1,7 @@
 // Asked once when the window opens (the Mac's CloudSpeechAsk): nothing on this computer can recognise a dictation and nothing was
 // chosen, but a connected cloud service can. Until 1.5.2 automatic used it without a word; now a recording goes to a company
 // only after a yes. A no leaves dictation without a model, as Settings → Models & API says.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { cloudAskFor, markAsked, type CloudAsk } from '../settings/cloudPresets';
 import { S } from '../settings/kit';
@@ -12,6 +12,18 @@ import { presetName } from './DictationSettings';
 export async function rememberAsked(id: string): Promise<void> {
   const s = await api.settings();
   await api.setSettings({ record: { dictation: markAsked(s.config?.record?.dictation, id) } });
+  window.dispatchEvent(new Event(CHANGED));
+}
+/** record.dictation was changed here: a page that saves it whole reads it again, or it would undo the answer. */
+const CHANGED = 'blurt-dictation-changed';
+export function useDictationChanged(reload: () => void) {
+  const now = useRef(reload);
+  now.current = reload;
+  useEffect(() => {
+    const f = () => now.current();
+    window.addEventListener(CHANGED, f);
+    return () => window.removeEventListener(CHANGED, f);
+  }, []);
 }
 
 /** Settings just added a service: the question again, when this computer has no model for the job (true: it is asked here). */
@@ -40,7 +52,10 @@ export function CloudSpeechAsk({ onToast }: { onToast: (m: string) => void }) {
     setAsk(null);
     try {
       await rememberAsked(ask.id);
-      if (use) await api.cloudAskUse(ask.id, ask.jobs);
+      if (use) {
+        await api.cloudAskUse(ask.id, ask.jobs);
+        window.dispatchEvent(new Event(CHANGED));
+      }
     } catch (e) {
       onToast(String(e));
     }

@@ -1235,9 +1235,13 @@ class OneKey(unittest.TestCase):
             os.environ["BLURT_ASR_BASE_URL"] = "https://speech.example/v1/"
             self.assertTrue(T.installed(m))
             self.assertEqual(T.OpenAICompat(Namespace(model=None, language=None, prompt=None)).key, "mine")
-            # OpenAI chosen, a relay's address in the shell: OpenAI's key goes to OpenAI
-            os.environ["BLURT_ASR_ONLY"] = "https://api.openai.com/v1"
+            # OPENAI_API_KEY beside a relay's address is the relay's key: it goes there and never to OpenAI
             os.environ.pop("BLURT_ASR_API_KEY")
+            b = T.OpenAICompat(Namespace(model=None, language=None, prompt=None))
+            self.assertEqual((b.key, b.base), ("o", "https://speech.example/v1"))
+            os.environ["BLURT_ASR_ONLY"] = "https://api.openai.com/v1"
+            self.assertFalse(T.installed(m))
+            os.environ.pop("BLURT_ASR_BASE_URL")
             b = T.OpenAICompat(Namespace(model=None, language=None, prompt=None))
             self.assertEqual((b.key, b.base), ("o", "https://api.openai.com/v1"))
             os.environ["BLURT_ASR_ONLY"] = ""                       # a service without an address: nobody

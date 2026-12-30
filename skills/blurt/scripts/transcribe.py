@@ -1074,15 +1074,14 @@ def env_keys(m: dict) -> list[str]:
     keys, only = list(m.get("keys", [])), os.environ.get("BLURT_ASR_ONLY")
     if m.get("id") != OPENAI_COMPATIBLE or only is None:
         return keys
-    at = {"BLURT_ASR_API_KEY": os.environ.get("BLURT_ASR_BASE_URL") or OPENAI_URL, "OPENAI_API_KEY": OPENAI_URL, "GROQ_API_KEY": GROQ_URL}
-    return [k for k in keys if origin(only) and origin(at.get(k)) == origin(only)]
+    # a key goes with the address beside it in the environment, else to its own company
+    base = os.environ.get("BLURT_ASR_BASE_URL")
+    return [k for k in keys if origin(only) and origin(base or (GROQ_URL if k == "GROQ_API_KEY" else OPENAI_URL)) == origin(only)]
 
 
 def openai_service() -> tuple[str, str] | None:
     """Where the OpenAI-compatible recogniser goes with the keys there are: (the key's variable, the address)."""
-    base, only = os.environ.get("BLURT_ASR_BASE_URL"), os.environ.get("BLURT_ASR_ONLY")
-    if only and origin(base) != origin(only):       # another service's address in the shell
-        base = only
+    base = os.environ.get("BLURT_ASR_BASE_URL")
     allowed = env_keys({"keys": API_KEYS["openai"], "id": OPENAI_COMPATIBLE})
     for name, home in (("BLURT_ASR_API_KEY", OPENAI_URL), ("OPENAI_API_KEY", OPENAI_URL), ("GROQ_API_KEY", GROQ_URL)):
         if name in allowed and (os.environ.get(name) or "").strip():
