@@ -408,9 +408,11 @@ final class DictationWatch {
     static let shared = DictationWatch()
     static var seconds: Double = 60
     static var every: Double = DictationInsert.testMode ? 0.5 : 1.5
+    static var keySampleDelay: Double = 0.25
     static let anchor = 40
 
     private var timer: Timer?
+    private var keyTimer: Timer?
     private var field: DictationField?
     private var prefix = "", suffix = ""
     private var near = 0
@@ -451,10 +453,36 @@ final class DictationWatch {
     func stop(_ why: String? = nil) {
         timer?.invalidate()
         timer = nil
+        keyTimer?.invalidate()
+        keyTimer = nil
         if watching, let w = why { emit(["event": "dictation_watch", "state": "stop", "why": w]) }
         watching = false
         field = nil
         prefix = ""; suffix = ""; edit = nil                     // nothing of the document stays
+    }
+
+    /// Called on key-down while watching (issue #183): no extra event tap, and no keystrokes are kept. Plain / ⌘ Return
+    /// samples the field immediately before a chat or AI box clears, then re-checks shortly after; other keys schedule a
+    /// short debounced sample so quick edits before Return aren't lost in the 1.5 s polling gap.
+    func keyDown(keyCode: Int, command: Bool, shift: Bool, option: Bool, control: Bool) {
+        guard watching else { return }
+        switch DictationLearn.watchAction(keyCode: keyCode, command: command, shift: shift, option: option, control: control) {
+        case .flushSubmit:
+            keyTimer?.invalidate()
+            keyTimer = nil
+            tick()
+            if watching { scheduleKeySample() }
+        case .sampleSoon:
+            scheduleKeySample()
+        }
+    }
+
+    private func scheduleKeySample() {
+        keyTimer?.invalidate()
+        keyTimer = Timer.scheduledTimer(withTimeInterval: DictationWatch.keySampleDelay, repeats: false) { [weak self] _ in
+            self?.keyTimer = nil
+            self?.tick()
+        }
     }
 
     /// The watch ends and learns what the user changed: its time, the focus or the text moved, the next dictation.

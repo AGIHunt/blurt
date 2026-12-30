@@ -296,6 +296,25 @@ public enum DictationLearn {
         }
     }
 
+    /// How the after-typing watch responds to a key press while it is active (`DictationWatch.keyDown`, issue #183):
+    ///   • Return / keypad Enter (plain or ⌘+Return) may submit and clear a chat or AI input box before the 1.5 s
+    ///     poll runs: read the field at once so the edit is captured before it clears, then re-check shortly after
+    ///     (if the box cleared, the watch finishes and learns; if Return was an IME commit or a newline in a document,
+    ///     the watch keeps going);
+    ///   • other keys (including ⇧+Return / ⌥+Return newlines and typing / IME edits): schedule a short debounced read
+    ///     so quick edits made right before a fast Return are already in `EditWatch.latest`.
+    public enum WatchAction: Equatable {
+        case flushSubmit
+        case sampleSoon
+    }
+
+    /// Carbon virtual key codes: Return = 36 (`kVK_Return`), keypad Enter = 76 (`kVK_ANSI_KeypadEnter`).
+    public static func watchAction(keyCode: Int, command: Bool = false, shift: Bool = false, option: Bool = false,
+                                   control: Bool = false) -> WatchAction {
+        if (keyCode == 36 || keyCode == 76) && !shift && !option && !control { return .flushSubmit }
+        return .sampleSoon
+    }
+
     // MARK: finding the typed text again
 
     /// The text between `prefix` and `suffix` in `text`, taking the `prefix` that ends nearest `near` (UTF-16). The

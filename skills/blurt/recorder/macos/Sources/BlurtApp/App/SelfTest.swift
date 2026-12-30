@@ -76,6 +76,11 @@ func runSelfTest(_ args: [String]) -> Never {
     check("dictation_vocab", fx.first?.fixed == "Claude Code" && vocab.learn(heard: "cloud code", fixed: "Claude Code") == .suggested("Claude Code")
           && vocab.learn(heard: "cloud code", fixed: "Claude Code") == .learned("Claude Code") && vocab.active().first?.soundsLike == ["cloud code"],
           fx.map { "\($0.heard)→\($0.fixed)" })
+    check("dictation_watch_action", DictationLearn.watchAction(keyCode: 36) == .flushSubmit
+          && DictationLearn.watchAction(keyCode: 76, command: true) == .flushSubmit
+          && DictationLearn.watchAction(keyCode: 36, shift: true) == .sampleSoon
+          && DictationLearn.watchAction(keyCode: 36, option: true) == .sampleSoon
+          && DictationLearn.watchAction(keyCode: 0) == .sampleSoon)
     try? FileManager.default.removeItem(at: vocab.url.deletingLastPathComponent())
 
     // KeyCombo / Config
