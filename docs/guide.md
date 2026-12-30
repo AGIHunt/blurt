@@ -744,9 +744,9 @@ dictation came out wrong and keep the evidence. Everything in it stays on this M
   download or organizing is running, wait for it to finish first. While the drive isn’t connected, dictation uses another
   model on the Mac or macOS speech recognition. When you reconnect it, its models work again.
 - **Models you already have (Mac).** If LM Studio, ModelScope or the Hugging Face cache has a complete copy of a model
-  Blurt uses, the button says *Use Model on This Mac* and nothing is downloaded. Blurt only reads those files. It never
-  moves, changes or deletes them. To stop using it, choose *Remove from Blurt* in the model’s menu; the original files
-  stay. Other formats, such as GGUF, aren’t supported.
+  Blurt uses, the button says *Use Existing Model* and nothing is downloaded. Blurt only reads those files. It never
+  moves, changes or deletes them. To remove it, first choose another model for the features that use it, then choose
+  *Remove from Blurt* in its menu. The original files stay. Other formats, such as GGUF, aren’t supported.
 - **Data folder (Windows and Linux).** *Settings → Storage → Data folder* shows where Blurt keeps recordings, models,
   dictation history and settings: by default `.blurt` and `Blurt` in your user folder. *Change…* moves them to a folder
   you pick, on any drive (Blurt makes a `Blurt` folder in it, so `E:\` becomes `E:\Blurt`). Blurt checks that the
@@ -1101,7 +1101,7 @@ Gemini CLI 或 Grok。装了 Blurt skill 的 Agent 也能在对话里整理，Wo
 - **存储**：看清空间都用在哪：每个文件夹里的录屏和截图、每个模型的名字和大小（是否在用）、听写历史和录音、Blurt 自己的文件。没被用到的模型（包括这个版本用不到的旧模型）可以移到废纸篓。视频最占地方（每分钟约 9 MB）：“删除”可以删掉 30、90、180 天前或全部已整理录屏的视频，“自动删除视频”可以替你定期删（打开时如果马上就会删掉视频，会先问你）。默认关闭——你不开口，Blurt 不删你的东西。只删视频本身（移到废纸篓），事项、画面和文字稿都会保留。“移到废纸篓”像访达一样直接移，刘海上有“撤销”（⌘Z 也行）；只有打开“自动删除视频”时才先问。如果有东西放不回去（废纸篓已经清空），刘海上会说。
 - **快捷键**也能用键盘改：Tab 到输入框，按空格开始录，按删除键去掉，任何修改都能 ⌘Z 撤销。所有 App 都在用的键会被拒绝并说明原因——⌘ 加任何字母或键（⌘C 拷贝、⌘Q、⌘W、⌘空格）、标准的 ⇧⌘ 组合（⇧⌘Z 重做、⇧⌘Q 退出登录、⇧⌘S…），以及 ⌃⌘Q、⌃⌘F、⌥⌘H、⌥⌘W、⌥⌘M；macOS 自己的快捷键（⇧⌘3 等截屏键）会说明是 macOS 在用。其他 ⇧⌘ 组合（⇧⌘1、⇧⌘2…）可以用。别的动作已经在用的键，会先问你：“互换”会把这个动作原来的键换给它。
 - **模型文件夹（Mac）**：“设置 → 存储 → 模型文件夹”显示模型的存放位置。要移动模型，点“更改…”并选择一个文件夹，也可以选外置硬盘。Blurt 会在其中新建 `Blurt Models` 文件夹，之后下载的模型也存放在那里。录屏和听写历史的位置不变。全部拷贝并检查完成后，Blurt 才会删除原来的模型；如果中途取消，则不会有任何更改。要还原，点“移回默认位置”。如果正在录屏、听写、下载模型或整理，请等待完成后再移动。硬盘未连接时，听写会改用本机的其他模型或 macOS 自带的语音识别。重新连接后，会自动恢复使用硬盘上的模型。
-- **已有的模型（Mac）**：如果 LM Studio、魔搭（ModelScope）或 Hugging Face 缓存中已有 Blurt 所用的模型，并且文件完整，按钮会显示“使用本机已有的模型”，无需下载。Blurt 只读取这些文件，不会移动、修改或删除。若不再需要，请在该模型的菜单中选择“从 Blurt 中移除”，原文件会保留。不支持 GGUF 等其他格式。
+- **已有的模型（Mac）**：如果 LM Studio、魔搭（ModelScope）或 Hugging Face 缓存中已有 Blurt 所用的模型，并且文件完整，按钮会显示“使用本机已有的模型”，无需下载。Blurt 只读取这些文件，不会移动、修改或删除。若要移除，请先为正在使用它的功能选择其他模型，再在该模型的菜单中选择“从 Blurt 中移除”。原文件会保留。不支持 GGUF 等其他格式。
 - **数据文件夹（Windows 和 Linux）**：“设置 → 存储 → 数据文件夹”显示 Blurt 把录屏、模型、听写历史和设置放在哪：默认是用户文件夹里的 `.blurt` 和 `Blurt`。“更改…”可以移到你选的文件夹，任何盘都行（Blurt 会在里面建一个 `Blurt` 文件夹，选 `E:\` 就是 `E:\Blurt`）。Blurt 会先看那个盘空间够不够，复制时显示进度，复制完重新打开，在新位置打开后再删掉原来的数据。之后 Python 和脚本用的依赖包也放在那里，第一次用到时会重新下载。项目的事项在项目自己的文件夹里，不会移动。⋯ 菜单里的“移回用户文件夹”可以改回去。录屏、听写、模型下载或整理进行中时要先等它结束。这个选择记在 `%APPDATA%\Blurt\location.json`（Linux：`~/.config/Blurt/location.json`）；你自己设置了 `BLURT_HOME` 或 `BLURT_WORKSPACE` 时以它们为准。Windows 上 Blurt 不再跟随其他工具设置的 `HOME` 变量；以前数据放在 `HOME` 下的电脑会继续用那个文件夹，显示为数据文件夹。
 - **隐私**：完整的权限列表、Spotlight，还有“不用云端语音识别”：没设置云端 API 密钥时，语音本来就只在你的 Mac 上识别；打开它，以后设置了密钥也不会用云端。现在用不到的权限（辅助功能已经能听到 Fn 时的输入监控）显示“不需要”；你关掉的权限写着“已关闭”，旁边是“系统设置…”（macOS 不会再问一次）。Blurt 自己的数据（`~/.blurt`、`~/Blurt`）只有你的 macOS 账户能读。录屏、截图、事项都存在你的 Mac 上；整理或交给 Agent 时，需要的内容会发给你用的 Agent，按它的条款处理（开着 Agent 时，页面底部会写明）。
 - **手改 `~/.blurt/config.json`**：`}` 或 `]` 前面多一个逗号没关系。文件完全读不了时，Blurt 和它的脚本都先用默认设置（听写、语音备注和整理照常能用），把原文件另存为 `config.json.bad-<时间>`，启动时说一次，配“显示文件”；改好之前，设置的改动不会保存（第一次没存上的改动也会提示）。不管 skill 装在哪，Blurt 都还能找到它的脚本。

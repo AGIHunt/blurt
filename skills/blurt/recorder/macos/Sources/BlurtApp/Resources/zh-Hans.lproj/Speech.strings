@@ -153,7 +153,7 @@
 "speech.cloud.speed.15" = "1.5 倍速";
 "speech.cloud.speed.2" = "2 倍速";
 "speech.cloud.speed.1.hint" = "最准确，按原时长计费。";
-"speech.cloud.speed.15.hint" = "费用约减少三分之一。";
+"speech.cloud.speed.15.hint" = "费用约减少三分之一，准确度略低。";
 "speech.cloud.speed.2.hint" = "费用减半，准确度降低。";
 "speech.cloud.service.openai" = "OpenAI";
 "speech.cloud.service.groq" = "Groq";

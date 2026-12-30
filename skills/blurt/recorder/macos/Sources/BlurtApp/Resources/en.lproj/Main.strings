@@ -560,7 +560,7 @@
 "app.models.stop" = "Stop";
 "app.models.disk_full" = "%1$@ needed, %2$@ free";
 "app.models.show_storage" = "Show Storage";
-"app.models.use_copy" = "Use Model on This Mac";
+"app.models.use_copy" = "Use Existing Model";
 "app.models.started" = "Downloading speech models in the background (%@)";
 "app.toast.welcome_dictation_only" = "Blurt is in the menu bar · %@ to dictate";
 "app.toast.welcome_no_model" = "Blurt is in the menu bar · no speech model yet";

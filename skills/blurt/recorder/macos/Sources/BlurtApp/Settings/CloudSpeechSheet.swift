@@ -396,7 +396,7 @@ struct CloudSpeechSheet: View {
                 }
                 Spacer()
                 Button(T("dictation.cloud.cancel")) { close(false) }.keyboardShortcut(.cancelAction)
-                Button(T("dictation.cloud.done")) { save() }.keyboardShortcut(.defaultAction).disabled(!canSave || testing)
+                Button(keyElsewhere ? M("models.custom.save") : T("dictation.cloud.done")) { save() }.keyboardShortcut(.defaultAction).disabled(!canSave || testing)
             }
             .padding(.top, 18)
         }

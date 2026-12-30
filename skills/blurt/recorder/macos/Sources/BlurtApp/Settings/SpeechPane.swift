@@ -759,7 +759,7 @@ struct SpeechPane: View {
                 // has the numbers side by side)
                 let more = ((failed ? [S("speech.download.failed")] : []) + pickLines(ps)
                             + [DictationSpeedText.reference(ps.filter { $0.uses.contains(S("speech.purpose.dictation")) }.map(\.job.id)),
-                               S("speech.rec.help")].compactMap { $0 }).joined(separator: "\n")
+                               copySource(ps) == nil ? S("speech.rec.help") : nil].compactMap { $0 }).joined(separator: "\n")
                 SettingsLine(flashID: "speech.download") {
                     HStack(alignment: .center, spacing: 14) {
                         VStack(alignment: .leading, spacing: 2) {

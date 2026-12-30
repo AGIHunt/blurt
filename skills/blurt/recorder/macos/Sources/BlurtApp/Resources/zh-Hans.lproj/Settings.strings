@@ -176,7 +176,7 @@
 "settings.storage.folder.default" = "默认位置";
 "settings.storage.folder.change" = "更改…";
 "settings.storage.folder.pick" = "选择存放模型的位置。";
-"settings.storage.folder.pick_size" = "选择存放模型的位置。将移动 %@。";
+"settings.storage.folder.pick_size" = "选择存放模型的位置。将移动 %@ 的模型。";
 "settings.storage.folder.move" = "移动";
 "settings.storage.folder.move_back" = "移回默认位置";
 "settings.storage.folder.use_default" = "改用默认位置";
@@ -191,7 +191,7 @@
 "settings.storage.folder.error.recording" = "请先停止录屏。";
 "settings.storage.folder.error.dictation" = "请等待听写结束。";
 "settings.storage.folder.error.download" = "请等待模型下载完成。";
-"settings.storage.folder.error.job" = "请等待整理完成。";
+"settings.storage.folder.error.job" = "请等待录屏和卡片整理完成。";
 "settings.storage.folder.error.copy" = "无法移动模型。请检查磁盘，然后重试。";
 "settings.storage.videos.detail" = "来自已整理的录屏 · %@";
 "settings.storage.recordings" = "录屏";

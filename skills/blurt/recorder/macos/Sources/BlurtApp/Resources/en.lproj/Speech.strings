@@ -149,11 +149,11 @@
 "speech.cloud.off" = "Turned off in Privacy";
 "speech.cloud.sheet.note" = "Recognize speech in the cloud with your own API key. The key is stored in Keychain. Audio is uploaded to this service.";
 "speech.cloud.speed.1" = "Normal (recommended)";
-"speech.cloud.speed" = "Cloud audio speed";
+"speech.cloud.speed" = "Audio speed for cloud recognition";
 "speech.cloud.speed.15" = "1.5×";
 "speech.cloud.speed.2" = "2×";
 "speech.cloud.speed.1.hint" = "Most accurate, billed at full length.";
-"speech.cloud.speed.15.hint" = "About a third cheaper.";
+"speech.cloud.speed.15.hint" = "About a third cheaper, a little less accurate.";
 "speech.cloud.speed.2.hint" = "Half the cost, less accurate.";
 "speech.cloud.service.openai" = "OpenAI";
 "speech.cloud.service.groq" = "Groq";
