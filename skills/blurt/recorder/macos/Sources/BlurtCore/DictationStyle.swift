@@ -78,7 +78,7 @@ public enum DictationAppCategory: String, CaseIterable, Hashable {
         "com.apple.dt.xcode": .code, "com.mitchellh.ghostty": .code, "net.kovidgoyal.kitty": .code,
         "org.alacritty": .code, "io.alacritty": .code, "co.zeit.hyper": .code, "dev.zed.zed": .code,
         "com.exafunction.windsurf": .code, "com.sublimetext.4": .code, "com.github.wez.wezterm": .code,
-        "com.panic.nova": .code, "com.barebones.bbedit": .code,
+        "com.panic.nova": .code, "com.barebones.bbedit": .code, "dev.herdr.app": .code,
         // mail
         "com.apple.mail": .mail, "com.microsoft.outlook": .mail, "com.readdle.smartemail-mac": .mail,
         "com.superhuman.electron": .mail, "it.bloop.airmail2": .mail, "com.mimestream.mimestream": .mail,
@@ -96,11 +96,11 @@ public enum DictationAppCategory: String, CaseIterable, Hashable {
         guard let b = bundle?.lowercased(), !b.isEmpty else { return false }
         if terminals.contains(b) { return true }
         let parts = Set(b.split(whereSeparator: { $0 == "." || $0 == "-" || $0 == "_" }).map(String.init))
-        return !parts.isDisjoint(with: ["terminal", "iterm2", "warp", "ghostty", "kitty", "alacritty", "wezterm"])
+        return !parts.isDisjoint(with: ["terminal", "iterm2", "warp", "ghostty", "kitty", "alacritty", "wezterm", "herdr"])
     }
     static let terminals: Set<String> = [
         "com.apple.terminal", "com.googlecode.iterm2", "dev.warp.warp-stable", "com.mitchellh.ghostty", "net.kovidgoyal.kitty",
-        "org.alacritty", "io.alacritty", "co.zeit.hyper", "com.github.wez.wezterm",
+        "org.alacritty", "io.alacritty", "co.zeit.hyper", "com.github.wez.wezterm", "dev.herdr.app",
     ]
 
     /// polish's variant of light for an app: "chat" (tone words stay), "terminal" (commands stay commands), or nil.
@@ -113,7 +113,7 @@ public enum DictationAppCategory: String, CaseIterable, Hashable {
         (.chat, ["wechat", "xinwechat", "feishu", "lark", "dingtalk", "slack", "telegram", "discord", "whatsapp", "signal",
                  "teams", "wework", "messenger"]),
         (.code, ["terminal", "iterm2", "warp", "vscode", "jetbrains", "xcode", "ghostty", "kitty", "alacritty", "zed",
-                 "windsurf", "sublimetext", "wezterm"]),
+                 "windsurf", "sublimetext", "wezterm", "herdr"]),
         (.mail, ["mail", "outlook", "mailmaster", "airmail", "spark", "superhuman"]),
         (.notes, ["notes", "obsidian", "notion", "bear", "logseq", "typora", "ulysses", "evernote", "craft"]),
     ]

@@ -192,7 +192,7 @@ extension Dictation {
                 }
             }
             // code editors copy the whole line when nothing is selected: what came back couldn't be told from a selection
-            guard !DictationInsert.testMode, !IsSecureEventInputEnabled(), DictationInsert.focusedElement().secure == false,
+            guard !DictationInsert.testMode, !DictationInsert.effectiveSecureInput(), DictationInsert.focusedElement().secure == false,
                   DictationAppCategory.of(bundle: bundle) != .code else { return typed() ? then() : self.fail(e, "unsupported") }
             DictationInsert.copySelection(all: said) { text, all in
                 guard !e.cancelled else { return }
@@ -284,7 +284,7 @@ extension Dictation {
     /// and a ↩ that went to the chat behind it would send the old text. Not when the phone asked (its own buttons do it), nor where nothing would
     /// tell Blurt that the user went on to something else.
     private func holdPreviewKeys(_ e: DictationEdit) -> Bool {
-        guard !e.phone, hearsKeys || DictationInsert.testMode, !e.touched, e.frontKey == currentFrontKey, !IsSecureEventInputEnabled() else { return false }
+        guard !e.phone, hearsKeys || DictationInsert.testMode, !e.touched, e.frontKey == currentFrontKey, !DictationInsert.effectiveSecureInput() else { return false }
         // a test build says it has them but never takes them: they are the real user's, in every app
         if !DictationInsert.testMode || ProcessInfo.processInfo.environment["BLURT_TEST_REAL_HOTKEYS"] == "1" {
             guard registerHotkey(.editApply, key: kVK_Return, mods: 0) == noErr else { return false }

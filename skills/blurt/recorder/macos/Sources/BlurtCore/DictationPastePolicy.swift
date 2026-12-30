@@ -79,11 +79,15 @@ public enum DictationPastePolicy {
         public var focusSecure: Bool
         /// the focused element is a text field as far as Accessibility can tell (nil: no element could be read)
         public var focusIsText: Bool?
+        /// the frontmost app is a terminal emulator whose whole window accepts pasted input even when Accessibility
+        /// reports a non-text role (e.g. AXWindow in custom-rendered terminals such as Herdr, Ghostty, Alacritty, Kitty)
+        public var frontIsTerminal: Bool
 
         public init(hasFrontApp: Bool, frontIsBlurt: Bool, secureInput: Bool, accessibility: Bool, focusSecure: Bool = false,
-                    focusIsText: Bool? = nil) {
+                    focusIsText: Bool? = nil, frontIsTerminal: Bool = false) {
             self.hasFrontApp = hasFrontApp; self.frontIsBlurt = frontIsBlurt; self.secureInput = secureInput
             self.accessibility = accessibility; self.focusSecure = focusSecure; self.focusIsText = focusIsText
+            self.frontIsTerminal = frontIsTerminal
         }
     }
 
@@ -93,6 +97,13 @@ public enum DictationPastePolicy {
         if s.secureInput || s.focusSecure { return .hold(reason: "secure_input") }
         guard s.accessibility else { return .copy(reason: "no_accessibility") }
         return .paste(confirmed: s.focusIsText == true)
+    }
+
+    /// True when Accessibility read a concrete non-text focus where ⌘V is likely to go nowhere (the desktop, a web
+    /// page with nothing focused). Custom-rendered terminal apps often expose only `AXWindow` / `AXGroup` while
+    /// accepting paste directly into the active terminal, so they are treated as unconfirmed rather than no-field.
+    public static func isNoField(_ s: Situation) -> Bool {
+        s.focusIsText == false && !s.frontIsTerminal
     }
 }
 
@@ -114,7 +125,7 @@ public enum ScreenTextPaste {
 
     public static func decide(_ s: DictationPastePolicy.Situation) -> Decision {
         switch DictationPastePolicy.decide(s) {
-        case .paste: return s.focusIsText == false ? .copy(reason: "no_field") : .paste
+        case .paste: return DictationPastePolicy.isNoField(s) ? .copy(reason: "no_field") : .paste
         case .own: return .copy(reason: "blurt_in_front")
         case .copy(let why), .hold(let why): return .copy(reason: why)
         }
@@ -191,5 +202,23 @@ public enum DictationMicChoice {
     public static func useBuiltIn(setting: Bool?, defaultIsBluetooth: Bool, builtInAvailable: Bool) -> Bool {
         guard builtInAvailable else { return false }
         return setting ?? defaultIsBluetooth
+    }
+}
+
+/// Whether macOS's global `IsSecureEventInputEnabled()` reflects a real active password field rather than a stale
+/// `loginwindow` lock left behind after Touch ID unlock (a known macOS bug where `kCGSSessionSecureInputPID` stays
+/// pinned to `loginwindow` even while the desktop is unlocked and another app is frontmost).
+/// Fail-safe: returns `true` whenever the holder is unknown, matches the frontmost app, is any non-`loginwindow`
+/// process (e.g. `SecurityAgent`, 1Password, Terminal Secure Keyboard Entry), or the screen is locked.
+public enum SecureInputPolicy {
+    public static func isActive(enabled: Bool, holderPID: Int32?, holderBundle: String?, holderName: String?,
+                                frontPID: Int32?, screenLocked: Bool) -> Bool {
+        guard enabled else { return false }
+        if screenLocked { return true }
+        guard let hp = holderPID, hp > 0, let fp = frontPID, fp > 0 else { return true }
+        if hp == fp { return true }
+        let isLoginWindow = holderBundle == "com.apple.loginwindow"
+            || holderName?.lowercased() == "loginwindow"
+        return !isLoginWindow
     }
 }
