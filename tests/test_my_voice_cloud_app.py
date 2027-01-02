@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 import unittest
+import wave
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -128,7 +129,10 @@ class MyVoiceCloud(unittest.TestCase):
         self.typed("边听边判断")
         (s,) = self.asked("stream")
         self.assertEqual((s["model"], s["end"]), ("qwen3-asr-flash", "key-up"))
-        self.assertGreater(s["seconds"], 1)
+        # all of it: Windows once streamed a take without its first half second
+        (kept,) = (self.home / "dictation" / "audio").glob("*.wav")
+        with wave.open(str(kept)) as w:
+            self.assertAlmostEqual(s["seconds"], w.getnframes() / w.getframerate(), delta=0.1)
         self.assertEqual(self.asked("note"), [], "sent once")
 
     def test_a_failed_one_is_sent_whole(self):

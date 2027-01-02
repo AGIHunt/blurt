@@ -1716,7 +1716,7 @@ impl Engine {
         // a take heard while it is said (`streams`): the pre-roll goes now, the field's text when it is read
         let stream = streams.then(|| {
             let (tx, rx) = channel::<StreamMsg>();
-            let _ = tx.send(StreamMsg::Pcm(self.pre.iter().copied().collect()));
+            let _ = tx.send(StreamMsg::Pcm(audio.clone())); // (`pre` is empty by now: a stream without it lost the first half second)
             stream_take(self.app.clone(), self.tx.clone(), n, rx, json!({"model_id": model, "language": cfg().get("language").and_then(Value::as_str).unwrap_or("auto"),
                 "vocab": asr_vocab(), "app": front.as_ref().map(display_name).unwrap_or_default(), "purpose": "dictation"}));
             tx
