@@ -385,7 +385,7 @@ struct Take {
     cloud: bool,
     /// the segmenter heard speech in it (a cloud take with none isn't sent)
     spoke: bool,
-    /// Volcengine: the take's audio streams to the speech server while it is said (`stream_take`)
+    /// the take's audio streams to the speech server while it is said (`speech_models::streams`, `stream_take`)
     stream: Option<Sender<StreamMsg>>,
     /// the loudest frame (mic.rs level) and how many frames: "No sound from <mic>"
     peak: f32,
@@ -614,6 +614,11 @@ fn cfg() -> Value {
         .pointer("/record/dictation")
         .cloned()
         .unwrap_or(json!({}))
+}
+
+/// Only my voice (docs/design/voiceprint.md): the speech server leaves out what other people say.
+fn only_my_voice() -> bool {
+    cfg().get("only_my_voice").and_then(Value::as_bool).unwrap_or(false)
 }
 
 pub fn enabled() -> bool {
@@ -1706,9 +1711,9 @@ impl Engine {
         let translate_cfg = cfg().get("translate").cloned();
         let translate = edit.is_none() && !stem.is_empty() && super::prefs::remember::translates(translate_cfg.as_ref(), &stem);
         let (cloud, streams, model) = super::commands::MODELS.lock().unwrap().as_ref().map_or((false, false, None), |v| {
-            (super::flow::speech_models::selected_cloud(v), super::flow::speech_models::streams(v), v["selected"].as_str().map(String::from))
+            (super::flow::speech_models::selected_cloud(v), super::flow::speech_models::streams(v, only_my_voice()), v["selected"].as_str().map(String::from))
         });
-        // Volcengine hears the take while it is said: the pre-roll goes now, the field's text when it is read
+        // a take heard while it is said (`streams`): the pre-roll goes now, the field's text when it is read
         let stream = streams.then(|| {
             let (tx, rx) = channel::<StreamMsg>();
             let _ = tx.send(StreamMsg::Pcm(self.pre.iter().copied().collect()));
@@ -3025,7 +3030,7 @@ enum StreamMsg {
     Drop,
 }
 
-/// A take streamed while it is said (Volcengine; server.rs `Stream`). Its answer comes back as the take's whole
+/// A take streamed while it is said (`speech_models::streams`; server.rs `Stream`). Its answer comes back as the take's whole
 /// recording (`Slot::Whole`); "stream_failed" when it couldn't be opened (the engine then sends the recording whole).
 /// The engine dropping the channel (Esc) resets the connection: the session ends unanswered.
 fn stream_take(app: AppHandle, back: Sender<Msg>, n: u64, rx: Receiver<StreamMsg>, mut header: Value) {
@@ -3078,7 +3083,7 @@ fn stream_take(app: AppHandle, back: Sender<Msg>, n: u64, rx: Receiver<StreamMsg
                 }
                 Ok(StreamMsg::End) => ended = Some(true),
                 Ok(StreamMsg::Header(_)) => {}
-                Ok(StreamMsg::Drop) | Err(_) => return, // dropped: the connection resets
+                Ok(StreamMsg::Drop) | Err(_) => return st.cancel(),
             }
         }
         if !ok {
@@ -3086,10 +3091,12 @@ fn stream_take(app: AppHandle, back: Sender<Msg>, n: u64, rx: Receiver<StreamMsg
             return;
         }
         let t_up = Instant::now();
-        // the service's own wait after key-up (10 s + its backlog), a little more for the answer to come back
-        let wait = Duration::from_secs_f64(15.0 + 0.4 * seconds);
+        // as long as the whole recording gets: the service's own wait after key-up and its backlog are shorter
+        let wait = Duration::from_secs_f64(AsrFailure::server_timeout(seconds));
         let r = match st.finish(wait, &|| dropped(n)) {
             Some(v) if v["ok"] == json!(true) => Ok(v["text"].as_str().unwrap_or("").trim().to_string()),
+            // the choice changed since the take began: this model wants the recording whole
+            Some(v) if v["code"] == json!("usage") => Err("stream_failed".into()),
             Some(v) => Err(v["code"].as_str().unwrap_or("error").to_string()),
             None if dropped(n) => Err("cancelled".into()),
             None => Err("timeout".into()),

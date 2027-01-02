@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import os
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -216,6 +218,178 @@ class GateMath(unittest.TestCase):
         self.gate([([(0.0, 2.0)], 0.8)])                        # too short to learn from
         self.gate([([(0.0, 4.0)], 0.8), ([(4.5, 7.0)], 0.1)])  # two voices: never learned (v1 learned a friend)
         self.assertEqual(len(self.learned), 1)
+
+
+class FakeVad:
+    """Silero's stand-in: a 0.1 s block louder than 0.05 is speech; ≥ 0.3 s of quiet ends it."""
+
+    def __init__(self, _max):
+        self.out, self.n, self.open, self.quiet = [], 0, None, 0
+
+    def accept_waveform(self, x):
+        if np.abs(x).max(initial=0) > 0.05:
+            self.open, self.quiet = self.n if self.open is None else self.open, 0
+        elif self.open is not None:
+            self.quiet += len(x)
+            if self.quiet >= 0.3 * SR:
+                self._end(self.n + len(x) - self.quiet)
+        self.n += len(x)
+
+    def _end(self, at):
+        self.out.append(mock.Mock(start=self.open, samples=range(at - self.open)))
+        self.open, self.quiet = None, 0
+
+    def flush(self):
+        if self.open is not None:
+            self._end(self.n - self.quiet)
+
+    def empty(self):
+        return not self.out
+
+    @property
+    def front(self):
+        return self.out[0]
+
+    def pop(self):
+        self.out.pop(0)
+
+
+class WhileItIsSaid(unittest.TestCase):
+    """A take judged as it comes says the same as the whole take judged at key-up, and is mostly judged by then."""
+
+    def setUp(self):
+        self.asked = []
+        diar = mock.Mock()
+
+        def process(part):
+            self.asked.append(len(part) / SR)
+            return mock.Mock(sort_by_start_time=lambda: [mock.Mock(speaker=0, start=0.0, end=len(part) / SR)])
+        diar.process = process
+        for p in (mock.patch.object(T, "make_vad", lambda m: (FakeVad(m), SR // 10)),
+                  mock.patch.object(T.Voiceprint, "diarizer", classmethod(lambda cls: diar)),
+                  mock.patch.object(T.Voiceprint, "target", classmethod(lambda cls: ME)),
+                  mock.patch.object(T.Voiceprint, "enrolled", classmethod(lambda cls: ME)),
+                  mock.patch.object(T.Voiceprint, "learn", classmethod(lambda cls, e: None)),
+                  # louder than 0.5: someone else
+                  mock.patch.object(T.Voiceprint, "embed", classmethod(lambda cls, x: OTHER if x.max() > 0.5 else ME))):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def take(self, *parts):
+        """(seconds, loudness) …"""
+        return np.concatenate([np.full(int(s * SR), v, np.float32) for s, v in parts])
+
+    def test_the_same_verdict_either_way(self):
+        x = self.take((3, 0.3), (0.6, 0), (4, 0.3), (0.5, 0), (6, 0.9), (0.5, 0), (5, 0.3), (1, 0), (23, 0.3), (0.5, 0), (2, 0.3))
+        whole, y = T.Voiceprint.gate(x, T.VP_THRESHOLD)
+        self.assertEqual(whole["dropped"], 1)
+        for step in (160, 1600, 50000):
+            j = T.TakeListener(ME, T.VP_THRESHOLD)
+            for i in range(0, len(x), step):
+                j.feed(x[i:i + step])
+            j.end()
+            r, z = j.verdict(x)
+            self.assertEqual(r, whole)
+            self.assertTrue(np.array_equal(y, z))
+
+    def test_little_is_left_at_key_up(self):
+        h = T.Listener(ME)
+        h.feed(self.take(*[(3, 0.3), (0.5, 0)] * 12))       # 42 s
+        before = sum(self.asked)
+        h.finish()
+        self.assertGreater(before, 30)
+        self.assertLessEqual(sum(self.asked) - before, 2 * T.VP_SPAN)
+
+    def test_a_take_it_could_not_judge_goes_through(self):
+        with mock.patch.object(T.Voiceprint, "diarizer", classmethod(lambda cls: (_ for _ in ()).throw(RuntimeError("bad model")))):
+            j = T.TakeListener(ME, T.VP_THRESHOLD)
+            x = self.take((3, 0.3))
+            j.feed(x)
+            j.end()
+            r, y = j.verdict(x)
+        self.assertIsNone(r)
+        self.assertIs(y, x)
+
+
+class CloudTake(unittest.TestCase):
+    """serve "stream" with Only my voice on, for a cloud model that wants the take whole: judged while it is said, asked
+    once at key-up, never with another speaker's words, never for a cancelled take."""
+
+    def setUp(self):
+        self.sent = []
+
+        class Cloud(A.FakeBackend):
+            max_chunk = 50
+
+            def transcribe(b, x):
+                self.sent.append(x)
+                return [(0.0, len(x) / SR, "heard")]
+        for p in (mock.patch.dict(T.BACKENDS, {"dashscope": Cloud}), mock.patch.object(T, "local_only", return_value=False),
+                  mock.patch.object(T, "file_whole", return_value=True), mock.patch.object(T, "TakeListener", self.Judge),
+                  mock.patch.dict(os.environ, {"DASHSCOPE_API_KEY": "sk-test"}),
+                  mock.patch.object(T.Voiceprint, "target", classmethod(lambda cls: ME))):
+            p.start()
+            self.addCleanup(p.stop)
+        self.Judge.answer = ({"match": True, "dropped": 1, "drop": [[0.0, 1.0]]}, 0.5)
+
+    class Judge:
+        """Halves the audio, so a test can tell what was sent."""
+        def __init__(self, target, threshold): pass
+        def feed(self, x): pass
+        def end(self): pass
+        def drop(self): pass
+        def verdict(self, x, wait=None): return self.answer[0], x * self.answer[1]
+
+    def stream(self, pcm, cancel=False, on=True, model="qwen3-asr-flash"):
+        app, srv = socket.socketpair() if not cancel else tcp_pair()
+        with A.config({"record": {"dictation": {"only_my_voice": on}}}):
+            t = threading.Thread(target=T.serve_stream, args=(srv, {"model_id": model, "language": "auto"}, b""))
+            t.start()
+            app.sendall(pcm)
+            if cancel:
+                app.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                app.close()
+                t.join(10)
+                return None
+            app.shutdown(socket.SHUT_WR)
+            buf = b"".join(iter(lambda: app.recv(65536), b""))
+            t.join(10)
+        app.close()
+        return json.loads(buf)
+
+    PCM = (np.full(2 * SR, 0.4) * 32767).astype("<i2").tobytes()
+
+    def test_only_what_the_user_said_is_sent_and_once(self):
+        r = self.stream(self.PCM)
+        self.assertEqual((r["ok"], r["text"], r["streamed"], r["speaker"]["dropped"]), (True, "heard", True, 1), r)
+        self.assertEqual([len(x) for x in self.sent], [2 * SR])
+        self.assertAlmostEqual(float(self.sent[0].max()), 0.2, places=3)
+
+    def test_all_someone_else_is_never_sent(self):
+        self.Judge.answer = ({"match": False, "dropped": 1, "drop": [[0.0, 2.0]]}, 1)
+        r = self.stream(self.PCM)
+        self.assertEqual((r["ok"], r["text"], self.sent), (True, "", []))
+
+    def test_a_take_that_could_not_be_judged_is_sent_as_it_is(self):
+        self.Judge.answer = (None, 1)
+        r = self.stream(self.PCM)
+        self.assertEqual((r["text"], len(self.sent)), ("heard", 1))
+        self.assertNotIn("speaker", r)
+
+    def test_a_cancelled_take_is_never_sent(self):
+        self.stream(self.PCM, cancel=True)
+        self.assertEqual(self.sent, [])
+
+    def test_off_or_on_this_computer_it_takes_no_stream(self):
+        self.assertEqual(self.stream(self.PCM, on=False)["code"], "usage")
+        self.assertEqual(self.stream(self.PCM, model="sensevoice-small")["code"], "usage")
+        self.assertEqual(self.sent, [])
+
+
+def tcp_pair():
+    with socket.create_server(("127.0.0.1", 0)) as s:
+        a = socket.create_connection(s.getsockname())
+        return a, s.accept()[0]
 
 
 class Utterances(unittest.TestCase):

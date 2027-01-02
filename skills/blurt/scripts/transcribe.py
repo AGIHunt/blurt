@@ -83,6 +83,7 @@ import io
 import json
 import os
 import platform
+import queue
 import re
 import select as _select  # `select` is this module's model pick
 import shutil
@@ -1532,19 +1533,27 @@ def pause_spans(samples: np.ndarray, max_len: float) -> list[tuple[float, float]
     segs = vad_segments(samples, max_speech=min(25, max_len))
     if not segs:
         return []
-    cuts = [(a[1] + b[0]) / 2 for a, b in zip(segs, segs[1:]) if b[0] > a[1]]
-    spans, start = [], 0.0
-    for i, c in enumerate(cuts + [dur]):
-        nxt = cuts[i + 1] if i + 1 < len(cuts) else dur
+    spans, start = full_spans(segs, 0.0, max_len, dur)
+    if dur > start:
+        spans.append((start, dur))
+    return [(a, b) for a, b in spans if any(s < b and e > a for s, e in segs)]
+
+
+def full_spans(segs: list[tuple[float, float]], start: float, max_len: float,
+               end: float) -> tuple[list[tuple[float, float]], float]:
+    """pause_spans' spans from `start` on that no later pause can change, and where the rest begins. `end`: no cut comes
+    before it that isn't among `segs` yet (the audio's end, or the last speech heard so far of audio still coming)."""
+    cuts = [c for a, b in zip(segs, segs[1:]) if b[0] > a[1] and (c := (a[1] + b[0]) / 2) > start]
+    spans = []
+    for i, c in enumerate(cuts + [end]):
+        nxt = cuts[i + 1] if i + 1 < len(cuts) else end
         while c - start > max_len:            # one stretch of speech longer than a span
             spans.append((start, start + max_len))
             start += max_len
         if nxt - start > max_len and c > start:
             spans.append((start, c))
             start = c
-    if dur > start:
-        spans.append((start, dur))
-    return [(a, b) for a, b in spans if any(s < b and e > a for s, e in segs)]
+    return spans, start
 
 
 def wav_bytes(samples: np.ndarray) -> bytes:
@@ -3683,6 +3692,7 @@ VP_LEARN_EVERY = 20.0           # s between two learned cuts (one take doesn't f
 VP_MARGIN = 0.3
 VP_SURE = 0.45
 VP_MARGIN_MIN = 1.5             # …a shorter stretch scores too unevenly for that (the founder's own 0.8 s "丫头": 0.36)
+VP_SPAN = 10.0                  # s: who spoke when is worked out in spans this long
 VP_CLUSTER = 0.5                # sherpa-onnx's clustering threshold: turns closer than this are one speaker
 # an interim request judges only cuts with this much speech: a shorter one is too little to tell (the final piece
 # decides it)
@@ -3741,34 +3751,10 @@ class Voiceprint:
 
     @classmethod
     def speakers(cls, x: np.ndarray, t: np.ndarray) -> list[dict]:
-        """Who spoke when: the audio in ≤ 10 s spans cut at pauses (segmentation's window; a longer take is judged
-        span by span — each speaker is compared with the user, not with the others), each span's speaker turns, and
-        each speaker's similarity to the user (their turns' audio together, up to 10 s). [{"turns": [(s, e)], "sim",
-        "seconds"}]."""
-        out = []
-        for a, b in pause_spans(x, 10.0) or [(0.0, len(x) / SR)]:
-            part = x[int(a * SR):int(b * SR)]
-            spk: dict[int, list] = {}
-            for s in cls.diarizer().process(part).sort_by_start_time():
-                spk.setdefault(s.speaker, []).append((a + s.start, a + s.end))
-            for turns in spk.values():
-                audio = np.concatenate([x[int(s * SR):int(e * SR)] for s, e in turns])
-                secs = len(audio) / SR
-                sim = float(np.dot(cls.embed(audio[:10 * SR]), t)) if secs >= 0.5 else None
-                out.append({"turns": turns, "sim": sim, "seconds": secs, "audio": audio})
-        # speech the turns leave out (segmentation hears a quiet voice — a phone's video across the room — as
-        # nothing, silero as speech): each stretch of it judged on its own, as one more speaker
-        covered = [tr for s in out for tr in s["turns"]]
-        for s, e in vad_segments(x):
-            rest = [(s, e)]
-            for a, b in covered:
-                rest = [p for r in rest for p in ((r[0], min(r[1], a)), (max(r[0], b), r[1])) if p[1] - p[0] > 0.05]
-            for a, b in rest:
-                if b - a >= 0.5:
-                    audio = x[int(a * SR):int(b * SR)]
-                    out.append({"turns": [(a, b)], "sim": float(np.dot(cls.embed(audio[:10 * SR]), t)),
-                                "seconds": b - a, "audio": audio})
-        return out
+        """Who spoke when, and each speaker's similarity to the user (Listener): [] when no speech is heard."""
+        heard = Listener(t)
+        heard.feed(x)
+        return heard.finish()
 
     @classmethod
     def embed(cls, x: np.ndarray) -> np.ndarray:
@@ -3857,7 +3843,8 @@ class Voiceprint:
         return None if t is None else float(np.dot(cls.embed(x), t))
 
     @classmethod
-    def gate(cls, x: np.ndarray, threshold: float, interim: bool = False) -> tuple[dict, np.ndarray]:
+    def gate(cls, x: np.ndarray, threshold: float, interim: bool = False,
+             spk: list[dict] | None = None) -> tuple[dict, np.ndarray]:
         """The gate, per piece: who spoke when (`speakers`: speaker turns, not pauses — a reply right after the user
         is found too), each speaker compared with the user's voice, and another speaker's turns silenced out of what
         recognition hears (10 ms ramps: a hard zero is a click; where two talk at once, the user's turn wins). A
@@ -3865,13 +3852,14 @@ class Voiceprint:
         VP_SURE. ({"match", "similarity", "threshold", "dropped", "drop": [[s, e], …], "speakers"}, the audio to
         recognise). match false: nobody in it is the user — the caller answers blank without recognising. Fail
         "not_enrolled" / "model_missing": the caller lets the piece through. Interim requests judge only speakers
-        with VP_INTERIM_MIN s or more."""
+        with VP_INTERIM_MIN s or more. `spk`: who spoke, when that was worked out while the take was said (TakeListener)."""
         t = cls.target()
         if t is None:
             raise Fail("no voice enrolled", "not_enrolled")
-        if not vad_segments(x):       # no speech heard: as ungated (recognition answers blank as ever)
+        if spk is None:
+            spk = cls.speakers(x, t)
+        if not spk:       # no speech heard: as ungated (recognition answers blank as ever)
             return {"match": True, "similarity": None, "threshold": threshold, "dropped": 0, "drop": []}, x
-        spk = cls.speakers(x, t)
         judged = [s["sim"] for s in spk if s["sim"] is not None and (not interim or s["seconds"] >= VP_INTERIM_MIN)]
         best = max(judged, default=None)
         # a short stretch scores unevenly (a sub-second clip of anyone can land above the threshold): it is kept only
@@ -3894,7 +3882,7 @@ class Voiceprint:
             if float(np.dot(e_, e0)) >= VP_LEARN:
                 cls.learn(e_)
         sims = [s["sim"] for s in kept if s["sim"] is not None]
-        out = {"match": bool(kept) or not spk, "threshold": threshold, "dropped": len(dropped),
+        out = {"match": bool(kept), "threshold": threshold, "dropped": len(dropped),
                "similarity": round(min(sims), 3) if sims else round(best, 3) if best is not None else None,
                "speakers": [round(s["sim"], 3) if s["sim"] is not None else None for s in spk],
                "drop": [[round(a, 3), round(b, 3)] for s in dropped for a, b in s["turns"]]}
@@ -3975,6 +3963,161 @@ class Voiceprint:
 WAKE_AFTER = 120.0      # s unused before a key-down wakes the model (NoteEngine.wake)
 
 
+class Pauses:
+    """vad_segments for audio that is still coming: `raw`, the speech heard so far."""
+
+    def __init__(self, max_speech: float):
+        self.vad, self.win = make_vad(max_speech)
+        self.fed = 0
+        self.raw: list[tuple[float, float]] = []
+
+    def feed(self, audio: np.ndarray, last: bool = False) -> None:
+        """`audio`: all of it so far; `last`: nothing more comes."""
+        while len(audio) - self.fed >= self.win or (last and self.fed < len(audio)):
+            self.vad.accept_waveform(audio[self.fed:self.fed + self.win])
+            self.fed = min(len(audio), self.fed + self.win)
+            self._drain()
+        if last:
+            self.vad.flush()
+            self._drain()
+
+    def _drain(self) -> None:
+        while not self.vad.empty():
+            seg = self.vad.front
+            self.raw.append((seg.start / SR, (seg.start + len(seg.samples)) / SR))
+            self.vad.pop()
+
+    def segments(self, dur: float) -> list[tuple[float, float]]:
+        return [pad_segment(s, e, dur) for s, e in self.raw]
+
+
+class Listener:
+    """Who spoke when in a recording, worked out as it comes: the audio in ≤ VP_SPAN s spans cut at pauses
+    (segmentation's window; each speaker is compared with the user, not with the others), each span's speaker turns,
+    and each speaker's similarity to the user (their turns' audio together, up to 10 s). A span is judged as soon as no
+    later pause can move its cuts, so `finish` says the same whether the audio came at once or while it was said.
+    finish() → [{"turns": [(s, e)], "sim", "seconds", "audio"}]."""
+
+    def __init__(self, target: np.ndarray):
+        self.target = target
+        self.cuts = Pauses(VP_SPAN)         # where the spans may be cut
+        self.speech = self.cuts             # the speech as vad_segments says it: the same, until someone talks on
+                                            # for a span's length without a pause (_hear)
+        self.audio = np.zeros(30 * SR, dtype=np.float32)
+        self.n = 0                          # samples heard
+        self.start = 0.0                    # judged up to here (s)
+        self.left = 0                       # speech segments whose left-out parts are judged
+        self.turns: list[tuple[float, float]] = []
+        self.spoke: list[dict] = []         # the speakers of the turns
+        self.rest: list[dict] = []          # … and of the speech the turns leave out
+
+    def feed(self, x: np.ndarray) -> None:
+        if self.n + len(x) > len(self.audio):
+            self.audio = np.concatenate([self.audio[:self.n], np.zeros(max(len(x), self.n), dtype=np.float32)])
+        self.audio[self.n:self.n + len(x)] = x
+        self.n += len(x)
+        known = len(self.cuts.raw)
+        self._hear()
+        if len(self.cuts.raw) > known:
+            segs = self.cuts.segments(self.n / SR)
+            self._judge(segs, *full_spans(segs, self.start, VP_SPAN, segs[-1][1]))
+
+    def finish(self) -> list[dict]:
+        self._hear(last=True)
+        dur = self.n / SR
+        if segs := self.cuts.segments(dur):
+            spans, start = full_spans(segs, self.start, VP_SPAN, dur)
+            self._judge(segs, spans + ([(start, dur)] if dur > start else []), dur)
+        return self.spoke + self.rest
+
+    def _hear(self, last: bool = False) -> None:
+        x = self.audio[:self.n]
+        self.cuts.feed(x, last)
+        if self.speech is not self.cuts:
+            self.speech.feed(x, last)
+        elif any(e - s > VP_SPAN - 1 for s, e in self.cuts.raw[self.left:]):
+            # past its longest stretch the VAD cuts speech more readily: these cuts are for the spans only
+            self.speech = Pauses(25)
+            self.speech.feed(x, last)
+
+    def _part(self, a: float, b: float) -> np.ndarray:
+        return self.audio[int(a * SR):min(self.n, int(b * SR))]
+
+    def _sim(self, audio: np.ndarray) -> float:
+        return float(np.dot(Voiceprint.embed(audio[:10 * SR]), self.target))
+
+    def _judge(self, segs: list, spans: list, start: float) -> None:
+        for a, b in spans:
+            if not any(s < b and e > a for s, e in segs):
+                continue
+            spk: dict[int, list] = {}
+            for s in Voiceprint.diarizer().process(self._part(a, b)).sort_by_start_time():
+                spk.setdefault(s.speaker, []).append((a + s.start, a + s.end))
+            for turns in spk.values():
+                audio = np.concatenate([self._part(s, e) for s, e in turns])
+                secs = len(audio) / SR
+                self.spoke.append({"turns": turns, "sim": self._sim(audio) if secs >= 0.5 else None, "seconds": secs,
+                                   "audio": audio})
+                self.turns += turns
+        self.start = start
+        # speech the turns leave out (segmentation hears a quiet voice — a phone's video across the room — as
+        # nothing, silero as speech): each stretch of it judged on its own, as one more speaker
+        speech = self.speech.segments(self.n / SR)
+        while self.left < len(speech) and speech[self.left][1] <= start:
+            rest = [speech[self.left]]
+            self.left += 1
+            for a, b in self.turns:
+                rest = [p for r in rest for p in ((r[0], min(r[1], a)), (max(r[0], b), r[1])) if p[1] - p[0] > 0.05]
+            for a, b in rest:
+                if b - a >= 0.5:
+                    audio = self._part(a, b)
+                    self.rest.append({"turns": [(a, b)], "sim": self._sim(audio), "seconds": b - a, "audio": audio})
+
+
+class TakeListener:
+    """Only my voice for a take that streams in (serve "stream"): Listener on its own thread, so nothing waits for it
+    while the user talks, and at key-up only the take's last seconds are left to judge."""
+
+    def __init__(self, target: np.ndarray, threshold: float):
+        self.threshold = threshold
+        self.heard = Listener(target)
+        self.spk: list[dict] | None = None
+        self.gone = False               # the take was cancelled: what is still queued isn't judged
+        self.q: queue.SimpleQueue = queue.SimpleQueue()
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+
+    def _run(self) -> None:
+        with contextlib.suppress(Fail, ImportError, RuntimeError, ValueError):
+            while (x := self.q.get()) is not None:
+                if self.gone:
+                    return
+                self.heard.feed(x)
+            if not self.gone:
+                self.spk = self.heard.finish()
+
+    def feed(self, x: np.ndarray) -> None:
+        self.q.put(x)
+
+    def end(self) -> None:
+        """Key-up: nothing more comes."""
+        self.q.put(None)
+
+    def drop(self) -> None:
+        self.gone = True
+        self.q.put(None)
+
+    def verdict(self, x: np.ndarray, wait: float | None = None) -> tuple[dict | None, np.ndarray]:
+        """Voiceprint.gate's answer for the whole take `x`; (None, x) when it couldn't be judged."""
+        self.thread.join(wait)
+        if self.thread.is_alive() or self.spk is None:
+            return None, x
+        try:
+            return Voiceprint.gate(x, self.threshold, spk=self.spk)
+        except (Fail, ImportError, RuntimeError, ValueError):
+            return None, x
+
+
 class NoteEngine:
     """The voice-note model, loaded once (in-process `note`, or kept warm by `serve`)."""
 
@@ -4024,11 +4167,12 @@ class NoteEngine:
             self.backend.decode(np.random.default_rng(0).normal(0, 1e-4, SR // 2).astype(np.float32))
         return int((time.perf_counter() - t0) * 1000)
 
-    def note(self, wav: Path, language: str | None = None, model_id: str | None = None, vocab=None,
+    def note(self, wav: Path | None, language: str | None = None, model_id: str | None = None, vocab=None,
              purpose: str | None = None, prior: str | None = None, hint: str | None = None, stop=None,
              app: str | None = None, before: str | None = None, voiceprint: bool | None = None,
-             draft: str | None = None) -> dict:
-        """vocab: None = no words; True = the file's; a list = these (strings or term dicts). The model is biased toward
+             draft: str | None = None, samples: np.ndarray | None = None) -> dict:
+        """samples: the audio itself instead of a `wav` (a take that streamed in).
+        vocab: None = no words; True = the file's; a list = these (strings or term dicts). The model is biased toward
         them where it can be (Whisper's prompt, Qwen3-ASR's context / hotwords); they are hints, so `text` (and
         `asr_text`, the same) is what the model wrote. A misheard name is polish's to fix: it gets the words and sees
         the sentence.
@@ -4051,7 +4195,7 @@ class NoteEngine:
         language = None if language in (None, "", "auto") else language
         if purpose == "dictation" and not model_id:
             model_id = dictation_models()["selected"]
-        x = read_wav(wav)
+        x = read_wav(wav) if samples is None else samples
         speaker = None
         vp_on, vp_threshold = voiceprint_settings(voiceprint)
         if vp_on and purpose == "dictation":
@@ -4205,7 +4349,9 @@ def bias(backend, vocab, prior: str | None = None, hint: str | None = None, app:
 # as the microphone gives it, then shuts its side for writing at key-up. The answer is one JSON line, a note's answer
 # (+ "streamed", "after_keyup_ms"), after the end of the audio — a refusal (no key, quota: "quota exceeded for types:
 # concurrency", a model that can't take a stream) too: the PCM is read to its end first, so the answer is never lost
-# to a reset. A connection the app resets (a cancelled take) ends the session unanswered. Each stream runs on its own
+# to a reset. With Only my voice on, any cloud recogniser takes a stream: one that wants its audio whole is asked at
+# key-up as ever, but who spoke is worked out here while the take is said (TakeListener). Judging the whole take first, then
+# asking, added 1.5 s to a 30 s take on a Windows PC (docs/design/voiceprint.md §3.4). A connection the app resets (a cancelled take) ends the session unanswered. Each stream runs on its own
 # thread beside the server's loop; the server doesn't end while one is open.
 STREAM_FINAL_WAIT = 10.0         # s after key-up for the final text (measured p90: 0.58–0.70 s)
 # …plus this much per second of audio that came faster than it is spoken (a server that came up late gets the take so
@@ -4258,8 +4404,9 @@ def serve_stream(conn: socket.socket, req: dict, extra: bytes) -> None:
     model_id = req.get("model_id")
     biased = False
     field = ""
-    gate = False
-    pcm = bytearray()
+    held = False                    # a recogniser that wants the take whole, asked at key-up
+    judge: TakeListener | None = None
+    heard: list[np.ndarray] = []    # the take, for the judge and for `held`
     speaker = None
     try:
         conn.settimeout(120)        # a take sends a packet every ~0.1 s: two minutes of nothing is an app gone
@@ -4269,23 +4416,27 @@ def serve_stream(conn: socket.socket, req: dict, extra: bytes) -> None:
             model_id = model_id or dictation_models()["selected"]
             m = entry(model_id)
             cls = BACKENDS.get((m or {}).get("backend"))
-            if not m or not getattr(cls, "streams", False):
+            vp_on, vp_threshold = voiceprint_settings(req.get("voiceprint"))
+            vp_on = vp_on and req.get("purpose", "dictation") == "dictation"
+            held = bool(m) and m["backend"] in API_KEYS and vp_on and not getattr(cls, "streams", False)
+            if not m or not (held or getattr(cls, "streams", False)):
                 raise Fail(f"{model_id} doesn't take a stream", "usage")
             lang = req.get("language")
             a = argparse.Namespace(model=None, model_id=model_id, prompt=None,
                                    language=None if lang in (None, "", "auto") else lang)
-            backend = cls(a)
-            # only my voice: the PCM is kept, judged at key-up while the service finishes, and another speaker's
-            # sentences are left out of the text by their times (the audio itself has gone out as it was said)
-            vp_on, vp_threshold = voiceprint_settings(req.get("voiceprint"))
-            gate = vp_on and req.get("purpose", "dictation") == "dictation" and Voiceprint.target() is not None \
-                and (MODELS_DIR / VP_FILE).is_file() and (MODELS_DIR / VP_SEG_FILE).is_file()
-            backend.utterances = gate
-            biased = bias(backend, req.get("vocab"), None, req.get("hint"), req.get("app"))
-            if req.get("before") and (n := field_context_chars(model_id)):
-                field = prior_tail(req["before"], n)
-                backend.set_field(field)
-            sess = backend.open()
+            # only my voice: the take is judged while it is said. One that wants its audio whole never gets another
+            # speaker's; one that streams has had it by then: that speaker's sentences are left out by their times
+            if vp_on and all(map(file_whole, VP_FILES)) and (target := Voiceprint.target()) is not None:
+                with contextlib.suppress(ImportError, RuntimeError, ValueError, Fail):
+                    judge = TakeListener(target, vp_threshold)
+            if not held:
+                backend = cls(a)
+                backend.utterances = judge is not None
+                biased = bias(backend, req.get("vocab"), None, req.get("hint"), req.get("app"))
+                if req.get("before") and (n := field_context_chars(model_id)):
+                    field = prior_tail(req["before"], n)
+                    backend.set_field(field)
+                sess = backend.open()
         except Fail as e:
             fail = e
         data = extra
@@ -4298,35 +4449,49 @@ def serve_stream(conn: socket.socket, req: dict, extra: bytes) -> None:
                 odd = data[len(data) & ~1:]             # whole samples only
                 if sess is not None:
                     sess.feed(data[:len(data) & ~1])
-                if gate:
-                    pcm += data[:len(data) & ~1]
+                if judge is not None or held:
+                    heard.append(np.frombuffer(data[:len(data) & ~1], dtype="<i2").astype(np.float32) / 32768)
+                    if judge is not None:
+                        judge.feed(heard[-1])
             data = conn.recv(65536)
             if not data:
                 break
         t_up = time.perf_counter()
         text = ""
-        if fail is None and sess is not None:
-            judged: dict = {}
-            judge = None
-            if gate and pcm:
-                def run_gate():
-                    with contextlib.suppress(Fail, ImportError, RuntimeError, ValueError):
-                        x = np.frombuffer(bytes(pcm), dtype="<i2").astype(np.float32) / 32768
-                        judged["speaker"] = Voiceprint.gate(x, vp_threshold)[0]
-                judge = threading.Thread(target=run_gate, daemon=True)
-                judge.start()
+        resp = None
+        x = np.concatenate(heard) if heard else np.zeros(0, dtype=np.float32)
+        if judge is not None:
+            judge.end()
+        if fail is None:
             try:
-                text = sess.finish(wait=final_wait(got / 2 / SR, t_up - (t_first or t_up)))
-                if judge is not None:
-                    judge.join(timeout=5)
-                    speaker = judged.get("speaker")
-                    if speaker is not None:
-                        text = voiceprint_utterances(text, sess.utterances, speaker)
-                text = to_user_script(text, None)
+                if held:
+                    if judge is not None:
+                        speaker, x = judge.verdict(x)
+                    if speaker is not None and not speaker["match"]:
+                        resp = {"ok": True, "text": "", "language": a.language, "model": model_id, "load_ms": 0,
+                                "audio_seconds": round(len(x) / SR, 2)}
+                    else:
+                        # its own engine: the server's loop has one of its own, and a cloud model loads nothing
+                        resp = NoteEngine().note(None, lang, model_id, req.get("vocab"), "dictation", None, req.get("hint"),
+                                                 app=req.get("app"), before=req.get("before"), voiceprint=False, samples=x)
+                elif sess is not None:
+                    text = sess.finish(wait=final_wait(got / 2 / SR, t_up - (t_first or t_up)))
+                    if judge is not None:
+                        speaker, _ = judge.verdict(x, wait=5)
+                        if speaker is not None:
+                            text = voiceprint_utterances(text, sess.utterances, speaker)
+                    text = to_user_script(text, None)
             except Fail as e:
                 fail = e
+            except Exception as e:  # noqa: BLE001 — answered, as the server's loop answers one
+                fail = Fail(f"{type(e).__name__}: {e}"[:300])
         if fail is not None:
             resp = {"ok": False, "error": str(fail), "code": fail.code, "streamed": True}
+        elif held:
+            ms = int((time.perf_counter() - t_up) * 1000)
+            resp.update(ms=ms, after_keyup_ms=ms, streamed=True, stream_s=round(t_up - t0, 2))
+            if speaker is not None:
+                resp["speaker"] = speaker
         else:
             resp = {"ok": True, "text": text, "asr_text": text, "language": a.language, "model": model_id,
                     "audio_seconds": round(got / 2 / SR, 2), "ms": int((time.perf_counter() - t_up) * 1000),
@@ -4342,6 +4507,8 @@ def serve_stream(conn: socket.socket, req: dict, extra: bytes) -> None:
         # the app reset the connection (a cancelled take) or went away: the session ends unanswered
         serve_said(f"serve: stream ended ({type(e).__name__})")
     finally:
+        if judge is not None:
+            judge.drop()
         if sess is not None:
             sess.close()
         with contextlib.suppress(OSError):

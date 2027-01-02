@@ -752,6 +752,8 @@ Blurt — an option, never the recommendation (DictationTier unchanged: local 1.
   automatic language), `enable_auto_lang` for others, the language the user set when there is one. The live text on the
   island still comes from macOS's recogniser, as for Flash; polish (cloud polish with macOS's pieces as "Also heard")
   runs once at key-up — the configuration that fixes Volcengine's weak names (79 → 91 %, §6.3 B′).
+- **With Only my voice on, every cloud recogniser's take streams to the speech server** (not to the service, unless it is this one): who
+  spoke is worked out while it is said, and a service that wants the take whole is asked at key-up ([voiceprint.md](voiceprint.md) §3.4).
 - **Bounded, with the same failure lines.** The server waits 10 s for the final text after key-up, plus 0.4 s per second
   of audio that reached it faster than it was spoken (a server that came up late gets the take so far at once; the
   service works through it at ~4× real time). Refusals come back in the codes the island already words: a wrong App ID

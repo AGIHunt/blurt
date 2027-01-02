@@ -633,9 +633,10 @@ pub mod speech_models {
             || (selected_cloud(v) && !v["ready"].as_bool().unwrap_or(false))
     }
 
-    /// The take streams to the selected cloud model while it is said (Volcengine).
-    pub fn streams(v: &Value) -> bool {
-        selected_cloud(v) && v["selected"].as_str() == Some(STREAMS)
+    /// The take streams to the speech server while it is said: Volcengine hears it as it comes, and with Only my voice
+    /// (`my_voice`) the server works out who speaks meanwhile, for any cloud model (docs/design/voiceprint.md §3.4).
+    pub fn streams(v: &Value, my_voice: bool) -> bool {
+        selected_cloud(v) && (my_voice || v["selected"].as_str() == Some(STREAMS))
     }
 }
 
@@ -938,7 +939,9 @@ mod tests {
         assert!(!needs_key(&json!({"configured": "qwen3-asr-flash", "configured_installed": true})));
         assert!(!needs_key(&json!({"configured": "fun-asr-nano-onnx", "configured_installed": false})));
         assert!(needs_key(&json!({"configured": "cloud:groq:whisper-large-v3", "configured_installed": false})));
-        assert!(streams(&json!({"selected": "volcengine-seedasr", "selected_cloud": true})));
-        assert!(!streams(&json!({"selected": "qwen3-asr-flash", "selected_cloud": true})));
+        assert!(streams(&json!({"selected": "volcengine-seedasr", "selected_cloud": true}), false));
+        assert!(!streams(&json!({"selected": "qwen3-asr-flash", "selected_cloud": true}), false));
+        assert!(streams(&json!({"selected": "qwen3-asr-flash", "selected_cloud": true}), true));
+        assert!(!streams(&json!({"selected": "sensevoice-small", "selected_cloud": false}), true));
     }
 }
