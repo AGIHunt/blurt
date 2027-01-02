@@ -150,8 +150,12 @@ extension Dictation {
     /// When this take's text is typed with what is there (BlurtCore DictationHurry); nil: record.dictation.type_by_ms is 0.
     private func hurry(for take: DictationTake) -> DictationHurry? {
         if let t = Dictation.typeBy, t <= 0 { return nil }
+        var extra = 0.0
+        if take.stream.opt.localSecond != nil { extra += 1.5 }
+        if take.stream.opt.cloudThird != nil { extra += 1.2 }
         return DictationHurry(limit: Dictation.typeBy, listAsked: take.style?.style == .structured,
-                              cloud: take.stream.opt.cloud != nil, seconds: take.duration, polish: Dictation.polishTimeoutSet)
+                              cloud: take.stream.opt.cloud != nil, seconds: take.duration,
+                              polish: Dictation.polishTimeoutSet, extraASR: extra)
     }
 
     /// How long after the stop a take still on its way says so (and how to cancel it).

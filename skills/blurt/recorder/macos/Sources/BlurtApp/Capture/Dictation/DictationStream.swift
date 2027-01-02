@@ -96,8 +96,12 @@ final class DictationStream {
         /// (record.dictation.rehear_window_s)
         var rehear = true
         var rehearWindow = DictationStitch.rehearWindow
-        /// cloud polish gets macOS's transcript of the same audio (§Second transcript)
+        /// cloud polish gets a second transcript of the same audio (§Second transcript)
         var second = false
+        /// optional local secondary speech model (record.dictation.second_asr_model); nil uses macOS AppleSpeech
+        var localSecond: String?
+        /// optional tertiary/cloud speech model (record.dictation.third_asr_model) running in parallel for 3-way voting
+        var cloudThird: String?
         /// a cloud recogniser: the pieces go to macOS's recogniser (live text), the whole take to the service at key-up
         var wholeAtKeyUp = false
         /// …one that hears the take while it is said (Volcengine): the samples stream to it, its text comes at key-up
@@ -117,8 +121,13 @@ final class DictationStream {
         var polishAtKeyUp: Bool { second }
     }
 
-    /// The longest polish waits for a window's second transcript (macOS's recogniser: ~0.2 s for a 10 s window).
+    /// The longest polish waits for a window's second transcript (macOS's recogniser: ~0.2 s; local secondary ASR: ~1 s).
     static let secondWait = 2.0
+    static let localSecondWait = 6.0
+    /// Extra wait budget (after local dual-ASR finishes) for the parallel cloud 3rd recognizer; if cloud is slower
+    /// or offline, polish proceeds immediately with local dual-ASR.
+    static let thirdExtraWait = 1.2
+    private var secondWaitSeconds: Double { opt.localSecond != nil ? DictationStream.localSecondWait : DictationStream.secondWait }
 
     /// One piece of the recording and what became of it.
     final class Piece {
@@ -158,10 +167,14 @@ final class DictationStream {
         var piecesText = ""
         /// only my voice: everything in this piece was someone else (dropped before recognition) — lock
         var allOther = false
-        /// macOS's transcript of the same audio (§Second transcript; nil: not asked or nothing came) — lock
+        /// second transcript of the same audio (§Second transcript; nil: not asked or nothing came) — lock
         var second: String?
         var secondAsked = false
         let secondDone = DispatchGroup()
+        /// parallel cloud 3rd transcript of the same audio (3-way voting; nil: not asked, late, or failed) — lock
+        var third: String?
+        var thirdAsked = false
+        let thirdDone = DispatchGroup()
         /// its polish is through (`text` is final), and the unfinished clause it left for the next one — lock
         var polished = false
         var left = ""
@@ -283,8 +296,10 @@ final class DictationStream {
     private let lock = NSLock()
     private let asrQ = DispatchQueue(label: "blurt.dictation.asr", qos: .userInitiated)
     private let polishQ = DispatchQueue(label: "blurt.dictation.polish", qos: .userInitiated)
-    /// macOS's recogniser for the second transcript, beside the speech model's queue
+    /// macOS's recogniser (or local secondary ASR) for the second transcript, beside the speech model's queue
     private let secondQ = DispatchQueue(label: "blurt.dictation.second", qos: .userInitiated)
+    /// parallel cloud 3rd ASR queue (non-blocking HTTP calls in asr-serve, runs concurrently with MLX GPU)
+    private let thirdQ = DispatchQueue(label: "blurt.dictation.third", qos: .userInitiated, attributes: .concurrent)
     /// a cloud recogniser's whole take at key-up (`wholeAtKeyUp`): its answer and when it was asked — lock
     private var cloudAnswer: [String: Any]?
     private var cloudAsked: CFTimeInterval = 0
@@ -297,8 +312,9 @@ final class DictationStream {
     private var hearingWhole = false
     /// a long take's parts already through the cloud model while it is still being said (§Auto, long takes) — lock
     private var sections: [Section] = []
-    /// every unit's second transcript joined, when Light's own call was skipped for the layout's (polishQ)
+    /// every unit's second (and optional cloud third) transcript joined, when Light's own call was skipped for layout
     private var takeSecond = ""
+    private var takeThird = ""
     /// the take as it stands once its words are through Light (structuring or translating still runs) — lock
     private var soFar: Result?
     /// when the last of the words came in — lock; macOS's recogniser on what the speech model is late with (main)
@@ -530,8 +546,9 @@ final class DictationStream {
               "end": Double(end) / NoteVoice.rate, "hard": hard, "covered": covered])
         guard !covered else { return }
         let samples = audio.part(start, end)
-        // only my voice: the second transcript waits for the piece's verdict (transcribe), so it never hears what is dropped
-        if opt.second, !opt.rehear, !opt.wholeAtKeyUp, !opt.voiceGate { hearSecond(p, samples) }
+        // only my voice or local secondary ASR: waits for primary transcribe (voice verdict + detected language)
+        if opt.second, !opt.rehear, !opt.wholeAtKeyUp, !opt.voiceGate, opt.localSecond == nil { hearSecond(p, samples) }
+        if opt.second, !opt.rehear, !opt.wholeAtKeyUp, !opt.voiceGate, opt.cloudThird != nil { hearThird(p, samples) }
         asrQ.async { self.transcribe(p, samples) }      // the queues keep the stream alive until its work is done
     }
 
@@ -552,29 +569,60 @@ final class DictationStream {
         let again = members.count > 1 || members.contains(where: \.covered)
         let audioW = audio.part(w.start, end)
         let samples = again ? audioW : []
-        if opt.second, !opt.voiceGate { hearSecond(w, audioW) }
+        if opt.second, !opt.voiceGate, opt.localSecond == nil { hearSecond(w, audioW) }
+        // Parallel cloud 3rd recognizer fires right at window close so its HTTP round-trip overlaps with local GPU ASR
+        if opt.second, !opt.voiceGate, opt.cloudThird != nil { hearThird(w, audioW) }
         let tail = members.filter(\.covered).compactMap { interims[$0.index]?.text }.joined()
-        // only my voice: the window's second transcript waits for its verdicts (rehear)
-        asrQ.async { self.rehear(w, members, samples, second: self.opt.second && self.opt.voiceGate ? audioW : nil, tail: tail) }
+        // only my voice or local secondary ASR: the window's second transcript runs right after rehear finishes so
+        // primary gets the GPU first and forwards its detected language (saves ~650 ms in Whisper detect_language)
+        let deferSecond = self.opt.second && (self.opt.voiceGate || self.opt.localSecond != nil)
+        asrQ.async { self.rehear(w, members, samples, second: deferSecond ? audioW : nil, tail: tail) }
     }
 
-    /// macOS's recogniser on a unit's audio, on its own queue (§Second transcript): its text is the unit's `second`.
-    private func hearSecond(_ u: Piece, _ samples: [Float]) {
+    /// Second recogniser (local secondary ASR if configured, else macOS AppleSpeech) on a unit's audio, on its own
+    /// queue (§Second transcript): its text is the unit's `second`.
+    private func hearSecond(_ u: Piece, _ samples: [Float], language: String? = nil, primary: String? = nil) {
         guard !samples.isEmpty else { return }
+        let localModel = opt.localSecond
+        let audioS = Double(samples.count) / NoteVoice.rate
+        if localModel != nil {
+            // Ultra-short utterances (< 1.2 s or < 4 chars) rarely benefit from a second local pass
+            if audioS < 1.2 { return }
+            if let p = primary, p.trimmingCharacters(in: .whitespacesAndNewlines).count < 4 { return }
+        }
         u.secondAsked = true
         u.secondDone.enter()
         let url = dir.appendingPathComponent("\(id)-\(u.members == nil ? "p" : "w")\(u.index)-second.wav")
+        let lang = (language?.isEmpty == false ? language : nil) ?? opt.language
+        let pri = primary ?? ""
         secondQ.async {
             defer { u.secondDone.leave() }
             guard !self.cancelled else { return }
             DictationStream.writeWav(samples, to: url)
             let t0 = CACurrentMediaTime()
-            let r = AppleSpeech.transcribe(url, language: self.opt.language, vocab: self.opt.vocab, purpose: "dictation_second")
+            let (hint, app) = self.lock.locked { (self.context?.hint ?? "", self.context?.app ?? "") }
+            var r: [String: Any]
+            var engine = AppleSpeech.modelID
+            if let model = localModel {
+                engine = model
+                r = Dictation.transcribeSecond(url, model: model, vocab: self.opt.vocab, language: lang,
+                                               audioSeconds: audioS, hint: hint, app: app, primary: pri)
+                let localText = (r["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if (r["ok"] as? Bool != true || localText.isEmpty), AppleSpeech.ready() {
+                    engine = AppleSpeech.modelID
+                    r = AppleSpeech.transcribe(url, language: self.opt.language, vocab: self.opt.vocab, purpose: "dictation_second")
+                }
+            } else {
+                r = AppleSpeech.transcribe(url, language: self.opt.language, vocab: self.opt.vocab, purpose: "dictation_second")
+            }
             try? FileManager.default.removeItem(at: url)
             let text = (r["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             self.lock.locked { u.second = r["ok"] as? Bool == true && !text.isEmpty ? text : nil }
+            let dual = r["dual"] as? [String: Any]
             emit(["event": "dictation_second", "id": self.id, "unit": u.members == nil ? "piece" : "window", "index": u.index,
-                  "ok": r["ok"] as? Bool ?? false, "code": r["code"] ?? NSNull(), "chars": text.count,
+                  "engine": r["model"] ?? engine, "lang": lang, "ok": r["ok"] as? Bool ?? false,
+                  "code": r["code"] ?? NSNull(), "chars": text.count,
+                  "dual_sim": dual?["similarity"] ?? NSNull(), "dual_agree": dual?["agreement"] ?? NSNull(),
                   "ms": Int((CACurrentMediaTime() - t0) * 1000)])
         }
     }
@@ -588,6 +636,43 @@ final class DictationStream {
             return nil
         }
         return lock.locked { u.second }
+    }
+
+    /// Parallel cloud 3rd recogniser on a unit's audio (3-way voting): runs concurrently on `thirdQ` via `asr-serve`'s
+    /// non-blocking cloud thread so it never contends with local MLX GPU. Skips ultra-short clips (< 1.2 s).
+    private func hearThird(_ u: Piece, _ samples: [Float]) {
+        guard let model = opt.cloudThird, !samples.isEmpty else { return }
+        let audioS = Double(samples.count) / NoteVoice.rate
+        guard audioS >= 1.2 else { return }
+        u.thirdAsked = true
+        u.thirdDone.enter()
+        let url = dir.appendingPathComponent("\(id)-\(u.members == nil ? "p" : "w")\(u.index)-third.wav")
+        thirdQ.async {
+            defer { u.thirdDone.leave() }
+            guard !self.cancelled else { return }
+            DictationStream.writeWav(samples, to: url)
+            let t0 = CACurrentMediaTime()
+            let (hint, app, before) = self.lock.locked { (self.context?.hint ?? "", self.context?.app ?? "", self.context?.asrBefore ?? "") }
+            let r = Dictation.transcribeSecond(url, model: model, vocab: self.opt.vocab, language: self.opt.language,
+                                               audioSeconds: audioS, hint: hint, app: app, before: before)
+            try? FileManager.default.removeItem(at: url)
+            let text = (r["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            self.lock.locked { u.third = r["ok"] as? Bool == true && !text.isEmpty ? text : nil }
+            emit(["event": "dictation_third", "id": self.id, "unit": u.members == nil ? "piece" : "window", "index": u.index,
+                  "engine": r["model"] ?? model, "ok": r["ok"] as? Bool ?? false, "code": r["code"] ?? NSNull(),
+                  "chars": text.count, "ms": Int((CACurrentMediaTime() - t0) * 1000)])
+        }
+    }
+
+    /// A unit's parallel cloud 3rd transcript once it is in (bounded extra wait after local dual-ASR finishes);
+    /// nil when offline, slow, or not configured.
+    private func thirdOf(_ u: Piece, until: DispatchTime) -> String? {
+        guard opt.second, u.thirdAsked else { return nil }
+        if u.thirdDone.wait(timeout: until) == .timedOut {
+            emit(["event": "dictation_third", "id": id, "index": u.index, "ok": false, "code": "late"])
+            return nil
+        }
+        return lock.locked { u.third }
     }
 
     // MARK: a long take's parts
@@ -609,11 +694,13 @@ final class DictationStream {
         lock.locked { sections.append(s) }
         polishQ.async {
             guard !self.cancelled, !self.lock.locked({ self.skipped }) else { return }
-            let until = DispatchTime.now() + DictationStream.secondWait
+            let until = DispatchTime.now() + self.secondWaitSeconds
             let second = DictationStitch.joinPieces(mine.map { self.secondOf($0, until: until) ?? "" }, pauses: g)
+            let thirdUntil = DispatchTime.now() + DictationStream.thirdExtraWait
+            let third = DictationStitch.joinPieces(mine.map { self.thirdOf($0, until: thirdUntil) ?? "" }, pauses: g)
             let style = VoiceInput.onMain { Dictation.shared.styleDecision?.style } ?? .light
             let t0 = CACurrentMediaTime()
-            let a = self.cloudCall(s.raw, second: second, style: style)
+            let a = self.cloudCall(s.raw, second: second, third: third, style: style)
             let text = (a?["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             if a?["fell_back"] as? Bool != true, !text.isEmpty { self.lock.locked { s.text = text } }
             emit(["event": "dictation_section", "id": self.id, "units": s.units.count, "seconds": Int(secs), "chars": s.raw.count,
@@ -623,10 +710,11 @@ final class DictationStream {
     }
 
     /// One request that does all of a style's work on words as heard: Light's, or Light's and the layout (Structured, Auto).
-    private func cloudCall(_ raw: String, second: String, style: DictationStyle) -> [String: Any]? {
+    private func cloudCall(_ raw: String, second: String, third: String = "", style: DictationStyle) -> [String: Any]? {
         var ctx = lock.locked { context }?.payload ?? [:]
         if !opt.recent.isEmpty { ctx["recent"] = opt.recent }
         if !second.isEmpty { ctx["second"] = second }
+        if !third.isEmpty { ctx["third"] = third }
         guard style.structures else {
             return Dictation.polish(raw, timeout: opt.polishTimeout, loadBudget: opt.loadBudget, vocab: opt.vocab,
                                     context: ctx.isEmpty ? nil : ctx, variant: opt.variant, cloud: opt.cloud)
@@ -691,7 +779,13 @@ final class DictationStream {
             judged(p, sp)
             samples = masked(samples, from: p.start)
         }
-        if opt.second, opt.voiceGate, !opt.rehear, !opt.wholeAtKeyUp { hearSecond(p, samples) }
+        if opt.second, (opt.voiceGate || opt.localSecond != nil), !opt.rehear, !opt.wholeAtKeyUp {
+            let pText = (answer["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if answer["ok"] as? Bool == true, !pText.isEmpty {
+                hearSecond(p, samples, language: answer["language"] as? String, primary: pText)
+                if opt.voiceGate, opt.cloudThird != nil { hearThird(p, samples) }
+            }
+        }
         p.asrSpan = (t0, CACurrentMediaTime())
         p.loadMS += answer["load_ms"] as? Int ?? 0
         try? FileManager.default.removeItem(at: url)
@@ -751,7 +845,11 @@ final class DictationStream {
         let allOther = opt.voiceGate && members.allSatisfy { m in lock.locked { m.allOther } }
         let samples = opt.voiceGate && !samples.isEmpty ? masked(samples, from: w.start) : samples
         if samples.isEmpty || failed || allOther {
-            if let s = second { hearSecond(w, masked(s, from: w.start)) }
+            if let s = second, !failed, !allOther {
+                let m = masked(s, from: w.start)
+                hearSecond(w, m, language: members.first?.asr?["language"] as? String, primary: said)
+                if opt.voiceGate, opt.cloudThird != nil { hearThird(w, m) }
+            }
             // nothing to hear again (one piece), or a piece the model failed on: assemble's safety path decides
             lock.locked { w.raw = said; w.asrText = saidHeard; w.asr = members.first?.asr; w.asrDone = true; wordsAt = CACurrentMediaTime() }
             if failed { w.asrFailed = true; w.asrCode = members.first(where: \.asrFailed)?.asrCode }
@@ -772,7 +870,13 @@ final class DictationStream {
                                           draft: DictationStitch.join([said, tail]))
         w.asrSpan = (t0, CACurrentMediaTime())
         if opt.voiceGate, !judgedAll, let sp = answer["speaker"] as? [String: Any] { judged(w, sp) }
-        if let s = second { hearSecond(w, masked(s, from: w.start)) }
+        if let s = second, answer["ok"] as? Bool == true {
+            let wText = (answer["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let wLang = (answer["language"] as? String) ?? (members.first?.asr?["language"] as? String)
+            let m = masked(s, from: w.start)
+            hearSecond(w, m, language: wLang, primary: wText.isEmpty ? said : wText)
+            if opt.voiceGate, opt.cloudThird != nil { hearThird(w, m) }
+        }
         w.loadMS += answer["load_ms"] as? Int ?? 0
         try? FileManager.default.removeItem(at: url)
         let text = (answer["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1152,6 +1256,7 @@ final class DictationStream {
         var ctx = lock.locked { context }?.payload ?? [:]
         if opt.cloud != nil, !opt.recent.isEmpty { ctx["recent"] = opt.recent }
         if !takeSecond.isEmpty { ctx["second"] = takeSecond }
+        if !takeThird.isEmpty { ctx["third"] = takeThird }
         // Auto in the cloud decides the layout itself (polish_cloud.auto_messages); the server puts the local model beside
         // a slow service, so nothing waits twice
         let auto = onlyForLists && opt.cloud != nil
@@ -1231,10 +1336,12 @@ final class DictationStream {
         let tailRaw = head.next == 0 ? raw : DictationStitch.join([head.rest, DictationStitch.joinPieces(tail.map(\.raw), pauses: tailGaps)])
         if opt.polish, opt.polishAtKeyUp, let last = tail.last ?? us.last, !tailRaw.isEmpty, !lock.locked({ skipped }) {
             if lock.locked({ lightInStructure }) {
-                // the layout's call does Light's job too: it gets the words as heard, and the second transcript
-                let until = DispatchTime.now() + DictationStream.secondWait
+                // the layout's call does Light's job too: it gets the words as heard, and the extra transcripts
+                let until = DispatchTime.now() + secondWaitSeconds
                 takeSecond = DictationStitch.joinPieces(tail.map { secondOf($0, until: until) ?? "" }, pauses: tailGaps)
-                lock.locked { lightSkipped = true }
+                let thirdUntil = DispatchTime.now() + DictationStream.thirdExtraWait
+                takeThird = DictationStitch.joinPieces(tail.map { thirdOf($0, until: thirdUntil) ?? "" }, pauses: tailGaps)
+                lock.locked { lightSkipped = true; wordsAt = CACurrentMediaTime() }
             } else {
                 polishTake(tailRaw, into: last, units: tail, gaps: tailGaps)
             }
@@ -1293,10 +1400,15 @@ final class DictationStream {
     private func polishTake(_ raw: String, into last: Piece, units us: [Piece], gaps: [Double?]) {
         var ctx = lock.locked { context }?.payload ?? [:]
         if opt.cloud != nil, !opt.recent.isEmpty { ctx["recent"] = opt.recent }
-        let until = DispatchTime.now() + DictationStream.secondWait
+        let until = DispatchTime.now() + secondWaitSeconds
         let secs = us.map { secondOf($0, until: until) ?? "" }
         let second = DictationStitch.joinPieces(secs, pauses: gaps)
         if !second.isEmpty { ctx["second"] = second }
+        let thirdUntil = DispatchTime.now() + DictationStream.thirdExtraWait
+        let thirds = us.map { thirdOf($0, until: thirdUntil) ?? "" }
+        let third = DictationStitch.joinPieces(thirds, pauses: gaps)
+        if !third.isEmpty { ctx["third"] = third }
+        lock.locked { wordsAt = CACurrentMediaTime() }
         last.polishInput = raw
         let t0 = CACurrentMediaTime()
         let r = Dictation.polish(raw, timeout: opt.polishTimeout, loadBudget: opt.loadBudget, vocab: opt.vocab,
@@ -1307,8 +1419,12 @@ final class DictationStream {
         let out = (r?["text"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? raw
         last.text = out
         last.polishedPart = (r?["polished"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? out
+        let dual = r?["dual"] as? [String: Any]
         emit(["event": "dictation_polish_take", "id": id, "units": us.count, "in_units": DictationStitch.units(raw).count,
               "second_units": DictationStitch.units(second).count, "seconds": secs.filter { !$0.isEmpty }.count,
+              "third_units": DictationStitch.units(third).count, "thirds": thirds.filter { !$0.isEmpty }.count,
+              "dual_ways": dual?["ways"] ?? NSNull(), "dual_agreement": dual?["agreement"] ?? NSNull(),
+              "dual_similarity": dual?["similarity"] ?? NSNull(),
               "ms": Int((last.polishSpan.1 - last.polishSpan.0) * 1000), "fell_back": r?["fell_back"] as? Bool ?? (r == nil),
               "reason": r?["reason"] ?? NSNull(), "cloud": r?["cloud"] as? Bool ?? false])
     }
@@ -1322,7 +1438,8 @@ final class DictationStream {
                 "pieces_text": w.piecesText, "raw": w.raw, "asr_ms": ms, "heard_again": ms > 0,
                 "polish_in": w.polishInput, "text": w.text, "polish_ms": Int(max(0, w.polishSpan.1 - w.polishSpan.0) * 1000),
                 "fell_back": w.polish?["fell_back"] as? Bool ?? false, "reason": w.polish?["reason"] ?? NSNull(),
-                "second": lock.locked { w.second } ?? NSNull()]
+                "second": lock.locked { w.second } ?? NSNull(),
+                "third": lock.locked { w.third } ?? NSNull()]
     }
 
     /// One piece for the Dictation Lab (what each stage made of it, and how long it took).
@@ -1386,9 +1503,19 @@ final class DictationStream {
         let r = answer
         let t1 = CACurrentMediaTime()
         let raw = (r["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        var resolvedSecond = second
+        let wholeSecs = DictationStream.seconds(of: wholeWav)
+        if resolvedSecond == nil, opt.second, wholeSecs >= 1.2, raw.count >= 4, let model = opt.localSecond {
+            let (hint, app) = lock.locked { (context?.hint ?? "", context?.app ?? "") }
+            let lang = (r["language"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? opt.language
+            let sr = Dictation.transcribeSecond(wholeWav, model: model, vocab: opt.vocab, language: lang,
+                                                audioSeconds: wholeSecs, hint: hint, app: app, primary: raw)
+            let st = (sr["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if sr["ok"] as? Bool == true, !st.isEmpty { resolvedSecond = st }
+        }
         var wctx = lock.locked { context }?.payload
         if opt.cloud != nil, !opt.recent.isEmpty { wctx = (wctx ?? [:]).merging(["recent": opt.recent]) { a, _ in a } }
-        if opt.second, let sec = second, !sec.isEmpty { wctx = (wctx ?? [:]).merging(["second": sec]) { a, _ in a } }
+        if opt.second, let sec = resolvedSecond, !sec.isEmpty { wctx = (wctx ?? [:]).merging(["second": sec]) { a, _ in a } }
         // Esc while it is still polishing (skipPolish, a cloud recogniser's take): what was heard, unpolished
         let skip = lock.locked { skipped }
         if opt.polish, !raw.isEmpty, !skip, opt.hurry != nil {

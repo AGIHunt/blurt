@@ -1853,6 +1853,11 @@ class MlxWhisper(MlxBackend):
         self.args.prompt = dictation_vocab.whisper_prompt(terms) or self.base_prompt
         return bool(terms)
 
+    def set_language(self, language: str | None) -> None:
+        """Update decode language in-place without rebuilding the backend or reloading weights."""
+        self.args.language = language or None
+        self.langs = [] if self.args.language else user_languages()
+
     def decode(self, x):
         out = self.whisper(x, self.args.language)
         # Too little text for the speech (normal speech is 4–7 syllables a second in every language we measured):
@@ -3988,6 +3993,11 @@ class NoteEngine:
         built once, with them, not without them first."""
         a = argparse.Namespace(backend=None, model=None, model_id=model_id, language=language, prompt=None)
         name = resolve_backend(a, "note")
+        if self.backend is not None and a.model_id == self.model_id and (language or None) != getattr(self, "language", None) \
+                and hasattr(self.backend, "set_language"):
+            self.backend.set_language(language or None)
+            self.language = language or None
+            return self
         if self.backend is None or a.model_id != self.model_id or (language or None) != getattr(self, "language", None):
             words = None
             if getattr(BACKENDS.get(name), "sticky_vocab", False):
@@ -4104,6 +4114,14 @@ class NoteEngine:
             self.backend.last = {}
         if hasattr(self.backend, "looped"):
             self.backend.looped = False
+        # Single-pass fast path for local secondary Whisper on pre-segmented dictation windows (<= 20 s):
+        # avoids redundant VAD chunking & dropped opening clauses while keeping VAD splitting above 20 s.
+        fast_second = (purpose == "dictation_second" and self.name == "mlx-whisper"
+                       and 0 < len(x) <= 20 * SR)
+        prev_whole = getattr(self.backend, "whole_spans", False)
+        if fast_second:
+            x = level_up(x)
+            self.backend.whole_spans = True
         try:
             results, _speech, _blank = transcribe_track(x, self.backend, self.name, workers, quiet=True)
             # Qwen3-ASR now and then answers nothing for a short piece that follows a whole sentence of context (a
@@ -4117,6 +4135,8 @@ class NoteEngine:
                 results, _speech, _blank = transcribe_track(x, self.backend, self.name, workers, quiet=True)
                 retried = True
         finally:
+            if fast_second:
+                self.backend.whole_spans = prev_whole
             if stop is not None:
                 self.backend.stop_check = None
             if biased and not getattr(self.backend, "sticky_vocab", False):
@@ -4454,6 +4474,102 @@ def cmd_voiceprint(a):
         emit(Voiceprint.clear())
 
 
+_LANG_ALIAS = {
+    "chinese": "zh", "mandarin": "zh", "cmn": "zh", "zh-cn": "zh", "zh-hans": "zh", "zh-tw": "zh", "zh-hant": "zh",
+    "english": "en", "en-us": "en", "en-gb": "en",
+    "japanese": "ja", "korean": "ko", "french": "fr", "german": "de", "spanish": "es", "russian": "ru",
+}
+
+
+def normalize_second_language(lang: str | None) -> str | None:
+    """Normalize primary ASR's language label (e.g. 'Chinese', 'zh-CN') to a 2-letter code for Whisper."""
+    if not isinstance(lang, str):
+        return None
+    low = lang.strip().lower().replace("_", "-")
+    if not low or low == "auto":
+        return None
+    if low in _LANG_ALIAS:
+        return _LANG_ALIAS[low]
+    base = low.split("-", 1)[0]
+    if base in _LANG_ALIAS:
+        return _LANG_ALIAS[base]
+    return base if len(base) == 2 and base.isalpha() else None
+
+
+def second_asr_model() -> str | None:
+    """Optional secondary ASR model (record.dictation.second_asr_model) for dual-ASR comparison."""
+    cfg = (global_config().get("record") or {}).get("dictation") or {}
+    val = cfg.get("second_asr_model") if isinstance(cfg, dict) else None
+    if not isinstance(val, str):
+        return None
+    mid = val.strip()
+    if not mid or mid.lower() in ("off", "none", "auto"):
+        return None
+    return mid
+
+
+def third_asr_model() -> str | None:
+    """Optional tertiary/cloud ASR model (record.dictation.third_asr_model) for 3-way parallel voting."""
+    cfg = (global_config().get("record") or {}).get("dictation") or {}
+    val = cfg.get("third_asr_model") if isinstance(cfg, dict) else None
+    if not isinstance(val, str):
+        return None
+    mid = val.strip()
+    if not mid or mid.lower() in ("off", "none", "auto"):
+        return None
+    return mid
+
+
+def _is_cloud_model(model_id: str | None) -> bool:
+    m = entry(model_id) if model_id else None
+    return bool(m and m.get("backend") in API_KEYS)
+
+
+def _cloud_second_allowed(model_id: str | None) -> bool:
+    """Align with #220 ('Who may hear a recording'): a cloud secondary/tertiary model may only run when
+    explicitly chosen in record.dictation.second_asr_model or record.dictation.third_asr_model."""
+    if not model_id or not _is_cloud_model(model_id):
+        return False
+    chosen = {m for m in (second_asr_model(), third_asr_model()) if m}
+    return model_id in chosen
+
+
+def serve_cloud_second(conn: socket.socket, req: dict, model_id: str) -> None:
+    """Run a cloud secondary/tertiary ASR request on its own thread without blocking MLX GPU or mutating server state."""
+    t0 = time.perf_counter()
+    try:
+        with conn:
+            conn.settimeout(30)
+            wav = Path(req["wav"])
+            x = read_wav(wav)
+            sec_lang = normalize_second_language(req.get("language"))
+            a = argparse.Namespace(backend=None, model=None, model_id=model_id, language=sec_lang, prompt=None)
+            name = resolve_backend(a, "note")
+            backend = make_backend(name, a, "note")
+            biased = bias(backend, req.get("vocab"), None, req.get("hint"), req.get("app"))
+            if (before := req.get("before")) and hasattr(backend, "set_field") and (n := field_context_chars(a.model_id)):
+                backend.set_field(prior_tail(before, n))
+            results, _speech, _blank = transcribe_track(x, backend, name, CLOUD_WORKERS, quiet=True)
+            text, lang = note_text(results)
+            resp: dict = {
+                "ok": True, "text": text, "language": lang or sec_lang,
+                "ms": int((time.perf_counter() - t0) * 1000),
+                "model": a.model_id, "audio_seconds": round(len(x) / SR, 2),
+                "load_ms": 0, "cloud": True, "biased": biased,
+            }
+            if pri := req.get("primary"):
+                import dual_asr
+                resp["dual"] = dual_asr.compare(pri, text, vocab=req.get("vocab"), model=a.model_id)
+            conn.sendall((json.dumps(resp, ensure_ascii=False) + "\n").encode())
+    except Fail as e:
+        with contextlib.suppress(OSError):
+            conn.sendall((json.dumps({"ok": False, "error": str(e), "code": e.code}, ensure_ascii=False) + "\n").encode())
+    except Exception as e:  # noqa: BLE001
+        with contextlib.suppress(OSError):
+            conn.sendall((json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"[:300], "code": "error"},
+                                     ensure_ascii=False) + "\n").encode())
+
+
 def cmd_serve(a):
     """One warm voice-note model per machine. Protocol: one JSON line in ({"token","cmd":"note"|"load"|"ping"|"exit",
     …}), one JSON line out. A "note" with "interim": true (dictation's live text: the piece still being said) is
@@ -4487,6 +4603,7 @@ def cmd_serve(a):
     save_json(SERVE_FILE, {"pid": os.getpid(), "port": port, "token": token, "parent": a.parent,
                            "started": datetime.now().astimezone().isoformat(timespec="seconds")})
     eng = NoteEngine()
+    second_eng = NoteEngine()
     why = None
     restart: str | None = None      # a package this server must restart with (NeedsRestart)
     SERVING = True
@@ -4507,6 +4624,14 @@ def cmd_serve(a):
                 serve_said(f"serve: preload skipped ({e})")
             except NeedsRestart as e:
                 restart, why = e.pkg, "restart"
+            # Preload optional local secondary ASR model right after primary (same MLX thread, never blocks failure)
+            sec_mid = second_asr_model() if not why and getattr(a, "purpose", None) == "dictation" else None
+            if sec_mid and sec_mid != eng.model_id and not _is_cloud_model(sec_mid):
+                try:
+                    with no_download(True):
+                        second_eng.load(None, sec_mid)
+                except Exception as e:  # noqa: BLE001 — secondary is strictly optional
+                    serve_said(f"serve: second preload skipped ({e})")
         if voiceprint_settings(None)[0] and Voiceprint.target() is not None and all(map(file_whole, VP_FILES)):
             # only my voice: its models too (~0.3 s), so the first piece doesn't wait for them
             def warm_voiceprint():
@@ -4514,7 +4639,8 @@ def cmd_serve(a):
                     Voiceprint.extractor()
                     Voiceprint.diarizer()
             threading.Thread(target=warm_voiceprint, daemon=True).start()
-        emit({"ok": True, "pid": os.getpid(), "port": port, "model": eng.model_id})
+        emit({"ok": True, "pid": os.getpid(), "port": port, "model": eng.model_id,
+              "second_model": second_eng.model_id})
         last = time.time()
         uses: list[float] = []          # dictation requests: kept warm longer while dictation is used often
         tier = probe()["tier"]
@@ -4524,9 +4650,12 @@ def cmd_serve(a):
             now = time.time()
             if streams_open():
                 last = now          # a take is streaming: never idle
-            keep = room_idle(idle, tier, a.parent, memory_level()) if now - eng.last > idle else idle
-            local_loaded = eng.backend is not None and eng.name in LOCAL and eng.name != "apple"
-            why = serve_exit_reason(local_loaded, now - eng.last, now - last, uses, tier, keep,
+            model_last = max(eng.last, second_eng.last)
+            keep = room_idle(idle, tier, a.parent, memory_level()) if now - model_last > idle else idle
+            local_loaded = (eng.backend is not None and eng.name in LOCAL and eng.name != "apple") or (
+                second_eng.backend is not None and second_eng.name in LOCAL and second_eng.name != "apple"
+            )
+            why = serve_exit_reason(local_loaded, now - model_last, now - last, uses, tier, keep,
                                     a.exit_after, a.parent)
             if why:
                 break
@@ -4557,7 +4686,32 @@ def cmd_serve(a):
                         continue
                     elif req.get("cmd") == "ping":
                         resp = {"ok": True, "pid": os.getpid(), "model": eng.model_id, "loaded": eng.backend is not None,
-                                "service_model": service_model(eng.name, eng.backend)}
+                                "service_model": service_model(eng.name, eng.backend),
+                                "second_model": second_eng.model_id, "second_loaded": second_eng.backend is not None,
+                                "third_model": third_asr_model()}
+                    elif req.get("cmd") == "second":
+                        # Secondary / tertiary ASR pass: cloud models dispatch on a daemon thread so they run 100%
+                        # in parallel without blocking MLX GPU or evicting local models; local models use second_eng.
+                        last = time.time()
+                        sec_mid = req.get("model_id") or second_asr_model()
+                        if not sec_mid:
+                            resp = {"ok": False, "error": "no second_asr_model configured", "code": "unconfigured"}
+                        elif _is_cloud_model(sec_mid):
+                            if not _cloud_second_allowed(sec_mid):
+                                resp = {"ok": False, "error": "cloud secondary/tertiary ASR model not configured", "code": "unconfigured"}
+                            else:
+                                threading.Thread(target=serve_cloud_second, args=(conn.dup(), req, sec_mid), daemon=True).start()
+                                continue
+                        else:
+                            sec_lang = normalize_second_language(req.get("language"))
+                            with no_download(True):
+                                resp = second_eng.note(Path(req["wav"]), sec_lang, sec_mid, req.get("vocab"),
+                                                       purpose="dictation_second", hint=req.get("hint"),
+                                                       app=req.get("app"), voiceprint=False)
+                            if resp.get("ok") and (pri := req.get("primary")):
+                                import dual_asr
+                                resp["dual"] = dual_asr.compare(pri, resp.get("text") or "",
+                                                                vocab=req.get("vocab"), model=resp.get("model"))
                     elif req.get("cmd") == "note":
                         last = time.time()
                         interim = bool(req.get("interim"))
@@ -4590,9 +4744,21 @@ def cmd_serve(a):
                             eng.load(None, mid)
                         woke = eng.wake()
                         eng.last = time.time()
-                        resp = {"ok": True, "model": eng.model_id, "woke_ms": woke}
+                        sec_mid = second_asr_model() if req.get("purpose") == "dictation" else None
+                        if sec_mid and sec_mid != eng.model_id and not _is_cloud_model(sec_mid):
+                            try:
+                                if second_eng.model_id != sec_mid:
+                                    with no_download(True):
+                                        second_eng.load(None, sec_mid)
+                                second_eng.wake()
+                                second_eng.last = time.time()
+                            except Exception as e:  # noqa: BLE001 — secondary is strictly optional
+                                serve_said(f"serve: second load skipped ({e})")
+                        resp = {"ok": True, "model": eng.model_id, "second_model": second_eng.model_id, "woke_ms": woke}
                     elif req.get("cmd") == "exit":       # the app is quitting (or someone wants the memory back now)
-                        has_local = eng.backend is not None and eng.name in LOCAL and eng.name != "apple"
+                        has_local = (eng.backend is not None and eng.name in LOCAL and eng.name != "apple") or (
+                            second_eng.backend is not None and second_eng.name in LOCAL and second_eng.name != "apple"
+                        )
                         if req.get("reason") == "memory_pressure" and not has_local:
                             resp = {"ok": True, "pid": os.getpid(), "ended": False}
                         else:

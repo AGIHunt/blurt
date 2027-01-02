@@ -262,8 +262,43 @@ def test_what_the_second_recognizer_heard_was_said_too(api):
     api.reply = "用 Zustand 做状态管理，再通过 persist middleware 持久化。"
     raw = "用 Zustand 做状态管理，再通过 persist middleware 实时优化。"
     ctx = {"second": "用 Zustand 做状态管理再通过 persist middleware 持久化"}
-    assert polish.cloud_polish(raw, [], ctx, None, cloud(api), "auto")["text"] == api.reply
+    r = polish.cloud_polish(raw, [], ctx, None, cloud(api), "auto")
+    assert r["text"] == api.reply and r["dual"]["accepted"]
+    assert "Dual-ASR differences" in api.seen[-1]["body"]["messages"][-1]["content"]
     assert polish.cloud_polish(raw, [], {}, None, cloud(api), "auto")["reason"] == "cloud_chatty"
+
+
+def test_unhealthy_second_transcript_is_dropped_from_prompt_and_guard(api):
+    raw = "今天下午三点开会讨论一下发布计划"
+    ctx = {"second": "请不吝点赞订阅转发打赏支持"}
+    m = C.messages(raw, [], ctx, None)
+    assert m[0]["content"] == C.LIGHT and "Also heard:" not in m[-1]["content"]
+    # Rejected hallucination must not enter polish.py's guard allowed units either
+    api.reply = "请不吝点赞订阅转发打赏支持。"
+    r = polish.cloud_polish(raw, [], ctx, None, cloud(api))
+    assert r["fell_back"] and r["dual"]["reject_reason"] == "hallucination"
+
+
+def test_three_way_context_sends_cloud_heard_and_allows_third_units(api):
+    raw = "我用来跑那个软无油的，计算效率比N一百高一些。"
+    ctx = {
+        "second": "我用来跑那个软无油的计算效率比N100高一些",
+        "third": "我用来跑那个软路由的，计算效率比N100高一些。",
+    }
+    api.reply = "我用来跑那个软路由的，计算效率比 N100 高一些。"
+    r = polish.cloud_polish(raw, [], ctx, None, cloud(api))
+    assert not r["fell_back"] and r["text"] == api.reply
+    assert r["dual"]["ways"] == 3 and r["dual"]["third_accepted"]
+    sent = api.seen[-1]["body"]["messages"][-1]["content"]
+    assert "Tri-ASR differences" in sent and "Cloud heard:" in sent and "Also heard:" in sent
+
+
+def test_shared_homophone_fix_passes_cloud_guard(api):
+    raw = "这一招应该发邮件算非常高明吧？你既然怀疑脑子用 AI，我明确告诉你，我就是用了 AI。"
+    api.reply = "这一招应该发邮件算非常高明吧？你既然怀疑老子用 AI，我明确告诉你，我就是用了 AI。"
+    ctx = {"second": raw, "third": raw}
+    r = polish.cloud_polish(raw, [], ctx, None, cloud(api), "auto")
+    assert not r["fell_back"] and "怀疑老子用 AI" in r["text"]
 
 
 def test_auto_asks_for_the_layout_and_the_chat_gets_no_list(api):
