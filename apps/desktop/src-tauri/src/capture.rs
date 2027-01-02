@@ -1273,6 +1273,34 @@ fn after_hearing(voice_note: bool, heard: &Result<String, String>) -> Option<Val
     }
 }
 
+/// A screenshot's spoken note, polished as a dictation is once its card is there (a second or so): its words become the
+/// tidied ones, the transcript stays beside them (`said_raw`). Filed meanwhile, it goes there with these (`file_now`).
+#[cfg(dict)]
+pub(crate) fn polish_said(app: &AppHandle, session: &Path, n: u64, raw: &str) {
+    if !crate::dictation::engine::polishes_notes() {
+        return;
+    }
+    let key = (session.to_path_buf(), n);
+    HEARING.lock().unwrap().push(key.clone());
+    let better = crate::dictation::engine::polish_note(&app.state::<AppState>().runner(), raw);
+    let editing = EDITING.lock().unwrap().contains(&key);
+    if let Some(l) = better.filter(|_| !editing).and_then(|t| said_again(&lines_of(session).remove(&n)?, raw, &t)) {
+        append_line(session, &l);
+    }
+    HEARING.lock().unwrap().retain(|k| *k != key);
+    goes_on(app, session, n);
+    island::refresh_cards(app);
+}
+#[cfg(not(dict))]
+pub(crate) fn polish_said(_app: &AppHandle, _session: &Path, _n: u64, _raw: &str) {}
+
+/// The line that puts a note's tidied words in place of the heard ones; None when the user changed or deleted it meanwhile.
+#[cfg_attr(not(dict), allow(dead_code))]
+fn said_again(m: &serde_json::Map<String, Value>, raw: &str, better: &str) -> Option<Value> {
+    let same = m.get("said").and_then(Value::as_str) == Some(raw) && m.get("deleted") != Some(&Value::Bool(true));
+    same.then(|| json!({"n": m.get("n"), "said": better, "said_raw": raw}))
+}
+
 /// Try Again on a note without words (its card's menu, the island's line, Home and the Cards page).
 #[cfg(dict)]
 pub fn hear_again(app: &AppHandle, session: &Path, n: u64) {
@@ -1331,6 +1359,13 @@ fn hear(app: &AppHandle, session: &Path, n: u64, quiet: bool) -> bool {
         }
         l["n"] = json!(n);
         append_line(session, &l);
+        // a screenshot's note is polished (a voice note is, when it was Structured)
+        if let Some(raw) = l["said"].as_str().filter(|s| !s.is_empty() && !voice_note) {
+            let better = crate::dictation::engine::polish_note(&app.state::<AppState>().runner(), raw);
+            if let Some(l) = better.and_then(|t| said_again(&line(n), raw, &t)) {
+                append_line(session, &l);
+            }
+        }
     }
     // (its line first: a drop on a project meanwhile waits for it, `file_now`)
     HEARING.lock().unwrap().retain(|k| *k != key);
@@ -1873,6 +1908,16 @@ mod tests {
         std::fs::write(a.join("batch.json"), json!({"local": {}, "processing": false, "agent_at": "2026-12-27T10:00:00+08:00"}).to_string()).unwrap();
         std::fs::write(b.join("items.json"), "{}").unwrap();
         assert!(projects::is_organized(&a) && projects::is_organized(&b));
+    }
+
+    #[test]
+    fn a_notes_polished_words_never_replace_what_the_user_changed() {
+        let m = |v: Value| v.as_object().cloned().unwrap();
+        let (raw, better) = ("呃这个按钮太浅了", "这个按钮太浅了。");
+        assert_eq!(said_again(&m(json!({"n": 3, "said": raw})), raw, better), Some(json!({"n": 3, "said": better, "said_raw": raw})));
+        assert_eq!(said_again(&m(json!({"n": 3, "said": "改成主色"})), raw, better), None);
+        assert_eq!(said_again(&m(json!({"n": 3, "said": null})), raw, better), None);
+        assert_eq!(said_again(&m(json!({"n": 3, "said": raw, "deleted": true})), raw, better), None);
     }
 
     #[test]

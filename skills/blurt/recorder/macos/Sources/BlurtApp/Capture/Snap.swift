@@ -13,7 +13,7 @@
 // the same n win key by key ("kind": the type chosen in the note bubble, issue | idea | note | task, null = undecided:
 // BlurtCore NoteKind; its item takes it); {"n","project","assigned_by"} assigns a card ("intended_project": a card whose words failed
 // remembers the project it was taken with, v0.9), {"n","deleted":true} deletes one, a Structured voice note has
-// "structure": true and, once its words are in, "said" = the structured text and "said_raw" = the transcript,
+// "structure": true (a shot's note polished has "said_raw" too) and, once its words are in, "said" = the structured text and "said_raw" = the transcript,
 // {"n","taken":<wall>} marks a card dragged out and taken by another app (kept in History as Settings says, BlurtCore TakenCaptures; put
 // back: {"n","taken":null}). What a card hands out as files (the picture with its note inside, the note as .md) is
 // written to out/<NNN>/ next to shots/ (CardExport.swift) and goes with the capture.
@@ -226,7 +226,9 @@ final class Shot {
     var voice: String?           // shots/NNN.wav: the note on a shot, or the voice note itself
     var text: String?            // typed note
     var said: String?            // transcript of `voice` (voice notes) — Structured: the structured text
-    var saidRaw: String?         // Structured: the transcript as heard, when the structured text differs from it
+    var saidRaw: String?         // Structured, a shot's note polished: the transcript as heard, when `said` differs from it
+    /// its words came while its note was still open, and nobody took them into the field: polished once it is settled
+    var polishSaid = false
     var structure = false        // Structured (⇧ while the voice note listened): its words get the structuring pass
     var duration: Double?        // voice notes
     var strokes: [[[Double]]] = []
@@ -326,7 +328,8 @@ final class Shot {
         if kind == .shot { o["marks"] = marks.map(\.json) }
         if kind == .voice || said != nil { o["said"] = said ?? NSNull() }     // v0.7: a still's spoken note, transcribed
         if structure { o["structure"] = true }
-        if let r = saidRaw { o["said_raw"] = r }
+        // (null when it has none: a re-recorded note's old transcript goes)
+        if let r = saidRaw { o["said_raw"] = r } else if kind == .shot, voice != nil, said != nil { o["said_raw"] = NSNull() }
         if let a = assignedBy { o["assigned_by"] = a }
         if let p = intendedProject { o["intended_project"] = p }
         if let t = taken { o["taken"] = (t * 1000).rounded() / 1000 }

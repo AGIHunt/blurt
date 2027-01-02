@@ -3,6 +3,7 @@
 // the only text view a test pastes into is the test pad — a window of this app, focused by it.
 import AppKit
 import BlurtCore
+import Carbon.HIToolbox
 
 extension App {
     func dictationCommand(_ arg: String) {
@@ -236,9 +237,11 @@ extension App {
                   "suggestions": all.filter { $0.state == .suggested }.map { "\($0.term)|\($0.soundsLike.joined(separator: ","))|\($0.seen)" },
                   "other": all.filter { $0.state == .rejected || $0.state == .removed }.map { "\($0.term)|\($0.state.rawValue)" }])
         case "watch":
-            // watch seconds N | status: the after-typing watch (DictationWatch) — its length, and whether it runs
+            // watch seconds N | key return | status: the after-typing watch (DictationWatch) — its length, Return pressed in the
+            // field it watches, and whether it runs
             let a = rest.split(separator: " ").map(String.init)
             if a.first == "seconds", a.count > 1, let n = Double(a[1]) { DictationWatch.seconds = n }
+            if a == ["key", "return"] { DictationWatch.shared.keyDown(keyCode: kVK_Return, command: false, shift: false, option: false, control: false) }
             emit(["event": "dictation_watch_status", "watching": DictationWatch.shared.watching, "seconds": DictationWatch.seconds])
         case "context":             // what the start of a dictation would read now (counts only, never the text)
             let c = DictationContext.capture()

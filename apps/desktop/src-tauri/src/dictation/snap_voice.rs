@@ -205,6 +205,9 @@ fn listen(app: &AppHandle, tx: Sender<Ev>, rx: Receiver<Ev>, emit: &dyn Fn(Value
                 if seg.piece_has_speech() && !heard {
                     heard = true;
                     emit(json!({"op": "speech"}));
+                    // (only now: most snaps are never spoken over)
+                    let runner = runner.clone();
+                    std::thread::spawn(move || super::engine::warm_note_polish(&runner));
                 }
                 if level_at.elapsed() > Duration::from_millis(60) {
                     level_at = Instant::now();

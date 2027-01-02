@@ -1093,6 +1093,12 @@ final class Dictation {
         warmPolish()
     }
 
+    /// A snap's spoken note is tidied as a dictation is: polish on, with something to do it, and a default style that isn't
+    /// Verbatim (a kind of app's own style isn't a note's: it goes into none).
+    var polishesNotes: Bool {
+        Dictation.polishOn && (polishModel != nil || DictationCloud.ready) && (Dictation.styleConfig.fallback ?? DictationStyleConfig.smartDefault).polishes
+    }
+
     /// The polish server up (or a stuck one replaced) with its model loaded — dictation's key-down, and a voice note
     /// switched to Structured (its words go through the same structuring pass). Nothing without a polish model.
     func warmPolish() {

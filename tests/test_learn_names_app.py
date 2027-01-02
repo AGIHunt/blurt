@@ -120,6 +120,26 @@ class LearnNames(unittest.TestCase):
         self.assertEqual([w.split("|")[0] for w in self.words()["suggestions"]], ["空中云汇"])
         self.assertEqual(sorted({e["result"] for e in got}), ["plain", 'suggested("空中云汇")'])
 
+    def test_a_fix_sent_at_once_is_learned(self):
+        """A chat's box holds only the dictation: fixed, sent within the second, and it shows its placeholder (#183, #224)."""
+        self.start({"service": "custom-1", "model": "test"})
+        self.do("dictation watch seconds 60")
+        self.app.mark()
+        self.do("dictation toggle", settle=0)
+        self.app.wait("dictation_start", timeout=20)
+        time.sleep(3)
+        self.do("dictation toggle", settle=0)
+        self.app.wait("dictation_watch", timeout=30, state="start")
+        self.app.mark()
+        self.do("dictation testpad set " + EDITED, settle=0)
+        self.do("dictation watch key return", settle=0)
+        self.do("dictation testpad set 发消息", settle=0)
+        self.assertGreater(self.app.wait("dictation_watch", timeout=5, state="learn")["fixes"], 1)
+        until = time.time() + 15
+        while not self.words()["suggestions"] and time.time() < until:
+            time.sleep(0.3)
+        self.assertEqual([w.split("|")[0] for w in self.words()["suggestions"]], ["空中云汇"])
+
     def test_nothing_is_offered_with_polish_on_this_mac(self):
         self.start("local")
         got = self.dictate_and_fix()

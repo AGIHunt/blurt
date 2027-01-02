@@ -375,11 +375,26 @@ def _lcs(a, b) -> list[tuple[int, int]]:
 
 
 _PINYIN_CF = None
+_PINYIN_TABLE: dict[str, str] | None = None
+
+
+def _pinyin_table() -> dict[str, str]:
+    """character → toneless pinyin: pinyin.json, one reading each, written from macOS's transform. A file and not a
+    package: nothing to download before the next dictation. (It was pypinyin "when installed", which it never was, so on
+    Windows and Linux no Chinese fix was ever found by its sound: #224.)"""
+    global _PINYIN_TABLE
+    if _PINYIN_TABLE is None:
+        try:
+            doc = json.loads((Path(__file__).parent / "pinyin.json").read_text(encoding="utf-8"))
+            _PINYIN_TABLE = {c: py for py, chars in doc.items() for c in chars}
+        except (OSError, ValueError, AttributeError):
+            _PINYIN_TABLE = {}
+    return _PINYIN_TABLE
 
 
 def pinyin(s: str) -> str:
     """Mandarin → toneless pinyin, no spaces ("登机牌" → "dengjipai"), Latin kept in lower case: macOS's own transform
-    (CFStringTransform, what the app uses), else pypinyin when installed, else the text unchanged."""
+    (CFStringTransform, what the app uses), else the same readings from pinyin.json (Windows, Linux)."""
     global _PINYIN_CF
     if not _CJK_RE.search(s or ""):
         return "".join(c for c in _key(s) if c.isalnum())
@@ -415,11 +430,8 @@ def pinyin(s: str) -> str:
         finally:
             cf.CFRelease(ms)
     if out is None:
-        try:
-            from pypinyin import lazy_pinyin  # type: ignore
-            out = "".join(lazy_pinyin(s))
-        except ImportError:
-            out = s
+        table = _pinyin_table()
+        out = "".join(table.get(c, c) for c in s)
     return "".join(c for c in _key(out) if c.isalnum())
 
 

@@ -1690,7 +1690,7 @@ class Engine:
 
             def local():
                 return self.polish(text, model_id, None, terms, context, variant)
-            if not local_fallback or not (model_id or selected()):
+            if not local_fallback or own_server(cloud) or not (model_id or selected()):
                 res = ask()
                 if not res.get("fell_back"):
                     return res
@@ -1887,7 +1887,7 @@ class Engine:
             def local():
                 src = self.polish(text, model_id, None, terms, context, variant).get("text") or text if light else text
                 return self.structure(src, model_id, timeout, terms, context)
-            if not local_fallback or not (model_id or selected()):
+            if not local_fallback or own_server(cloud) or not (model_id or selected()):
                 res = ask()
                 if not res.get("fell_back"):
                     return res
@@ -2097,6 +2097,13 @@ def cloud_patience(text: str) -> tuple[float, float]:
 CLOUD_HEDGE, CLOUD_MOST = 1.2, 2.6
 CLOUD_HEDGE_PER_CHAR = 0.0014
 CLOUD_HEDGE_MAX = 4.2
+
+
+def own_server(cloud: dict) -> bool:
+    """The "cloud" is a server on this computer (Ollama, LM Studio, MLX's): it runs on the GPU the local model would, and
+    two models at once make both late (#223). It is asked alone, and the local model only once it failed."""
+    import polish_cloud
+    return polish_cloud.on_this_computer(cloud.get("base_url") or "")
 
 
 def after_cloud(cloud: dict, local: dict) -> dict:

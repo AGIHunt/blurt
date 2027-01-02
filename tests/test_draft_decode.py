@@ -113,6 +113,43 @@ class Hedged(unittest.TestCase):
         self.assertEqual(polish.hedged(broken, self.local, 0.5, 1)["text"], "local")
 
 
+class OwnServer(unittest.TestCase):
+    """A server on this computer shares the GPU with the local model: asked alone, the local one only after it failed (#223)."""
+    def run_with(self, url, answer, slow=0.0):
+        from unittest import mock
+        import threading
+        e, seen = polish.Engine(), []
+        busy = threading.Event()
+
+        def cloud(*a, **k):
+            busy.set()
+            time.sleep(slow)
+            busy.clear()
+            return dict(answer)
+
+        def light(*a, **k):
+            seen.append("beside" if busy.is_set() else "after")
+            return {"ok": True, "text": "local", "fell_back": False, "ms": 1}
+        with mock.patch.object(polish, "cloud_polish", cloud), mock.patch.object(polish, "selected", lambda: "m"), \
+             mock.patch.object(polish, "cloud_patience", lambda t: (0.05, 0.1)), \
+             mock.patch.object(e, "_light", light), mock.patch.object(e, "_structure", light), \
+             mock.patch.object(e, "cased", lambda r, *a: r):
+            c = {"provider": "custom", "base_url": url, "model": "x", "key": "k"}
+            return e.polish("一句话说完了", cloud=c), e.structure("一句话说完了", cloud=c), seen
+
+    def test_a_slow_one_is_waited_for_alone(self):
+        ok = {"ok": True, "text": "cloud", "fell_back": False, "ms": 1}
+        for url in ("http://localhost:11434/v1", "http://127.0.0.1:1234/v1"):
+            p, s, seen = self.run_with(url, ok, 0.3)
+            self.assertEqual((p["text"], s["text"], seen), ("cloud", "cloud", []))
+        _, _, seen = self.run_with("https://api.deepseek.com", ok, 0.3)
+        self.assertEqual(seen, ["beside", "beside"])            # a service elsewhere: as before
+
+    def test_one_that_failed_gives_way(self):
+        p, s, seen = self.run_with("http://localhost:11434/v1", {"ok": True, "text": "x", "fell_back": True, "reason": "cloud_network"})
+        self.assertEqual((p["text"], p["cloud_error"], s["text"], seen), ("local", "cloud_network", "local", ["after", "after"]))
+
+
 class Room(unittest.TestCase):
     def test_a_warm_server_stays_while_the_mac_has_room(self):
         from _common import SERVE_IDLE, room_idle, serve_exit_reason
