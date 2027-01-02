@@ -27,8 +27,8 @@ GH = "https://github.com/AGIHunt/blurt"
 IOS = "https://apps.apple.com/app/blurt-remote/id6837930182"
 APK = "/android"
 URL = "https://blurt.work/"
-REV = "1.6.0"            # the app's latest release, and
-DAY = "2026-12-31"       # the day the copy last changed: both go into the structured data and the sitemap
+REV = "1.6.1"            # the app's latest release, and
+DAY = "2027-01-02"       # the day the copy last changed: both go into the structured data and the sitemap
 DISPLAY = set()          # characters set in the display face
 
 
@@ -171,7 +171,7 @@ def topic_page(zh, x):
     {show}
   </div></section>
   <article class="wrap doc">{body}
-    <p class="fine">{t('更新于 2026 年 12 月 31 日，适用于 Blurt ', 'Updated December 31, 2026, for Blurt ')}{REV}{t('。', '.')}</p>
+    <p class="fine">{t('更新于 2027 年 1 月 2 日，适用于 Blurt ', 'Updated January 2, 2027, for Blurt ')}{REV}{t('。', '.')}</p>
   </article>
   {foot(t, home)}
 </main>
