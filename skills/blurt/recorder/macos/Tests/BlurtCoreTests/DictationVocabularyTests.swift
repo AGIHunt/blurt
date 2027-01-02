@@ -340,6 +340,24 @@ final class DictationLearnTests: XCTestCase {
         XCTAssertEqual(DictationLearn.watchAction(keyCode: 51), .sampleSoon)
     }
 
+    /// A box that held only the dictation is empty once it is sent (or shows its placeholder): the fix made before it stays.
+    func testAFixSentAtOnceIsKept() {
+        for emptied in ["", "Message ChatGPT", "发消息"] {
+            var w = DictationLearn.EditWatch(typed: "帮我问一下德宝")
+            w.key(submit: false)
+            XCTAssertTrue(w.saw("帮我问一下豆包"))
+            w.key(submit: true)
+            XCTAssertFalse(w.saw(emptied))
+            XCTAssertEqual(w.end()?.edited, "帮我问一下豆包")
+        }
+        var w = DictationLearn.EditWatch(typed: "帮我问一下德宝")
+        w.key(submit: true)                     // Return that only took an input method's word
+        XCTAssertTrue(w.saw("帮我问一下豆包"))
+        w.key(submit: false)                    // deleted by hand: nothing to learn
+        XCTAssertTrue(w.saw(""))
+        XCTAssertNil(w.end())
+    }
+
     func testARunIsCutAtPunctuationAndScript() {
         // two fixes side by side: each part pairs with what sounds like it, the comma never inside a term
         XCTAssertEqual(fixes("先看绘画 BA 三的进度", "先看会话，BA-3的进度"), [.init(heard: "绘画", fixed: "会话", kind: .sound)])

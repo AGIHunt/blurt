@@ -33,6 +33,33 @@ TERMS = V.normalize([
 ])
 
 
+class PinyinWithoutMacOS(unittest.TestCase):
+    """Windows and Linux (#224): no CFStringTransform, the readings are pinyin.json's."""
+    def setUp(self):
+        self.was, V._PINYIN_CF = V._PINYIN_CF, False
+        V._CHAR_PY.clear()
+
+    def tearDown(self):
+        V._PINYIN_CF = self.was
+        V._CHAR_PY.clear()
+
+    def test_a_fix_is_found_by_its_sound(self):
+        self.assertEqual(V.pinyin("登机牌 BA-12"), "dengjipaiba12")
+        self.assertEqual(V.fixes("新建一个绘画窗口", "新建一个会话窗口"), [{"heard": "绘画", "fixed": "会话", "kind": "sound"}])
+        self.assertEqual(V.fixes("帮我问一下德宝", "帮我问一下豆包"), [{"heard": "德宝", "fixed": "豆包", "kind": "sound"}])
+        self.assertEqual(V.sounds_in("空中云汇", "打开空中云会看看"), "空中云会")
+        self.assertEqual(V.fixes("今天下午开会", "今天晚上开会"), [])        # another word, not a mishearing
+
+    def test_the_readings_are_macos(self):
+        V._PINYIN_CF = None
+        if not V.pinyin("中").isascii() or not V._PINYIN_CF:
+            self.skipTest("macOS only")
+        t = V._pinyin_table()
+        self.assertGreater(len(t), 20000)
+        # (a macOS release may read a rare character another way)
+        self.assertGreater(sum(V.pinyin(c) == py for c, py in t.items()) / len(t), 0.995)
+
+
 class Lists(unittest.TestCase):
     """A list from another dictation app, a spreadsheet or a note; an agent's add_words."""
     def words(self, data):

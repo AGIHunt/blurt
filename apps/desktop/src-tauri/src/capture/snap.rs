@@ -477,6 +477,13 @@ fn settle(
             None => append_line(session, &json!({"n": n, "project": null, "assigned_by": null})),
         }
     }
+    // what was heard is polished once the card is there; words taken into the field (Tab) stay as the user saw them
+    let raw = said_now.clone().filter(|s| save && d["said"].is_null() && !s.trim().is_empty());
+    let polish = || {
+        if let Some(raw) = &raw {
+            super::polish_said(app, session, u64::from(n), raw);
+        }
+    };
     let mut card = Card::from_shot(session, n, &shown, merged(text.as_deref(), said_now.as_deref()));
     card.words = (unheard.is_some() && said_now.is_none()).then(|| "failed".into());
     // (typed words don't go ahead alone: the said ones would never reach the item)
@@ -493,6 +500,7 @@ fn settle(
         // a take's snap hangs while the take runs; it goes with the recording (its organizing run makes its item)
         island::send(app, json!({"op": "card", "card": card, "pull": false, "from": from}));
         set_noting(None);
+        polish();
         return;
     }
     if save {
@@ -500,6 +508,7 @@ fn settle(
             Some(p) => {
                 island::send(app, json!({"op": "card", "card": card, "pull": true, "from": from}));
                 set_noting(None);
+                polish();
                 // filed at once: captures.py, no agent (the Mac's Snapper.settled → file)
                 super::file_now(app, session, vec![u64::from(n)], &p, None);
             }
@@ -507,6 +516,7 @@ fn settle(
                 island::send(app, json!({"op": "card", "card": card, "pull": false, "from": from}));
                 set_noting(None);
                 island::refresh_cards(app);
+                polish();
             }
         }
         if let Some(code) = unheard.filter(|_| said_now.is_none()) {
@@ -738,8 +748,17 @@ pub fn edit_note(app: &AppHandle, session: &Path, n: u32, under: Option<Region>,
         if let Some(words) = mic_finish(&m, d["voice"] == "keep", &session.join(&voice_rel)) {
             retaken = true;
             out["voice"] = json!(voice_rel);
+            out["said_raw"] = Value::Null; // (the old recording's)
             if d["said"].is_null() {
                 out["said"] = json!(words.ok());
+                // a screenshot's, polished as a new one is
+                #[cfg(dict)]
+                if let Some(raw) = out["said"].as_str().filter(|_| file.is_some()).map(str::to_owned) {
+                    if let Some(t) = crate::dictation::engine::polish_note(&app.state::<AppState>().runner(), &raw) {
+                        out["said"] = json!(t);
+                        out["said_raw"] = json!(raw);
+                    }
+                }
             }
         }
     }

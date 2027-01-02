@@ -466,7 +466,9 @@ final class DictationWatch {
     /// short debounced sample so quick edits before Return aren't lost in the 1.5 s polling gap.
     func keyDown(keyCode: Int, command: Bool, shift: Bool, option: Bool, control: Bool) {
         guard watching else { return }
-        switch DictationLearn.watchAction(keyCode: keyCode, command: command, shift: shift, option: option, control: control) {
+        let action = DictationLearn.watchAction(keyCode: keyCode, command: command, shift: shift, option: option, control: control)
+        edit?.key(submit: action == .flushSubmit)
+        switch action {
         case .flushSubmit:
             keyTimer?.invalidate()
             keyTimer = nil
@@ -501,7 +503,7 @@ final class DictationWatch {
         }
         // nothing is learned mid-edit: a pause while typing isn't the user's final word (Kubernetes → Kuberneetes →
         // K8s once taught "Kuberneetes" and never K8s). The watch learns once, when it ends.
-        edit?.saw(now)
+        if edit?.saw(now) == false { finish("sent") }
     }
 
     /// typed → the field's last state, once.

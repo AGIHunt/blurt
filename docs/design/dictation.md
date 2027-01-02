@@ -1431,7 +1431,11 @@ polish 3 s a window, structuring 10 s.
    that is missing, and its words are typed at 3.5 s if the model still hasn't (reason `asr_late`). Only where its
    language files are on the Mac already (`AppleSpeech.look` asks, downloads nothing), never with Only My Voice.
 5. **A slow service has the local model beside it** (`polish.py` `hedged`): past ~1.2 s the local model starts too; the
-   cloud's answer is taken until ~2.6 s (both grow with the text), else the local one, at once.
+   cloud's answer is taken until ~2.6 s (both grow with the text), else the local one, at once. Not when the service is a
+   server on this computer (`own_server`: Ollama, LM Studio, MLX's; #223, found by LeoLin990405): it runs on the same GPU, and
+   two models at once made both 2–3 times slower (their measurements: takes lost to the local model at 2.7 s came back in
+   1.2–1.8 s alone). It is asked alone, the local model only after it failed. The take's own limit (3, above) still holds:
+   a server slower than that needs the Polish time limit raised.
 6. **A warning keeps the models where there is room, and a server that doesn't come back is replaced** (2026-12-20). On
    12-18 at 23:21 two takes of the founder's were typed from macOS's recogniser, badly: the speech server was down for at
    least 85 s, though a start takes 1–4 s (isolated, three runs: run file after 0.4–1.4 s, first answer after 1.0–3.8 s; its
@@ -2395,6 +2399,12 @@ After a paste, `DictationWatch` follows the same AX element (the one focused jus
   and learns once, then, from what was typed to the last version it saw (`DictationLearn.EditWatch`). Nothing is
   learned mid-edit: a pause while typing used to be taken as the user's word (Kubernetes → Kuberneetes → K8s taught
   "Kuberneetes", and K8s was never learned).
+- **A fix sent at once** (#183, #224). In a chat the fix is sent within a second, before the next look. Each key brings a
+  look a moment later (Mac 0.25 s after the last one; Windows and Linux 0.1 s after the first, longer where reading is slow),
+  Return one at once (Windows and Linux since 2027-01-02, the Mac since 1.6.0). Which key it was is never kept. After Return
+  a text that is gone was *sent*: the watch ends with what it was before (`EditWatch.saw`). 1.6.0 missed that: a box that
+  held only the dictation has no anchors, so once sent it read as an empty text, the same as deleting everything, and
+  nothing was learned. A placeholder ("Message ChatGPT") counts as gone too: fewer than half the characters in common.
 - `DictationLearn.fixes` diffs typed against edited text (LCS over words, numbers and single CJK characters) and keeps
   replaced spans of ≤ 3 words / 4 characters (≤ 4 / 6 after the fix), at most 3, when at least half of the text
   survived. A pair counts when it's alike: same letters ignoring case / spaces / hyphens, normalised edit distance
@@ -2465,7 +2475,9 @@ rewrite teaches nothing):
   `⌘Return` saves. Test hooks: `dictation history edit [ID]`, `dictation history correct ID TEXT`, `dictation history
   note add|undo` (event `dictation_history` action `correct` with the fixes and their results).
 - **For tools outside the app** (the Dictation Lab): `scripts/dictation_vocab.py`, the same rules ported to Python
-  (pinyin through macOS's own `CFStringTransform` via ctypes, as the app; `pypinyin` elsewhere when installed):
+  (pinyin through macOS's own `CFStringTransform` via ctypes, as the app; on Windows and Linux the same readings from `scripts/pinyin.json`, 20 924
+  characters, 67 KB. Until 1.6.0 that was `pypinyin` "when installed", and nothing installed it: a Chinese fix was
+  found only by its spelling there, 德宝 → 豆包 never (#224)):
   - `learn(raw, corrected, explicit=True, path=None, dry_run=False, names=None)` → `{"ok", "fixes": [{"heard",
     "fixed", "kind": case|spelling|sound, "new", "result": learned|suggested|known|plain|null}], "path", "written"}`;
     writes `$BLURT_HOME/dictation/vocabulary.json` (read, change, atomic replace). `explicit=False` is the watch's way: a fix

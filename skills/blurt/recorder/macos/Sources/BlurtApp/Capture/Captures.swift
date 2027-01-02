@@ -437,6 +437,13 @@ final class Snapper {
         if !structured, s.structure, !s.deleted, let t = text, !t.isEmpty {
             return structureWords(s, t, key: key, take: take, via: via)
         }
+        // a snap's note, once it is closed (while it is open its words are still the user's to take or type over)
+        if !structured, s.kind == .shot, !s.deleted, NoteBubble.shared.shot !== s, let t = text, !t.isEmpty, Dictation.shared.polishesNotes {
+            return polishWords(s, t) { [weak self] k in
+                s.saidRaw = k.raw
+                self?.wordsArrived(s, k.said, key: key, take: take, via: via, structured: true)
+            }
+        }
         emit(["event": "voice_text", "n": s.n, "ok": text != nil, "empty": text?.isEmpty ?? false, "via": via,
               "wall": Date().timeIntervalSince1970])
         let quiet = quietWords.remove(key) != nil
@@ -463,6 +470,25 @@ final class Snapper {
             s.transcription = .idle
         }
         for f in pendingWords.removeValue(forKey: key) ?? [] { f(s.said) }
+    }
+
+    /// A snap's spoken note, tidied as a dictation is (Light: a note of a sentence or two has no layout). `then`, on the
+    /// main thread: the note's words, and the transcript when they differ; as it was heard when polish didn't answer.
+    private func polishWords(_ s: Shot, _ raw: String, then: @escaping ((said: String, raw: String?)) -> Void) {
+        let vocab = DictationVocabulary.shared.payload(), cloud = DictationCloud.payload()
+        let t0 = CACurrentMediaTime()
+        Dictation.shared.warmPolish()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let r = Dictation.polish(raw, timeout: Dictation.polishTimeout, loadBudget: Dictation.loadBudget, vocab: vocab,
+                                     context: nil, cloud: cloud)
+            let text = r?["fell_back"] as? Bool == true ? nil : r?["text"] as? String
+            DispatchQueue.main.async {
+                let k = VoiceNoteStructure.keep(raw: raw, structured: text)
+                emit(["event": "note_polish", "n": s.n, "ms": Int((CACurrentMediaTime() - t0) * 1000), "changed": k.raw != nil,
+                      "fell_back": text == nil, "reason": r?["reason"] ?? NSNull()])
+                then(k)
+            }
+        }
     }
 
     /// A Structured voice note's words → the polish model's structuring pass (Dictation.structure: the request
@@ -605,6 +631,7 @@ final class Snapper {
         wordsTake[key, default: 0] += 1
         streamed.removeValue(forKey: key)
         s.transcription = .idle
+        s.saidRaw = nil
         guard let waiting = pendingWords.removeValue(forKey: key) else { return }
         emit(["event": "voice_replaced", "n": s.n, "waiting": waiting.count])
         transcribe(s) { t in waiting.forEach { $0(t) } }
@@ -679,6 +706,21 @@ final class Snapper {
         // (only while it is still a card: a project picked meanwhile filed it, and "kept as a card" would be wrong)
         if let p = missingWarn.removeValue(forKey: ObjectIdentifier(s)), !s.deleted, s.project == nil { MissingFolder.warn(p) }
         guard !s.deleted, let b = s.batch else { return }
+        if s.polishSaid {
+            s.polishSaid = false
+            if let raw = s.said, Dictation.shared.polishesNotes {
+                return polishWords(s, raw) { [weak self] k in
+                    // (changed by hand meanwhile: that stands)
+                    if s.said == raw, !s.deleted, NoteBubble.shared.shot !== s {
+                        s.said = k.said
+                        s.saidRaw = k.raw
+                        s.batch?.save(s)
+                        hanging.update(s)
+                    }
+                    self?.settled(s)
+                }
+            }
+        }
         // a snap of a take goes with the recording (its organizing run makes the item): only its words are fetched
         if b.inRecording {
             if s.needsWords { transcribe(s) { _ in } }

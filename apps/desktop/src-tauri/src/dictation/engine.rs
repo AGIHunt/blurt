@@ -1121,6 +1121,7 @@ impl Engine {
                     } else if k.down && !own {
                         self.last_key = k.code;
                         self.key_after_copy = true;
+                        watch_key(k.code);
                     }
                     if !self.prefs.enabled || (ours && k.down && crate::onboarding::holds_dictation(&self.app)) {
                         continue;
@@ -4111,10 +4112,23 @@ static WATCH_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::n
 /// A watch ended by a reformat: it learns nothing (its text was replaced, not fixed).
 static WATCH_SKIP: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(u64::MAX);
 
+/// The keys' way to the watch running now: whether each may send the text (learn.rs `submits`), never which it was.
+static WATCH_KEYS: std::sync::Mutex<Option<Sender<bool>>> = std::sync::Mutex::new(None);
+
+/// A key went down in an app.
+fn watch_key(code: u32) {
+    let mut w = WATCH_KEYS.lock().unwrap();
+    if w.as_ref().is_some_and(|tx| tx.send(super::learn::submits(code, held_now())).is_err()) {
+        *w = None; // that watch is over
+    }
+}
+
 /// Watch the field the take went into for a minute (learn.rs): once it ends, the user's fixes become words.
 fn start_watch(app: &AppHandle, pid: u32, typed: &str, location: usize) {
     let gen = WATCH_GEN.fetch_add(1, SeqCst) + 1;
     let (app, typed) = (app.clone(), typed.to_string());
+    let (tx, keys) = channel::<bool>();
+    *WATCH_KEYS.lock().unwrap() = Some(tx);
     std::thread::spawn(move || {
         use super::learn;
         let Some(text) = ins::focus_read(true).filter(|f| f.pid == pid).and_then(|f| f.field).map(|f| f.text) else { return };
@@ -4124,8 +4138,21 @@ fn start_watch(app: &AppHandle, pid: u32, typed: &str, location: usize) {
         let t0 = Instant::now();
         // the next take, a reformat: what the user did so far is learned now (a reformat's replacement learns nothing)
         let mut learn_it = true;
+        let mut took = 0.0; // the last read
+        let mut again = false; // Enter was just read: look once more when the app has had time to send
         loop {
-            std::thread::sleep(Duration::from_secs_f64(learn::EVERY));
+            // the next look: at its time, or a moment after a key; at once after Enter
+            let wait = if std::mem::take(&mut again) { learn::SENT_SETTLE } else { learn::EVERY };
+            if let Ok(mut submit) = keys.recv_timeout(Duration::from_secs_f64(wait)) {
+                w.key(submit);
+                let until = Instant::now() + Duration::from_secs_f64(learn::KEY_SETTLE.max(4.0 * took));
+                while !submit {
+                    let Ok(s) = keys.recv_timeout(until.saturating_duration_since(Instant::now())) else { break };
+                    submit = s;
+                    w.key(submit);
+                }
+                again = submit;
+            }
             if WATCH_GEN.load(SeqCst) != gen {
                 learn_it = WATCH_SKIP.load(SeqCst) != gen;
                 break;
@@ -4133,10 +4160,12 @@ fn start_watch(app: &AppHandle, pid: u32, typed: &str, location: usize) {
             if t0.elapsed().as_secs_f64() >= learn::SECONDS {
                 break;
             }
+            let reading = Instant::now();
             let Some(now) = ins::focus_read(true).filter(|f| f.pid == pid).and_then(|f| f.field).map(|f| f.text) else { break };
+            took = reading.elapsed().as_secs_f64();
             match learn::locate(&now, &prefix, &suffix, near, max) {
-                Some(span) => w.saw(&span),
-                None => break,
+                Some(span) if w.saw(&span) => {}
+                _ => break,
             }
         }
         // nothing of the document stays: only the typed text and its edited form go to the learner
@@ -4348,6 +4377,30 @@ pub(super) fn polish_heard(runner: &crate::scripts::Runner, raw: &str, app: Opti
 /// The structuring pass over a voice note's words (voice.rs): the note keeps its transcript beside it.
 pub(super) fn structure_note(runner: &crate::scripts::Runner, said: &str) -> Polished {
     polish(runner, said, &Ask { heard: false, ..Ask::new(None, Style::Structured) })
+}
+
+/// A screenshot's spoken note is tidied as a dictation is: with a service connected, polish on, and a default style that
+/// isn't Verbatim (a kind of app's own style isn't a note's: it goes into none).
+pub fn polishes_notes() -> bool {
+    polishes(super::prefs::Styles::from_json(cfg().get("styles")).fallback.unwrap_or(super::prefs::Styles::DEFAULT))
+}
+
+/// A screenshot's spoken note, tidied (Light: a note of a sentence or two has no layout). None: as it was heard — nothing
+/// polishes, nothing changed, or the service didn't answer.
+pub fn polish_note(runner: &crate::scripts::Runner, said: &str) -> Option<String> {
+    if !polishes_notes() {
+        return None;
+    }
+    let p = polish(runner, said, &Ask::new(None, Style::Light));
+    let (text, raw) = super::voice_rules::structure_keep(said, Some(&p.text).filter(|_| !p.fell_back).map(String::as_str));
+    raw.map(|_| text)
+}
+
+/// The polish server, up by the time a note's words are in.
+pub fn warm_note_polish(runner: &crate::scripts::Runner) {
+    if polishes_notes() {
+        let _ = server::ensure(runner, server::POLISH, "polish.py", &[]);
+    }
 }
 
 /// The polish server, up and answering within the time there is. Err: why not.

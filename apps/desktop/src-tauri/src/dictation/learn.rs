@@ -1,6 +1,7 @@
 //! Learning from the user's own fixes (docs/design/dictation.md §Learning from corrections; the Mac's DictationWatch
 //! and BlurtCore `DictationLearn.EditWatch` / `locate`): after a take is typed, the field is read every 1.5 s for a
-//! minute (UI Automation, Windows: engine.rs), only a few dozen characters on either side of the typed text held to
+//! minute (UI Automation, Windows: engine.rs), and a moment after each key (a fix is often sent within a second:
+//! #224), only a few dozen characters on either side of the typed text held to
 //! find it again; when the watch ends — its minute, the focus or the text moved away, the next take — what was typed
 //! and what the field says there now go to `dictation_vocab.py learn --suggest`, which finds the recognition fixes
 //! (the same rules the Mac's DictationLearn has) and keeps them as words. Once, at the end: a pause in the middle of
@@ -11,21 +12,50 @@ pub const ANCHOR: usize = 40;
 /// how long and how often the field is watched
 pub const SECONDS: f64 = 60.0;
 pub const EVERY: f64 = 1.5;
+/// a key's own read waits this long, for the app to take the key (and four times as long as the last read took: a big
+/// document is slow to read)
+pub const KEY_SETTLE: f64 = 0.1;
+/// after Enter the field is read at once, and again this much later: emptied by then, it was sent
+pub const SENT_SETTLE: f64 = 0.25;
+
+/// The key sends a chat's message: Enter, alone or with Ctrl (Shift or Alt + Enter is a new line). The Mac's
+/// `DictationLearn.watchAction`. `held`: Ctrl, Alt, Shift, Win.
+pub fn submits(code: u32, held: [bool; 4]) -> bool {
+    code == 0x0D && !held[1] && !held[2] && !held[3]
+}
 
 /// The typed text and the field's latest state of it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EditWatch {
     pub typed: String,
     latest: String,
+    /// Enter was the last key: what goes now was sent, not deleted
+    sent: bool,
+}
+
+/// The box holds something else: nothing, or its placeholder ("Message ChatGPT"). Fewer than half the characters are `was`'s.
+fn gone(was: &str, now: &str) -> bool {
+    let mut left: Vec<char> = was.chars().collect();
+    let n = now.chars().count();
+    let same = now.chars().filter(|c| left.iter().position(|x| x == c).map(|i| left.swap_remove(i)).is_some()).count();
+    same * 2 < n.max(was.chars().count())
 }
 
 impl EditWatch {
     pub fn new(typed: &str) -> Self {
-        EditWatch { typed: typed.to_string(), latest: typed.to_string() }
+        EditWatch { typed: typed.to_string(), latest: typed.to_string(), sent: false }
     }
-    /// A tick saw the typed text's span as `now`.
-    pub fn saw(&mut self, now: &str) {
+    /// A key went down in the app; `submit`: one that may send the text and empty the box.
+    pub fn key(&mut self, submit: bool) {
+        self.sent = submit;
+    }
+    /// The typed text's span was read as `now`. False: it was sent, and the watch is over with what it was before.
+    pub fn saw(&mut self, now: &str) -> bool {
+        if self.sent && gone(&self.latest, now) {
+            return false;
+        }
         self.latest = now.to_string();
+        true
     }
     /// The watch ends: (typed, edited), or None when nothing changed.
     pub fn end(&self) -> Option<(String, String)> {
@@ -132,6 +162,37 @@ mod tests {
         assert_eq!(w.end(), Some(("用 Kuberneetes 部署".to_string(), "用 K8s 部署".to_string())));
         w.saw("");
         assert_eq!(w.end(), None); // everything deleted: nothing to learn
+    }
+
+    #[test]
+    fn a_fix_sent_at_once_is_kept() {
+        let fixed = Some(("帮我问一下德宝".to_string(), "帮我问一下豆包".to_string()));
+        for emptied in ["", "Message ChatGPT", "发消息"] {
+            let mut w = EditWatch::new("帮我问一下德宝");
+            w.key(false);
+            assert!(w.saw("帮我问一下豆包"));
+            w.key(true);
+            assert!(!w.saw(emptied), "{emptied}");
+            assert_eq!(w.end(), fixed);
+        }
+        // Enter that only took an input method's word, or began a line: the watch goes on
+        let mut w = EditWatch::new("帮我问一下德宝");
+        w.key(true);
+        assert!(w.saw("帮我问一下豆"));
+        w.key(false);
+        assert!(w.saw("帮我问一下豆包"));
+        assert_eq!(w.end(), fixed);
+        // deleted by hand after it: nothing to learn
+        w.key(true);
+        w.key(false);
+        assert!(w.saw(""));
+        assert_eq!(w.end(), None);
+    }
+
+    #[test]
+    fn enter_alone_or_with_ctrl_sends() {
+        assert!(submits(0x0D, [false; 4]) && submits(0x0D, [true, false, false, false]));
+        assert!(!submits(0x0D, [false, false, true, false]) && !submits(0x0D, [false, true, false, false]) && !submits(0x41, [false; 4]));
     }
 
     #[test]

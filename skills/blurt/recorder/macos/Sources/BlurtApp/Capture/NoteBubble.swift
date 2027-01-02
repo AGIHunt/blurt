@@ -1601,6 +1601,8 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         v.onLevel = { [weak self] l in self?.bars.level = l }
         v.onSpeech = { [weak self] in
             self?.speechStarted = true
+            // the words will be polished: its model up by then (only now: most snaps are never spoken over)
+            if Dictation.shared.polishesNotes { Dictation.shared.warmPolish() }
             self?.fadePenHint(for: self?.shot, after: 0)
             self?.refreshStatus()
         }
@@ -2762,6 +2764,7 @@ final class NoteBubble: NSObject, NSTextFieldDelegate {
         } else if save || discard {
             let t = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
             s.text = t.isEmpty ? nil : t
+            s.polishSaid = save && mode == .listen && s.said != nil
             if mode != .recording { applyInk(s) }
             s.batch?.save(s)
         } else if mode == .edit, let o = original {

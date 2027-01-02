@@ -287,9 +287,28 @@ public enum DictationLearn {
     public struct EditWatch: Equatable {
         public let typed: String
         public private(set) var latest: String
+        /// Return was the last key: what goes now was sent, not deleted
+        private var sent = false
         public init(typed: String) { self.typed = typed; latest = typed }
-        /// A tick saw the typed text's span as `now`.
-        public mutating func saw(_ now: String) { latest = now }
+        /// A key went down in the app; `submit`: one that may send the text and empty the box.
+        public mutating func key(submit: Bool) { sent = submit }
+        /// The typed text's span was read as `now`. False: it was sent, and the watch is over with what it was before
+        /// (a box that held only the dictation reads as empty then, which looked like the user deleting it all).
+        @discardableResult
+        public mutating func saw(_ now: String) -> Bool {
+            if sent, EditWatch.gone(latest, now) { return false }
+            latest = now
+            return true
+        }
+        /// The box holds something else: nothing, or its placeholder ("Message ChatGPT"). Fewer than half the characters
+        /// are `was`'s.
+        static func gone(_ was: String, _ now: String) -> Bool {
+            var left: [Character: Int] = [:]
+            for c in was { left[c, default: 0] += 1 }
+            var same = 0
+            for c in now where left[c, default: 0] > 0 { left[c]! -= 1; same += 1 }
+            return same * 2 < max(was.count, now.count)
+        }
         /// The watch ends: the edit to learn from (typed → latest), or nil when nothing changed.
         public func end() -> (typed: String, edited: String)? {
             latest != typed && !latest.isEmpty ? (typed, latest) : nil

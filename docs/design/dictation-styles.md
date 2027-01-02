@@ -152,6 +152,16 @@ mark before the time. When the note's words are in, they go through the same `st
 dictation's; the card's note is that text and the transcript stays in shots.jsonl as `said_raw`
 (`VoiceNoteStructure`). No polish model or a refusal: the transcript is the note, and the island says so.
 
+**A snap's spoken note (2027-01-02, #224).** It was typed as the speech model heard it, with the Words but no polish, whatever
+dictation's settings were. It now gets Light, by the same model as a dictation, when polish is on and the default style isn't
+Verbatim (`polishesNotes` / `polishes_notes`); there is no setting of its own. Light and not Auto: a note is a sentence or two.
+- After the note is saved, never while it is open: words taken into the field with Tab stay as the user saw them.
+- On Windows and Linux the card comes at once with the words as heard and changes when the answer is in; on the Mac it
+  shows the note as still being transcribed. Filing into a project waits for it, so the item has the polished words.
+- `said` is the polished text, `said_raw` the transcript. No answer, or a change by hand meanwhile: the words stay.
+- The polish server is started at the first speech, not when the note opens: most snaps are never spoken over.
+- A plain voice note (⌥V) stays as heard; Structured is its polish.
+
 ### 3.3 The renderer (why Structured needs no extra model call) — superseded, §3.8
 
 Spoken lists almost always come with **ordinal markers** at clause starts, and the speaker usually pauses between
