@@ -141,6 +141,13 @@ silero's VAD, run three times over the same audio; the rest grows with the take,
 | … on, judged while it is said | 144 ms | 247 ms | 337 ms | 667 ms |
 | The gate alone on an M5 Max, 1.6.1 | 107 ms | 165 ms | 480 ms | 927 ms |
 
+In the Windows app on the same PC (a wav as the microphone, different audio each time, the stand-in service), from the key's release to the
+text in an Edge field: 10 s takes 595–721 ms → 345–444 ms, 30 s takes 1.60 / 1.62 s → 0.45 / 0.51 s. Another voice's 7 s in the middle of a
+take reached the service as silence, and a take cancelled with Esc never reached it, before and after.
+
+That run also found that Windows and Linux streamed every take without its first half second (the pre-roll was already taken out of the
+buffer when the stream read it): Doubao's since 1.0.12. Fixed here; the service now gets the whole recording.
+
 The service's own time comes on top (Flash: 0.5 s for a 5 s take, 1.5 s for a minute). Past 50 s a take is cut at its pauses first, with
 the switch off too. `Listener` judges a ≤ 10 s span as soon as no later pause can move its cuts, so at key-up at most the last
 spans are left, and the VAD runs once (twice after someone talks for about 10 s without a pause). Pieces for a local model get that too: 10 s
@@ -152,7 +159,7 @@ in, old against new and streamed against whole, sample for sample.
 - More real colleagues: one friend and one phone video in the founder's room (§3.3); the benchmark's others are
   corpora recorded elsewhere, mixed with his room tone.
 - Other users' voices as "me" (only the founder's), AirPods / Bluetooth microphones, Intel Macs.
-- §3.4 with the real Qwen service, and in the Windows app itself (measured: the script it runs, on Windows).
+- §3.4 with the real Qwen service.
 - Volcengine streaming with the gate (the filter is unit-tested on its sentence times, not run against the service).
 
 Rerun: `tests/bench_voiceprint.py` (header has the command); model comparison scripts were one-off.
