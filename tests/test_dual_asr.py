@@ -133,3 +133,15 @@ def test_three_way_vocab_hit_beats_two_way_acoustic_slip():
     assert r["accepted"] and r["ways"] == 3
     llm_diffs = [d for d in r["diffs"] if d.get("prefer_text") == "LLM"]
     assert llm_diffs and all("Words: LLM" in (d.get("reason") or "") for d in llm_diffs)
+
+
+def test_cloud_second_requires_explicit_user_config(monkeypatch):
+    import transcribe as T
+
+    monkeypatch.setattr(T, "global_config", lambda: {"record": {"dictation": {}}})
+    assert T._is_cloud_model("qwen3-asr-flash") is True
+    assert T._cloud_second_allowed("qwen3-asr-flash") is False
+
+    monkeypatch.setattr(T, "global_config", lambda: {"record": {"dictation": {"third_asr_model": "qwen3-asr-flash"}}})
+    assert T._cloud_second_allowed("qwen3-asr-flash") is True
+    assert T._cloud_second_allowed("openai-compatible") is False

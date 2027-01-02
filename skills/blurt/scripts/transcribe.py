@@ -4525,6 +4525,15 @@ def _is_cloud_model(model_id: str | None) -> bool:
     return bool(m and m.get("backend") in API_KEYS)
 
 
+def _cloud_second_allowed(model_id: str | None) -> bool:
+    """Align with #220 ('Who may hear a recording'): a cloud secondary/tertiary model may only run when
+    explicitly chosen in record.dictation.second_asr_model or record.dictation.third_asr_model."""
+    if not model_id or not _is_cloud_model(model_id):
+        return False
+    chosen = {m for m in (second_asr_model(), third_asr_model()) if m}
+    return model_id in chosen
+
+
 def serve_cloud_second(conn: socket.socket, req: dict, model_id: str) -> None:
     """Run a cloud secondary/tertiary ASR request on its own thread without blocking MLX GPU or mutating server state."""
     t0 = time.perf_counter()
@@ -4688,8 +4697,11 @@ def cmd_serve(a):
                         if not sec_mid:
                             resp = {"ok": False, "error": "no second_asr_model configured", "code": "unconfigured"}
                         elif _is_cloud_model(sec_mid):
-                            threading.Thread(target=serve_cloud_second, args=(conn.dup(), req, sec_mid), daemon=True).start()
-                            continue
+                            if not _cloud_second_allowed(sec_mid):
+                                resp = {"ok": False, "error": "cloud secondary/tertiary ASR model not configured", "code": "unconfigured"}
+                            else:
+                                threading.Thread(target=serve_cloud_second, args=(conn.dup(), req, sec_mid), daemon=True).start()
+                                continue
                         else:
                             sec_lang = normalize_second_language(req.get("language"))
                             with no_download(True):
