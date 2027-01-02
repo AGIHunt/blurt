@@ -102,6 +102,8 @@ final class DictationStream {
         var wholeAtKeyUp = false
         /// …one that hears the take while it is said (Volcengine): the samples stream to it, its text comes at key-up
         var streamCloud = false
+        /// the cloud recogniser's id, for `streamCloud`
+        var cloudModel: String?
         /// the field's text is being read (Dictation.contextOn): the stream's request waits for it (setContext)
         var contextComing = false
         /// only my voice (Dictation.onlyMyVoice, docs/design/voiceprint.md): each piece is judged once — by the speech
@@ -332,7 +334,7 @@ final class DictationStream {
     init(id: String, dir: URL, wholeWav: URL, options: Options) {
         self.id = id; self.dir = dir; self.wholeWav = wholeWav; self.opt = options
         cloudStream = options.streamCloud
-            ? WarmServerStream(server: "asr-serve", header: ["model_id": VolcengineSpeech.modelID, "language": options.language,
+            ? WarmServerStream(server: "asr-serve", header: ["model_id": options.cloudModel ?? VolcengineSpeech.modelID, "language": options.language,
                                                            "vocab": options.vocab, "purpose": "dictation"],
                                hold: options.contextComing)
             : nil
@@ -1102,12 +1104,18 @@ final class DictationStream {
             defer { self.cloudDone.leave() }
             // streamed while it was said: only the final text is left (the server's wait is bounded too). An
             // answer that the model can't take a stream ("usage": the choice changed mid-take) or no answer at all →
-            // the whole take, as for any cloud recogniser
+            // the whole take, as for any cloud recogniser; so does one that was asked for it whole at key-up and failed
             var streamed = false
             var a: [String: Any]
             // the server waits 10 s for the final text, more for audio that reached it late (transcribe.py final_wait)
-            let wait = 15 + 0.4 * Double(samples.count) / NoteVoice.rate
-            if let cs = self.cloudStream, let r = cs.finish(timeout: wait), r["code"] as? String != "usage" {
+            let seconds = Double(samples.count) / NoteVoice.rate
+            let hears = self.opt.cloudModel == VolcengineSpeech.modelID
+            let wait = hears ? 15 + 0.4 * seconds : DictationASRFailure.serverTimeout(audioSeconds: seconds)
+            func final(_ r: [String: Any]) -> Bool {
+                let code = r["code"] as? String
+                return r["ok"] as? Bool == true || (hears ? code != "usage" : DictationASRFailure.definite(code))
+            }
+            if let cs = self.cloudStream, let r = cs.finish(timeout: wait), final(r) {
                 a = r
                 streamed = true
             } else {

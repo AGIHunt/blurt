@@ -1291,8 +1291,10 @@ final class Dictation {
         let appleBeside = !AppleSpeech.forDictation && AppleSpeech.ready()
         if AppleSpeech.cloudSelected {
             // a recogniser that hears the take while it is said (Volcengine): the samples stream to it from the first
-            // one, with or without macOS's live text beside it (DictationStream §streamCloud)
-            opt.streamCloud = speechModels?.selected == VolcengineSpeech.modelID
+            // one, with or without macOS's live text beside it (DictationStream §streamCloud). With only my voice any
+            // cloud recogniser's do: the speech server works out who speaks meanwhile (docs/design/voiceprint.md §3.4)
+            opt.cloudModel = speechModels?.selected
+            opt.streamCloud = opt.cloudModel == VolcengineSpeech.modelID || Dictation.onlyMyVoice
             opt.contextComing = Dictation.contextOn
             let live = opt.streaming && appleBeside
             opt.wholeAtKeyUp = live || opt.streamCloud

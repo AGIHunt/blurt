@@ -302,7 +302,7 @@ pub fn call(
 /// A take streamed to the speech server while it is said (`transcribe.py serve`'s `stream`, docs/design/dictation.md
 /// §Cloud recognition: Volcengine hears the audio as it comes, so at key-up only its last block is left): one JSON line
 /// (`header`, the token added), then raw 16 kHz s16 mono PCM, then our side shut at key-up, then one JSON line back —
-/// a note's answer. Dropping it unanswered (a cancelled take) resets the connection and the session ends.
+/// a note's answer. A cancelled take goes by `cancel`.
 pub struct Stream {
     s: TcpStream,
 }
@@ -325,6 +325,12 @@ impl Stream {
     pub fn send(&mut self, samples: &[f32]) -> bool {
         let b: Vec<u8> = samples.iter().flat_map(|x| ((x.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes()).collect();
         self.s.write_all(&b).is_ok()
+    }
+
+    /// The take was cancelled: the connection is reset. Closed plainly it would look like a key-up, and a cloud model that
+    /// is asked then would get the audio of a take the user took back.
+    pub fn cancel(self) {
+        let _ = socket2::SockRef::from(&self.s).set_linger(Some(Duration::ZERO));
     }
 
     /// Key-up: our side shut; the answer within `timeout`. `give_up`: asked every quarter second (Esc).
@@ -419,6 +425,29 @@ pub fn wait_ready(name: &str, timeout: Duration) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The server asks a cloud model at the end of the audio: a cancelled take must not look like one (the script's side:
+    /// tests/test_voiceprint.py CloudTake).
+    #[test]
+    fn a_cancelled_take_is_reset_not_ended() {
+        use std::io::Read;
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let side = |cancel: bool| {
+            let mut st = Stream { s: TcpStream::connect(l.local_addr().unwrap()).unwrap() };
+            let (mut server, _) = l.accept().unwrap();
+            assert!(st.send(&[0.1; 1600]));
+            let mut pcm = [0u8; 3200];
+            server.read_exact(&mut pcm).unwrap();
+            if cancel {
+                st.cancel();
+            } else {
+                st.s.shutdown(std::net::Shutdown::Write).unwrap();
+            }
+            server.read(&mut pcm).map_err(|e| e.kind())
+        };
+        assert_eq!(side(true), Err(std::io::ErrorKind::ConnectionReset));
+        assert_eq!(side(false), Ok(0));
+    }
 
     #[test]
     fn verdicts() {

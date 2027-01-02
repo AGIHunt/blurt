@@ -42,8 +42,9 @@ Only dictation (`purpose == "dictation"`). Voice notes and recordings keep every
 | Second transcript (macOS's recogniser beside a cloud polish) | asked only after the verdicts, on the masked audio |
 | Live text (interim) | gated too, but only cuts with ≥ 1.5 s of speech are judged: a shorter one is too little to tell, and the final piece decides it |
 | macOS's recogniser as the dictation model, or a cloud model's live text | the server judges the piece first (`vp_gate`), macOS's recogniser hears the masked audio; the server starts for this even when no speech model is used |
-| Cloud model, whole take at key-up | `note` gates the whole take (~0.2 s for 30 s of audio) |
-| Volcengine streaming | the audio goes out as it is said; at key-up the server gates the take while it waits for the final text and leaves out the sentences (`show_utterances` times) that lie mostly in dropped spans |
+| Cloud model that wants the take whole (Qwen3-ASR Flash, a model on a connected service) | the take streams to the speech server, which judges it while it is said (§3.4) and asks the service once, at key-up, without the dropped spans: nobody else's words leave the computer. A cancelled take is reset, never asked for |
+| … Retry, or a stream that couldn't be used | `note` gates the whole recording first |
+| Volcengine streaming | the audio goes out as it is said, and is judged meanwhile (§3.4); at key-up the sentences (`show_utterances` times) that lie mostly in dropped spans are left out |
 
 Not covered: words said over each other (the user's turn wins); the safety path when macOS's recogniser is the
 dictation model (whole take, ungated).
@@ -129,11 +130,36 @@ founder's sentences with 0.15 s pauses of his room tone):
 Tried: threshold 0.33 / 0.38 (fewer others typed, 0.94 → 0.63 %, more of his speech lost); no margin rule (barely
 different on the benchmark; it is what keeps a voice close to his out — the friend scored up to 0.27).
 
+**3.4 Judged while it is said** (2027-01-02, after a user's report: Qwen's cloud model with this switch on "always felt too slow",
+and fast with it off and another model). Until 1.6.1 the whole take was judged after key-up and only then sent. Half of that was
+silero's VAD, run three times over the same audio; the rest grows with the take, and a PC takes three times as long as an M5 Max:
+
+| From key-up to the text, a stand-in service that answers at once | 5 s | 10 s | 30 s | 60 s |
+|---|---:|---:|---:|---:|
+| Windows (8 logical cores of an EPYC 7B12), switch off | 21 ms | 24 ms | 30 ms | 469 ms |
+| … on, 1.6.1 | 303 ms | 468 ms | 1,351 ms | 3,042 ms |
+| … on, judged while it is said | 144 ms | 247 ms | 337 ms | 667 ms |
+| The gate alone on an M5 Max, 1.6.1 | 107 ms | 165 ms | 480 ms | 927 ms |
+
+In the Windows app on the same PC (a wav as the microphone, different audio each time, the stand-in service), from the key's release to the
+text in an Edge field: 10 s takes 595–721 ms → 345–444 ms, 30 s takes 1.60 / 1.62 s → 0.45 / 0.51 s. Another voice's 7 s in the middle of a
+take reached the service as silence, and a take cancelled with Esc never reached it, before and after.
+
+That run also found that Windows and Linux streamed every take without its first half second (the pre-roll was already taken out of the
+buffer when the stream read it): Doubao's since 1.0.12. Fixed here; the service now gets the whole recording.
+
+The service's own time comes on top (Flash: 0.5 s for a 5 s take, 1.5 s for a minute). Past 50 s a take is cut at its pauses first, with
+the switch off too. `Listener` judges a ≤ 10 s span as soon as no later pause can move its cuts, so at key-up at most the last
+spans are left, and the VAD runs once (twice after someone talks for about 10 s without a pause). Pieces for a local model get that too: 10 s
+on the same PC, 466 → 298 ms. The verdicts are the same: 200 of 200 of the founder's takes, half of them with another speaker mixed
+in, old against new and streamed against whole, sample for sample.
+
 ## 4. Not measured
 
 - More real colleagues: one friend and one phone video in the founder's room (§3.3); the benchmark's others are
   corpora recorded elsewhere, mixed with his room tone.
 - Other users' voices as "me" (only the founder's), AirPods / Bluetooth microphones, Intel Macs.
+- §3.4 with the real Qwen service.
 - Volcengine streaming with the gate (the filter is unit-tested on its sentence times, not run against the service).
 
 Rerun: `tests/bench_voiceprint.py` (header has the command); model comparison scripts were one-off.
